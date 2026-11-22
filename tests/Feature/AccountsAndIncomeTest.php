@@ -65,6 +65,7 @@ class AccountsAndIncomeTest extends TestCase
         $this->signIn($u);
         $brk = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Brokerage', 'kind' => 'brokerage'])->json('data.id'));
         $roth = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Roth', 'kind' => 'roth_ira', 'tax_bucket' => 'roth'])->json('data.id'));
+        $card = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Card', 'kind' => 'credit_card', 'tax_bucket' => 'none', 'is_liability' => true])->json('data.id'));
         $conn = (object) ['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'provider' => 'monarch'];
         $tx = fn (string $id, string $on, string $amt, ?string $cat, string $kind = 'income') => ['external_id' => $id, 'posted_on' => $on, 'amount' => $amt, 'kind' => $kind, 'category' => $cat,
             'merchant' => 'Example Fund', 'description' => 'Dividend', 'pending' => false, 'currency' => 'USD'];
@@ -76,8 +77,11 @@ class AccountsAndIncomeTest extends TestCase
             ['account' => $brk, 't' => $tx('i1', "{$y}-05-31", '75.00', 'Interest')],
             ['account' => $brk, 't' => $tx('c1', "{$y}-04-01", '-50.00', 'Credit Card Interest', 'spend')],
             ['account' => $brk, 't' => $tx('r1', "{$y}-04-02", '25.00', 'Rewards and Cash Back')],
+            ['account' => $card, 't' => $tx('x1', "{$y}-04-03", '211.31', 'Dividends & Capital Gains')],
+            ['account' => $card, 't' => $tx('x2', "{$y}-04-04", '-144.00', 'Interest', 'spend')],
+            ['account' => $brk, 't' => $tx('x3', "{$y}-04-05", '1700.00', 'Misc Income')],
         ]);
-        $this->assertSame(5, DB::table('deductible_items')->count(), 'card interest and rewards are not income');
+        $this->assertSame(5, DB::table('deductible_items')->count(), 'card interest, rewards, card "dividends" and catch-all misc income are not income');
 
         $d = $this->getJson($this->wsUrl($ws, "tax/deductions?year={$y}&kind=income"))->assertOk()->json('data');
         $b = collect($d['buckets'])->keyBy('key');

@@ -40,7 +40,7 @@ final class Deductions
         'interest' => ['label' => 'Interest', 'form' => 'Schedule B / 1099-INT', 'feeds' => 'income.interest', 'kind' => 'income',
             'note' => 'Bank, money-market and bond interest from taxable accounts. A 1099-INT for the year replaces these totals.'],
         'other_income' => ['label' => 'Other income', 'form' => 'Schedule 1, line 8', 'feeds' => 'income.other', 'kind' => 'income',
-            'note' => 'Miscellaneous taxable income (prizes, jury duty, one-off payments). Card rewards, refunds and reimbursements are not income and are not included.'],
+            'note' => 'Miscellaneous taxable income (prizes, jury duty, one-off payments). Card rewards, refunds and reimbursements are not income. A catch-all category like "Misc Income" is not counted unless you map it under Category rules.'],
     ];
 
     public const SHELTERED_BUCKETS = ['pretax', 'roth', 'hsa', 'education', 'tax_exempt'];
@@ -77,7 +77,7 @@ final class Deductions
         'taxes_paid' => '/^(taxes|income tax(es)?|federal tax(es)?|state tax(es)?)$/i',
         'dividends' => '/\bdividends?\b|\bcapital gains? distributions?\b/i',
         'interest' => '/^interest( income| earned)?$/i',
-        'other_income' => '/^(misc(ellaneous)? income|other income|prizes?( & awards)?|gambling winnings|jury duty)$/i',
+        'other_income' => '/^(other income|prizes?( & awards)?|gambling winnings|jury duty)$/i',
     ];
 
     public static function overrides(string $workspaceId): array
@@ -124,6 +124,12 @@ final class Deductions
             }
             $bucket = self::bucketFor($t['category'], $overrides)
                 ?? (! $t['category'] ? ['dividend' => 'dividends', 'interest' => 'interest'][$t['kind']] ?? null : null);
+            // Income lands in asset accounts; on a card or loan an "interest" or "dividend" line is a charge or a miscategorized credit.
+            if ($bucket && self::kindOf($bucket) === 'income'
+                && (($account->is_liability ?? false) || in_array($account->kind ?? null, ['credit_card', 'loan', 'mortgage', 'heloc'], true)
+                    || ($bucket === 'interest' && Dec::cmp(Dec::norm($t['amount']), '0') <= 0))) {
+                $bucket = null;
+            }
             $ext = mb_substr($c->provider.':'.$t['external_id'], 0, 191);
             $existing = DB::table('deductible_items')->where('workspace_id', $c->workspace_id)->where('external_id', $ext)->first();
             if (! $bucket && (! $existing || $existing->bucket_source === 'map')) {

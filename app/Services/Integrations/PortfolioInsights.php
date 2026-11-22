@@ -28,9 +28,11 @@ final class PortfolioInsights
         $client = IntegrationService::client($c);
         $n = 0;
         $issues = [];
+        $limited = false;
+        $done = DB::table('portfolio_metrics')->where('connection_id', $c->id)->where('as_of', $today)->pluck('account_id')->flip();
         foreach (DB::table('external_links')->where('connection_id', $c->id)->where('entity_type', 'account')->whereNull('archived_at')->get(['external_id', 'entity_id']) as $l) {
             $a = DB::table('accounts')->whereNull('archived_at')->find($l->entity_id);
-            if (! $a || $a->visibility === 'ignored' || ! $this->ctx->can('portfolio', 'write', $a->scope_id)) {
+            if (! $a || $a->visibility === 'ignored' || isset($done[$a->id]) || ! $this->ctx->can('portfolio', 'write', $a->scope_id)) {
                 continue;
             }
             $roles = SyncService::effectiveRoles($a);
@@ -44,12 +46,19 @@ final class PortfolioInsights
                 if ($e->reason === 'unauthorized') {
                     throw $e;
                 }
+                if ($e->reason === 'rate_limited') {
+                    // Finish the remaining accounts on the next sync.
+                    $limited = true;
+                    break;
+                }
                 $issues[] = "{$a->name}: {$e->getMessage()}";
             }
         }
-        $cfg['insights_on'] = $today;
+        if (! $limited) {
+            $cfg['insights_on'] = $today;
+        }
 
-        return ['portfolio_insights' => $n] + ($issues ? ['insight_issues' => array_slice($issues, 0, 5)] : []);
+        return ['portfolio_insights' => $n] + ($limited ? ['insights_deferred' => true] : []) + ($issues ? ['insight_issues' => array_slice($issues, 0, 5)] : []);
     }
 
     private function one(McpClient $client, array $tools, object $c, object $a, string $pid, string $today, bool $balances): void

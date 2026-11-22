@@ -213,6 +213,7 @@ final class TaxInputBuilder
         $prior = DB::table('tax_runs')->where('workspace_id', $this->ctx->workspace->id)->where('tax_year', $year - 1)
             ->whereIn('status', ['reconciled', 'cpa_reviewed', 'calculated'])->orderByRaw("case status when 'cpa_reviewed' then 0 when 'reconciled' then 1 else 2 end")->orderByDesc('created_at')->first();
         $priorSummary = $prior ? json_decode((string) $prior->summary, true) : null;
+        $priorFiled = self::filedReturns($this->ctx, $year - 1);
 
         $packs = [];
         foreach (['US', 'NJ'] as $j) {
@@ -240,8 +241,9 @@ final class TaxInputBuilder
                 'prior_year_overpayment_federal' => Dec::norm($paidTax('US', 'prior_year_overpayment') ?: '0'), 'federal_other_withholding' => $get('payments.federal_other_withholding'),
                 'nj_estimated' => Dec::norm($paidTax('NJ', 'estimated') ?: '0'), 'nj_extension' => Dec::norm($paidTax('NJ', 'extension') ?: '0'),
                 'prior_year_overpayment_nj' => Dec::norm($paidTax('NJ', 'prior_year_overpayment') ?: '0'), 'nj_other_withholding' => $get('payments.nj_other_withholding')],
-            'prior_year' => ['federal_total_tax' => $kv['prior_year.federal_total_tax'] ?? ($priorSummary['federal']['total_tax'] ?? null),
-                'federal_agi' => $kv['prior_year.federal_agi'] ?? ($priorSummary['federal']['agi'] ?? null), 'nj_total_tax' => $kv['prior_year.nj_total_tax'] ?? ($priorSummary['nj']['total_tax'] ?? null)],
+            'prior_year' => ['federal_total_tax' => $kv['prior_year.federal_total_tax'] ?? $priorFiled['US']['total_tax'] ?? ($priorSummary['federal']['total_tax'] ?? null),
+                'federal_agi' => $kv['prior_year.federal_agi'] ?? $priorFiled['US']['agi'] ?? ($priorSummary['federal']['agi'] ?? null),
+                'nj_total_tax' => $kv['prior_year.nj_total_tax'] ?? $priorFiled['NJ']['total_tax'] ?? ($priorSummary['nj']['total_tax'] ?? null)],
             'carryforwards' => ['capital_loss_st' => Dec::norm($cf('capital_loss_st') ?: '0'), 'capital_loss_lt' => Dec::norm($cf('capital_loss_lt') ?: '0'),
                 'amt_credit' => Dec::norm($cf('amt_credit') ?: '0'), 'charitable' => Dec::norm($cf('charitable') ?: '0'), 'passive' => $passive ?: new \stdClass],
             'amt' => ['iso_bargain_element' => $this->isoBargain($year, $personIds), 'private_activity_bond_interest' => $get('amt.private_activity_bond_interest'), 'other_adjustments' => $get('amt.other')],
@@ -261,6 +263,21 @@ final class TaxInputBuilder
         $input['assumptions'] = array_values(array_unique(array_merge($this->assumptions, $rentalRows['assumptions'], (array) ($overrides['assumptions'] ?? []))));
 
         return $input;
+    }
+
+    /**
+     * Figures from returns as filed for a year (tax input `filed_return`, one per jurisdiction, JSON of the return's
+     * summary lines). @return array<string, array<string, string>> keyed by jurisdiction
+     */
+    public static function filedReturns(AccessContext $ctx, int $year): array
+    {
+        $units = $ctx->constrain(DB::table('tax_units'), 'tax', 'read', 'tax_year')->where('tax_year', $year)->whereNull('archived_at')->pluck('id');
+        $out = [];
+        foreach (DB::table('tax_inputs')->whereIn('tax_unit_id', $units)->where('key', 'filed_return')->whereNull('archived_at')->orderBy('created_at')->get(['jurisdiction', 'value']) as $i) {
+            $out[$i->jurisdiction ?: 'US'] = array_map(fn ($v) => is_numeric($v) ? Dec::norm((string) $v) : $v, json_decode((string) $i->value, true) ?: []);
+        }
+
+        return $out;
     }
 
     private function scheduleC(int $year, array $personIds): array
@@ -448,7 +465,7 @@ final class TaxInputBuilder
     /** Interest on a debt for the year (see DebtInterest); estimates are labeled as assumptions. */
     private function interestFor(object $l, int $year, bool $estimate = true): string
     {
-        $i = \App\Services\DebtInterest::forYear($l, $year);
+        $i = \App\Services\DebtInterest::forYear($l, $year, $this->ctx);
         if (! $estimate) {
             return $i['ytd'];
         }

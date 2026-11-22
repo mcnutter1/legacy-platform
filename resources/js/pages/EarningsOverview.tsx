@@ -19,12 +19,13 @@ interface Run {
 interface Month { month: string; wages: string; net_pay: string; withholding: string; fica: string; business: string; rentals: string; projected_wages: string; projected_withholding: string; projected_fica: string }
 interface Payment { id: string; jurisdiction: string; kind: string; installment: number | null; due_on: string | null; paid_on: string | null; amount: string; status: string }
 interface History { year: number; run_id: string | null; status: string | null; kind: string | null; agi: string | null; total_tax: string | null; federal_tax: string | null; nj_tax: string | null;
-  effective_rate: string | null; balance_due: string | null; refund: string | null; payroll_gross: string }
+  effective_rate: string | null; balance_due: string | null; refund: string | null; payroll_gross: string; filed?: boolean; nj_filed?: boolean }
 interface Overview {
   year: number; years: number[]; units: { id: string; name: string; filing_status: string }[]; unit: { id: string; name: string; filing_status: string; state: string } | null;
   run: Run | null; pending: boolean; monthly: Month[];
   paid: { federal_withholding: string; nj_withholding: string; fica: string; federal_estimated: string; nj_estimated: string; payments: Payment[] };
   history: History[];
+  filed: Record<string, Record<string, string>>;
 }
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
@@ -153,13 +154,27 @@ export default function EarningsOverview() {
       <Query q={q}>
         {(d) => {
           const r = d.run;
+          const filedUs = d.filed.US;
+          const filedCard = filedUs ? (
+            <Card title={`${d.year} return as filed`} subtitle={[filedUs.preparer, filedUs.filed_on ? `filed ${date(filedUs.filed_on)}` : null].filter(Boolean).join(' · ')}>
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+                <Stat label="AGI" value={money(filedUs.agi)} />
+                <Stat label="Taxable income" value={money(filedUs.taxable_income)} />
+                <Stat label="Federal total tax" value={money(filedUs.total_tax)} hint={d.filed.NJ ? `NJ ${money(d.filed.NJ.total_tax)}` : 'NJ return not recorded'} />
+                <Stat label="Withholding & payments" value={money(filedUs.total_payments)} />
+                {n(filedUs.balance_due) > 0
+                  ? <Stat label="Owed with return" value={money(filedUs.balance_due)} tone="negative" />
+                  : <Stat label="Refund" value={money(filedUs.refund)} tone="positive" />}
+              </div>
+            </Card>
+          ) : null;
           if (!d.unit) {
             return <Card><Empty title={`No tax return set up for ${d.year}`} action={<Link className="btn-primary" to={path('tax')}>Set up a tax unit</Link>}>
               Create a tax unit for the year so Legacy can combine payroll, business, rental and investment income into a forecast.</Empty></Card>;
           }
           if (!r) {
-            return <Card><Empty title="No forecast yet" action={<button className="btn-primary" onClick={recompute} disabled={run.isPending}>Run forecast</button>}>
-              Run a forecast to see consolidated income and tax for {d.year}.</Empty></Card>;
+            return <>{filedCard}<Card><Empty title="No forecast yet" action={<button className="btn-primary" onClick={recompute} disabled={run.isPending}>Run forecast</button>}>
+              Run a forecast to see consolidated income and tax for {d.year}.</Empty></Card></>;
           }
           const fed = r.federal;
           const nj = r.nj;
@@ -172,6 +187,7 @@ export default function EarningsOverview() {
           const hist = d.history.filter((h) => h.total_tax !== null || n(h.payroll_gross) > 0);
           return (
             <>
+              {filedCard}
               {r.stale && <Notice tone="warning">New paychecks, books or tax forms arrived after this forecast was calculated ({relative(r.created_at)}). Recompute to include them.</Notice>}
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
                 <StatusBadge status={r.status} /> {humanize(r.kind)} calculated {date(r.created_at)} ·
@@ -289,8 +305,8 @@ export default function EarningsOverview() {
                           <td>{h.run_id ? <Link className="link" to={path(`tax/runs/${h.run_id}`)}>{h.year}</Link> : h.year}</td>
                           <td className="text-right"><Money value={h.agi} /></td><td className="text-right"><Money value={h.federal_tax} /></td><td className="text-right"><Money value={h.nj_tax} /></td>
                           <td className="num text-right">{h.effective_rate ? pct(h.effective_rate) : '—'}</td>
-                          <td className="text-right">{h.run_id ? <Money value={n(h.refund) - n(h.balance_due)} /> : '—'}</td>
-                          <td>{h.status ? <StatusBadge status={h.status} /> : <span className="text-xs text-muted">No calculation</span>}</td>
+                          <td className="text-right">{h.run_id || h.filed ? <Money value={n(h.refund) - n(h.balance_due)} /> : '—'}</td>
+                          <td>{h.status ? <StatusBadge status={h.status === 'filed' ? 'completed' : h.status} label={h.status === 'filed' ? (h.nj_filed ? 'Filed' : 'Filed (federal)') : undefined} /> : <span className="text-xs text-muted">No calculation</span>}</td>
                         </tr>
                       ))}</tbody>
                     </table>

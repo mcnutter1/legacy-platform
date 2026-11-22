@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\AccessContext;
 use App\Support\Dec;
 use Illuminate\Support\Facades\DB;
 
@@ -13,8 +14,13 @@ use Illuminate\Support\Facades\DB;
 final class DebtInterest
 {
     /** @return array{ytd: string, ytd_as_of: ?string, ytd_source: string, projected: string, method: string, note: ?string} */
-    public static function forYear(object $l, int $year): array
+    public static function forYear(object $l, int $year, ?AccessContext $ctx = null): array
     {
+        if ($f1098 = self::form1098($l, $year, $ctx)) {
+            $amt = Dec::round(Dec::norm((string) ($f1098['box1'] ?? '0')), 2);
+
+            return ['ytd' => $amt, 'ytd_as_of' => "{$year}-12-31", 'ytd_source' => 'form_1098', 'projected' => $amt, 'method' => 'actual', 'note' => null];
+        }
         $pays = DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->whereBetween('paid_on', ["{$year}-01-01", "{$year}-12-31"]);
         $paid = Dec::norm((string) ((clone $pays)->sum('interest') ?: '0'));
         $lastPaid = Dec::cmp($paid, '0') > 0 ? (clone $pays)->max('paid_on') : null;
@@ -53,6 +59,23 @@ final class DebtInterest
         }
 
         return $out(Dec::div($ytd, (string) round($elapsed / $daysInYear, 6)), 'ytd_pace', "Interest paid through {$asOf}, continued at the same pace to year end.");
+    }
+
+    /** Boxes of an approved Form 1098 for the year that names this debt (boxes.liability_id). */
+    private static function form1098(object $l, int $year, ?AccessContext $ctx): ?array
+    {
+        if (! $ctx || ! $ctx->canAny('tax')) {
+            return null;
+        }
+        foreach ($ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('form', '1098')->where('tax_year', $year)->where('status', 'approved')
+            ->whereNull('archived_at')->get(['boxes']) as $d) {
+            $b = json_decode((string) $d->boxes, true) ?: [];
+            if (($b['liability_id'] ?? null) === $l->id) {
+                return $b;
+            }
+        }
+
+        return null;
     }
 
     /** Where this debt's interest lands on the return, as the tax forecast treats it. */

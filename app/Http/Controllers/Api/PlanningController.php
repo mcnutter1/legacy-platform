@@ -121,13 +121,13 @@ class PlanningController extends ApiController
         $props = $ctx->canAny('real_estate') ? $ctx->constrain(DB::table('properties'), 'real_estate', 'read')
             ->whereIn('id', $debts->where('collateral_type', 'property')->pluck('collateral_id')->filter())->get(['id', 'name', 'kind'])->keyBy('id') : collect();
 
-        return $this->ok(['year' => $year, 'debts' => $debts->map(function ($l) use ($year, $props) {
+        return $this->ok(['year' => $year, 'debts' => $debts->map(function ($l) use ($year, $props, $ctx) {
             $collateral = $l->collateral_type === 'property' ? ($props[$l->collateral_id] ?? null) : null;
 
             return ['id' => $l->id, 'name' => $l->name, 'kind' => $l->kind, 'lender' => $l->lender, 'current_balance' => $l->current_balance, 'interest_rate' => $l->interest_rate,
                 'deductible_interest_kind' => $l->deductible_interest_kind, 'interest_ytd' => $l->interest_ytd, 'interest_ytd_as_of' => $l->interest_ytd_as_of,
                 'edit_version' => $l->edit_version, 'collateral' => $collateral ? ['id' => $collateral->id, 'name' => $collateral->name] : null,
-                'treatment' => \App\Services\DebtInterest::treatment($l, $collateral)] + \App\Services\DebtInterest::forYear($l, $year);
+                'treatment' => \App\Services\DebtInterest::treatment($l, $collateral)] + \App\Services\DebtInterest::forYear($l, $year, $ctx);
         })->values()]);
     }
 

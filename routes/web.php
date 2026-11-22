@@ -183,6 +183,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/tax/runs/{run}/review', [TaxController::class, 'review']);
         Route::post('/tax/runs/{run}/reconcile', [TaxController::class, 'reconcile']);
         Route::post('/tax/strategies/{strategy}/decision', [TaxController::class, 'decideStrategy']);
+        Route::post('/tax/documents/{document}/approve', [TaxController::class, 'approveDocument']);
         Route::get('/tax/packs', [TaxController::class, 'packs']);
         Route::post('/tax/packs/{pack}/approve', [TaxController::class, 'approvePack']);
 

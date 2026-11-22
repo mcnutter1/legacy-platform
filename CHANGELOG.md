@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — prior-year returns and forms
+
+### Implemented
+- Tax forms entered by hand can be approved (`POST /tax/documents/{id}/approve`, Forms tab); key boxes are required.
+- An approved Form 1098 that names a debt (`boxes.liability_id`) is that year's actual mortgage interest.
+- A return as filed is recorded as tax input `filed_return` (one per jurisdiction). It supplies next year's prior-year
+  tax and AGI for safe harbor, and shows as "Filed" in Earnings › Overview history.
+- Rates (`r` fields, e.g. debt interest rate) are typed and shown as percentages and stored as decimals; values above
+  1 are rejected. Existing rates typed as percentages are converted.
+
 ## Unreleased — debt interest year to date
 
 ### Implemented

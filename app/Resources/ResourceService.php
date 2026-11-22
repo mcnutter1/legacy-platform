@@ -425,6 +425,9 @@ final class ResourceService
             if ($type === 'f' && $value !== null && (Dec::cmp($data[$name], '0') < 0 || Dec::cmp($data[$name], '1') > 0)) {
                 throw new ApiError('validation_failed', 'Fractions must be between 0 and 1.', 422, [$name => ['between 0 and 1']]);
             }
+            if ($type === 'r' && $value !== null && Dec::cmp(Dec::abs($data[$name]), '1') > 0) {
+                throw new ApiError('validation_failed', 'Rates are stored as decimals (6.5% is 0.065).', 422, [$name => ['must be a decimal rate, e.g. 0.065 for 6.5%']]);
+            }
         }
 
         return $data;

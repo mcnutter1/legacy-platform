@@ -37,6 +37,7 @@ final class EarningsOverviewService
             'monthly' => $monthly,
             'paid' => $paid,
             'history' => $this->history($units),
+            'filed' => (object) \App\Services\Tax\TaxInputBuilder::filedReturns($this->ctx, $year),
         ];
     }
 
@@ -238,7 +239,19 @@ final class EarningsOverviewService
             $payroll = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('status', 'approved')->whereNull('archived_at')
                 ->whereBetween('pay_date', ["{$y}-01-01", "{$y}-12-31"])->sum('gross');
             $s = $run ? (json_decode((string) $run->summary, true) ?: []) : [];
-            $out[] = ['year' => (int) $y, 'run_id' => $run->id ?? null, 'status' => $run->status ?? null, 'kind' => $run->kind ?? null,
+            // A return as filed outranks any calculation for that year.
+            $filed = \App\Services\Tax\TaxInputBuilder::filedReturns($this->ctx, (int) $y);
+            if (isset($filed['US'])) {
+                $f = $filed['US'];
+                $nj = $filed['NJ'] ?? null;
+                $s = ['federal' => ['agi' => $f['agi'] ?? null, 'total_tax' => $f['total_tax'] ?? null,
+                    'effective_rate' => isset($f['agi'], $f['total_tax']) && Dec::cmp($f['agi'], '0') > 0 ? Dec::round(Dec::div($f['total_tax'], $f['agi'], 6), 4) : null],
+                    'nj' => $nj ? ['total_tax' => $nj['total_tax'] ?? null] : ($s['nj'] ?? null),
+                    'combined' => ['total_tax' => Dec::add($f['total_tax'] ?? '0', $nj['total_tax'] ?? ($nj ? '0' : ($s['nj']['total_tax'] ?? '0'))),
+                        'balance_due' => Dec::add($f['balance_due'] ?? '0', $nj['balance_due'] ?? '0'), 'refund' => Dec::add($f['refund'] ?? '0', $nj['refund'] ?? '0')]];
+            }
+            $out[] = ['year' => (int) $y, 'run_id' => $run->id ?? null, 'status' => isset($filed['US']) ? 'filed' : ($run->status ?? null), 'kind' => $run->kind ?? null,
+                'filed' => isset($filed['US']), 'nj_filed' => isset($filed['NJ']),
                 'agi' => isset($s['federal']['agi']) ? Dec::round(Dec::norm($s['federal']['agi']), 2) : null,
                 'total_tax' => isset($s['combined']['total_tax']) ? Dec::round(Dec::norm($s['combined']['total_tax']), 2) : null,
                 'federal_tax' => isset($s['federal']['total_tax']) ? Dec::round(Dec::norm($s['federal']['total_tax']), 2) : null,

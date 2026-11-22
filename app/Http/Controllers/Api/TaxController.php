@@ -204,6 +204,35 @@ class TaxController extends ApiController
             'note' => 'Installments meet the lower of 90% current-year or 100/110% prior-year tax (federal) and NJ safe harbors, net of projected withholding.']);
     }
 
+    /** A form entered or corrected by hand feeds calculations only after someone approves its boxes. */
+    public function approveDocument(string $document): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $d = $ctx->constrain(DB::table('tax_documents'), 'tax', 'write', 'tax_year')->where('id', $document)->whereNull('archived_at')->first();
+        if (! $d) {
+            throw ApiError::notFound();
+        }
+        if ($d->status === 'approved') {
+            throw ApiError::conflict('This form is already approved.');
+        }
+        $boxes = json_decode((string) $d->boxes, true) ?: [];
+        $required = match ($d->form) {
+            'W-2', 'W-2c' => ['box1', 'box2'],
+            '1099-DIV' => ['box1a'],
+            '1099-INT', '1098', '1099-R', '1099-G' => ['box1'],
+            '1099-B' => ['transactions'],
+            default => [],
+        };
+        $missing = array_values(array_filter($required, fn ($k) => ! isset($boxes[$k]) || $boxes[$k] === ''));
+        if ($missing) {
+            throw new ApiError('validation_failed', 'Fill in '.implode(', ', $missing).' before approving.', 422, ['boxes' => $missing]);
+        }
+        DB::table('tax_documents')->where('id', $d->id)->update(['status' => 'approved', 'updated_by' => $ctx->user->id, 'updated_at' => now(), 'edit_version' => $d->edit_version + 1]);
+        Audit::log('tax_document.approved', 'tax_document', $d->id, ['form' => $d->form, 'tax_year' => $d->tax_year], scopeId: $d->scope_id);
+
+        return $this->ok(['status' => 'approved']);
+    }
+
     public function packs(): JsonResponse
     {
         return $this->ok(DB::table('tax_rule_packs')->orderByDesc('tax_year')->orderBy('jurisdiction')->get()->map(fn ($p) => ['summary' => json_decode((string) $p->summary, true)] + (array) $p));

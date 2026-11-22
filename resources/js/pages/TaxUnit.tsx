@@ -10,6 +10,40 @@ import { date, humanize } from '../lib/format';
 
 interface Estimates { run_id: string; run_status: string; plan: { jurisdiction: string; due_on: string; installment: number; amount: string }[]; note: string }
 
+const KEY_BOX: Record<string, [string, string]> = { 'W-2': ['box1', 'Wages'], 'W-2c': ['box1', 'Wages'], '1099-DIV': ['box1a', 'Dividends'], '1099-INT': ['box1', 'Interest'],
+  '1098': ['box1', 'Mortgage interest'], '1099-R': ['box1', 'Distribution'], 'K-1-1065': ['ordinary', 'Ordinary income'], 'K-1-1120S': ['ordinary', 'Ordinary income'] };
+
+function FormsList({ year }: { year: number }) {
+  const forms = useResourceList('tax_documents', { filter: { tax_year: String(year) }, limit: 100 });
+  const approve = useCommand<{ id: string }>((b) => `tax/documents/${b.id}/approve`);
+  const rows = forms.data?.data ?? [];
+  if (!rows.length) return null;
+  const gain = (b: Record<string, unknown>) => ((b.transactions as { proceeds?: string; basis?: string }[] | undefined) ?? []).reduce((s, t) => s + Number(t.proceeds ?? 0) - Number(t.basis ?? 0), 0);
+  return (
+    <Card title={`${year} forms`} subtitle="Approved forms feed the calculation; drafts are ignored until approved." pad={false}>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead><tr><th>Form</th><th>From</th><th className="text-right">Key amount</th><th>Status</th><th><span className="sr-only">Action</span></th></tr></thead>
+          <tbody>{rows.map((d) => {
+            const b = (d.boxes ?? {}) as Record<string, unknown>;
+            const k = KEY_BOX[String(d.form)];
+            return (
+              <tr key={d.id}>
+                <td>{String(d.form)}</td>
+                <td>{String(d.payer ?? '')}{d.person_id ? <span className="block text-xs text-muted"><RefLabel type="persons" id={d.person_id as string} /></span> : null}</td>
+                <td className="text-right">{d.form === '1099-B' ? <><Money value={gain(b)} cents /><span className="block text-xs text-muted">net gain</span></> : k ? <><Money value={b[k[0]] as string} cents /><span className="block text-xs text-muted">{k[1]}</span></> : '—'}</td>
+                <td><StatusBadge status={String(d.status)} /></td>
+                <td>{d.status !== 'approved' && <button className="btn-secondary btn-sm" disabled={approve.isPending} onClick={() => approve.mutate({ id: d.id }, { onSuccess: () => void forms.refetch() })}>Approve</button>}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      <div className="px-5 pb-3"><FormError error={approve.error} /></div>
+    </Card>
+  );
+}
+
 const WHAT_IF: { key: string; label: string; path: string[] }[] = [
   { key: 'hsa', label: 'HSA contributions', path: ['adjustments', 'hsa'] },
   { key: 'ira', label: 'Deductible IRA contribution', path: ['adjustments', 'ira_deductible'] },
@@ -66,7 +100,7 @@ export default function TaxUnit() {
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'runs', label: 'Runs' }, { id: 'documents', label: 'Forms' }, { id: 'inputs', label: 'Other inputs' },
             { id: 'whatif', label: 'What-if' }, { id: 'strategies', label: 'Strategies' }, { id: 'estimates', label: 'Estimated payments' }, { id: 'carry', label: 'Carryforwards' }, { id: 'dependents', label: 'Dependents' }]} />
           {tab === 'runs' && <ResourceSection type="tax_runs" filter={{ tax_unit_id: unit }} onOpen={(r) => nav(path(`tax/runs/${r.id}`))} />}
-          {tab === 'documents' && <ResourceSection type="tax_documents" filter={{ tax_year: String(t.tax_year) }} defaults={{ tax_year: t.tax_year }} description="Only approved forms feed the calculation. A corrected form (e.g. W-2c) supersedes the original." />}
+          {tab === 'documents' && <div className="space-y-6"><FormsList year={Number(t.tax_year)} /><ResourceSection type="tax_documents" filter={{ tax_year: String(t.tax_year) }} defaults={{ tax_year: t.tax_year }} description="Only approved forms feed the calculation. A corrected form (e.g. W-2c) supersedes the original." /></div>}
           {tab === 'inputs' && <ResourceSection type="tax_inputs" filter={{ tax_unit_id: unit }} defaults={{ tax_unit_id: unit }} hidden={['tax_unit_id']} description="Deductions, credits, prior-year figures and other facts not on a form." />}
           {tab === 'dependents' && <ResourceSection type="tax_unit_dependents" filter={{ tax_unit_id: unit }} defaults={{ tax_unit_id: unit }} hidden={['tax_unit_id']} />}
           {tab === 'carry' && <ResourceSection type="tax_carryforwards" filter={{ tax_unit_id: unit }} defaults={{ tax_unit_id: unit }} hidden={['tax_unit_id']} />}

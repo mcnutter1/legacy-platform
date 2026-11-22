@@ -17,13 +17,17 @@ const TREATMENT: Record<string, string> = { schedule_a: 'Schedule A · mortgage 
 
 function InterestCard() {
   const { path } = useWorkspace();
-  const year = new Date().getFullYear();
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(thisYear);
   const q = useWsQuery<{ year: number; debts: InterestRow[] }>(['debt-interest', year], 'debts/interest', { query: { year } });
   const save = useSaveResource('liabilities');
   const [edit, setEdit] = useState<{ id: string; amount: string; asOf: string } | null>(null);
   return (
     <Card title={`Interest paid in ${year}`} subtitle="Year-to-date interest from your statements (or recorded payments) and the full-year amount the tax forecast uses."
-      actions={<Link className="btn-secondary btn-sm" to={path('earnings')}>Tax overview</Link>}>
+      actions={<>
+        <label className="field"><span className="sr-only">Year</span><select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+        <Link className="btn-secondary btn-sm" to={path('earnings')}>Tax overview</Link>
+      </>}>
       <Query q={q}>
         {(d) => {
           const sum = (t: string) => d.debts.filter((r) => r.treatment === t).reduce((s, r) => s + Number(r.projected), 0);
@@ -47,7 +51,7 @@ function InterestCard() {
                               <button type="button" className="btn-ghost btn-sm" onClick={() => setEdit(null)}>Cancel</button>
                             </form>
                           ) : r.ytd_source === 'none' ? <span className="text-muted">Not entered</span> : (
-                            <><Money value={r.ytd} cents /><span className="block text-xs text-muted">{r.ytd_source === 'statement' ? 'statement' : 'payments'} through {date(r.ytd_as_of)}</span></>
+                            <><Money value={r.ytd} cents /><span className="block text-xs text-muted">{r.ytd_source === 'form_1098' ? 'Form 1098' : r.ytd_source === 'statement' ? 'statement' : 'payments'} through {date(r.ytd_as_of)}</span></>
                           )}
                         </td>
                         <td className="text-right"><Money value={r.projected} cents />{r.method !== 'actual' && r.method !== 'none' && <span className="block text-xs text-muted">{humanize(r.method === 'ytd_plus_rate' ? 'YTD + rate' : r.method === 'ytd_pace' ? 'YTD pace' : 'balance × rate')}</span>}</td>

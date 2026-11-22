@@ -3913,6 +3913,43 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/tax/documents/{document}/approve": {
+            "post": {
+                "operationId": "post_workspaces_workspace_tax_documents_document_approve",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "document",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/tax/packs": {
             "get": {
                 "operationId": "get_workspaces_workspace_tax_packs",

@@ -10,6 +10,9 @@ import { useQuery } from '@tanstack/react-query';
 
 const MONEY = new Set(['m']);
 const DECIMAL = new Set(['q', 'p', 'r', 'f', 'pct']);
+// Rates are stored as fractions (0.065) but typed and shown as percentages (6.5).
+const toPercent = (v: unknown) => String(Number((Number(v) * 100).toFixed(6)));
+const fromPercent = (v: unknown) => String(Number((Number(v) / 100).toFixed(8)));
 
 export function useScopes(domain?: string, action = 'write') {
   const q = useWsQuery<AccessOverview>(['access'], 'access', { staleTime: 60_000 });
@@ -40,6 +43,7 @@ export function CellValue({ field, record }: { field: FieldMeta; record: AnyReco
   }
   if (MONEY.has(field.type)) return <span className="num">{money(String(v), { cents: true })}</span>;
   if (field.type === 'f') return <span className="num">{(Number(v) * 100).toFixed(2)}%</span>;
+  if (field.type === 'r') return <span className="num">{toPercent(v)}%</span>;
   if (DECIMAL.has(field.type)) return <span className="num">{num(String(v), 6)}</span>;
   if (field.type === 'd') return <span className="num">{date(String(v))}</span>;
   if (field.type === 'dt') return <span>{date(String(v))}</span>;
@@ -101,7 +105,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
     const init: Record<string, unknown> = { ...defaults };
     for (const f of meta.fields) {
       const v = record?.[f.name as keyof AnyRecord];
-      if (v !== undefined) init[f.name] = f.type === 'j' && v !== null ? JSON.stringify(v, null, 2) : v;
+      if (v !== undefined) init[f.name] = f.type === 'j' && v !== null ? JSON.stringify(v, null, 2) : f.type === 'r' && v !== null && v !== '' ? toPercent(v) : v;
     }
     if (!record && !meta.unscoped && scopes.length === 1) init.scope_id = scopes[0]?.id;
     return init;
@@ -123,7 +127,8 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
         try { v = JSON.parse(v); } catch { setJsonErr(`${humanize(f.name)} must be valid JSON.`); return; }
       }
       if ((f.type === 'i' || f.type === 'y') && v !== null && v !== '') v = Number(v);
-      if (record && JSON.stringify(v) === JSON.stringify(record[f.name as keyof AnyRecord])) continue;
+      if (f.type === 'r' && v !== null && v !== '') v = fromPercent(v);
+      if (record && (JSON.stringify(v) === JSON.stringify(record[f.name as keyof AnyRecord]) || (f.type === 'r' && v !== null && Number(v) === Number(record[f.name as keyof AnyRecord])))) continue;
       data[f.name] = v;
     }
     for (const [k, v] of Object.entries(defaults)) if (!(k in data) && !record) data[k] = v;
@@ -146,7 +151,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
         {editable.map((f) => {
           const v = vals[f.name];
           const required = f.required || (!!f.required_without && !vals[f.required_without]);
-          const label = `${humanize(f.name.replace(/_id$/, ''))}${required ? ' *' : ''}`;
+          const label = `${humanize(f.name.replace(/_id$/, ''))}${f.type === 'r' ? ' (%)' : ''}${required ? ' *' : ''}`;
           const err = fieldErrors[f.name]?.[0];
           const wide = f.type === 'j' || f.type === 't';
           if (f.derived_from && vals[f.derived_from]) {

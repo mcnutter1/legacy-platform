@@ -58,6 +58,13 @@ labeled **estimate**. Editing a pack changes its hash and requires re-approval.
 | Assessed land/improvements/total, property class, prior-year levy (`LAST_YR_TX`), deed book/page/date, sale price | NJ MOD-IV tax list via NJOGIS statewide parcels (public ArcGIS service); refreshed on lookup |
 | Quarterly due dates Feb 1 / May 1 / Aug 1 / Nov 1, 10-day grace | N.J.S.A. 54:4-66, 54:4-67 |
 | Projected installments = prior-year levy ÷ 4 (status `projected`, source `estimate`) | NJ preliminary bills are half the prior year (N.J.S.A. 54:4-66); final bills differ — replace with bill amounts |
+| Billed amounts, balances, interest due and payments (source `tax_portal`) | Municipal Edmunds GovTech WIPP tax account (public), read daily when a property links its "View taxes" page |
+
+Portal payments carry no quarter: each is matched to a consecutive run of paid quarters whose total it covers (up
+to 25% over, the excess being late interest). The expense is dated when the payment posted — a cash-basis taxpayer
+deducts real-estate tax in the year paid (Treas. Reg. §1.164-1(a)), so a late Q4 paid in January lands in the next
+year. Delinquent interest (N.J.S.A. 54:5-32) is personal interest and is **not** added to the deductible tax. Quarters
+older than the portal's payment history use the due date as the paid date.
 
 Only **paid** installments become `property_expenses` (category `property_tax`), which is what the engine reads for
 Schedule A real-estate tax, the NJ property-tax deduction/credit and Schedule E. For a closed year, projections never

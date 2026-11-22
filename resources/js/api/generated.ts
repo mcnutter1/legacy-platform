@@ -1216,6 +1216,10 @@ export interface Properties {
   records_source?: string | null;
   records_refreshed_at?: string | null;
   address_verified_at?: string | null;
+  tax_portal_url?: string | null;
+  tax_portal_synced_at?: string | null;
+  tax_portal_status?: string | null;
+  tax_portal_error?: string | null;
 }
 
 export interface PropertyLookups {

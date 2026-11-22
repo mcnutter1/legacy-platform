@@ -519,9 +519,11 @@ final class Registry
                     'lot_acres' => 'pct', 'assessed_land' => 'm', 'assessed_improvement' => 'm', 'assessed_total' => 'm', 'annual_property_tax' => 'm',
                     'deed_book' => 's', 'deed_page' => 's', 'deed_date' => 'd', 'last_sale_price' => 'm', 'records_source' => '~s',
                     'records_refreshed_at' => '~dt', 'address_verified_at' => '~dt',
+                    'tax_portal_url' => 's', 'tax_portal_synced_at' => '~dt', 'tax_portal_status' => '~s', 'tax_portal_error' => '~s',
                 ],
                 'list' => ['name', 'kind', 'city', 'state', 'block', 'lot', 'acquired_on', 'purchase_price', 'status'],
                 'search' => ['name', 'city', 'block', 'parcel_pin'],
+                'patterns' => ['tax_portal_url' => '/^https:\/\/wipp\.edmundsgovtech\.cloud\/view\/wippTaxes\/\d{1,12}\/?\?wippId=\d{1,8}$/'],
                 'sensitive' => ['address_line' => 'identity', 'normalized_address' => 'identity', 'latitude' => 'identity', 'longitude' => 'identity'],
             ],
             'property_lookups' => [

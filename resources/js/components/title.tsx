@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
-import { useWsQuery, useResourceList } from '../api/hooks';
+import { useWsQuery, useResourceList, useSaveResource } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui';
@@ -124,6 +124,53 @@ function TitleDialog({ t, type, id, onClose }: { t: Title; type: string; id: str
   );
 }
 
+interface PortalResult { installments: number; newly_paid: number; payment_dates_matched: number; interest_paid: string; overdue: { year: number; quarter: number; due_on: string; balance: string; interest: string }[] }
+
+/** Link to the town's online tax account; refreshed daily and on demand. */
+function TaxPortalCard({ property }: { property: AnyRecord }) {
+  const { id: wsId } = useWorkspace();
+  const qc = useQueryClient();
+  const save = useSaveResource('properties');
+  const [url, setUrl] = useState(String(property.tax_portal_url ?? ''));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [res, setRes] = useState<PortalResult | null>(null);
+  const refresh = async () => {
+    setErr(null); setBusy(true);
+    try {
+      const r = await api<{ data: PortalResult }>(ws(wsId, `properties/${property.id}/tax-portal/sync`), { body: {} });
+      setRes(r.data);
+      await qc.invalidateQueries({ queryKey: [wsId] });
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  const linked = !!property.tax_portal_url;
+  return (
+    <Card title="Municipal tax portal" subtitle="Link the town's online tax account (Edmunds GovTech WIPP) to bring in bills, balances and payments automatically every morning.">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: property.id, version: property.edit_version as number, data: { tax_portal_url: url.trim() || null } }); }}>
+        <label className="field min-w-[20rem] flex-1"><span>“View taxes” link</span>
+          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://wipp.edmundsgovtech.cloud/view/wippTaxes/…?wippId=…" /></label>
+        <button className="btn-secondary" disabled={save.isPending || url.trim() === String(property.tax_portal_url ?? '')}>Save link</button>
+        {linked && <button type="button" className="btn-primary" disabled={busy} onClick={refresh}>{busy ? 'Refreshing…' : 'Refresh now'}</button>}
+      </form>
+      <FormError error={save.error ?? err} />
+      {linked && (
+        <p className="mt-3 text-sm text-muted">
+          {property.tax_portal_synced_at ? <>Last refreshed {date(property.tax_portal_synced_at as string)}.</> : 'Not refreshed yet.'}
+          {property.tax_portal_status === 'error' && <span className="text-negative"> Last attempt failed: {String(property.tax_portal_error ?? '')}</span>}
+        </p>
+      )}
+      {res && (
+        <div className="mt-3 space-y-2">
+          {res.overdue.map((o) => (
+            <Notice key={`${o.year}${o.quarter}`} tone="danger">{o.year} Q{o.quarter} (due {date(o.due_on)}) is unpaid: <Money value={o.balance} cents /> plus <Money value={o.interest} cents /> interest so far.</Notice>
+          ))}
+          <p className="text-sm">{res.installments} bills read · {res.newly_paid} newly marked paid ({res.payment_dates_matched} with the actual payment date){Number(res.interest_paid) > 0 && <> · <Money value={res.interest_paid} cents /> late interest paid (not deductible)</>}.</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 /** Assessment/levy history and NJ quarterly installments; paying posts a property-tax expense. */
 export function PropertyTaxesPanel({ property }: { property: AnyRecord }) {
   const { id: wsId } = useWorkspace();
@@ -138,6 +185,7 @@ export function PropertyTaxesPanel({ property }: { property: AnyRecord }) {
   };
   return (
     <div className="space-y-6">
+      <TaxPortalCard property={property} />
       <Card title="Property tax installments" subtitle="New Jersey quarters are due Feb 1, May 1, Aug 1 and Nov 1 (10-day grace). Projected amounts come from last year’s levy until you enter your bill."
         actions={<button className="btn-secondary btn-sm" onClick={project}>Project {year}</button>} pad={false}>
         <Query q={inst}>

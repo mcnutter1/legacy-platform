@@ -12,6 +12,7 @@ $beat(Schedule::command('legacy:work interactive')->everyMinute()->withoutOverla
 $beat(Schedule::command('legacy:work bulk')->everyMinute()->withoutOverlapping(4)->runInBackground(), 'work:bulk');
 $beat(Schedule::command('legacy:tick outbox')->everyMinute()->withoutOverlapping(2), 'tick:outbox');
 $beat(Schedule::command('legacy:tick notify')->everyTwoMinutes()->withoutOverlapping(3), 'tick:notify');
+$beat(Schedule::command('legacy:tick property_taxes')->dailyAt('06:00')->timezone('America/New_York')->withoutOverlapping(30), 'tick:property_taxes');
 $beat(Schedule::command('legacy:tick alerts')->dailyAt('06:15')->timezone('America/New_York')->withoutOverlapping(30), 'tick:alerts');
 $beat(Schedule::command('legacy:tick prune')->dailyAt('03:40')->withoutOverlapping(30), 'tick:prune');
 $beat(Schedule::command('legacy:tick integrations')->everyFifteenMinutes()->withoutOverlapping(30), 'tick:integrations');

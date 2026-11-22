@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\File;
 
 class MaintenanceCommand extends Command
 {
-    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations}';
+    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes}';
 
     protected $description = 'Run one bounded maintenance task (outbox dispatch, email delivery, due-date alerts, pruning, scheduled integration syncs)';
 
@@ -28,6 +28,7 @@ class MaintenanceCommand extends Command
             'alerts' => $alerts->run(),
             'prune' => $this->prune(),
             'integrations' => $this->integrations(),
+            'property_taxes' => $this->propertyTaxes(),
             default => ['error' => 'unknown task'],
         };
         if (array_filter($res, fn ($v) => is_int($v) && $v > 0)) {
@@ -35,6 +36,38 @@ class MaintenanceCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** Refresh every property linked to a municipal tax portal, as the member who set it up. */
+    private function propertyTaxes(): array
+    {
+        $ok = 0;
+        $failed = 0;
+        foreach (DB::table('properties')->whereNotNull('tax_portal_url')->whereNotNull('tax_portal_membership_id')->whereNull('archived_at')->where('status', 'owned')->get() as $p) {
+            $m = Membership::where('workspace_id', $p->workspace_id)->find($p->tax_portal_membership_id);
+            $u = $m ? User::find($m->user_id) : null;
+            if (! $m || ! $u || ! $m->isActive() || $u->disabled_at) {
+                $failed++;
+
+                continue;
+            }
+            $ctx = new AccessContext($u, Workspace::findOrFail($p->workspace_id), $m);
+            app()->instance(AccessContext::class, $ctx);
+            try {
+                if (! $ctx->can('real_estate', 'write', $p->scope_id)) {
+                    throw new \RuntimeException('no longer permitted');
+                }
+                (new \App\Services\RealEstate\PropertyTaxService($ctx))->syncPortal($p);
+                $ok++;
+            } catch (\Throwable $e) {
+                report($e);
+                $failed++;
+            } finally {
+                app()->forgetInstance(AccessContext::class);
+            }
+        }
+
+        return ['property_tax_portals_synced' => $ok, 'property_tax_portals_failed' => $failed];
     }
 
     private function integrations(): array

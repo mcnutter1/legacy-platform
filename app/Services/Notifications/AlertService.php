@@ -69,6 +69,11 @@ final class AlertService
             foreach (DB::table('property_tax_installments')->where('workspace_id', $ws->id)->whereIn('status', ['projected', 'billed'])->whereBetween('due_on', [$today, $soon(14)])->whereNull('archived_at')->get() as $i) {
                 $send('real_estate', $i->scope_id, 'property_tax_due', "Property tax Q{$i->quarter} {$i->tax_year} due {$i->due_on}", "/real-estate/{$i->property_id}", "ptax:{$i->id}", $i->due_on, 'high');
             }
+            // Bills the municipal tax portal still shows open after the 10-day grace period are accruing interest.
+            foreach (DB::table('property_tax_installments')->where('workspace_id', $ws->id)->where('status', 'billed')->where('source', 'tax_portal')
+                ->whereBetween('due_on', [now()->subDays(120)->toDateString(), now()->subDays(10)->toDateString()])->whereNull('archived_at')->get() as $i) {
+                $send('real_estate', $i->scope_id, 'property_tax_overdue', "Property tax Q{$i->quarter} {$i->tax_year} is past due and accruing interest", "/real-estate/{$i->property_id}", "ptaxlate:{$i->id}", $i->due_on, 'high');
+            }
             $stats[$ws->id] = $count;
         }
         // Expire break-glass grants.

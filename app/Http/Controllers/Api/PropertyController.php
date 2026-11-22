@@ -77,6 +77,22 @@ class PropertyController extends ApiController
         ]);
     }
 
+    /** Pull bills, balances and payments from the property's municipal tax portal now. */
+    public function syncTaxPortal(string $property): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $key = 'tax-portal:'.$ctx->user->id;
+        if (RateLimiter::tooManyAttempts($key, 6)) {
+            throw new ApiError('rate_limited', 'Too many refreshes. Try again in a minute.', 429);
+        }
+        RateLimiter::hit($key, 60);
+        $row = (new ResourceService($ctx))->find('properties', $property, 'write');
+        // The scheduled refresh runs as the member who last refreshed it by hand.
+        DB::table('properties')->where('id', $row->id)->update(['tax_portal_membership_id' => $ctx->membership->id]);
+
+        return $this->ok((new PropertyTaxService($ctx))->syncPortal($row));
+    }
+
     public function payTaxInstallment(Request $r, string $installment): JsonResponse
     {
         $d = $this->validated($r, ['paid_on' => 'required|date_format:Y-m-d', 'amount' => 'required|string|max:24']);

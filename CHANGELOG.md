@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — municipal tax portal collector
+
+### Implemented
+- Properties can link the town's Edmunds GovTech WIPP "View taxes" page. A daily 06:00 ET task (and "Refresh now")
+  reads the public tax account: quarterly bills become installments, quarters shown as paid become paid installments
+  with a property-tax expense dated when the payment posted (payments are matched to quarters by amount and expected
+  late interest), assessments and the latest full-year levy are updated, and past-due quarters raise a daily alert.
+- Outbound host: `api.edmundsgovtech.cloud` (public data, identified user agent, once a day per property).
+
+### Not verified
+- Payment-to-quarter matching is heuristic when one payment covers several quarters; quarters older than the
+  portal's payment history use the due date.
+
 ## Unreleased — deductible spending from Monarch
 
 ### Implemented

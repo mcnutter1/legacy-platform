@@ -475,7 +475,7 @@ final class Registry
             ],
             'deductible_items' => [
                 'domain' => 'tax', 'label' => 'Deductible spending', 'readonly' => true, 'year' => 'tax_year', 'order' => ['posted_on', 'desc'],
-                'fields' => ['tax_year' => '~y', 'bucket' => '~s', 'status' => '~s', 'posted_on' => '~d', 'amount' => '~m', 'merchant' => '~s', 'description' => '~s',
+                'fields' => ['tax_year' => '~y', 'bucket' => '~s', 'status' => '~s', 'posted_on' => '~d', 'amount' => '~m', 'amount_override' => '~m', 'merchant' => '~s', 'description' => '~s',
                     'source_category' => '~s', 'account_id' => '~s', 'notes' => '~t'],
                 'list' => ['posted_on', 'bucket', 'merchant', 'amount', 'status'],
             ],

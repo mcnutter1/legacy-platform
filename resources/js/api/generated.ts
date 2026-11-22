@@ -1084,6 +1084,7 @@ export interface DeductibleItems {
   status?: string | null;
   posted_on?: ISODate | null;
   amount?: Decimal | null;
+  amount_override?: Decimal | null;
   merchant?: string | null;
   description?: string | null;
   source_category?: string | null;

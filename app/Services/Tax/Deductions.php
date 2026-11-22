@@ -130,7 +130,7 @@ final class Deductions
         }
         $out = [];
         foreach ($ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->where('status', 'included')->whereNull('archived_at')
-            ->selectRaw('bucket, SUM(amount) as total, COUNT(*) as n')->groupBy('bucket')->get() as $r) {
+            ->selectRaw('bucket, SUM(COALESCE(amount_override, amount)) as total, COUNT(*) as n')->groupBy('bucket')->get() as $r) {
             $out[$r->bucket] = ['amount' => Dec::round(Dec::norm((string) $r->total), 2), 'count' => (int) $r->n];
         }
 
@@ -141,7 +141,9 @@ final class Deductions
     public static function summary(AccessContext $ctx, int $year, ?string $unitId = null): array
     {
         $items = $ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->whereNull('archived_at')
-            ->orderByDesc('posted_on')->get(['id', 'bucket', 'bucket_source', 'status', 'posted_on', 'amount', 'merchant', 'description', 'source_category', 'account_id', 'notes']);
+            ->orderByDesc('posted_on')->get(['id', 'bucket', 'bucket_source', 'status', 'posted_on', 'amount', 'amount_override', 'merchant', 'description', 'source_category',
+                'account_id', 'notes', 'external_id', 'edit_version'])
+            ->each(fn ($r) => $r->effective = Dec::norm((string) ($r->amount_override ?? $r->amount)));
         $accounts = DB::table('accounts')->whereIn('id', $items->pluck('account_id')->filter()->unique())->pluck('name', 'id');
         $kv = $unitId ? DB::table('tax_inputs')->where('tax_unit_id', $unitId)->whereNull('archived_at')->pluck('amount', 'key') : collect();
         $buckets = [];
@@ -155,13 +157,13 @@ final class Deductions
                 $inc = $g->where('status', 'included');
 
                 return ['label' => (string) ($g->first()->merchant ?: $g->first()->description ?: 'Unknown'),
-                    'amount' => Dec::round(array_reduce($inc->pluck('amount')->all(), fn ($c, $v) => Dec::add($c, Dec::norm((string) $v)), '0'), 2),
+                    'amount' => Dec::round(array_reduce($inc->pluck('effective')->all(), fn ($c, $v) => Dec::add($c, $v), '0'), 2),
                     'count' => $inc->count(), 'excluded' => $g->count() - $inc->count(),
                     'transactions' => $g->map(fn ($r) => ['id' => $r->id, 'posted_on' => $r->posted_on, 'amount' => Dec::round(Dec::norm((string) $r->amount), 2),
                         'description' => $r->description, 'category' => $r->source_category, 'account' => $accounts[$r->account_id] ?? null, 'status' => $r->status,
                         'bucket_source' => $r->bucket_source, 'notes' => $r->notes])->values()];
             })->sortByDesc(fn ($l) => (float) $l['amount'])->values();
-            $total = Dec::round(array_reduce($included->pluck('amount')->all(), fn ($c, $v) => Dec::add($c, Dec::norm((string) $v)), '0'), 2);
+            $total = Dec::round(array_reduce($included->pluck('effective')->all(), fn ($c, $v) => Dec::add($c, $v), '0'), 2);
             $override = $meta['feeds'] && isset($kv[$meta['feeds']]) ? Dec::round(Dec::norm((string) $kv[$meta['feeds']]), 2) : null;
             $buckets[] = ['key' => $key] + $meta + ['total' => $total, 'count' => $included->count(), 'excluded' => $rows->count() - $included->count(),
                 'override' => $override, 'lines' => $lines];
@@ -170,8 +172,28 @@ final class Deductions
         $seen = (array) ((json_decode((string) DB::table('workspaces')->where('id', $ctx->workspace->id)->value('settings'), true) ?: [])['seen_categories'] ?? []);
 
         return ['year' => $year, 'buckets' => $buckets,
+            'items' => $items->map(fn ($r) => ['id' => $r->id, 'bucket' => $r->bucket, 'bucket_source' => $r->bucket_source, 'status' => $r->status, 'posted_on' => $r->posted_on,
+                'amount' => Dec::round(Dec::norm((string) $r->amount), 2), 'amount_override' => $r->amount_override !== null ? Dec::round(Dec::norm((string) $r->amount_override), 2) : null,
+                'effective' => Dec::round($r->effective, 2), 'merchant' => $r->merchant, 'description' => $r->description, 'category' => $r->source_category,
+                'account' => $accounts[$r->account_id] ?? null, 'notes' => $r->notes, 'source' => self::isManual($r->external_id) ? 'manual' : strtok((string) $r->external_id, ':'),
+                'url' => self::sourceUrl((string) $r->external_id), 'edit_version' => (int) $r->edit_version])->values(),
+            'connections' => $ctx->canAny('ledger') ? $ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')->where('provider', 'monarch')
+                ->get(['id', 'label', 'status', 'last_success_at', 'last_error'])->values() : [],
             'categories' => array_map(fn ($cat) => ['name' => $cat, 'bucket' => self::bucketFor($cat, $overrides), 'overridden' => isset($overrides[mb_strtolower($cat)])], $seen),
             'bucket_options' => array_map(fn ($k, $m) => ['key' => $k, 'label' => $m['label']], array_keys(self::BUCKETS), self::BUCKETS)];
+    }
+
+    public static function isManual(?string $externalId): bool
+    {
+        return str_starts_with((string) $externalId, 'manual:');
+    }
+
+    /** Link to the transaction in the aggregator's web app, when its id is a plain token. */
+    public static function sourceUrl(string $externalId): ?string
+    {
+        [$provider, $id] = array_pad(explode(':', $externalId, 2), 2, '');
+
+        return $provider === 'monarch' && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id) ? 'https://app.monarch.com/transactions/'.$id : null;
     }
 
     /** Save category choices; re-file kept items and have the next sync re-read the history for newly included categories. */

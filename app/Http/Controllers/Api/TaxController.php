@@ -7,6 +7,7 @@ use App\Services\Auth\StepUp;
 use App\Services\Tax\Deductions;
 use App\Support\ApiError;
 use App\Support\Audit;
+use App\Support\Dec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -258,7 +259,7 @@ class TaxController extends ApiController
         return $this->ok(Deductions::saveMap($this->ctx(), $map));
     }
 
-    /** Exclude or include a transaction, or move it to another deduction type; the choice survives re-syncs. */
+    /** Exclude or include a transaction, move it, or override the amount that counts; choices survive re-syncs. */
     public function updateDeductionItem(Request $r, string $item): JsonResponse
     {
         $ctx = $this->ctx();
@@ -266,16 +267,73 @@ class TaxController extends ApiController
         if (! $row) {
             throw ApiError::notFound();
         }
-        $d = $this->validated($r, ['status' => 'nullable|in:included,excluded', 'bucket' => 'nullable|in:'.implode(',', array_keys(Deductions::BUCKETS)), 'notes' => 'nullable|string|max:1000']);
+        $ifMatch = $r->header('If-Match');
+        if ($ifMatch !== null && (int) trim($ifMatch, '"W/') !== (int) $row->edit_version) {
+            throw ApiError::conflict('This item was changed elsewhere (or re-synced). Reload and try again.', ['current_version' => (int) $row->edit_version]);
+        }
+        $manual = Deductions::isManual($row->external_id);
+        $d = $this->validated($r, ['status' => 'nullable|in:included,excluded', 'bucket' => 'nullable|in:'.implode(',', array_keys(Deductions::BUCKETS)), 'notes' => 'nullable|string|max:1000',
+            'amount_override' => 'nullable|numeric|min:-10000000|max:10000000']
+            + ($manual ? ['posted_on' => 'sometimes|date', 'amount' => 'sometimes|numeric|min:-10000000|max:10000000', 'merchant' => 'sometimes|string|max:255', 'description' => 'nullable|string|max:255'] : []));
         $vals = array_filter(['status' => $d['status'] ?? null, 'bucket' => $d['bucket'] ?? null], fn ($v) => $v !== null)
             + (array_key_exists('notes', $d) ? ['notes' => $d['notes']] : []);
+        if (array_key_exists('amount_override', $d) && ! $manual) {
+            $o = $d['amount_override'] === null || $d['amount_override'] === '' ? null : Dec::norm((string) $d['amount_override']);
+            $vals['amount_override'] = $o !== null && Dec::cmp($o, Dec::norm((string) $row->amount)) === 0 ? null : $o;
+        }
+        if ($manual) {
+            foreach (['merchant', 'description'] as $k) {
+                array_key_exists($k, $d) && $vals[$k] = $d[$k];
+            }
+            isset($d['amount']) && $vals['amount'] = Dec::norm((string) $d['amount']);
+            isset($d['posted_on']) && $vals += ['posted_on' => $d['posted_on'], 'tax_year' => (int) substr($d['posted_on'], 0, 4)];
+        }
         if (isset($vals['bucket']) && $vals['bucket'] !== $row->bucket) {
             $vals['bucket_source'] = 'manual';
         }
         DB::table('deductible_items')->where('id', $row->id)->update($vals + ['updated_by' => $ctx->user->id, 'updated_at' => now(), 'edit_version' => $row->edit_version + 1]);
         Audit::log('deductible_item.updated', 'deductible_item', $row->id, ['fields' => array_keys($vals)], scopeId: $row->scope_id);
 
-        return $this->ok(['id' => $row->id] + $vals);
+        return $this->ok(['id' => $row->id, 'edit_version' => $row->edit_version + 1] + $vals);
+    }
+
+    /** Add spending the aggregator doesn't have (a cash gift, an out-of-network bill paid by check). */
+    public function createDeductionItem(Request $r): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $d = $this->validated($r, ['bucket' => 'required|in:'.implode(',', array_keys(Deductions::BUCKETS)), 'posted_on' => 'required|date', 'amount' => 'required|numeric|min:-10000000|max:10000000',
+            'merchant' => 'required|string|max:255', 'description' => 'nullable|string|max:255', 'notes' => 'nullable|string|max:1000', 'scope_id' => 'nullable|string|size:26']);
+        $year = (int) substr($d['posted_on'], 0, 4);
+        $scope = $d['scope_id'] ?? $ctx->constrain(DB::table('tax_units'), 'tax', 'write', 'tax_year')->where('tax_year', $year)->whereNull('archived_at')->value('scope_id')
+            ?? $ctx->constrain(DB::table('tax_units'), 'tax', 'write', 'tax_year')->whereNull('archived_at')->orderByDesc('tax_year')->value('scope_id')
+            ?? $ctx->constrain(DB::table('deductible_items'), 'tax', 'write', 'tax_year')->whereNull('archived_at')->orderByDesc('posted_on')->value('scope_id');
+        if (! $scope || ! $ctx->can('tax', 'write', $scope, $year)) {
+            throw new ApiError('validation_failed', 'Set up a tax return first, or choose a scope you can edit.', 422, ['scope_id' => ['Required.']]);
+        }
+        $id = (string) Str::ulid();
+        DB::table('deductible_items')->insert(['id' => $id, 'workspace_id' => $ctx->workspace->id, 'scope_id' => $scope, 'tax_year' => $year, 'bucket' => $d['bucket'], 'bucket_source' => 'manual',
+            'status' => 'included', 'posted_on' => $d['posted_on'], 'amount' => Dec::norm((string) $d['amount']), 'merchant' => $d['merchant'], 'description' => $d['description'] ?? null,
+            'notes' => $d['notes'] ?? null, 'external_id' => 'manual:'.$id, 'created_by' => $ctx->user->id, 'updated_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        Audit::log('deductible_item.created', 'deductible_item', $id, ['bucket' => $d['bucket']], scopeId: $scope);
+
+        return $this->ok(['id' => $id], 201);
+    }
+
+    /** Delete an item you added by hand; synced transactions are excluded instead. */
+    public function removeDeductionItem(string $item): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $row = $ctx->constrain(DB::table('deductible_items'), 'tax', 'write')->where('id', $item)->whereNull('archived_at')->first();
+        if (! $row) {
+            throw ApiError::notFound();
+        }
+        if (! Deductions::isManual($row->external_id)) {
+            throw new ApiError('validation_failed', 'Synced transactions can be excluded but not deleted; change them in Monarch and re-sync.', 422);
+        }
+        DB::table('deductible_items')->where('id', $row->id)->update(['archived_at' => now(), 'updated_by' => $ctx->user->id, 'updated_at' => now(), 'edit_version' => $row->edit_version + 1]);
+        Audit::log('deductible_item.archived', 'deductible_item', $row->id, scopeId: $row->scope_id);
+
+        return $this->ok(['id' => $row->id]);
     }
 
     public function packs(): JsonResponse

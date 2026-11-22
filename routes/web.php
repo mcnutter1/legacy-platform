@@ -187,6 +187,8 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/tax/deductions', [TaxController::class, 'deductions']);
         Route::put('/tax/deductions/category-map', [TaxController::class, 'saveDeductionMap']);
         Route::post('/tax/deductions/items/{item}', [TaxController::class, 'updateDeductionItem'])->where('item', $ulid);
+        Route::post('/tax/deductions/items', [TaxController::class, 'createDeductionItem']);
+        Route::post('/tax/deductions/items/{item}/remove', [TaxController::class, 'removeDeductionItem'])->where('item', $ulid);
         Route::post('/tax/documents/{document}/approve', [TaxController::class, 'approveDocument']);
         Route::get('/tax/packs', [TaxController::class, 'packs']);
         Route::post('/tax/packs/{pack}/approve', [TaxController::class, 'approvePack']);

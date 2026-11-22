@@ -397,6 +397,26 @@ class IntegrationsTest extends TestCase
         $this->assertSame(4, DB::table('deductible_items')->whereNull('archived_at')->count());
         $this->assertSame('excluded', DB::table('deductible_items')->where('id', $item)->value('status'));
 
+        // The amount that counts can be overridden (stale versions are refused) and survives a re-sync; each item links to Monarch.
+        $charity = DB::table('deductible_items')->where('bucket', 'charity')->whereNull('archived_at')->first();
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "tax/deductions/items/{$charity->id}"), ['amount_override' => '1'], ['If-Match' => '"'.($charity->edit_version + 5).'"'])->assertStatus(409);
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "tax/deductions/items/{$charity->id}"), ['amount_override' => (string) ((float) $charity->amount - 100)], ['If-Match' => '"'.$charity->edit_version.'"'])->assertOk();
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "integrations/{$mon}/sync"))->assertStatus(202);
+        $this->work();
+        $d = $this->signIn($u)->getJson($this->wsUrl($ws, "tax/deductions?year={$y}"))->assertOk()->json('data');
+        $this->assertSame('400.00', collect($d['buckets'])->firstWhere('key', 'charity')['total']);
+        $row = collect($d['items'])->firstWhere('id', $charity->id);
+        $this->assertSame(['monarch', 'https://app.monarch.com/transactions/'.substr($charity->external_id, 8)], [$row['source'], $row['url']]);
+        $this->assertSame([$mon], array_column($d['connections'], 'id'));
+
+        // Spending Monarch doesn't see can be added by hand, and deleted; synced items cannot be deleted.
+        $manual = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'tax/deductions/items'), ['bucket' => 'charity', 'posted_on' => "{$y}-03-01", 'amount' => '50', 'merchant' => 'Example Food Pantry'])
+            ->assertCreated()->json('data.id');
+        $this->assertSame('450.00', collect($this->signIn($u)->getJson($this->wsUrl($ws, "tax/deductions?year={$y}"))->json('data.buckets'))->firstWhere('key', 'charity')['total']);
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "tax/deductions/items/{$charity->id}/remove"))->assertStatus(422);
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "tax/deductions/items/{$manual}/remove"))->assertOk();
+        $this->assertNotNull(DB::table('deductible_items')->where('id', $manual)->value('archived_at'));
+
         // Mapping a category brings in its history on the next sync.
         $this->signIn($u)->send('PUT', $this->wsUrl($ws, 'tax/deductions/category-map'), ['map' => ['Child Activities' => 'bogus']])->assertStatus(422);
         $this->signIn($u)->send('PUT', $this->wsUrl($ws, 'tax/deductions/category-map'), ['map' => ['Child Activities' => 'child_care']])->assertOk();
@@ -410,7 +430,7 @@ class IntegrationsTest extends TestCase
         $unit = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/tax_units'), ['scope_id' => $joint->id, 'name' => 'Example', 'tax_year' => $y, 'filing_status' => 'single',
             'primary_person_id' => $person])->json('data.id');
         $in = (new \App\Services\Tax\TaxInputBuilder(new \App\Support\AccessContext($u, $ws, $m)))->build($unit);
-        $this->assertSame(['0', '500.00'], [$in['itemized']['medical'], $in['itemized']['charitable_cash']], 'a net refund is not a deduction');
+        $this->assertSame(['0', '400.00'], [$in['itemized']['medical'], $in['itemized']['charitable_cash']], 'a net refund is not a deduction; the overridden amount counts');
         $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/tax_inputs'), ['scope_id' => $joint->id, 'tax_unit_id' => $unit, 'key' => 'itemized.charitable_cash', 'amount' => '750'])->assertCreated();
         $in = (new \App\Services\Tax\TaxInputBuilder(new \App\Support\AccessContext($u, $ws, $m)))->build($unit);
         $this->assertSame('750', rtrim(rtrim($in['itemized']['charitable_cash'], '0'), '.'));

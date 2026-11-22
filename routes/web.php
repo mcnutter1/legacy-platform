@@ -98,6 +98,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/home', [WealthController::class, 'home']);
         Route::get('/net-worth', [WealthController::class, 'netWorth']);
         Route::get('/portfolio', [WealthController::class, 'portfolio']);
+        Route::get('/accounts/overview', [WealthController::class, 'accountsOverview']);
         Route::get('/portfolio/performance/{account}', [WealthController::class, 'performance']);
         Route::get('/ownership/validation', [WealthController::class, 'ownershipValidation']);
         Route::get('/search', [WealthController::class, 'search']);
@@ -186,6 +187,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/tax/strategies/{strategy}/decision', [TaxController::class, 'decideStrategy']);
         Route::get('/tax/deductions', [TaxController::class, 'deductions']);
         Route::put('/tax/deductions/category-map', [TaxController::class, 'saveDeductionMap']);
+        Route::put('/tax/income/qualified-share', [TaxController::class, 'saveQualifiedShare']);
         Route::post('/tax/deductions/items/{item}', [TaxController::class, 'updateDeductionItem'])->where('item', $ulid);
         Route::post('/tax/deductions/items', [TaxController::class, 'createDeductionItem']);
         Route::post('/tax/deductions/items/{item}/remove', [TaxController::class, 'removeDeductionItem'])->where('item', $ulid);

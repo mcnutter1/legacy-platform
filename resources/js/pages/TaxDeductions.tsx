@@ -6,16 +6,16 @@ import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, FormError, Money, Notice, PageHeader, Query } from '../components/ui';
 import { JobStatus } from '../components/security';
-import { date, money, relative } from '../lib/format';
+import { date, money, pct, relative } from '../lib/format';
 
 interface Item {
   id: string; bucket: string; bucket_source: string; status: 'included' | 'excluded'; posted_on: string; amount: string; amount_override: string | null; effective: string;
-  merchant: string | null; description: string | null; category: string | null; account: string | null; notes: string | null; source: string; url: string | null; edit_version: number;
+  merchant: string | null; description: string | null; category: string | null; account: string | null; notes: string | null; source: string; url: string | null; edit_version: number; sheltered?: boolean;
 }
-interface Bucket { key: string; label: string; form: string; feeds: string | null; note: string; total: string; count: number; excluded: number; override: string | null }
+interface Bucket { key: string; label: string; form: string; feeds: string | null; note: string; total: string; count: number; excluded: number; sheltered?: number; override: string | null }
 interface Conn { id: string; label: string; status: string; last_success_at: string | null; last_error: string | null }
 interface Data {
-  year: number; tax_unit_id: string | null; buckets: Bucket[]; items: Item[]; connections: Conn[];
+  year: number; kind: 'deduction' | 'income'; tax_unit_id: string | null; buckets: Bucket[]; items: Item[]; connections: Conn[]; qualified_share?: [string, string];
   categories: { name: string; bucket: string | null; overridden: boolean }[]; bucket_options: { key: string; label: string }[];
 }
 type Patch = Partial<Pick<Item, 'status' | 'bucket' | 'notes' | 'amount_override' | 'posted_on' | 'amount' | 'merchant' | 'description'>>;
@@ -145,7 +145,7 @@ function BucketTiles({ buckets, value, onChange }: { buckets: Bucket[]; value: s
             className={`rounded-xl border p-4 text-left transition ${on ? 'border-pine bg-pine/5 ring-1 ring-pine' : 'border-line bg-surface hover:border-ink-soft'}`}>
             <span className="block text-sm font-medium">{b.label}</span>
             <span className="mt-1 block text-2xl font-semibold"><Money value={b.total} /></span>
-            <span className="mt-1 block text-xs text-muted">{b.count} item{b.count === 1 ? '' : 's'}{b.excluded ? ` · ${b.excluded} excluded` : ''} · {b.form}</span>
+            <span className="mt-1 block text-xs text-muted">{b.count} item{b.count === 1 ? '' : 's'}{b.excluded - (b.sheltered ?? 0) > 0 ? ` · ${b.excluded - (b.sheltered ?? 0)} excluded` : ''}{b.sheltered ? ` · ${b.sheltered} in tax-advantaged accounts` : ''} · {b.form}</span>
             {b.feeds && <span className="mt-1 block text-xs">{b.override !== null ? <span className="text-warning">Forecast uses your entered {money(b.override)}</span> : <span className="text-positive">In the tax forecast</span>}</span>}
           </button>
         );
@@ -163,17 +163,18 @@ function ItemsTable({ d, bucket, onEdit }: { d: Data; bucket: string; onEdit: (i
   const rows = useMemo(() => d.items.filter((i) => (bucket === 'all' || i.bucket === bucket)
     && (show === 'all' || (show === 'edited' ? i.amount_override !== null || i.bucket_source === 'manual' || i.source === 'manual' || !!i.notes : i.status === show))
     && (!search || [i.merchant, i.description, i.category, i.account, i.notes].some((x) => x?.toLowerCase().includes(search.toLowerCase())))), [d.items, bucket, show, search]);
-  const counted = rows.filter((i) => i.status === 'included').reduce((s, i) => s + Number(i.effective), 0);
+  const counted = rows.filter((i) => i.status === 'included' && !i.sheltered).reduce((s, i) => s + Number(i.effective), 0);
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();
     for (const i of rows) { const k = payee(i).toLowerCase(); m.set(k, [...(m.get(k) ?? []), i]); }
     return [...m.values()].sort((a, b) => b.reduce((s, i) => s + (i.status === 'included' ? Number(i.effective) : 0), 0) - a.reduce((s, i) => s + (i.status === 'included' ? Number(i.effective) : 0), 0));
   }, [rows]);
   const row = (i: Item) => (
-    <tr key={i.id} className={i.status === 'excluded' ? 'text-muted' : ''}>
+    <tr key={i.id} className={i.status === 'excluded' || i.sheltered ? 'text-muted' : ''}>
       <td className="num whitespace-nowrap">{date(i.posted_on)}</td>
       <td>
         <span className={`font-medium ${i.status === 'excluded' ? 'line-through' : ''}`}>{payee(i)}</span>
+        {i.sheltered && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]" title="Income inside retirement, HSA or 529 accounts is not taxed when received">Tax-advantaged account · not counted</span>}
         {i.source === 'manual' && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]">Added by you</span>}
         {i.amount_override !== null && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]">Amount edited</span>}
         {i.bucket_source === 'manual' && i.source !== 'manual' && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]">Moved</span>}
@@ -186,7 +187,7 @@ function ItemsTable({ d, bucket, onEdit }: { d: Data; bucket: string; onEdit: (i
         {i.amount_override !== null && <span className="block text-xs text-muted">Monarch <Money value={i.amount} cents /></span>}
       </td>
       <td className="text-center">
-        <input type="checkbox" checked={i.status === 'included'} disabled={update.isPending} aria-label={`Count ${payee(i)} on ${date(i.posted_on)}`}
+        <input type="checkbox" checked={i.status === 'included' && !i.sheltered} disabled={update.isPending || i.sheltered} aria-label={`Count ${payee(i)} on ${date(i.posted_on)}`}
           onChange={(e) => update.mutate({ item: i, patch: { status: e.target.checked ? 'included' : 'excluded' } })} />
       </td>
       <td className="text-right whitespace-nowrap">
@@ -200,7 +201,7 @@ function ItemsTable({ d, bucket, onEdit }: { d: Data; bucket: string; onEdit: (i
   const cols = bucket === 'all' ? 6 : 5;
   return (
     <Card pad={false} title={bucket === 'all' ? 'All items' : label(bucket)}
-      subtitle={bucket !== 'all' ? d.buckets.find((b) => b.key === bucket)?.note : 'Every transaction kept for deductions this year. Untick to exclude; Edit to change the type, the amount that counts, or add notes.'}
+      subtitle={bucket !== 'all' ? d.buckets.find((b) => b.key === bucket)?.note : `Every transaction kept for ${d.kind === 'income' ? 'income' : 'deductions'} this year. Untick to exclude; Edit to change the type, the amount that counts, or add notes.`}
       actions={<span className="text-right text-sm">Counted <strong><Money value={counted} cents /></strong><span className="block text-xs text-muted">{rows.length} shown</span></span>}>
       <div className="flex flex-wrap items-end gap-3 border-b border-line px-5 py-3">
         <label className="field min-w-56 flex-1"><span className="sr-only">Search</span><input type="search" placeholder="Search payee, account, category, notes" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -245,7 +246,7 @@ function CategoryMap({ d }: { d: Data }) {
             <label key={c.name} className="flex items-center justify-between gap-3 text-sm">
               <span>{c.name}{c.overridden && <span className="ml-1 text-xs text-muted">(set by you)</span>}</span>
               <select value={edits[c.name] ?? c.bucket ?? 'none'} onChange={(e) => setEdits({ ...edits, [c.name]: e.target.value })}>
-                <option value="none">Not deductible</option>
+                <option value="none">{d.kind === 'income' ? 'Not income' : 'Not deductible'}</option>
                 {d.bucket_options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
             </label>
@@ -261,21 +262,46 @@ function CategoryMap({ d }: { d: Data }) {
   );
 }
 
+function QualifiedShare({ d }: { d: Data }) {
+  const [v, setV] = useState('');
+  const save = useCommand<{ share: number | null }>('tax/income/qualified-share', 'PUT');
+  if (!d.qualified_share) return null;
+  const [share, basis] = d.qualified_share;
+  return (
+    <Card title="Qualified dividends" subtitle="Qualified dividends are taxed at long-term capital-gain rates; the rest as ordinary income. Accounts don't report the split until the 1099-DIV, so the forecast uses this share.">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ share: v.trim() === '' ? null : Number(v) / 100 }, { onSuccess: () => setV('') }); }}>
+        <p className="text-sm">Using <strong>{pct(share, 0)}</strong> <span className="text-muted">({basis})</span></p>
+        <label className="field w-32"><span>Qualified %</span><input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder={String(Math.round(Number(share) * 100))} /></label>
+        <button className="btn-secondary" disabled={save.isPending}>{v.trim() === '' ? 'Use last year’s 1099s' : 'Save'}</button>
+      </form>
+      <FormError error={save.error} />
+    </Card>
+  );
+}
+
 export default function TaxDeductions() {
+  return <DeductionsPage kind="deduction" />;
+}
+
+export function DeductionsPage({ kind }: { kind: 'deduction' | 'income' }) {
   const { path } = useWorkspace();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [bucket, setBucket] = useState('all');
   const [editing, setEditing] = useState<Item | null>(null);
   const [adding, setAdding] = useState(false);
-  const q = useWsQuery<Data>(['tax-deductions', year], 'tax/deductions', { query: { year } });
+  const q = useWsQuery<Data>(['tax-deductions', kind, year], 'tax/deductions', { query: { year, kind } });
+  const income = kind === 'income';
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Tax" title="Deductible spending"
-        description="Medical, charitable, child-care and other tax-relevant spending from Monarch. Exclude, re-type or adjust any item here; fix the source in Monarch and sync to check."
+      <PageHeader eyebrow="Tax" title={income ? 'Investment & other income' : 'Deductible spending'}
+        description={income
+          ? 'Dividends, interest and other taxable income from your connected accounts. Only taxable accounts count — income inside retirement, HSA and 529 accounts is shown but left out. Until the 1099s arrive, these totals feed the tax forecast.'
+          : 'Medical, charitable, child-care and other tax-relevant spending from Monarch. Exclude, re-type or adjust any item here; fix the source in Monarch and sync to check.'}
         actions={<>
           <label className="field"><span className="sr-only">Year</span>
             <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+          <Link className="btn-secondary" to={path(income ? 'tax/deductions' : 'tax/income')}>{income ? 'Deductions' : 'Income'}</Link>
           <button className="btn-primary" onClick={() => setAdding(true)}>Add item</button>
         </>} />
       <Query q={q}>
@@ -284,18 +310,21 @@ export default function TaxDeductions() {
             <SyncBar conns={d.connections} />
             {!d.tax_unit_id && <Notice>No tax return is set up for {d.year}; these totals are tracked but not yet used in a forecast.</Notice>}
             {d.items.length === 0 ? (
-              <Card><Empty title="No deductible spending yet" action={<Link className="btn-primary" to={path('integrations')}>Connections</Link>}>
-                After the next sync, transactions in categories like Medical and Charity appear here.</Empty></Card>
+              <Card><Empty title={income ? 'No dividend or interest income yet' : 'No deductible spending yet'} action={<Link className="btn-primary" to={path('integrations')}>Connections</Link>}>
+                {income ? 'After the next sync, transactions categorized as dividends, interest or other income appear here.' : 'After the next sync, transactions in categories like Medical and Charity appear here.'}</Empty></Card>
             ) : (
               <>
                 <BucketTiles buckets={d.buckets} value={bucket} onChange={setBucket} />
                 <ItemsTable d={d} bucket={bucket} onEdit={setEditing} />
               </>
             )}
+            {income && <QualifiedShare d={d} />}
             <CategoryMap d={d} />
-            <p className="text-xs text-muted">Medical, cash charity and NJ 529 totals feed the tax forecast unless you enter an amount on the tax unit (Other inputs), which takes precedence. Review items before filing.</p>
+            <p className="text-xs text-muted">{income
+              ? 'Dividend, interest and other-income totals feed the forecast only when no 1099-DIV / 1099-INT for the year is approved; for the current year, last year’s amounts for the remaining months are added. Capital gains from sales come from 1099-Bs and tax lots, not from here.'
+              : 'Medical, cash charity, NJ 529 and vehicle-registration totals feed the tax forecast unless you enter an amount on the tax unit (Other inputs), which takes precedence. Review items before filing.'}</p>
             {editing && <EditDialog item={editing} options={d.bucket_options} onClose={() => setEditing(null)} />}
-            {adding && <AddDialog year={d.year} bucket={bucket === 'all' ? 'charity' : bucket} options={d.bucket_options} onClose={() => setAdding(false)} />}
+            {adding && <AddDialog year={d.year} bucket={bucket === 'all' ? (income ? 'dividends' : 'charity') : bucket} options={d.bucket_options} onClose={() => setAdding(false)} />}
           </>
         )}
       </Query>

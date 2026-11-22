@@ -41,6 +41,15 @@ class WealthController extends ApiController
         return $this->ok($svc->summary($this->ctx(), $this->date($r)));
     }
 
+    public function accountsOverview(): JsonResponse
+    {
+        if (! $this->ctx()->canAny('ledger')) {
+            throw ApiError::forbidden();
+        }
+
+        return $this->ok((new \App\Services\AccountsOverviewService($this->ctx()))->build());
+    }
+
     public function performance(Request $r, PortfolioService $svc, string $account): JsonResponse
     {
         $from = $this->date($r, 'from') ?? now()->subYear()->toDateString();

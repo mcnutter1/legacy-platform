@@ -317,6 +317,9 @@ final class SyncService
             $cfg['deductions_through'] = $today;
             DB::table('source_connections')->where('id', $c->id)->update(['config' => json_encode($cfg)]);
         }
+        $stats += $this->history($c, $p, $cfg);
+        $stats += (new PortfolioInsights($this->ctx))->refresh($c, $cfg);
+        DB::table('source_connections')->where('id', $c->id)->update(['config' => json_encode($cfg)]);
         if ($batch && ($batch['status'] ?? null) === 'previewed' && ($cfg['auto_commit_transactions'] ?? false) && (($batch['matching']['needs_review'] ?? 1) === 0)) {
             $batch['commit'] = app(ImportService::class)->commit($this->ctx, $batch['batch_id']);
         }
@@ -693,12 +696,16 @@ final class SyncService
             if (! $instrument) {
                 DB::table('instruments')->insert(['id' => $instrumentId, 'workspace_id' => $account->workspace_id, 'symbol' => $h['symbol'], 'name' => $h['name'],
                     'kind' => $h['instrument_kind'], 'currency' => $h['currency'], 'last_price' => $h['price'] !== null ? Dec::norm($h['price'], 8) : null,
-                    'last_price_on' => $h['price'] !== null ? $today : null, 'price_source' => $h['price'] !== null ? $c->provider : null,
+                    'last_price_on' => $h['price'] !== null ? $today : null, 'price_source' => $h['price'] !== null ? $c->provider : null, 'sector' => $h['sector'] ?? null,
                     'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+            } elseif ($h['price'] !== null && ($instrument->last_price_on === null || $instrument->last_price_on <= $today)) {
+                DB::table('instruments')->where('id', $instrument->id)->update(['last_price' => Dec::norm($h['price'], 8), 'last_price_on' => $today, 'price_source' => $c->provider,
+                    'sector' => $instrument->sector ?? ($h['sector'] ?? null), 'updated_at' => now()]);
             }
             $vals = ['quantity' => Dec::norm($h['quantity'], 10), 'price' => $h['price'] !== null ? Dec::norm($h['price'], 8) : null,
                 'market_value' => $h['market_value'] !== null ? Dec::norm($h['market_value']) : null, 'cost_basis' => $h['cost_basis'] !== null ? Dec::norm($h['cost_basis']) : null,
-                'currency' => $h['currency'], 'price_as_of' => $h['price'] !== null ? $today : null, 'source' => $c->provider, 'source_ref' => $c->id, 'value_state' => 'actual', 'updated_at' => now()];
+                'currency' => $h['currency'], 'price_as_of' => $h['price'] !== null ? $today : null, 'source' => $c->provider, 'source_ref' => $c->id, 'value_state' => 'actual',
+                'metrics' => ! empty($h['metrics']) ? json_encode($h['metrics']) : null, 'updated_at' => now()];
             $existing = DB::table('holdings')->where('workspace_id', $account->workspace_id)->where('account_id', $account->id)->where('instrument_id', $instrumentId)->where('as_of', $today)->first();
             if ($existing) {
                 DB::table('holdings')->where('id', $existing->id)->update($vals + ['edit_version' => $existing->edit_version + 1, 'archived_at' => null]);
@@ -710,6 +717,51 @@ final class SyncService
         }
 
         return $n;
+    }
+
+    /** Backfill (a year on first run) and extend dated balances from a source that reports history; at most weekly. */
+    private function history(object $c, Providers\Provider $p, array &$cfg): array
+    {
+        $today = now()->toDateString();
+        $through = $cfg['history_through'] ?? null;
+        if ($through && $through > now()->subDays(7)->toDateString()) {
+            return [];
+        }
+        $tools = array_column(json_decode((string) $c->tool_catalog, true) ?: [], 'name');
+        try {
+            $series = $p->balanceHistory(IntegrationService::client($c), $tools, $through ? date('Y-m-d', strtotime($through.' -14 days')) : now()->subYear()->toDateString());
+        } catch (IntegrationError $e) {
+            if ($e->reason === 'unauthorized') {
+                throw $e;
+            }
+
+            return ['history_issue' => $e->getMessage()];
+        }
+        if ($series === null) {
+            return [];
+        }
+        $links = DB::table('external_links')->where('connection_id', $c->id)->where('entity_type', 'account')->whereNull('archived_at')->pluck('entity_id', 'external_id');
+        $n = 0;
+        foreach ($series as $ext => $points) {
+            $a = isset($links[(string) $ext]) ? DB::table('accounts')->whereNull('archived_at')->find($links[(string) $ext]) : null;
+            if (! $a || $a->visibility === 'ignored' || (self::effectiveRoles($a)['balance'] ?? null) !== $c->id || ! $this->ctx->can('ledger', 'write', $a->scope_id)) {
+                continue;
+            }
+            $have = DB::table('balance_snapshots')->where('account_id', $a->id)->whereNull('archived_at')->pluck('as_of')->map(fn ($d) => substr((string) $d, 0, 10))->flip();
+            foreach ($points as $date => $bal) {
+                if ($date >= $today || isset($have[$date])) {
+                    continue;
+                }
+                $bal = $a->is_liability && ! str_starts_with($bal, '-') && Dec::cmp($bal, '0') !== 0 ? '-'.$bal : $bal;
+                DB::table('balance_snapshots')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $a->workspace_id, 'scope_id' => $a->scope_id, 'account_id' => $a->id,
+                    'as_of' => $date, 'balance' => Dec::norm($bal), 'currency' => $a->currency ?? 'USD', 'source' => $c->provider, 'source_ref' => $c->id, 'value_state' => 'actual',
+                    'created_by' => $this->ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+                $n++;
+            }
+        }
+        $cfg['history_through'] = $today;
+
+        return ['history_points' => $n];
     }
 
     /** Stage pulled transactions as an import batch so the existing review/commit/reverse workbench applies. */

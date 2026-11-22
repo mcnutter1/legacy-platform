@@ -1,25 +1,141 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Fragment, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { PageHeader } from '../components/ui';
+import { Card, Money, PageHeader, Query, Stat } from '../components/ui';
+import { ChartFrame, LineChart, Sparkline, color } from '../components/charts';
 import { ResourceSection } from '../components/resource';
 import { DuplicatesPanel } from '../components/accountCuration';
+import { date, humanize, money, pct } from '../lib/format';
+
+type Period = '1d' | '1m' | '3m' | 'ytd' | '1y';
+interface Change { amount: string; pct: string | null; accounts?: number }
+interface Row {
+  id: string; name: string; institution: string | null; mask: string | null; kind: string; tax_bucket: string; is_liability: boolean; balance: string | null; as_of: string | null;
+  source: string | null; history_points: number; changes: Record<Period, Change | null>; spark: (number | null)[]; positions: number;
+  performance: { total_return: string | null; total_return_pct: string | null; dividend_yield: string | null; daily_change_pct: string | null } | null;
+}
+interface Group { key: string; label: string; balance: string; changes: Record<Period, Change | null>; spark: (number | null)[]; accounts: Row[] }
+interface Overview {
+  as_of: string; totals: { assets: string; liabilities: string; net: string; changes: Record<Period, { amount: string } | null> };
+  series: { dates: string[]; net: (number | null)[]; assets: (number | null)[]; liabilities: (number | null)[] }; groups: Group[]; note: string;
+}
+const PERIODS: { id: Period; label: string }[] = [{ id: '1d', label: '1D' }, { id: '1m', label: '1M' }, { id: '3m', label: '3M' }, { id: 'ytd', label: 'YTD' }, { id: '1y', label: '1Y' }];
+const TAX: Record<string, string> = { taxable: 'Taxable', pretax: 'Pre-tax', roth: 'Roth', hsa: 'HSA', education: '529 / education', tax_exempt: 'Tax-exempt', none: '' };
+
+function ChangeCell({ c }: { c: Change | null | undefined }) {
+  if (!c) return <span className="text-xs text-muted">—</span>;
+  const n = Number(c.amount);
+  // Debts are stored as negative balances, so paying one down is a positive change.
+  const good = n >= 0;
+  return (
+    <span className={`num whitespace-nowrap ${n === 0 ? 'text-muted' : good ? 'text-positive' : 'text-negative'}`}>
+      {n > 0 ? '+' : n < 0 ? '−' : ''}{money(Math.abs(n))}
+      {c.pct !== null && <span className="block text-xs">{n > 0 ? '+' : n < 0 ? '−' : ''}{pct(Math.abs(Number(c.pct)), 1)}</span>}
+    </span>
+  );
+}
 
 export default function Accounts() {
   const { path } = useWorkspace();
   const nav = useNavigate();
+  const [period, setPeriod] = useState<Period>('1m');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [manage, setManage] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [dupes, setDupes] = useState(false);
+  const q = useWsQuery<Overview>(['accounts-overview'], 'accounts/overview');
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Accounts" description="Bank, brokerage, retirement, education and credit accounts. Open an account for balances, holdings, lots and transactions."
-        actions={<button className="btn-secondary" aria-expanded={dupes} onClick={() => setDupes(!dupes)}>{dupes ? 'Close duplicate finder' : 'Find duplicates'}</button>} />
+      <PageHeader eyebrow="Wealth" title="Accounts" description="Every bank, brokerage, retirement, education, card and loan account with its latest balance and how it has moved. Open an account for its history, holdings, performance and transactions."
+        actions={<>
+          <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label="Change period">
+            {PERIODS.map((p) => <button key={p.id} className={`rounded-md px-2.5 py-1 text-sm ${period === p.id ? 'bg-pine text-white' : 'text-ink-soft'}`} aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>{p.label}</button>)}
+          </div>
+          <button className="btn-secondary" aria-expanded={dupes} onClick={() => setDupes(!dupes)}>{dupes ? 'Close duplicate finder' : 'Find duplicates'}</button>
+        </>} />
       {dupes && <DuplicatesPanel />}
-      <ResourceSection type="accounts" filter={showAll ? {} : { visibility: 'visible' }} onOpen={(r) => nav(path(`accounts/${r.id}`))}
-        description={showAll ? 'Showing every account, including hidden and ignored ones.' : 'Hidden and ignored accounts are not listed or counted.'}
-        extraActions={<label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 min-h-0" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Show hidden &amp; ignored</label>} />
-      <ResourceSection type="source_connections" title="Data sources" description="File profiles and live connections. Read-only synchronization; nothing is ever sent to an institution."
-        extraActions={<button className="btn-secondary btn-sm" onClick={() => nav(path('integrations'))}>Manage live integrations</button>} />
+      <Query q={q}>
+        {(d) => {
+          const net = d.totals.changes[period];
+          const labels = d.series.dates.map((x) => x.slice(5));
+          return (
+            <>
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <Stat label="Net worth (accounts)" value={money(d.totals.net)} hint={`As of ${date(d.as_of)}`} />
+                <Stat label="Assets" value={money(d.totals.assets)} />
+                <Stat label="Liabilities" value={money(d.totals.liabilities)} tone="negative" />
+                <Stat label={`Change · ${PERIODS.find((p) => p.id === period)?.label}`} value={net ? `${Number(net.amount) >= 0 ? '+' : '−'}${money(Math.abs(Number(net.amount)))}` : '—'}
+                  tone={net ? (Number(net.amount) >= 0 ? 'positive' : 'negative') : 'neutral'} hint={net ? 'Accounts with history over the period' : 'Not enough history yet'} />
+              </div>
+              <Card title="Trend" subtitle="Weekly over the last year, from each account's balance history.">
+                <ChartFrame title="Net worth, assets and liabilities" summary={`Net worth ${money(d.totals.net)}`}
+                  chart={<LineChart labels={labels} series={[{ label: 'Net worth', values: d.series.net, color: color(0) }, { label: 'Assets', values: d.series.assets, color: color(2), dashed: true },
+                    { label: 'Liabilities', values: d.series.liabilities, color: color(5), dashed: true }]} />}
+                  table={<table className="data-table"><thead><tr><th>Week of</th><th className="text-right">Assets</th><th className="text-right">Liabilities</th><th className="text-right">Net</th></tr></thead>
+                    <tbody>{d.series.dates.map((x, i) => <tr key={x}><td className="num">{date(x)}</td><td className="text-right"><Money value={d.series.assets[i]} /></td><td className="text-right"><Money value={d.series.liabilities[i]} /></td><td className="text-right"><Money value={d.series.net[i]} /></td></tr>)}</tbody></table>} />
+              </Card>
+              <Card pad={false}>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <caption className="sr-only">Accounts by group with balance and change</caption>
+                    <thead><tr><th>Account</th><th>Type</th><th className="text-right">Balance</th><th className="text-right">Change ({PERIODS.find((p) => p.id === period)?.label})</th><th className="text-right">Return</th><th className="text-center">1-year trend</th></tr></thead>
+                    <tbody>
+                      {d.groups.map((g) => {
+                        const collapsed = open[g.key] === false;
+                        return (
+                          <Fragment key={g.key}>
+                            <tr className="bg-sunken/60">
+                              <th scope="rowgroup" className="text-left">
+                                <button className="flex items-center gap-2 font-semibold" aria-expanded={!collapsed} onClick={() => setOpen({ ...open, [g.key]: collapsed })}>
+                                  <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>{g.label} <span className="font-normal text-muted">· {g.accounts.length}</span>
+                                </button>
+                              </th>
+                              <td />
+                              <td className="text-right font-semibold"><Money value={g.balance} /></td>
+                              <td className="text-right"><ChangeCell c={g.changes[period]} /></td>
+                              <td />
+                              <td className="text-center"><Sparkline values={g.spark} /></td>
+                            </tr>
+                            {!collapsed && g.accounts.map((a) => (
+                              <tr key={a.id} className="cursor-pointer hover:bg-sunken/30" onClick={() => nav(path(`accounts/${a.id}`))}>
+                                <td>
+                                  <Link className="font-medium hover:underline" to={path(`accounts/${a.id}`)} onClick={(e) => e.stopPropagation()}>{a.name}</Link>
+                                  <span className="block text-xs text-muted">{[a.institution, a.mask ? `••${a.mask}` : null, a.positions ? `${a.positions} positions` : null].filter(Boolean).join(' · ')}</span>
+                                </td>
+                                <td className="text-sm">{humanize(a.kind)}{TAX[a.tax_bucket] ? <span className="block text-xs text-muted">{TAX[a.tax_bucket]}</span> : null}</td>
+                                <td className="text-right"><Money value={a.balance} />{a.as_of && a.as_of < d.as_of && <span className="block text-xs text-muted">{date(a.as_of)}</span>}</td>
+                                <td className="text-right"><ChangeCell c={a.changes[period]} /></td>
+                                <td className="text-right">{a.performance?.total_return_pct != null
+                                  ? <span className={`num ${Number(a.performance.total_return_pct) >= 0 ? 'text-positive' : 'text-negative'}`}>{pct(a.performance.total_return_pct, 1)}<span className="block text-xs text-muted">{a.performance.dividend_yield ? `${pct(a.performance.dividend_yield, 2)} yield` : 'total'}</span></span>
+                                  : <span className="text-xs text-muted">—</span>}</td>
+                                <td className="text-center"><Sparkline values={a.spark} /></td>
+                              </tr>
+                            ))}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="px-5 py-3 text-xs text-muted">{d.note} Return is since purchase (cost basis), from Snowball where it tracks the account.</p>
+              </Card>
+            </>
+          );
+        }}
+      </Query>
+      <details className="rounded-xl border border-line bg-surface" open={manage} onToggle={(e) => setManage((e.target as HTMLDetailsElement).open)}>
+        <summary className="cursor-pointer px-5 py-4 font-medium">Manage accounts <span className="font-normal text-muted">· edit, add, hide or ignore accounts and data sources</span></summary>
+        {manage && (
+          <div className="space-y-6 border-t border-line p-5">
+            <ResourceSection type="accounts" filter={showAll ? {} : { visibility: 'visible' }} onOpen={(r) => nav(path(`accounts/${r.id}`))}
+              description={showAll ? 'Showing every account, including hidden and ignored ones.' : 'Hidden and ignored accounts are not listed or counted.'}
+              extraActions={<label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 min-h-0" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Show hidden &amp; ignored</label>} />
+            <ResourceSection type="source_connections" title="Data sources" description="File profiles and live connections. Read-only synchronization; nothing is ever sent to an institution."
+              extraActions={<button className="btn-secondary btn-sm" onClick={() => nav(path('integrations'))}>Manage live integrations</button>} />
+          </div>
+        )}
+      </details>
     </div>
   );
 }

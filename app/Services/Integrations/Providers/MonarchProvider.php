@@ -124,6 +124,28 @@ final class MonarchProvider extends Provider
         return parent::perAccount($role, $schema);
     }
 
+    public function balanceHistory(\App\Services\Integrations\McpClient $client, array $tools, string $since): ?array
+    {
+        if (! in_array('GetNetWorthHistory', $tools, true)) {
+            return null;
+        }
+        $res = $client->call('GetNetWorthHistory', ['intent' => 'net_worth_tracking', 'start_date' => $since, 'include_account_breakdown' => true,
+            'interval' => strtotime($since) < strtotime('-40 days') ? 'week' : 'day']);
+        $out = [];
+        foreach ((array) (is_array($res) ? ($res['snapshots'] ?? []) : []) as $s) {
+            $d = is_array($s) ? Shape::date($s, ['date']) : null;
+            foreach ($d ? (array) ($s['account_balances'] ?? []) : [] as $b) {
+                $id = is_array($b) ? Shape::str($b, ['account_id', 'id'], 191) : null;
+                $bal = is_array($b) ? Shape::dec($b, ['balance']) : null;
+                if ($id && $bal !== null) {
+                    $out[$id][$d] = $bal;
+                }
+            }
+        }
+
+        return $out;
+    }
+
     public function expandHoldings(array $rows, ?string $owner): array
     {
         $out = [];

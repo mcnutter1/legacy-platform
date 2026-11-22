@@ -1,15 +1,32 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
-import { useResource, useWsQuery } from '../api/hooks';
+import { useResource, useResourceList, useWsQuery } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
-import { Card, Dialog, KeyValue, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
-import { humanize, pct } from '../lib/format';
+import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
+import { ChartFrame, LineChart, color } from '../components/charts';
+import { date, humanize, pct } from '../lib/format';
 import { AccountSources } from '../components/sourcesPanel';
 import { DuplicatesPanel, VisibilityButton, VisibilityNotice } from '../components/accountCuration';
 import { TitlePanel } from '../components/title';
 import { recordSources, SourceIcons } from '../components/sources';
 
 interface Perf { status: string; message?: string; start_value?: number; end_value?: number; net_flows?: number; time_weighted?: { cumulative: number; annualized: number | null }; money_weighted?: { irr_annualized: number }; explanation?: string }
+
+function BalanceChart({ accountId }: { accountId: string }) {
+  const q = useResourceList('balance_snapshots', { filter: { account_id: accountId }, limit: 500 });
+  const pts = useMemo(() => {
+    const by = new Map<string, number>();
+    for (const s of q.data?.data ?? []) by.set(String(s.as_of).slice(0, 10), Number(s.balance));
+    return [...by.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [q.data]);
+  if (pts.length < 2) return null;
+  return (
+    <Card title="Balance history">
+      <ChartFrame title="Balance" chart={<LineChart labels={pts.map(([d]) => d.slice(2))} series={[{ label: 'Balance', values: pts.map(([, v]) => v), color: color(0) }]} />}
+        table={<table className="data-table"><tbody>{pts.map(([d, v]) => <tr key={d}><td className="num">{date(d)}</td><td className="text-right"><Money value={v} cents /></td></tr>)}</tbody></table>} />
+    </Card>
+  );
+}
 
 export default function AccountDetail() {
   const { id = '' } = useParams();
@@ -31,7 +48,7 @@ export default function AccountDetail() {
             { id: 'lots', label: 'Tax lots' }, { id: 'performance', label: 'Performance' }, { id: 'beneficiaries', label: 'Beneficiaries' }, { id: 'ownership', label: 'Ownership' }]} />
           {tab === 'sources' && <><AccountSources accountId={id} /><DuplicatesPanel accountId={id} /></>}
           {tab === 'activity' && <ResourceSection type="transactions" filter={{ account_id: id }} />}
-          {tab === 'balances' && <ResourceSection type="balance_snapshots" filter={{ account_id: id }} description="Statement balances are the reconciliation anchor for imports." />}
+          {tab === 'balances' && <><BalanceChart accountId={id} /><ResourceSection type="balance_snapshots" filter={{ account_id: id }} description="Statement balances are the reconciliation anchor for imports." /></>}
           {tab === 'holdings' && <ResourceSection type="holdings" filter={{ account_id: id }} />}
           {tab === 'lots' && <ResourceSection type="lots" filter={{ account_id: id }} description="Lot provenance is preserved; custodian statements take precedence in basis disputes." />}
           {tab === 'beneficiaries' && <ResourceSection type="beneficiary_designations" filter={{ subject_type: 'account', subject_id: id }} />}

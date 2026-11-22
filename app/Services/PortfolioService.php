@@ -76,7 +76,9 @@ final class PortfolioService
                 'name' => $r->instrument_name, 'quantity' => Dec::norm($r->quantity, 10), 'price' => $r->price !== null ? Dec::norm($r->price, 8) : null,
                 'value' => $value, 'cost_basis' => $r->cost_basis !== null ? Dec::norm($r->cost_basis) : null,
                 'unrealized' => $r->cost_basis !== null ? Dec::sub($value, Dec::norm($r->cost_basis)) : null,
-                'as_of' => $r->as_of, 'price_as_of' => $priceDate, 'asset_class' => $r->asset_class ?: 'unclassified', 'tax_bucket' => $r->tax_bucket];
+                'as_of' => $r->as_of, 'price_as_of' => $priceDate, 'asset_class' => $r->asset_class ?: 'unclassified', 'tax_bucket' => $r->tax_bucket,
+                'sector' => $r->sector, 'metrics' => json_decode((string) ($r->metrics ?? ''), true) ?: null,
+                'sheltered' => in_array($r->tax_bucket, \App\Services\Tax\Deductions::SHELTERED_BUCKETS, true) || in_array($r->account_kind, \App\Services\Integrations\Providers\Provider::SHELTERED_KINDS, true)];
             foreach (['asset_class' => $r->asset_class ?: 'unclassified', 'sector' => $r->sector ?: 'unclassified', 'issuer' => $r->issuer ?: ($r->symbol ?: 'unknown'),
                 'currency' => $r->currency ?: 'USD', 'tax_bucket' => $r->tax_bucket ?: 'taxable'] as $g => $key) {
                 $groups[$g][$key] = Dec::add($groups[$g][$key] ?? '0', $value);
@@ -96,8 +98,58 @@ final class PortfolioService
         usort($positions, fn ($a, $b) => Dec::cmp($b['value'], $a['value']));
 
         return ['as_of' => $asOf, 'total_value' => $total, 'positions' => $positions, 'exposure' => $exposure, 'flags' => $flags,
-            'coverage' => ['positions' => count($positions), 'unvalued' => $unvalued, 'stale_prices' => $stale],
+            'coverage' => ['positions' => count($positions), 'unvalued' => $unvalued, 'stale_prices' => $stale]] + $this->analytics($ctx) + [
             'methodology' => 'Latest holding snapshot per account and instrument on or before the as-of date. Book value; look-through exposures are reported separately when available.'];
+    }
+
+    /** Account returns and dividend income from tracker analytics (latest per account), split taxable vs. sheltered. */
+    private function analytics(AccessContext $ctx): array
+    {
+        $q = DB::table('portfolio_metrics as m')->join('accounts as a', 'a.id', '=', 'm.account_id')->whereNull('m.archived_at')->whereNull('a.archived_at')
+            ->where('a.visibility', 'visible')->where('m.as_of', '>=', now()->subDays(10)->toDateString());
+        $ctx->constrain($q, 'portfolio', 'read', null, 'm');
+        $rows = $q->orderByDesc('m.as_of')->get(['m.*', 'a.name', 'a.kind', 'a.tax_bucket'])->unique('account_id');
+        $sum = fn (array $xs) => Dec::round(array_reduce($xs, fn ($c, $v) => $v === null ? $c : Dec::add($c, Dec::norm((string) $v)), '0'), 2);
+        $accounts = [];
+        $hist = [];
+        $fc = [];
+        $tick = [];
+        foreach ($rows as $r) {
+            $sheltered = in_array($r->tax_bucket, \App\Services\Tax\Deductions::SHELTERED_BUCKETS, true) || in_array($r->kind, \App\Services\Integrations\Providers\Provider::SHELTERED_KINDS, true);
+            $side = $sheltered ? 'sheltered' : 'taxable';
+            $accounts[] = ['account_id' => $r->account_id, 'name' => $r->name, 'sheltered' => $sheltered, 'as_of' => $r->as_of, 'market_value' => $r->market_value,
+                'cost_basis' => $r->cost_basis, 'total_return' => $r->total_return, 'total_return_pct' => $r->total_return_pct, 'realized_gain' => $r->realized_gain,
+                'dividends_received' => $r->dividends_received, 'dividend_forecast_1y' => $r->dividend_forecast_1y, 'dividend_yield' => $r->dividend_yield,
+                'daily_change' => $r->daily_change, 'daily_change_pct' => $r->daily_change_pct, 'cash' => $r->cash, 'returns' => json_decode((string) $r->returns, true) ?: null];
+            foreach ((json_decode((string) $r->dividends_monthly, true) ?: []) as $m => $amt) {
+                $hist[$m][$side] = Dec::add($hist[$m][$side] ?? '0', (string) $amt);
+            }
+            foreach ((json_decode((string) $r->dividends_forecast, true) ?: []) as $m => $amt) {
+                $fc[$m][$side] = Dec::add($fc[$m][$side] ?? '0', (string) $amt);
+            }
+            foreach ((json_decode((string) $r->dividends_by_ticker, true) ?: []) as $t => $amt) {
+                $tick[$t] = Dec::add($tick[$t] ?? '0', (string) $amt);
+            }
+        }
+        ksort($hist);
+        ksort($fc);
+        arsort($tick, SORT_NUMERIC);
+        $from = date('Y-m', strtotime('first day of -11 months'));
+        $months = fn (array $by, callable $keep) => array_values(array_map(fn ($m) => ['month' => $m, 'taxable' => Dec::round($by[$m]['taxable'] ?? '0', 2),
+            'sheltered' => Dec::round($by[$m]['sheltered'] ?? '0', 2)], array_filter(array_keys($by), $keep)));
+        $side = fn (array $by, string $s, callable $keep) => $sum(array_map(fn ($m) => $by[$m][$s] ?? '0', array_filter(array_keys($by), $keep)));
+        $recent = fn ($m) => $m >= $from;
+
+        return [
+            'performance' => $rows->isEmpty() ? null : ['market_value' => $sum($rows->pluck('market_value')->all()), 'cost_basis' => $sum($rows->pluck('cost_basis')->all()),
+                'total_return' => $sum($rows->pluck('total_return')->all()), 'daily_change' => $sum($rows->pluck('daily_change')->all()),
+                'dividends_received' => $sum($rows->pluck('dividends_received')->all()), 'dividend_forecast_1y' => $sum($rows->pluck('dividend_forecast_1y')->all()), 'accounts' => count($accounts)],
+            'accounts_performance' => $accounts,
+            'dividends' => ['monthly' => $months($hist, fn () => true), 'forecast' => $months($fc, fn () => true),
+                'by_ticker' => array_map(fn ($t, $v) => ['symbol' => $t, 'amount' => Dec::round($v, 2)], array_slice(array_keys($tick), 0, 25), array_slice(array_values($tick), 0, 25)),
+                'trailing_12m' => ['taxable' => $side($hist, 'taxable', $recent), 'sheltered' => $side($hist, 'sheltered', $recent)],
+                'next_12m' => ['taxable' => $side($fc, 'taxable', fn () => true), 'sheltered' => $side($fc, 'sheltered', fn () => true)]],
+        ];
     }
 
     /** Time-weighted (Modified Dietz chained monthly) and money-weighted (XIRR) returns for one account. */

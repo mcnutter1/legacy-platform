@@ -88,6 +88,9 @@ abstract class Provider
         return ['accounts', 'portfolios', 'items', 'data', 'results'];
     }
 
+    /** Account kinds whose income is not taxed as earned (retirement, health and education accounts). */
+    public const SHELTERED_KINDS = ['ira', 'roth_ira', 'sep_ira', 'solo_401k', '401k', 'roth_401k', '403b', '457b', 'hsa', '529'];
+
     public function isAggregate(array $row): bool
     {
         return false;
@@ -123,6 +126,16 @@ abstract class Provider
     }
 
     /** Split or filter raw holding rows for the account a call was scoped to ($owner external id, or null). */
+    /**
+     * Dated balances per account (external id => [date => balance]) since a date, when the source reports history; null when it cannot.
+     *
+     * @param  list<string>  $tools  tool names in the connection's catalog
+     */
+    public function balanceHistory(\App\Services\Integrations\McpClient $client, array $tools, string $since): ?array
+    {
+        return null;
+    }
+
     public function expandHoldings(array $rows, ?string $owner): array
     {
         return $rows;
@@ -140,11 +153,16 @@ abstract class Provider
         $balance = Shape::dec($r, ['current_balance', 'display_balance', 'balance', 'value', 'market_value', 'total_value', 'current_value', 'net_value']);
         $liability = $this->isLiability($type, $subtype, $r);
         $mask = Shape::str($r, ['mask', 'last4', 'last_four', 'account_mask', 'number_mask'], 16);
+        $kind = $this->kind($type, $subtype);
+        // Aggregators often type retirement and college accounts as generic brokerage; the account name is the tell.
+        if (in_array($kind, ['brokerage', 'other'], true) && in_array($named = $this->kind(null, preg_replace('/\bretirement\b/i', 'ira', $name)), self::SHELTERED_KINDS, true)) {
+            $kind = $named;
+        }
 
         return [
             'external_id' => $id, 'name' => $name,
             'institution' => Shape::str($r, ['institution.name', 'institution_name', 'institution', 'credential.institution.name', 'broker.name', 'broker', 'provider']),
-            'kind' => $this->kind($type, $subtype), 'kind_raw' => trim(($type ?? '').' '.($subtype ?? '')) ?: null,
+            'kind' => $kind, 'kind_raw' => trim(($type ?? '').' '.($subtype ?? '')) ?: null,
             'mask' => $mask && preg_match('/(\d{2,4})$/', $mask, $m) ? $m[1] : null,
             'balance' => $balance !== null && $liability && ! str_starts_with($balance, '-') ? '-'.$balance : $balance,
             'currency' => strtoupper(Shape::str($r, ['currency', 'currency_code', 'base_currency'], 3) ?? 'USD'),
@@ -186,6 +204,19 @@ abstract class Provider
                 default => 'equity',
             },
             'account_ref' => Shape::str($r, ['account.id', 'account_id', 'portfolio_id', 'portfolio.id', 'holding_account_id'], 191),
+            'sector' => Shape::str($r, ['sector', 'security.sector', 'asset.sector'], 64),
+            'metrics' => array_filter([
+                'avg_price' => Shape::dec($r, ['avgBuyPrice', 'average_price', 'avg_price']),
+                'day_change' => Shape::dec($r, ['dailyChangeAmount', 'one_day_change_dollars', 'day_change']),
+                'day_change_pct' => Shape::dec($r, ['dailyChangePercent', 'one_day_change_percent', 'day_change_percent']),
+                'total_return' => Shape::dec($r, ['totalReturnAmount', 'total_return']),
+                'total_return_pct' => Shape::dec($r, ['totalReturnPercent', 'total_return_percent']),
+                'dividend_yield' => Shape::dec($r, ['dividendYield', 'dividend_yield']),
+                'yield_on_cost' => Shape::dec($r, ['dividendYieldOnCost']),
+                'dividends_received' => Shape::dec($r, ['dividendsReceived', 'dividends_received']),
+                'dividend_forecast_1y' => Shape::dec($r, ['dividendForecast1y', 'dividend_forecast']),
+                'expense_ratio' => Shape::dec($r, ['expenseRatio', 'expense_ratio']),
+            ], fn ($v) => $v !== null),
         ];
     }
 

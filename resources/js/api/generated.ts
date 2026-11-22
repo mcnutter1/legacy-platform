@@ -719,6 +719,28 @@ export interface Holdings {
   value_state?: 'actual' | 'provisional' | 'projected' | 'override' | null;
 }
 
+export interface PortfolioMetrics {
+  id: Ulid;
+  type: 'portfolio_metrics';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  account_id?: string | null;
+  as_of?: ISODate | null;
+  market_value?: Decimal | null;
+  cost_basis?: Decimal | null;
+  total_return?: Decimal | null;
+  total_return_pct?: string | null;
+  dividends_received?: Decimal | null;
+  dividend_forecast_1y?: Decimal | null;
+  dividend_yield?: string | null;
+  daily_change?: Decimal | null;
+  cash?: Decimal | null;
+}
+
 export interface Lots {
   id: Ulid;
   type: 'lots';
@@ -1783,6 +1805,7 @@ export interface ResourceTypes {
   annual_snapshots: AnnualSnapshots;
   instruments: Instruments;
   holdings: Holdings;
+  portfolio_metrics: PortfolioMetrics;
   lots: Lots;
   assets: Assets;
   valuations: Valuations;

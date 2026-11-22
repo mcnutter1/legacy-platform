@@ -1,0 +1,106 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Integrations\Providers\MonarchProvider;
+use App\Services\Tax\Deductions;
+use App\Services\Tax\TaxInputBuilder;
+use App\Support\AccessContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** Accounts as a portfolio view, and dividend / interest income from taxable accounts feeding the forecast. */
+class AccountsAndIncomeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_retirement_accounts_are_recognized_by_name(): void
+    {
+        $p = new MonarchProvider;
+        $kind = fn (string $name, string $sub = 'Brokerage') => $p->account(['id' => '1', 'name' => $name, 'type' => ['name' => 'Investments'], 'subtype' => ['name' => $sub], 'balance' => 10])['kind'];
+        $this->assertSame(['roth_ira', 'ira', '529', 'brokerage', '401k'],
+            [$kind('Example Roth IRA'), $kind('Example Retirement - Pat'), $kind('529 Savings Account'), $kind('Example Individual Brokerage'), $kind('Example Plan', '401k')]);
+    }
+
+    public function test_overview_shows_balances_changes_and_trend_by_group(): void
+    {
+        $this->travelTo(Carbon::create(2026, 6, 30));
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $mk = fn (array $a) => $this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id] + $a)->assertCreated()->json('data.id');
+        $brk = $mk(['name' => 'Example Brokerage', 'kind' => 'brokerage']);
+        $ira = $mk(['name' => 'Example IRA', 'kind' => 'ira', 'tax_bucket' => 'pretax']);
+        $card = $mk(['name' => 'Example Card', 'kind' => 'credit_card', 'tax_bucket' => 'none', 'is_liability' => true]);
+        $snap = fn (string $acct, string $on, string $bal) => DB::table('balance_snapshots')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id,
+            'account_id' => $acct, 'as_of' => $on, 'balance' => $bal, 'source' => 'monarch', 'created_at' => now(), 'updated_at' => now()]);
+        $snap($brk, '2025-06-01', '80000');
+        $snap($brk, '2026-05-29', '95000');
+        $snap($brk, '2026-06-30', '100000');
+        $snap($ira, '2026-06-30', '50000');
+        $snap($card, '2026-05-30', '-3000');
+        $snap($card, '2026-06-30', '-1000');
+
+        $d = $this->getJson($this->wsUrl($ws, 'accounts/overview'))->assertOk()->json('data');
+        $this->assertSame(['investments', 'retirement', 'credit'], array_column($d['groups'], 'key'));
+        $b = $d['groups'][0]['accounts'][0];
+        $this->assertSame(['100000.00', '5000.00', '20000.00'], [$b['balance'], $b['changes']['1m']['amount'], $b['changes']['1y']['amount']]);
+        $this->assertEqualsWithDelta(0.25, (float) $b['changes']['1y']['pct'], 0.0001);
+        $this->assertNull($d['groups'][1]['accounts'][0]['changes']['1m'], 'no history that far back');
+        $this->assertSame('2000.00', $d['groups'][2]['changes']['1m']['amount'], 'paying down a card is a positive change');
+        $this->assertSame(['150000.00', '-1000.00', '149000.00'], [$d['totals']['assets'], $d['totals']['liabilities'], $d['totals']['net']]);
+        $this->assertCount(53, $d['series']['net']);
+        $this->assertEquals(149000, end($d['series']['net']));
+    }
+
+    public function test_dividends_from_taxable_accounts_feed_the_forecast_and_retirement_dividends_do_not(): void
+    {
+        $y = 2026;
+        $this->travelTo(Carbon::create($y, 9, 30));
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $brk = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Brokerage', 'kind' => 'brokerage'])->json('data.id'));
+        $roth = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Roth', 'kind' => 'roth_ira', 'tax_bucket' => 'roth'])->json('data.id'));
+        $conn = (object) ['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'provider' => 'monarch'];
+        $tx = fn (string $id, string $on, string $amt, ?string $cat, string $kind = 'income') => ['external_id' => $id, 'posted_on' => $on, 'amount' => $amt, 'kind' => $kind, 'category' => $cat,
+            'merchant' => 'Example Fund', 'description' => 'Dividend', 'pending' => false, 'currency' => 'USD'];
+        Deductions::ingest(new AccessContext($u, $ws, $m), $conn, [
+            ['account' => $brk, 't' => $tx('d1', "{$y}-03-31", '400.00', 'Dividends & Capital Gains')],
+            ['account' => $brk, 't' => $tx('d2', "{$y}-06-30", '600.00', 'Dividends & Capital Gains')],
+            ['account' => $brk, 't' => $tx('d0', ($y - 1).'-12-20', '900.00', 'Dividends & Capital Gains')],
+            ['account' => $roth, 't' => $tx('d3', "{$y}-06-30", '5000.00', 'Dividends & Capital Gains')],
+            ['account' => $brk, 't' => $tx('i1', "{$y}-05-31", '75.00', 'Interest')],
+            ['account' => $brk, 't' => $tx('c1', "{$y}-04-01", '-50.00', 'Credit Card Interest', 'spend')],
+            ['account' => $brk, 't' => $tx('r1', "{$y}-04-02", '25.00', 'Rewards and Cash Back')],
+        ]);
+        $this->assertSame(5, DB::table('deductible_items')->count(), 'card interest and rewards are not income');
+
+        $d = $this->getJson($this->wsUrl($ws, "tax/deductions?year={$y}&kind=income"))->assertOk()->json('data');
+        $b = collect($d['buckets'])->keyBy('key');
+        $this->assertSame(['1000.00', 2, 1, '75.00'], [$b['dividends']['total'], $b['dividends']['count'], $b['dividends']['sheltered'], $b['interest']['total']]);
+        $this->assertTrue(collect($d['items'])->firstWhere('amount', '5000.00')['sheltered']);
+        $this->assertNotContains('medical', array_column($d['buckets'], 'key'));
+        $this->assertSame(['0', 'none known: set the qualified share on Tax › Income'], $d['qualified_share']);
+        $this->send('PUT', $this->wsUrl($ws, 'tax/income/qualified-share'), ['share' => 0.8])->assertOk()->assertJsonPath('data.qualified_share.1', 'your setting');
+
+        $person = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Owner'])->json('data.id');
+        $unit = $this->send('POST', $this->wsUrl($ws, 'r/tax_units'), ['scope_id' => $joint->id, 'name' => 'Example', 'tax_year' => $y, 'filing_status' => 'single',
+            'primary_person_id' => $person])->json('data.id');
+        $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
+        $this->assertSame([['1900.00', '1520.00']], array_map(fn ($x) => [$x['ordinary'], $x['qualified']], $in['income']['dividends']),
+            'this year plus last December, 80% qualified; the Roth dividend is left out');
+        $this->assertSame('75.00', $in['income']['interest'][0]['amount']);
+
+        // An approved 1099-DIV for the year replaces the transaction total.
+        $f = $this->send('POST', $this->wsUrl($ws, 'r/tax_documents'), ['scope_id' => $joint->id, 'tax_year' => $y, 'form' => '1099-DIV', 'payer' => 'Example Brokerage',
+            'boxes' => ['box1a' => '1200', 'box1b' => '1000']])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, "tax/documents/{$f}/approve"))->assertOk();
+        $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
+        $this->assertCount(1, $in['income']['dividends']);
+        $this->assertEquals(1200, (float) $in['income']['dividends'][0]['ordinary']);
+    }
+}

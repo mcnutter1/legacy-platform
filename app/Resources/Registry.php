@@ -337,6 +337,13 @@ final class Registry
                 'list' => ['account_id', 'instrument_id', 'as_of', 'quantity', 'price', 'market_value', 'cost_basis'],
                 'date' => 'as_of',
             ],
+            'portfolio_metrics' => [
+                'domain' => 'portfolio', 'label' => 'Portfolio analytics', 'readonly' => true, 'order' => ['as_of', 'desc'], 'parent' => 'account_id',
+                'fields' => ['account_id' => '~s', 'as_of' => '~d', 'market_value' => '~m', 'cost_basis' => '~m', 'total_return' => '~m', 'total_return_pct' => '~s',
+                    'dividends_received' => '~m', 'dividend_forecast_1y' => '~m', 'dividend_yield' => '~s', 'daily_change' => '~m', 'cash' => '~m'],
+                'list' => ['account_id', 'as_of', 'market_value', 'total_return', 'dividends_received'],
+                'date' => 'as_of',
+            ],
             'lots' => [
                 'domain' => 'portfolio', 'label' => 'Tax lots', 'order' => ['acquired_on', 'asc'], 'parent' => 'account_id',
                 'fields' => [

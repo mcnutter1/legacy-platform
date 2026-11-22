@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — accounts portfolio view, investments analytics, dividend & other income
+
+### Implemented
+- Accounts: grouped portfolio-style table (cash, investments, retirement, education, cards, loans) with balance,
+  change over 1D/1M/3M/YTD/1Y, return and a 1-year sparkline; net-worth/assets/liabilities trend.
+- Balance history: Monarch net-worth history by account backfills a year (weekly) and extends weekly; Snowball
+  period start values fill dated balances for accounts only Snowball reports.
+- Investments: daily Snowball analytics per account (total/period returns, dividends received and 12-month
+  forecast, yield, day change); positions show day change, gain/loss, yield and forward dividends; instrument
+  prices now refresh on every sync (previously only set when first seen).
+- Retirement/college accounts typed as generic brokerage are recognised by name (IRA, Roth, 401k, 529,
+  "Retirement"); Snowball composite portfolios are skipped.
+- Tax › Dividends & income: dividends, interest and other income from Monarch/Snowball transactions in taxable
+  accounts, editable like deductions; feed the forecast until a 1099-DIV / 1099-INT is approved.
+
+### Not verified
+- Qualified-dividend share defaults to last year's 1099-DIVs (or 0%) until set; transaction categories are
+  the aggregator's.
+
 ## Unreleased — mortgage payments from the PMS
 
 ### Implemented

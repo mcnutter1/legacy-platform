@@ -66,7 +66,7 @@ final class SnowballProvider extends Provider
 
     public function isAggregate(array $row): bool
     {
-        $flag = Shape::pick($row, ['is_combined', 'combined', 'is_aggregate', 'aggregate', 'is_total']);
+        $flag = Shape::pick($row, ['isComposite', 'is_composite', 'is_combined', 'combined', 'is_aggregate', 'aggregate', 'is_total']);
         if ($flag) {
             return true;
         }

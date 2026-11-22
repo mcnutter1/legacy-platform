@@ -240,7 +240,28 @@ class TaxController extends ApiController
         $year = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
         $unit = $this->ctx()->constrain(DB::table('tax_units'), 'tax', 'read', 'tax_year')->where('tax_year', $year)->whereNull('archived_at')->value('id');
 
-        return $this->ok(Deductions::summary($this->ctx(), $year, $unit) + ['tax_unit_id' => $unit]);
+        return $this->ok(Deductions::summary($this->ctx(), $year, $unit, $r->query('kind') === 'income' ? 'income' : 'deduction') + ['tax_unit_id' => $unit]
+            + ($r->query('kind') === 'income' ? ['qualified_share' => Deductions::qualifiedShare($this->ctx(), $year)] : []));
+    }
+
+    /** Tax › Income: the share of dividends treated as qualified until the 1099-DIV arrives (null = derive it). */
+    public function saveQualifiedShare(Request $r): JsonResponse
+    {
+        if (! $this->ctx()->canAny('tax', 'write')) {
+            throw ApiError::forbidden();
+        }
+        $d = $this->validated($r, ['share' => 'nullable|numeric|between:0,1']);
+        $ws = \App\Models\Workspace::find($this->ctx()->workspace->id);
+        $s = (array) ($ws->settings ?? []);
+        if (($d['share'] ?? null) === null) {
+            unset($s['dividend_qualified_share']);
+        } else {
+            $s['dividend_qualified_share'] = round((float) $d['share'], 4);
+        }
+        DB::table('workspaces')->where('id', $ws->id)->update(['settings' => json_encode($s), 'updated_at' => now()]);
+        Audit::log('tax.qualified_share_saved', 'workspace', $ws->id, ['share' => $d['share'] ?? null]);
+
+        return $this->ok(['qualified_share' => Deductions::qualifiedShare($this->ctx(), (int) now()->format('Y'))]);
     }
 
     public function saveDeductionMap(Request $r): JsonResponse

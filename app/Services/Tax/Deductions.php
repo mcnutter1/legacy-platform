@@ -35,7 +35,35 @@ final class Deductions
             'note' => 'Record estimated payments under the tax unit so they count as payments.'],
         'business' => ['label' => 'Business expenses', 'form' => 'Schedule C', 'feeds' => null,
             'note' => 'Tag the transaction to a business to reach Schedule C.'],
+        'dividends' => ['label' => 'Dividends', 'form' => 'Schedule B / 1099-DIV', 'feeds' => 'income.dividends', 'kind' => 'income',
+            'note' => 'Dividends and fund capital-gain distributions paid into taxable accounts. Retirement, HSA and 529 accounts are left out. A 1099-DIV for the year replaces these totals.'],
+        'interest' => ['label' => 'Interest', 'form' => 'Schedule B / 1099-INT', 'feeds' => 'income.interest', 'kind' => 'income',
+            'note' => 'Bank, money-market and bond interest from taxable accounts. A 1099-INT for the year replaces these totals.'],
+        'other_income' => ['label' => 'Other income', 'form' => 'Schedule 1, line 8', 'feeds' => 'income.other', 'kind' => 'income',
+            'note' => 'Miscellaneous taxable income (prizes, jury duty, one-off payments). Card rewards, refunds and reimbursements are not income and are not included.'],
     ];
+
+    public const SHELTERED_BUCKETS = ['pretax', 'roth', 'hsa', 'education', 'tax_exempt'];
+
+    public static function kindOf(string $bucket): string
+    {
+        return self::BUCKETS[$bucket]['kind'] ?? 'deduction';
+    }
+
+    /** Ids of accounts whose income is sheltered (retirement, HSA, education) by tax bucket or kind. */
+    public static function shelteredAccounts(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('accounts')->where(fn ($a) => $a->whereIn('tax_bucket', self::SHELTERED_BUCKETS)
+            ->orWhereIn('kind', \App\Services\Integrations\Providers\Provider::SHELTERED_KINDS))->select('id');
+    }
+
+    /** Income received in a sheltered account is not taxable when received; spending is unaffected. */
+    public static function excludeSheltered(\Illuminate\Database\Query\Builder $q): \Illuminate\Database\Query\Builder
+    {
+        $income = array_keys(array_filter(self::BUCKETS, fn ($b) => ($b['kind'] ?? null) === 'income'));
+
+        return $q->where(fn ($w) => $w->whereNotIn('bucket', $income)->orWhereNull('account_id')->orWhereNotIn('account_id', self::shelteredAccounts()));
+    }
 
     /** Default matches on the aggregator's category name. Off by default: business (needs an entity). */
     private const DEFAULTS = [
@@ -47,6 +75,9 @@ final class Deductions
         'property_tax' => '/\bproperty tax/i',
         'vehicle_registration' => '/\b((car|auto|vehicle|boat) registration|registration fees?|dmv|motor vehicle (fees?|commission))\b/i',
         'taxes_paid' => '/^(taxes|income tax(es)?|federal tax(es)?|state tax(es)?)$/i',
+        'dividends' => '/\bdividends?\b|\bcapital gains? distributions?\b/i',
+        'interest' => '/^interest( income| earned)?$/i',
+        'other_income' => '/^(misc(ellaneous)? income|other income|prizes?( & awards)?|gambling winnings|jury duty)$/i',
     ];
 
     public static function overrides(string $workspaceId): array
@@ -91,7 +122,8 @@ final class Deductions
             if ($t['category']) {
                 $seen[$t['category']] = true;
             }
-            $bucket = self::bucketFor($t['category'], $overrides);
+            $bucket = self::bucketFor($t['category'], $overrides)
+                ?? (! $t['category'] ? ['dividend' => 'dividends', 'interest' => 'interest'][$t['kind']] ?? null : null);
             $ext = mb_substr($c->provider.':'.$t['external_id'], 0, 191);
             $existing = DB::table('deductible_items')->where('workspace_id', $c->workspace_id)->where('external_id', $ext)->first();
             if (! $bucket && (! $existing || $existing->bucket_source === 'map')) {
@@ -101,7 +133,9 @@ final class Deductions
 
                 continue;
             }
-            $vals = ['tax_year' => (int) substr($t['posted_on'], 0, 4), 'posted_on' => $t['posted_on'], 'amount' => Dec::neg(Dec::norm($t['amount'])),
+            // Spending is stored as a positive cost; income as the positive amount received.
+            $signed = $bucket && self::kindOf($bucket) === 'income' ? Dec::norm($t['amount']) : Dec::neg(Dec::norm($t['amount']));
+            $vals = ['tax_year' => (int) substr($t['posted_on'], 0, 4), 'posted_on' => $t['posted_on'], 'amount' => $signed,
                 'merchant' => $t['merchant'] ? mb_substr($t['merchant'], 0, 255) : null, 'description' => $t['description'] ? mb_substr($t['description'], 0, 255) : null,
                 'source_category' => $t['category'], 'account_id' => $account->id ?? null, 'updated_at' => now()];
             if ($existing) {
@@ -132,8 +166,8 @@ final class Deductions
             return [];
         }
         $out = [];
-        foreach ($ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->where('status', 'included')->whereNull('archived_at')
-            ->selectRaw('bucket, SUM(COALESCE(amount_override, amount)) as total, COUNT(*) as n')->groupBy('bucket')->get() as $r) {
+        $q = $ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->where('status', 'included')->whereNull('archived_at');
+        foreach (self::excludeSheltered($q)->selectRaw('bucket, SUM(COALESCE(amount_override, amount)) as total, COUNT(*) as n')->groupBy('bucket')->get() as $r) {
             $out[$r->bucket] = ['amount' => Dec::round(Dec::norm((string) $r->total), 2), 'count' => (int) $r->n];
         }
 
@@ -141,21 +175,26 @@ final class Deductions
     }
 
     /** Tax › Deductions: each bucket with merchant line items and their transactions, plus the category map. */
-    public static function summary(AccessContext $ctx, int $year, ?string $unitId = null): array
+    public static function summary(AccessContext $ctx, int $year, ?string $unitId = null, string $kind = 'deduction'): array
     {
-        $items = $ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->whereNull('archived_at')
+        $mine = array_filter(self::BUCKETS, fn ($m) => ($m['kind'] ?? 'deduction') === $kind);
+        $items = $ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->whereNull('archived_at')->whereIn('bucket', array_keys($mine))
             ->orderByDesc('posted_on')->get(['id', 'bucket', 'bucket_source', 'status', 'posted_on', 'amount', 'amount_override', 'merchant', 'description', 'source_category',
                 'account_id', 'notes', 'external_id', 'edit_version'])
             ->each(fn ($r) => $r->effective = Dec::norm((string) ($r->amount_override ?? $r->amount)));
         $accounts = DB::table('accounts')->whereIn('id', $items->pluck('account_id')->filter()->unique())->pluck('name', 'id');
+        $sheltered = $kind === 'income' ? self::shelteredAccounts()->whereIn('id', $accounts->keys())->pluck('id')->flip() : collect();
+        foreach ($items as $r) {
+            $r->sheltered = $r->account_id !== null && isset($sheltered[$r->account_id]);
+        }
         $kv = $unitId ? DB::table('tax_inputs')->where('tax_unit_id', $unitId)->whereNull('archived_at')->pluck('amount', 'key') : collect();
         $buckets = [];
-        foreach (self::BUCKETS as $key => $meta) {
+        foreach ($mine as $key => $meta) {
             $rows = $items->where('bucket', $key);
             if ($rows->isEmpty() && ! $meta['feeds']) {
                 continue;
             }
-            $included = $rows->where('status', 'included');
+            $included = $rows->where('status', 'included')->where('sheltered', false);
             $lines = $rows->groupBy(fn ($r) => mb_strtolower(trim((string) ($r->merchant ?: $r->description ?: 'Unknown'))))->map(function ($g) use ($accounts) {
                 $inc = $g->where('status', 'included');
 
@@ -169,21 +208,61 @@ final class Deductions
             $total = Dec::round(array_reduce($included->pluck('effective')->all(), fn ($c, $v) => Dec::add($c, $v), '0'), 2);
             $override = $meta['feeds'] && isset($kv[$meta['feeds']]) ? Dec::round(Dec::norm((string) $kv[$meta['feeds']]), 2) : null;
             $buckets[] = ['key' => $key] + $meta + ['total' => $total, 'count' => $included->count(), 'excluded' => $rows->count() - $included->count(),
-                'override' => $override, 'lines' => $lines];
+                'sheltered' => $rows->where('sheltered', true)->count(), 'override' => $override, 'lines' => $lines];
         }
         $overrides = self::overrides($ctx->workspace->id);
         $seen = (array) ((json_decode((string) DB::table('workspaces')->where('id', $ctx->workspace->id)->value('settings'), true) ?: [])['seen_categories'] ?? []);
+        $cats = array_values(array_filter(array_map(fn ($cat) => ['name' => $cat, 'bucket' => self::bucketFor($cat, $overrides), 'overridden' => isset($overrides[mb_strtolower($cat)])], $seen),
+            fn ($c) => $c['bucket'] === null || self::kindOf($c['bucket']) === $kind));
 
-        return ['year' => $year, 'buckets' => $buckets,
+        return ['year' => $year, 'kind' => $kind, 'buckets' => $buckets,
             'items' => $items->map(fn ($r) => ['id' => $r->id, 'bucket' => $r->bucket, 'bucket_source' => $r->bucket_source, 'status' => $r->status, 'posted_on' => $r->posted_on,
                 'amount' => Dec::round(Dec::norm((string) $r->amount), 2), 'amount_override' => $r->amount_override !== null ? Dec::round(Dec::norm((string) $r->amount_override), 2) : null,
                 'effective' => Dec::round($r->effective, 2), 'merchant' => $r->merchant, 'description' => $r->description, 'category' => $r->source_category,
                 'account' => $accounts[$r->account_id] ?? null, 'notes' => $r->notes, 'source' => self::isManual($r->external_id) ? 'manual' : strtok((string) $r->external_id, ':'),
-                'url' => self::sourceUrl((string) $r->external_id), 'edit_version' => (int) $r->edit_version])->values(),
-            'connections' => $ctx->canAny('ledger') ? $ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')->where('provider', 'monarch')
-                ->get(['id', 'label', 'status', 'last_success_at', 'last_error'])->values() : [],
-            'categories' => array_map(fn ($cat) => ['name' => $cat, 'bucket' => self::bucketFor($cat, $overrides), 'overridden' => isset($overrides[mb_strtolower($cat)])], $seen),
-            'bucket_options' => array_map(fn ($k, $m) => ['key' => $k, 'label' => $m['label']], array_keys(self::BUCKETS), self::BUCKETS)];
+                'url' => self::sourceUrl((string) $r->external_id), 'edit_version' => (int) $r->edit_version, 'sheltered' => $r->sheltered])->values(),
+            'connections' => $ctx->canAny('ledger') ? $ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')
+                ->whereIn('provider', $kind === 'income' ? ['monarch', 'snowball'] : ['monarch'])->get(['id', 'label', 'status', 'last_success_at', 'last_error'])->values() : [],
+            'categories' => $cats,
+            'bucket_options' => array_map(fn ($k, $m) => ['key' => $k, 'label' => $m['label']], array_keys($mine), $mine)];
+    }
+
+    /** For the current year: what the same bucket received over the rest of the year last year (0 for other years). */
+    public static function projectRest(AccessContext $ctx, int $year, string $bucket): string
+    {
+        if ($year !== (int) now()->format('Y')) {
+            return '0';
+        }
+        $q = $ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('bucket', $bucket)->where('status', 'included')->whereNull('archived_at')
+            ->where('posted_on', '>', ($year - 1).'-'.now()->format('m-d'))->where('posted_on', '<=', ($year - 1).'-12-31');
+
+        return Dec::round(Dec::norm((string) (self::excludeSheltered($q)->sum(DB::raw('COALESCE(amount_override, amount)')) ?: '0')), 2);
+    }
+
+    /**
+     * Share of dividends treated as qualified: the workspace setting, else last year's approved 1099-DIVs (box 1b ÷ 1a), else none.
+     *
+     * @return array{0: string, 1: string} share 0–1 and where it came from
+     */
+    public static function qualifiedShare(AccessContext $ctx, int $year): array
+    {
+        $set = (json_decode((string) DB::table('workspaces')->where('id', $ctx->workspace->id)->value('settings'), true) ?: [])['dividend_qualified_share'] ?? null;
+        if (is_numeric($set) && $set >= 0 && $set <= 1) {
+            return [Dec::norm((string) $set, 4), 'your setting'];
+        }
+        $a = '0';
+        $b = '0';
+        foreach ($ctx->canAny('tax') ? $ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('form', '1099-DIV')->where('tax_year', $year - 1)
+            ->where('status', 'approved')->whereNull('archived_at')->pluck('boxes') : [] as $boxes) {
+            $x = json_decode((string) $boxes, true) ?: [];
+            $a = Dec::add($a, Dec::tryNorm($x['box1a'] ?? null) ?? '0');
+            $b = Dec::add($b, Dec::tryNorm($x['box1b'] ?? null) ?? '0');
+        }
+        if (Dec::cmp($a, '0') > 0) {
+            return [Dec::round(Dec::div($b, $a, 6), 4), ($year - 1).' 1099-DIVs'];
+        }
+
+        return ['0', 'none known: set the qualified share on Tax › Income'];
     }
 
     public static function isManual(?string $externalId): bool

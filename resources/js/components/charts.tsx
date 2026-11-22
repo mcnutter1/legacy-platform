@@ -145,6 +145,26 @@ export function StackedBarChart({ labels, series, format = (v: number) => money(
   );
 }
 
+/** Inline trend line for table rows; decorative (the row carries the numbers). */
+export function Sparkline({ values, width = 120, height = 32, positive }: { values: (number | null)[]; width?: number; height?: number; positive?: boolean }) {
+  const pts = values.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] !== null && Number.isFinite(p[1]));
+  if (pts.length < 2) return <span className="text-xs text-muted">—</span>;
+  const ys = pts.map((p) => p[1]);
+  const min = Math.min(...ys);
+  const max = Math.max(...ys);
+  const x = scale(0, Math.max(1, values.length - 1), 2, width - 2);
+  const y = scale(min, max === min ? min + 1 : max, height - 3, 3);
+  const up = positive ?? (ys[ys.length - 1]! >= ys[0]!);
+  const d = pts.map(([i, v], k) => `${k === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const c = up ? '#2f7a4f' : '#9b3b2e';
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" className="inline-block">
+      <path d={`${d} L${x(pts[pts.length - 1]![0]).toFixed(1)},${height} L${x(pts[0]![0]).toFixed(1)},${height} Z`} fill={c} opacity={0.08} />
+      <path d={d} fill="none" stroke={c} strokeWidth={1.5} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function Donut({ items, size = 180 }: { items: { label: string; value: number }[]; size?: number }) {
   const total = items.reduce((a, b) => a + Math.max(0, b.value), 0) || 1;
   const r = size / 2 - 14;

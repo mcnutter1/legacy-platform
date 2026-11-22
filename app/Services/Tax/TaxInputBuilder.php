@@ -179,11 +179,15 @@ final class TaxInputBuilder
         }
         $ded = Deductions::totals($this->ctx, $year);
         foreach (Deductions::BUCKETS as $bucket => $meta) {
+            if (Deductions::kindOf($bucket) === 'income') {
+                continue;
+            }
             if ($meta['feeds'] && isset($ded[$bucket]) && ! isset($kv[$meta['feeds']]) && Dec::cmp($ded[$bucket]['amount'], '0') > 0) {
                 $kv[$meta['feeds']] = $ded[$bucket]['amount'];
                 $this->assumptions[] = "{$meta['label']}: {$ded[$bucket]['amount']} from {$ded[$bucket]['count']} categorized transaction(s); review under Tax › Deductions.";
             }
         }
+        $this->aggregatorIncome($income, $ded, $year, $docs->pluck('form')->flip()->all());
         $get = fn (string $k, $d = '0') => $kv[$k] ?? $d;
 
         $paidTax = function (string $j, string $kind) use ($unit, $year) {
@@ -491,6 +495,43 @@ final class TaxInputBuilder
         return $i['projected'];
     }
 
+    /**
+     * Dividends, interest and other income from aggregator transactions in taxable accounts, used only when no 1099 for
+     * the year covers them. The current year adds last year's amounts for the months still to come (dividends are seasonal).
+     */
+    private function aggregatorIncome(array &$income, array $ded, int $year, array $forms): void
+    {
+        foreach (['dividends' => '1099-DIV', 'interest' => '1099-INT', 'other_income' => null] as $bucket => $form) {
+            $amt = $ded[$bucket]['amount'] ?? null;
+            if ($amt === null || Dec::cmp($amt, '0') <= 0) {
+                continue;
+            }
+            $label = Deductions::BUCKETS[$bucket]['label'];
+            if ($form && isset($forms[$form])) {
+                $this->assumptions[] = "{$label}: the approved {$form} is used; account transactions show {$amt} for comparison (Tax › Income).";
+
+                continue;
+            }
+            $rest = Deductions::projectRest($this->ctx, $year, $bucket);
+            $total = Dec::round(Dec::add($amt, $rest), 2);
+            $fact = ['deductible_items:'.$bucket.':'.$year];
+            $how = "{$label}: {$amt} received in taxable accounts".(Dec::cmp($rest, '0') > 0 ? " plus {$rest} expected for the rest of the year (same months last year)" : '');
+            if ($bucket === 'dividends') {
+                [$share, $basis] = Deductions::qualifiedShare($this->ctx, $year);
+                $income['dividends'][] = ['ordinary' => $total, 'qualified' => Dec::round(Dec::mul($total, $share), 2), 'cap_gain_dist' => '0', 'unrecaptured_1250' => '0',
+                    'section_199a' => '0', 'foreign_tax' => '0', 'exempt_interest' => '0', 'nj_exempt' => '0', 'facts' => $fact];
+                $this->assumptions[] = "{$how}; ".round((float) $share * 100).'% treated as qualified ('.$basis.'). The 1099-DIV replaces this.';
+            } elseif ($bucket === 'interest') {
+                $income['interest'][] = ['amount' => $total, 'us_obligations' => '0', 'tax_exempt' => '0', 'nj_exempt' => '0', 'facts' => $fact];
+                $this->assumptions[] = "{$how}. The 1099-INT replaces this.";
+            } else {
+                $income['other'][] = ['label' => 'Other income (account transactions)', 'amount' => $total, 'nj_amount' => null, 'facts' => $fact];
+                $this->assumptions[] = "{$how}.";
+            }
+        }
+    }
+
+    /**
     /** Gross pay implied by a W-2: box 1 plus elective deferrals (box 12 D/E/G/S), at least Medicare wages (box 5). */
     private static function w2Gross(string $box1, string $box5, array $box12): array
     {

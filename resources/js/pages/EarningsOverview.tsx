@@ -181,6 +181,10 @@ export default function EarningsOverview() {
           const due = n(r.combined.balance_due);
           const refund = n(r.combined.refund);
           const paidNow = n(d.paid.federal_withholding) + n(d.paid.nj_withholding) + n(d.paid.federal_estimated) + n(d.paid.nj_estimated);
+          // Everything between total income and federal taxable income: above-the-line adjustments, the standard/itemized deduction and QBI.
+          const reductions = Math.max(0, n(r.combined.total_income) - n(fed.taxable_income));
+          const adjustments = Math.max(0, n(r.combined.total_income) - n(fed.agi));
+          const credits = n(fed.credits) + n(fed.refundable_credits);
           const steps = [{ label: 'Total income', value: n(r.combined.total_income), total: true }, { label: 'Federal income tax', value: -n(fed.total_tax) },
             ...(nj ? [{ label: 'NJ income tax', value: -n(nj.total_tax) }] : []), { label: 'Social Security & Medicare', value: -n(r.combined.fica) },
             { label: 'After tax', value: n(r.combined.after_tax), total: true }];
@@ -196,13 +200,17 @@ export default function EarningsOverview() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-                <Stat label="Total income" value={money(r.combined.total_income)} hint={d.year >= thisYear ? 'Projected for the full year' : undefined} />
-                <Stat label="Income tax (fed + NJ)" value={money(r.combined.total_tax)} hint={`+ ${money(r.combined.fica)} Social Security & Medicare`} />
-                <Stat label="Paid so far" value={money(paidNow)} hint="Withholding to the latest paycheck plus estimated payments" />
+                <Stat label="Total income" value={money(r.combined.total_income)}
+                  hint={`Wages, business, rentals and investments${d.year >= thisYear ? ' · projected for the full year' : ''}`} />
+                <Stat label="Deductions & credits" value={money(reductions)}
+                  hint={<>Adjustments {money(adjustments)} · {humanize(fed.deduction_type)} {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
+                    {credits > 0 && <> · plus {money(credits)} in credits off the tax</>}</>} />
+                <Stat label="Adjusted gross income" value={money(fed.agi)} hint={`Taxable income ${money(fed.taxable_income)}${nj ? ` · NJ ${money(nj.taxable_income)}` : ''}`} />
+                <Stat label="Tax paid vs owed" value={<>{money(paidNow)} <span className="text-base font-normal text-muted">of {money(r.combined.total_tax)}</span></>}
+                  hint={<>{n(r.combined.total_tax) ? `${pct(paidNow / n(r.combined.total_tax), 0)} paid so far` : 'No income tax'} · effective rate <strong>{n(fed.agi) ? pct(n(r.combined.total_tax) / n(fed.agi), 1) : '—'}</strong> (fed + NJ ÷ AGI) · federal marginal {pct(fed.marginal_rate, 0)}</>} />
                 {due > 0
-                  ? <Stat label="Projected balance due" value={money(due)} tone="negative" hint="After expected withholding through year end" />
-                  : <Stat label="Projected refund" value={money(refund)} tone={refund > 0 ? 'positive' : 'neutral'} hint="After expected withholding through year end" />}
-                <Stat label="All-in tax rate" value={pct(r.combined.all_in_rate)} hint={`Federal marginal ${pct(fed.marginal_rate, 0)} · effective ${pct(fed.effective_rate)}`} />
+                  ? <Stat label="Projected balance due" value={money(due)} tone="negative" hint={`At filing, after withholding and estimates through year end${nj ? ` · federal ${money(fed.balance_due)}, NJ ${money(nj.balance_due)}` : ''}`} />
+                  : <Stat label="Projected refund" value={money(refund)} tone={refund > 0 ? 'positive' : 'neutral'} hint={`At filing, after withholding and estimates through year end${nj ? ` · federal ${money(fed.refund)}, NJ ${money(nj.refund)}` : ''}`} />}
               </div>
 
               <Card title="Where the money goes" subtitle="Income less income taxes and payroll taxes for the year.">

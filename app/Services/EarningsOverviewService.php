@@ -67,7 +67,7 @@ final class EarningsOverviewService
                 'after_tax' => Dec::round(Dec::sub(Dec::sub(Dec::sub($totalIncome, $fedTax), $njTax), $fica), 2),
                 'all_in_rate' => Dec::cmp($totalIncome, '0') > 0 ? Dec::round(Dec::div(Dec::add($fedTax, $njTax, $fica), $totalIncome, 6), 4) : null],
             'federal' => array_intersect_key($fed, array_flip(['agi', 'taxable_income', 'deduction_type', 'deduction', 'regular_tax', 'amt', 'niit', 'se_tax', 'additional_medicare',
-                'credits', 'total_tax', 'withholding', 'estimated_payments', 'total_payments', 'balance_due', 'refund', 'penalty_estimate', 'marginal_rate', 'effective_rate'])),
+                'credits', 'refundable_credits', 'qbi_deduction', 'total_tax', 'withholding', 'estimated_payments', 'total_payments', 'balance_due', 'refund', 'penalty_estimate', 'marginal_rate', 'effective_rate'])),
             'nj' => $nj ? array_intersect_key($nj, array_flip(['gross_income', 'taxable_income', 'tax', 'total_tax', 'withholding', 'estimated_payments', 'total_payments', 'balance_due',
                 'refund', 'property_tax_treatment'])) : null,
             'income' => $income,

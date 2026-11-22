@@ -1407,6 +1407,8 @@ export interface Liabilities {
   deductible_interest_kind?: 'qualified_residence' | 'investment' | 'business' | 'rental' | 'student' | 'personal' | 'none' | null;
   prepayment_terms?: string | null;
   status?: 'active' | 'paid_off' | 'defaulted' | 'refinanced' | null;
+  interest_ytd?: Decimal | null;
+  interest_ytd_as_of?: ISODate | null;
 }
 
 export interface LiabilityPayments {

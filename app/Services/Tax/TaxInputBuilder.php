@@ -187,11 +187,17 @@ final class TaxInputBuilder
         $mortgageInterest = '0';
         $mortgagePrincipal = '0';
         foreach ($this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('deductible_interest_kind', 'qualified_residence')->get() as $l) {
+            // Loans secured by a rental are deducted on Schedule E with that property, not again here.
+            $collateral = $l->collateral_type === 'property' && $l->collateral_id ? DB::table('properties')->where('id', $l->collateral_id)->first(['kind']) : null;
+            if (\App\Services\DebtInterest::treatment($l, $collateral) !== 'schedule_a') {
+                continue;
+            }
             $mortgageInterest = Dec::add($mortgageInterest, $this->interestFor($l, $year));
             $mortgagePrincipal = Dec::add($mortgagePrincipal, Dec::abs(Dec::norm($l->current_balance ?? '0')));
         }
         $propertyTax = '0';
-        foreach ($this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->whereIn('kind', ['primary', 'second_home'])->get() as $p) {
+        // Second homes go through the rental worksheet, which returns the personal-use share of taxes to Schedule A.
+        foreach ($this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->where('kind', 'primary')->get() as $p) {
             $propertyTax = Dec::add($propertyTax, $this->propertyTaxFor($p, $year));
         }
 
@@ -388,6 +394,9 @@ final class TaxInputBuilder
             foreach (DB::table('liabilities')->where('workspace_id', $this->ctx->workspace->id)->where('collateral_type', 'property')->where('collateral_id', $p->id)->whereNull('archived_at')->get() as $l) {
                 $interest = Dec::add($interest, $this->interestFor($l, $year, ! isset($exp['mortgage_interest'])));
             }
+            if (Dec::cmp($interest, '0') > 0) {
+                $exp['mortgage_interest'] = Dec::add($exp['mortgage_interest'] ?? '0', $interest);
+            }
             $mp = DB::table('tax_inputs')->where('workspace_id', $this->ctx->workspace->id)->where('key', 'material_participation:'.$p->id)->value('value');
             $material = $mp !== null ? (bool) json_decode((string) $mp, true) : $hours > 500;
             if ($mp === null && $hours >= 100 && $hours <= 500) {
@@ -436,23 +445,20 @@ final class TaxInputBuilder
         return $paid;
     }
 
-    /** Interest paid on a debt in a year; for the current year without recorded payments, balance × rate as a labeled estimate. */
+    /** Interest on a debt for the year (see DebtInterest); estimates are labeled as assumptions. */
     private function interestFor(object $l, int $year, bool $estimate = true): string
     {
-        $paid = Dec::norm((string) (DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')
-            ->whereBetween('paid_on', ["{$year}-01-01", "{$year}-12-31"])->sum('interest') ?: '0'));
-        if (Dec::cmp($paid, '0') > 0 || ! $estimate || $year < (int) now()->format('Y')) {
-            return $paid;
+        $i = \App\Services\DebtInterest::forYear($l, $year);
+        if (! $estimate) {
+            return $i['ytd'];
         }
-        if ($l->interest_rate === null || $l->current_balance === null) {
-            $this->missing[] = "{$l->name}: add the interest rate (and balance) or record payments so mortgage interest can be estimated.";
-
-            return '0';
+        if ($i['method'] === 'none') {
+            $this->missing[] = "{$l->name}: ".$i['note'];
+        } elseif ($i['method'] !== 'actual') {
+            $this->assumptions[] = "{$l->name}: {$i['note']} Projected {$year} interest {$i['projected']}; the Form 1098 replaces this.";
         }
-        $est = Dec::round(Dec::mul(Dec::norm($l->current_balance), Dec::norm($l->interest_rate, 8)), 2);
-        $this->assumptions[] = "{$l->name}: {$year} interest estimated as balance × rate ({$est}); record payments or the Form 1098 for actuals.";
 
-        return $est;
+        return $i['projected'];
     }
 
     /** Straight-line, mid-month residential (27.5y) or nonresidential (39y) depreciation for building and improvements. */

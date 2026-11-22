@@ -69,7 +69,7 @@ bills nor installments uses its public-record annual tax; each such estimate is 
 | Item | Treatment |
 | --- | --- |
 | Wages without a W-2 | Latest approved paycheck per employer: YTD + remaining regular paychecks (pay frequency) × the current amounts, with current bonus/RSU pay excluded from the repeat. Without YTD taxable-wage lines, box 1 = gross − cafeteria-plan deductions (medical, dental, vision, HSA, FSA) − 401(k); boxes 3/5 = gross − cafeteria-plan deductions (IRC 125, 3121(a)(5)(C)). Box 6 = Medicare + Additional Medicare. |
-| Mortgage interest without payments | Current balance × interest rate for a full year; no rate → missing-input note. Payments recorded (or a 1098) always win. Principal outstanding defaults to the sum of qualified-residence balances (IRC 163(h)(3)(F) limit). |
+| Mortgage interest | Year to date = the debt's statement "interest paid this year" (plus payments recorded after its date), else recorded payments. The current year is completed at balance × rate, or at the year-to-date pace without a rate; with nothing recorded, balance × rate for the full year; neither → missing-input note. Loans secured by a rental/second home go to Schedule E with that property only. Principal outstanding defaults to the sum of qualified-residence balances (IRC 163(h)(3)(F) limit). |
 | Loan rate from an aggregator | Filled on the linked debt only when blank; values above 1 are treated as percentages. |
 
 ## Business and rental inputs from connected systems (inputs, not engine rules)

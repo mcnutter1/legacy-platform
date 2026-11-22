@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — debt interest year to date
+
+### Implemented
+- Debts carry "interest paid this year" with an as-of date (from a statement). Debts › Interest paid shows year-to-date,
+  projected full-year interest and where it lands (Schedule A or Schedule E), with inline updating.
+- One calculation (`DebtInterest`) feeds both that card and the tax forecast.
+
+### Fixed
+- Rental mortgage interest was computed but not added to Schedule E expenses.
+- A qualified-residence loan secured by a rental or second home is no longer also deducted on Schedule A; second-home
+  property tax reaches Schedule A only through the rental worksheet's personal-use share.
+
 ## Unreleased — insurance schedule
 
 ### Implemented

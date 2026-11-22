@@ -1,11 +1,73 @@
 import { useState } from 'react';
-import { useCommand, useJob, useResourceList } from '../api/hooks';
+import { Link } from 'react-router';
+import { useCommand, useJob, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { Job } from '../api/types';
-import { Card, Money, PageHeader, StatusBadge } from '../components/ui';
+import { useWorkspace } from '../app/workspace';
+import { Card, FormError, Money, PageHeader, Query, StatusBadge } from '../components/ui';
 import { JobStatus } from '../components/security';
 import { ResourceSection } from '../components/resource';
 import { ChartFrame, LineChart, color } from '../components/charts';
-import { date, humanize, money } from '../lib/format';
+import { date, humanize, money, pct, today } from '../lib/format';
+
+interface InterestRow {
+  id: string; name: string; lender: string | null; current_balance: string | null; interest_rate: string | null; interest_ytd: string | null; interest_ytd_as_of: string | null;
+  edit_version: number; collateral: { id: string; name: string } | null; treatment: string; ytd: string; ytd_as_of: string | null; ytd_source: string; projected: string; method: string; note: string | null;
+}
+const TREATMENT: Record<string, string> = { schedule_a: 'Schedule A · mortgage interest', schedule_e: 'Schedule E · rental expense', not_modeled: 'Deductible, not yet in the forecast', not_deductible: 'Not deductible' };
+
+function InterestCard() {
+  const { path } = useWorkspace();
+  const year = new Date().getFullYear();
+  const q = useWsQuery<{ year: number; debts: InterestRow[] }>(['debt-interest', year], 'debts/interest', { query: { year } });
+  const save = useSaveResource('liabilities');
+  const [edit, setEdit] = useState<{ id: string; amount: string; asOf: string } | null>(null);
+  return (
+    <Card title={`Interest paid in ${year}`} subtitle="Year-to-date interest from your statements (or recorded payments) and the full-year amount the tax forecast uses."
+      actions={<Link className="btn-secondary btn-sm" to={path('earnings')}>Tax overview</Link>}>
+      <Query q={q}>
+        {(d) => {
+          const sum = (t: string) => d.debts.filter((r) => r.treatment === t).reduce((s, r) => s + Number(r.projected), 0);
+          return (
+            <>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <caption className="sr-only">Interest by debt for {d.year}</caption>
+                  <thead><tr><th>Debt</th><th className="text-right">Rate</th><th className="text-right">Interest YTD</th><th className="text-right">Projected {d.year}</th><th>On the return</th><th><span className="sr-only">Edit</span></th></tr></thead>
+                  <tbody>
+                    {d.debts.map((r) => (
+                      <tr key={r.id}>
+                        <td>{r.name}<span className="block text-xs text-muted">{[r.lender, r.collateral?.name].filter(Boolean).join(' · ')}</span></td>
+                        <td className="num text-right">{r.interest_rate ? pct(r.interest_rate, 3) : <span className="text-warning">Missing</span>}</td>
+                        <td className="text-right">
+                          {edit?.id === r.id ? (
+                            <form className="flex flex-wrap justify-end gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: r.id, version: r.edit_version, data: { interest_ytd: edit.amount || null, interest_ytd_as_of: edit.asOf || null } }, { onSuccess: () => { setEdit(null); void q.refetch(); } }); }}>
+                              <label className="field w-28"><span className="sr-only">Interest paid this year</span><input inputMode="decimal" value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} placeholder="0.00" /></label>
+                              <label className="field w-36"><span className="sr-only">As of</span><input type="date" value={edit.asOf} onChange={(e) => setEdit({ ...edit, asOf: e.target.value })} /></label>
+                              <button className="btn-primary btn-sm" disabled={save.isPending}>Save</button>
+                              <button type="button" className="btn-ghost btn-sm" onClick={() => setEdit(null)}>Cancel</button>
+                            </form>
+                          ) : r.ytd_source === 'none' ? <span className="text-muted">Not entered</span> : (
+                            <><Money value={r.ytd} cents /><span className="block text-xs text-muted">{r.ytd_source === 'statement' ? 'statement' : 'payments'} through {date(r.ytd_as_of)}</span></>
+                          )}
+                        </td>
+                        <td className="text-right"><Money value={r.projected} cents />{r.method !== 'actual' && r.method !== 'none' && <span className="block text-xs text-muted">{humanize(r.method === 'ytd_plus_rate' ? 'YTD + rate' : r.method === 'ytd_pace' ? 'YTD pace' : 'balance × rate')}</span>}</td>
+                        <td className="text-sm">{TREATMENT[r.treatment] ?? humanize(r.treatment)}{r.method === 'none' && r.note && <span className="block text-xs text-warning">{r.note}</span>}</td>
+                        <td>{edit?.id !== r.id && <button className="link text-xs" onClick={() => setEdit({ id: r.id, amount: r.interest_ytd ?? '', asOf: r.interest_ytd_as_of ?? today() })}>Update YTD</button>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <FormError error={save.error} />
+              <p className="mt-3 text-sm">To the {d.year} forecast: <strong><Money value={sum('schedule_a')} /></strong> mortgage interest on Schedule A · <strong><Money value={sum('schedule_e')} /></strong> rental interest on Schedule E.</p>
+              <p className="mt-1 text-xs text-muted">Enter “interest paid year to date” from your latest statement; the rest of the year is projected at balance × rate. Recorded payments dated after the statement are added to it. In January, enter the Form 1098 amount for last year as of Dec 31. Set “deductible interest kind” on the debt to change where it goes.</p>
+            </>
+          );
+        }}
+      </Query>
+    </Card>
+  );
+}
 
 interface Strategy { months: number; debt_free: string; total_interest: string; after_tax_interest: string; interest_saved_vs_minimum: string; payoff_dates: Record<string, string> }
 interface Amort { baseline: { rows: { n: number; due: string; payment: string; interest: string; principal: string; balance: string }[]; total_interest: string; payoff_date?: string; months?: number; negative_amortization: boolean }; with_extra?: { total_interest: string; payoff_date?: string; months?: number }; interest_saved?: string }
@@ -30,6 +92,7 @@ export default function Debts() {
     <div className="space-y-6">
       <PageHeader eyebrow="Wealth" title="Debts" description="Amortization on actual due dates with per-period rounding, reconciled to statements. Compare paydown strategies against investing the difference." />
       <ResourceSection type="liabilities" />
+      <InterestCard />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card title="Payoff strategies" subtitle="Minimum-only vs. avalanche vs. snowball, after tax">
           <fieldset className="mb-4">

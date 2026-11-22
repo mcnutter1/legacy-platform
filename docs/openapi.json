@@ -991,6 +991,32 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/debts/interest": {
+            "get": {
+                "operationId": "get_workspaces_workspace_debts_interest",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/debts/{liability}/amortize": {
             "post": {
                 "operationId": "post_workspaces_workspace_debts_liability_amortize",
@@ -10122,6 +10148,15 @@
                             "defaulted",
                             "refinanced"
                         ]
+                    },
+                    "interest_ytd": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "interest_ytd_as_of": {
+                        "type": "string",
+                        "format": "date"
                     }
                 },
                 "required": [
@@ -22072,6 +22107,30 @@
                         "defaulted",
                         "refinanced"
                     ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "interest_ytd",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "interest_ytd_as_of",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
                     "ref": null,
                     "poly_type_field": null,
                     "sensitive": null,

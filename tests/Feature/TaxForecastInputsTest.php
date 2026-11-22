@@ -48,7 +48,7 @@ class TaxForecastInputsTest extends TestCase
         $all = implode(' ', $in['assumptions']);
         $this->assertStringContainsString('public-record annual tax', $all);
         $this->assertStringContainsString('balance × rate', $all);
-        $this->assertStringContainsString('Second loan: add the interest rate', implode(' ', $in['missing_inputs']));
+        $this->assertStringContainsString('Second loan: Enter the interest rate', implode(' ', $in['missing_inputs']));
         $this->assertStringContainsString('W-2 not yet received', implode(' ', $in['missing_inputs']));
 
         // An open installment replaces the public-record estimate.
@@ -56,5 +56,43 @@ class TaxForecastInputsTest extends TestCase
             'tax_year' => $y, 'quarter' => 4, 'due_on' => "{$y}-11-01", 'amount' => '2500', 'status' => 'projected', 'created_at' => now(), 'updated_at' => now()]);
         $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
         $this->assertSame('2500', rtrim(rtrim($in['itemized']['real_estate_tax'], '0'), '.'));
+    }
+
+    public function test_statement_interest_ytd_projects_to_year_end_and_rental_loans_go_to_schedule_e_once(): void
+    {
+        $y = (int) now()->format('Y');
+        $this->travelTo(\Illuminate\Support\Carbon::create($y, 7, 2));
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $person = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Earner'])->json('data.id');
+        $unit = $this->send('POST', $this->wsUrl($ws, 'r/tax_units'), ['scope_id' => $joint->id, 'name' => 'Example', 'tax_year' => $y, 'filing_status' => 'single',
+            'primary_person_id' => $person])->json('data.id');
+        $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Home', 'kind' => 'primary'])->json('data.id');
+        $shore = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Shore', 'kind' => 'rental_str'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/property_stays'), ['scope_id' => $joint->id, 'property_id' => $shore, 'kind' => 'guest', 'check_in' => "{$y}-06-01",
+            'check_out' => "{$y}-06-08", 'gross_rent' => '2000'])->assertCreated();
+        $loan = $this->send('POST', $this->wsUrl($ws, 'r/liabilities'), ['scope_id' => $joint->id, 'name' => 'Home loan', 'kind' => 'mortgage', 'current_balance' => '400000',
+            'interest_rate' => '0.06', 'collateral_type' => 'property', 'collateral_id' => $home, 'deductible_interest_kind' => 'qualified_residence',
+            'interest_ytd' => '12000', 'interest_ytd_as_of' => "{$y}-06-30"])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/liabilities'), ['scope_id' => $joint->id, 'name' => 'Shore loan', 'kind' => 'mortgage', 'current_balance' => '100000',
+            'collateral_type' => 'property', 'collateral_id' => $shore, 'deductible_interest_kind' => 'qualified_residence',
+            'interest_ytd' => '3000', 'interest_ytd_as_of' => "{$y}-06-30"])->assertCreated();
+
+        $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
+        $home = (float) $in['itemized']['mortgage_interest'];
+        $this->assertGreaterThan(24000, $home, 'half a year paid plus the rest at balance × rate');
+        $this->assertLessThan(24200, $home);
+        $shoreExp = collect($in['income']['rentals'])->firstWhere('name', 'Example Shore')['expenses'];
+        $this->assertEqualsWithDelta(6000, (float) $shoreExp['mortgage_interest'], 50, 'no rate: year-to-date pace, on Schedule E only');
+
+        $rows = collect($this->signIn($u)->getJson($this->wsUrl($ws, "debts/interest?year={$y}"))->assertOk()->json('data.debts'))->keyBy('name');
+        $this->assertSame(['schedule_a', 'statement', '12000.00', 'ytd_plus_rate'], [$rows['Home loan']['treatment'], $rows['Home loan']['ytd_source'], $rows['Home loan']['ytd'], $rows['Home loan']['method']]);
+        $this->assertSame(['schedule_e', 'ytd_pace'], [$rows['Shore loan']['treatment'], $rows['Shore loan']['method']]);
+
+        // A payment recorded after the statement date adds to the statement's year-to-date figure.
+        $this->send('POST', $this->wsUrl($ws, 'r/liability_payments'), ['scope_id' => $joint->id, 'liability_id' => $loan, 'paid_on' => "{$y}-07-01", 'total' => '2500', 'interest' => '1990'])->assertCreated();
+        $rows = collect($this->signIn($u)->getJson($this->wsUrl($ws, "debts/interest?year={$y}"))->assertOk()->json('data.debts'))->keyBy('name');
+        $this->assertSame(['statement', '13990.00', "{$y}-07-01"], [$rows['Home loan']['ytd_source'], $rows['Home loan']['ytd'], $rows['Home loan']['ytd_as_of']]);
     }
 }

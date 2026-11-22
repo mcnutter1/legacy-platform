@@ -600,7 +600,7 @@ final class Registry
                     'term_months' => 'i', 'origination_on' => 'd', 'first_payment_on' => 'd', 'payment_amount' => 'm', 'payment_frequency' => 'e:monthly|biweekly|quarterly|annual|interest_only|none',
                     'escrow_amount' => 'm', 'maturity_on' => 'd', 'balloon_amount' => 'm', 'credit_limit' => 'm', 'collateral_type' => 'e:property|asset|account|policy|none',
                     'collateral_id' => 'poly', 'recourse' => 'b', 'contingent' => 'b', 'deductible_interest_kind' => 'e:qualified_residence|investment|business|rental|student|personal|none',
-                    'prepayment_terms' => 't', 'status' => 'e:active|paid_off|defaulted|refinanced',
+                    'prepayment_terms' => 't', 'status' => 'e:active|paid_off|defaulted|refinanced', 'interest_ytd' => 'm', 'interest_ytd_as_of' => 'd',
                 ],
                 'list' => ['name', 'kind', 'lender', 'current_balance', 'interest_rate', 'payment_amount', 'collateral_type', 'collateral_id', 'status'],
                 'poly' => ['collateral_id' => 'collateral_type'],

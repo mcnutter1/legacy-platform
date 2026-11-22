@@ -112,6 +112,25 @@ class PlanningController extends ApiController
         return $this->ok((new PlanInputBuilder($this->ctx()))->spendingBaseline(max(3, min(24, (int) $r->query('months', 12)))));
     }
 
+    /** Debts › Interest: year-to-date and projected interest per debt, and where it lands on the return. */
+    public function debtInterest(Request $r): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $year = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
+        $debts = $ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status'))->orderBy('name')->get();
+        $props = $ctx->canAny('real_estate') ? $ctx->constrain(DB::table('properties'), 'real_estate', 'read')
+            ->whereIn('id', $debts->where('collateral_type', 'property')->pluck('collateral_id')->filter())->get(['id', 'name', 'kind'])->keyBy('id') : collect();
+
+        return $this->ok(['year' => $year, 'debts' => $debts->map(function ($l) use ($year, $props) {
+            $collateral = $l->collateral_type === 'property' ? ($props[$l->collateral_id] ?? null) : null;
+
+            return ['id' => $l->id, 'name' => $l->name, 'kind' => $l->kind, 'lender' => $l->lender, 'current_balance' => $l->current_balance, 'interest_rate' => $l->interest_rate,
+                'deductible_interest_kind' => $l->deductible_interest_kind, 'interest_ytd' => $l->interest_ytd, 'interest_ytd_as_of' => $l->interest_ytd_as_of,
+                'edit_version' => $l->edit_version, 'collateral' => $collateral ? ['id' => $collateral->id, 'name' => $collateral->name] : null,
+                'treatment' => \App\Services\DebtInterest::treatment($l, $collateral)] + \App\Services\DebtInterest::forYear($l, $year);
+        })->values()]);
+    }
+
     public function debtCompare(Request $r, JobService $jobs): JsonResponse
     {
         $d = $this->validated($r, ['liability_ids' => ['required', 'array', 'min:1', 'max:20'], 'extra_monthly' => ['nullable', 'numeric', 'min:0'],

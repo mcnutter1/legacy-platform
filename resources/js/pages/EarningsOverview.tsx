@@ -8,11 +8,11 @@ import { JobStatus } from '../components/security';
 import { Card, Empty, FormError, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { date, humanize, money, pct, relative } from '../lib/format';
 
-interface IncomeItem { label: string; amount: string; projected?: boolean; federal_withholding?: string; nj_withholding?: string; rents?: string; property_id?: string }
+interface IncomeItem { label: string; amount: string; projected?: boolean; federal_withholding?: string; nj_withholding?: string; rents?: string; property_id?: string; taxable?: string; pretax?: Record<string, string> }
 interface IncomeGroup { key: string; label: string; link: string; amount: string; items: IncomeItem[] }
 interface Run {
   id: string; status: string; kind: string; created_at: string; stale: boolean; pending_newer: boolean;
-  combined: { total_tax: string; balance_due: string; refund: string; fica: string; total_income: string; after_tax: string; all_in_rate: string | null };
+  combined: { total_tax: string; balance_due: string; refund: string; fica: string; total_income: string; pretax_deductions?: string; after_tax: string; all_in_rate: string | null };
   federal: Record<string, string>; nj: Record<string, string> | null; income: IncomeGroup[]; itemized: Record<string, string>;
   status_reasons: string[]; missing_inputs: string[]; assumptions: string[];
 }
@@ -30,6 +30,7 @@ interface Overview {
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const PRETAX: Record<string, string> = { '401k': '401(k)', health: 'health premiums', hsa: 'HSA', fsa: 'FSA' };
 
 function Legend({ items }: { items: { label: string; color: string; dashed?: boolean }[] }) {
   return (
@@ -77,6 +78,7 @@ function IncomeBreakdown({ groups, total }: { groups: IncomeGroup[]; total: stri
                       {i.property_id ? <Link className="link" to={path(`real-estate/${i.property_id}`)}>{i.label}</Link> : i.label}
                       {i.projected && <span className="ml-2 text-xs text-warning">projected from payroll</span>}
                       {i.rents && <span className="block text-xs text-muted">Rents <Money value={i.rents} /> less expenses and limits</span>}
+                      {i.taxable && n(i.taxable) !== n(i.amount) && <span className="block text-xs text-muted">Gross pay; taxable wages <Money value={i.taxable} /> after pre-tax {Object.entries(i.pretax ?? {}).map(([k, v]) => `${PRETAX[k] ?? k} ${money(v)}`).join(', ') || 'deductions'}</span>}
                       {i.federal_withholding && <span className="block text-xs text-muted">Withholding: federal <Money value={i.federal_withholding} />, NJ <Money value={i.nj_withholding} /></span>}
                     </td>
                     <td className="text-right"><Money value={i.amount} /></td>
@@ -181,11 +183,13 @@ export default function EarningsOverview() {
           const due = n(r.combined.balance_due);
           const refund = n(r.combined.refund);
           const paidNow = n(d.paid.federal_withholding) + n(d.paid.nj_withholding) + n(d.paid.federal_estimated) + n(d.paid.nj_estimated);
-          // Everything between total income and federal taxable income: above-the-line adjustments, the standard/itemized deduction and QBI.
+          // Everything between total (gross) income and federal taxable income: pre-tax payroll deductions, above-the-line adjustments, the standard/itemized deduction and QBI.
+          const pretax = n(r.combined.pretax_deductions);
           const reductions = Math.max(0, n(r.combined.total_income) - n(fed.taxable_income));
-          const adjustments = Math.max(0, n(r.combined.total_income) - n(fed.agi));
+          const adjustments = Math.max(0, n(r.combined.total_income) - pretax - n(fed.agi));
           const credits = n(fed.credits) + n(fed.refundable_credits);
-          const steps = [{ label: 'Total income', value: n(r.combined.total_income), total: true }, { label: 'Federal income tax', value: -n(fed.total_tax) },
+          const steps = [{ label: 'Total income', value: n(r.combined.total_income), total: true },
+            ...(pretax > 0 ? [{ label: 'Pre-tax 401(k) & benefits', value: -pretax }] : []), { label: 'Federal income tax', value: -n(fed.total_tax) },
             ...(nj ? [{ label: 'NJ income tax', value: -n(nj.total_tax) }] : []), { label: 'Social Security & Medicare', value: -n(r.combined.fica) },
             { label: 'After tax', value: n(r.combined.after_tax), total: true }];
           const hist = d.history.filter((h) => h.total_tax !== null || n(h.payroll_gross) > 0);
@@ -203,7 +207,7 @@ export default function EarningsOverview() {
                 <Stat label="Total income" value={money(r.combined.total_income)}
                   hint={`Wages, business, rentals and investments${d.year >= thisYear ? ' · projected for the full year' : ''}`} />
                 <Stat label="Deductions & credits" value={money(reductions)}
-                  hint={<>Adjustments {money(adjustments)} · {humanize(fed.deduction_type)} {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
+                  hint={<>{pretax > 0 && <>Pre-tax payroll (401(k), health, HSA) {money(pretax)} · </>}{adjustments > 0 && <>Adjustments {money(adjustments)} · </>}{humanize(fed.deduction_type)} deduction {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
                     {credits > 0 && <> · plus {money(credits)} in credits off the tax</>}</>} />
                 <Stat label="Adjusted gross income" value={money(fed.agi)} hint={`Taxable income ${money(fed.taxable_income)}${nj ? ` · NJ ${money(nj.taxable_income)}` : ''}`} />
                 <Stat label="Tax paid vs owed" value={<>{money(paidNow)} <span className="text-base font-normal text-muted">of {money(r.combined.total_tax)}</span></>}

@@ -35,7 +35,7 @@ class EarningsOverviewTest extends TestCase
             'nj' => ['total_tax' => '4000', 'withholding' => '3500'], 'combined' => ['total_tax' => '24000', 'balance_due' => '500', 'refund' => '1000'],
             'rentals' => [['property_id' => 'p1', 'name' => 'Example Cottage', 'schedule_e' => ['net' => '-2000'], 'allowed' => '0']]],
             ['wages' => [['person' => $person, 'employer' => 'Example Corp', 'box1' => '120000', 'fed_wh' => '21000', 'nj_wh' => '3500', 'ss_tax' => '7440', 'medicare_tax' => '1740',
-                'facts' => ['payroll_snapshot:x']]],
+                'gross' => '135000', 'pretax' => ['401k' => '12000', 'health' => '3000'], 'facts' => ['payroll_snapshot:x']]],
                 'schedule_c' => [['person' => $person, 'name' => 'Example Consulting', 'gross' => '5000', 'expenses' => ['office' => '1000']]],
                 'rentals' => [['property_id' => 'p1', 'name' => 'Example Cottage', 'rents' => '3000', 'expenses' => ['cleaning' => '5000']]],
                 'interest' => [['amount' => '250']]], now()->subMinutes(5)->toDateTimeString());
@@ -49,8 +49,10 @@ class EarningsOverviewTest extends TestCase
         $r = $d['run'];
         $this->assertTrue($r['stale'], 'a paycheck approved after the run makes it stale');
         $this->assertSame(['wages', 'business', 'rentals', 'investment'], array_column($r['income'], 'key'));
-        $this->assertSame(['120000.00', '4000.00', '0.00', '250.00'], array_column($r['income'], 'amount'), 'rental shows the allowed (passive-limited) amount');
-        $this->assertSame(['124250.00', '24000.00', '9180.00', '91070.00'], [$r['combined']['total_income'], $r['combined']['total_tax'], $r['combined']['fica'], $r['combined']['after_tax']]);
+        $this->assertSame(['135000.00', '4000.00', '0.00', '250.00'], array_column($r['income'], 'amount'), 'wages at gross pay; rental shows the allowed (passive-limited) amount');
+        $this->assertSame(['120000.00', ['401k' => '12000.00', 'health' => '3000.00']], [$r['income'][0]['items'][0]['taxable'], $r['income'][0]['items'][0]['pretax']]);
+        $this->assertSame(['139250.00', '15000.00', '24000.00', '9180.00', '91070.00'],
+            [$r['combined']['total_income'], $r['combined']['pretax_deductions'], $r['combined']['total_tax'], $r['combined']['fica'], $r['combined']['after_tax']], 'total income is above AGI by the pre-tax deductions');
         $this->assertSame(['10500.00', '1800.00'], [$d['paid']['federal_withholding'], $d['paid']['nj_withholding']]);
         $this->assertSame('10000.00', $d['monthly'][5]['wages']);
         $this->assertSame(['0.00', '10000.00', '10000.00'], [$d['monthly'][6]['wages'], $d['monthly'][6]['projected_wages'], $d['monthly'][11]['projected_wages']]);

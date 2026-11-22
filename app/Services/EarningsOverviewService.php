@@ -57,6 +57,7 @@ final class EarningsOverviewService
         $wages = $in['income']['wages'] ?? [];
         $fica = array_reduce($wages, fn ($c, $w) => Dec::add($c, Dec::norm($w['ss_tax'] ?? '0'), Dec::norm($w['medicare_tax'] ?? '0')), '0');
         $totalIncome = array_reduce($income, fn ($c, $i) => Dec::add($c, $i['amount']), '0');
+        $pretax = array_reduce($wages, fn ($c, $w) => Dec::add($c, Dec::sub(Dec::norm($w['gross'] ?? $w['box1'] ?? '0'), Dec::norm($w['box1'] ?? '0'))), '0');
         $fedTax = Dec::norm($fed['total_tax'] ?? '0');
         $njTax = Dec::norm($nj['total_tax'] ?? '0');
 
@@ -64,7 +65,8 @@ final class EarningsOverviewService
             'id' => $run->id, 'status' => $run->status, 'kind' => $run->kind, 'created_at' => $run->created_at,
             'combined' => ['total_tax' => Dec::round(Dec::add($fedTax, $njTax), 2), 'balance_due' => Dec::round(Dec::norm($s['combined']['balance_due'] ?? '0'), 2),
                 'refund' => Dec::round(Dec::norm($s['combined']['refund'] ?? '0'), 2), 'fica' => Dec::round($fica, 2), 'total_income' => Dec::round($totalIncome, 2),
-                'after_tax' => Dec::round(Dec::sub(Dec::sub(Dec::sub($totalIncome, $fedTax), $njTax), $fica), 2),
+                'pretax_deductions' => Dec::round($pretax, 2),
+                'after_tax' => Dec::round(Dec::sub(Dec::sub(Dec::sub(Dec::sub($totalIncome, $pretax), $fedTax), $njTax), $fica), 2),
                 'all_in_rate' => Dec::cmp($totalIncome, '0') > 0 ? Dec::round(Dec::div(Dec::add($fedTax, $njTax, $fica), $totalIncome, 6), 4) : null],
             'federal' => array_intersect_key($fed, array_flip(['agi', 'taxable_income', 'deduction_type', 'deduction', 'regular_tax', 'amt', 'niit', 'se_tax', 'additional_medicare',
                 'credits', 'refundable_credits', 'qbi_deduction', 'total_tax', 'withholding', 'estimated_payments', 'total_payments', 'balance_due', 'refund', 'penalty_estimate', 'marginal_rate', 'effective_rate'])),
@@ -92,7 +94,8 @@ final class EarningsOverviewService
                     'items' => array_map(fn ($i) => ['label' => $i['label'], 'amount' => Dec::round($i['amount'], 2)] + array_diff_key($i, ['label' => 1, 'amount' => 1]), $items)];
             }
         };
-        $add('wages', 'Wages', 'payroll', array_map(fn ($w) => ['label' => $w['employer'] ?: 'Employer', 'amount' => $d($w['box1'] ?? '0'),
+        $add('wages', 'Wages', 'payroll', array_map(fn ($w) => ['label' => $w['employer'] ?: 'Employer', 'amount' => $d($w['gross'] ?? $w['box1'] ?? '0'),
+            'taxable' => Dec::round($d($w['box1'] ?? '0'), 2), 'pretax' => array_map(fn ($v) => Dec::round($d($v), 2), (array) ($w['pretax'] ?? [])),
             'federal_withholding' => Dec::round($d($w['fed_wh'] ?? '0'), 2), 'nj_withholding' => Dec::round($d($w['nj_wh'] ?? '0'), 2),
             'projected' => (bool) array_filter($w['facts'] ?? [], fn ($f) => str_starts_with($f, 'payroll_snapshot:'))], $inc['wages'] ?? []));
         $add('business', 'Self-employment', 'business-income', array_map(fn ($c) => ['label' => $c['name'], 'amount' => Dec::sub(Dec::sub(Dec::sub(Dec::sub(

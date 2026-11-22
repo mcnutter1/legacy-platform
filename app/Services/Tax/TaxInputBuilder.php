@@ -63,7 +63,8 @@ final class TaxInputBuilder
                     $income['wages'][] = ['person' => $d->person_id, 'employer' => (string) $d->payer, 'box1' => $box($d, 'box1'), 'box3' => $box($d, 'box3'),
                         'box5' => $box($d, 'box5'), 'box16_nj' => $b['box16'] ?? null, 'fed_wh' => $box($d, 'box2'), 'nj_wh' => $box($d, 'box17'),
                         'ss_tax' => $box($d, 'box4'), 'medicare_tax' => $box($d, 'box6'), 'box12' => array_map('strval', (array) ($b['box12'] ?? [])) ?: new \stdClass,
-                        'tips' => (string) ($b['qualified_tips'] ?? '0'), 'overtime_premium' => (string) ($b['qualified_overtime'] ?? '0'), 'facts' => $fact];
+                        'tips' => (string) ($b['qualified_tips'] ?? '0'), 'overtime_premium' => (string) ($b['qualified_overtime'] ?? '0'), 'facts' => $fact]
+                        + self::w2Gross($box($d, 'box1'), $box($d, 'box5'), (array) ($b['box12'] ?? []));
                     break;
                 case '1099-INT':
                     $income['interest'][] = ['amount' => $box($d, 'box1'), 'us_obligations' => $box($d, 'box3'), 'tax_exempt' => $box($d, 'box8'), 'nj_exempt' => $box($d, 'nj_exempt'), 'facts' => $fact];
@@ -149,6 +150,8 @@ final class TaxInputBuilder
                     'box3' => $has('ss_wages') ? $proj('ss_wages') : $fica, 'box5' => $has('medicare_wages') ? $proj('medicare_wages') : $fica,
                     'box16_nj' => $has('state_wages') ? $proj('state_wages') : null, 'fed_wh' => $proj('federal_withholding'), 'nj_wh' => $proj('nj_withholding'),
                     'ss_tax' => $proj('social_security'), 'medicare_tax' => Dec::add($proj('medicare'), $proj('additional_medicare')), 'box12' => ['D' => $proj('pretax_401k')],
+                    'gross' => $proj('gross'), 'pretax' => array_filter(['401k' => $proj('pretax_401k'), 'health' => Dec::add($proj('medical_premium'), $proj('dental'), $proj('vision')),
+                        'hsa' => $proj('hsa'), 'fsa' => $proj('fsa')], fn ($v) => Dec::cmp($v, '0') > 0) ?: new \stdClass,
                     'facts' => $rows->pluck('id')->map(fn ($i) => 'payroll_snapshot:'.$i)->all()];
                 if ($remaining > 0) {
                     $this->assumptions[] = 'Wages for '.($emp->employer_name ?? 'an employer')." projected as year-to-date through {$latest->pay_date} plus {$remaining} more regular paycheck(s) at the latest amounts; future bonuses or vests are not assumed.";
@@ -486,6 +489,20 @@ final class TaxInputBuilder
         }
 
         return $i['projected'];
+    }
+
+    /** Gross pay implied by a W-2: box 1 plus elective deferrals (box 12 D/E/G/S), at least Medicare wages (box 5). */
+    private static function w2Gross(string $box1, string $box5, array $box12): array
+    {
+        $deferrals = '0';
+        foreach (['D', 'E', 'G', 'S'] as $code) {
+            $deferrals = Dec::add($deferrals, Dec::tryNorm($box12[$code] ?? null) ?? '0');
+        }
+        $gross = Dec::add($box1, $deferrals);
+        $gross = Dec::cmp($box5, $gross) > 0 ? $box5 : $gross;
+        $other = Dec::sub(Dec::sub($gross, $box1), $deferrals);
+
+        return ['gross' => $gross, 'pretax' => array_filter(['401k' => $deferrals, 'health' => $other], fn ($v) => Dec::cmp($v, '0') > 0) ?: new \stdClass];
     }
 
     /** Straight-line, mid-month residential (27.5y) or nonresidential (39y) depreciation for building and improvements. */

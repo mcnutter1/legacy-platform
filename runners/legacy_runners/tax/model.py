@@ -43,6 +43,9 @@ class Wage(M):
     box12: dict[str, Money] = {}
     tips: Money = Decimal(0)
     overtime_premium: Money = Decimal(0)
+    # Informational for reporting (gross pay before pre-tax deductions); the engine uses the W-2 boxes.
+    gross: Optional[Money] = None
+    pretax: dict[str, Money] = {}
     facts: list[str] = []
 
 

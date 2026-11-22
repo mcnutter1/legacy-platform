@@ -3913,6 +3913,98 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/tax/deductions": {
+            "get": {
+                "operationId": "get_workspaces_workspace_tax_deductions",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/tax/deductions/category-map": {
+            "put": {
+                "operationId": "put_workspaces_workspace_tax_deductions_category_map",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/tax/deductions/items/{item}": {
+            "post": {
+                "operationId": "post_workspaces_workspace_tax_deductions_items_item",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "item",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/tax/documents/{document}/approve": {
             "post": {
                 "operationId": "post_workspaces_workspace_tax_documents_document_approve",
@@ -8913,6 +9005,71 @@
                     "amount"
                 ],
                 "description": "Tax payments (tax)"
+            },
+            "DeductibleItems": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "tax_year": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "bucket": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "posted_on": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)",
+                        "readOnly": true
+                    },
+                    "merchant": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "source_category": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "account_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "notes": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [],
+                "description": "Deductible spending (tax)"
             },
             "TaxCarryforwards": {
                 "type": "object",
@@ -19354,6 +19511,147 @@
                 {
                     "name": "source",
                     "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "deductible_items": {
+            "type": "deductible_items",
+            "label": "Deductible spending",
+            "domain": "tax",
+            "title": null,
+            "list": [
+                "posted_on",
+                "bucket",
+                "merchant",
+                "amount",
+                "status"
+            ],
+            "readonly": true,
+            "creatable": false,
+            "parent": null,
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "tax_year",
+                    "type": "y",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "bucket",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "status",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "posted_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "amount",
+                    "type": "m",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "merchant",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "description",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "source_category",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "account_id",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
                     "required": false,
                     "readonly": true,
                     "values": null,

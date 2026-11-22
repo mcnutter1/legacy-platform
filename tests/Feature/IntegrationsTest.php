@@ -363,6 +363,63 @@ class IntegrationsTest extends TestCase
         $this->assertEquals(12, (float) DB::table('holdings')->where('account_id', $brokerage->id)->where('instrument_id', DB::table('instruments')->where('symbol', 'EXMPL')->value('id'))->value('quantity'));
     }
 
+    public function test_monarch_deductible_categories_are_kept_with_their_transactions_and_feed_the_forecast(): void
+    {
+        $y = (int) now()->format('Y');
+        $tx = fn ($id, $date, $amt, $cat, $merchant) => ['id' => $id, 'date' => $date, 'amount' => $amt, 'merchant' => ['name' => $merchant], 'category' => ['name' => $cat], 'account' => ['id' => 'm-2']];
+        $this->monarch['transactions']['transactions'] = [
+            $tx('d-1', ($y - 1).'-02-10', -250, 'Medical', 'Example Clinic'),
+            $tx('d-2', now()->subDays(3)->toDateString(), -500, 'Charity', 'Example Food Bank'),
+            $tx('d-3', now()->subDays(2)->toDateString(), -120, 'Medical', 'Example Pharmacy'),
+            $tx('d-4', now()->subDays(2)->toDateString(), 20, 'Medical', 'Example Pharmacy'),
+            $tx('d-5', now()->subDays(1)->toDateString(), -300, 'Child Activities', 'Example Camp'),
+            $tx('d-6', now()->subDays(1)->toDateString(), -42.5, 'Groceries', 'Example Grocer'),
+        ];
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $mon = $this->monarchConnection($ws, $u, $joint->id);
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "integrations/{$mon}/sync"))->assertStatus(202);
+        $this->work();
+
+        $this->assertSame(4, DB::table('deductible_items')->count(), 'medical and charity only');
+        $this->assertSame(5, (int) DB::table('import_batches')->where('connection_id', $mon)->value('row_count'), 'last year is read for deductions but not staged');
+        $d = $this->signIn($u)->getJson($this->wsUrl($ws, "tax/deductions?year={$y}"))->assertOk()->json('data');
+        $b = collect($d['buckets'])->keyBy('key');
+        $this->assertSame(['100.00', 2, '500.00'], [$b['medical']['total'], $b['medical']['count'], $b['charity']['total']], 'a refund nets against the purchase');
+        $this->assertSame('Example Pharmacy', $b['medical']['lines'][0]['label']);
+        $this->assertContains('Child Activities', array_column($d['categories'], 'name'));
+
+        // Re-sync is idempotent; exclusions and moves survive it.
+        $item = DB::table('deductible_items')->where('external_id', 'monarch:d-3')->value('id');
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "tax/deductions/items/{$item}"), ['status' => 'excluded'])->assertOk();
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "integrations/{$mon}/sync"))->assertStatus(202);
+        $this->work();
+        $this->assertSame(4, DB::table('deductible_items')->whereNull('archived_at')->count());
+        $this->assertSame('excluded', DB::table('deductible_items')->where('id', $item)->value('status'));
+
+        // Mapping a category brings in its history on the next sync.
+        $this->signIn($u)->send('PUT', $this->wsUrl($ws, 'tax/deductions/category-map'), ['map' => ['Child Activities' => 'bogus']])->assertStatus(422);
+        $this->signIn($u)->send('PUT', $this->wsUrl($ws, 'tax/deductions/category-map'), ['map' => ['Child Activities' => 'child_care']])->assertOk();
+        $this->assertArrayNotHasKey('deductions_through', json_decode(DB::table('source_connections')->where('id', $mon)->value('config'), true));
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "integrations/{$mon}/sync"))->assertStatus(202);
+        $this->work();
+        $this->assertSame('child_care', DB::table('deductible_items')->where('external_id', 'monarch:d-5')->value('bucket'));
+
+        // The forecast takes medical and cash charity unless an amount is entered on the tax unit.
+        $person = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Owner'])->json('data.id');
+        $unit = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/tax_units'), ['scope_id' => $joint->id, 'name' => 'Example', 'tax_year' => $y, 'filing_status' => 'single',
+            'primary_person_id' => $person])->json('data.id');
+        $in = (new \App\Services\Tax\TaxInputBuilder(new \App\Support\AccessContext($u, $ws, $m)))->build($unit);
+        $this->assertSame(['0', '500.00'], [$in['itemized']['medical'], $in['itemized']['charitable_cash']], 'a net refund is not a deduction');
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/tax_inputs'), ['scope_id' => $joint->id, 'tax_unit_id' => $unit, 'key' => 'itemized.charitable_cash', 'amount' => '750'])->assertCreated();
+        $in = (new \App\Services\Tax\TaxInputBuilder(new \App\Support\AccessContext($u, $ws, $m)))->build($unit);
+        $this->assertSame('750', rtrim(rtrim($in['itemized']['charitable_cash'], '0'), '.'));
+
+        $other = $this->makeUser('member-without-grants');
+        $this->addMember($ws, $other);
+        $this->assertSame([], collect($this->signIn($other)->getJson($this->wsUrl($ws, "tax/deductions?year={$y}"))->assertOk()->json('data.buckets'))->where('count', '>', 0)->all());
+    }
+
     public function test_monarch_live_tool_shapes_intent_wrapped_results_per_account_holdings_and_paging(): void
     {
         $this->monarchLive = true;

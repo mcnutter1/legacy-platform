@@ -473,6 +473,12 @@ final class Registry
                 ],
                 'list' => ['tax_unit_id', 'jurisdiction', 'kind', 'installment', 'due_on', 'paid_on', 'amount', 'status'],
             ],
+            'deductible_items' => [
+                'domain' => 'tax', 'label' => 'Deductible spending', 'readonly' => true, 'year' => 'tax_year', 'order' => ['posted_on', 'desc'],
+                'fields' => ['tax_year' => '~y', 'bucket' => '~s', 'status' => '~s', 'posted_on' => '~d', 'amount' => '~m', 'merchant' => '~s', 'description' => '~s',
+                    'source_category' => '~s', 'account_id' => '~s', 'notes' => '~t'],
+                'list' => ['posted_on', 'bucket', 'merchant', 'amount', 'status'],
+            ],
             'tax_carryforwards' => [
                 'domain' => 'tax', 'label' => 'Carryforwards', 'parent' => 'tax_unit_id',
                 'fields' => [

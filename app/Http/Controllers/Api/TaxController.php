@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Jobs\JobService;
 use App\Services\Auth\StepUp;
+use App\Services\Tax\Deductions;
 use App\Support\ApiError;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
@@ -231,6 +232,50 @@ class TaxController extends ApiController
         Audit::log('tax_document.approved', 'tax_document', $d->id, ['form' => $d->form, 'tax_year' => $d->tax_year], scopeId: $d->scope_id);
 
         return $this->ok(['status' => 'approved']);
+    }
+
+    public function deductions(Request $r): JsonResponse
+    {
+        $year = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
+        $unit = $this->ctx()->constrain(DB::table('tax_units'), 'tax', 'read', 'tax_year')->where('tax_year', $year)->whereNull('archived_at')->value('id');
+
+        return $this->ok(Deductions::summary($this->ctx(), $year, $unit) + ['tax_unit_id' => $unit]);
+    }
+
+    public function saveDeductionMap(Request $r): JsonResponse
+    {
+        if (! $this->ctx()->canAny('tax', 'write')) {
+            throw ApiError::forbidden();
+        }
+        $map = (array) $r->input('map', []);
+        $allowed = array_merge(array_keys(Deductions::BUCKETS), ['none', '', null]);
+        foreach ($map as $cat => $bucket) {
+            if (! is_string($cat) || mb_strlen($cat) > 96 || ! in_array($bucket, $allowed, true)) {
+                throw new ApiError('validation_failed', 'Choose a deduction type (or none) for each category.', 422, ['map' => [$cat]]);
+            }
+        }
+
+        return $this->ok(Deductions::saveMap($this->ctx(), $map));
+    }
+
+    /** Exclude or include a transaction, or move it to another deduction type; the choice survives re-syncs. */
+    public function updateDeductionItem(Request $r, string $item): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $row = $ctx->constrain(DB::table('deductible_items'), 'tax', 'write')->where('id', $item)->whereNull('archived_at')->first();
+        if (! $row) {
+            throw ApiError::notFound();
+        }
+        $d = $this->validated($r, ['status' => 'nullable|in:included,excluded', 'bucket' => 'nullable|in:'.implode(',', array_keys(Deductions::BUCKETS)), 'notes' => 'nullable|string|max:1000']);
+        $vals = array_filter(['status' => $d['status'] ?? null, 'bucket' => $d['bucket'] ?? null], fn ($v) => $v !== null)
+            + (array_key_exists('notes', $d) ? ['notes' => $d['notes']] : []);
+        if (isset($vals['bucket']) && $vals['bucket'] !== $row->bucket) {
+            $vals['bucket_source'] = 'manual';
+        }
+        DB::table('deductible_items')->where('id', $row->id)->update($vals + ['updated_by' => $ctx->user->id, 'updated_at' => now(), 'edit_version' => $row->edit_version + 1]);
+        Audit::log('deductible_item.updated', 'deductible_item', $row->id, ['fields' => array_keys($vals)], scopeId: $row->scope_id);
+
+        return $this->ok(['id' => $row->id] + $vals);
     }
 
     public function packs(): JsonResponse

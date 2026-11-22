@@ -174,6 +174,13 @@ final class TaxInputBuilder
                 $this->assumptions[] = ($i->label ?: $i->key).' is '.$i->value_state.'.';
             }
         }
+        $ded = Deductions::totals($this->ctx, $year);
+        foreach (Deductions::BUCKETS as $bucket => $meta) {
+            if ($meta['feeds'] && isset($ded[$bucket]) && ! isset($kv[$meta['feeds']]) && Dec::cmp($ded[$bucket]['amount'], '0') > 0) {
+                $kv[$meta['feeds']] = $ded[$bucket]['amount'];
+                $this->assumptions[] = "{$meta['label']}: {$ded[$bucket]['amount']} from {$ded[$bucket]['count']} categorized transaction(s); review under Tax › Deductions.";
+            }
+        }
         $get = fn (string $k, $d = '0') => $kv[$k] ?? $d;
 
         $paidTax = function (string $j, string $kind) use ($unit, $year) {

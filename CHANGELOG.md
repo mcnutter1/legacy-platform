@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — deductible spending from Monarch
+
+### Implemented
+- Aggregator syncs keep every transaction whose category is tax-relevant (medical, charity, child care, education,
+  NJ 529, property tax, income tax payments) as a deductible item, reading back to January of last year on the
+  first pass. Other categories are only listed so they can be mapped. Default category matches can be overridden.
+- Tax › Deductions: totals per type with payee line items and their transactions; exclude, include or move an item
+  (kept across re-syncs); choose which categories count.
+- Medical (Schedule A line 1), cash charity (line 11) and NJ 529 totals feed the forecast unless an amount is entered
+  on the tax unit. Net refunds never create a deduction.
+
+### Not verified
+- Category totals are not reconciled to receipts, HSA/FSA reimbursements or charity acknowledgments.
+
 ## Unreleased — prior-year returns and forms
 
 ### Implemented

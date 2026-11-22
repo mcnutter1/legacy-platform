@@ -1070,6 +1070,27 @@ export interface TaxPayments {
   source?: string | null;
 }
 
+export interface DeductibleItems {
+  id: Ulid;
+  type: 'deductible_items';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  tax_year?: number | null;
+  bucket?: string | null;
+  status?: string | null;
+  posted_on?: ISODate | null;
+  amount?: Decimal | null;
+  merchant?: string | null;
+  description?: string | null;
+  source_category?: string | null;
+  account_id?: string | null;
+  notes?: string | null;
+}
+
 export interface TaxCarryforwards {
   id: Ulid;
   type: 'tax_carryforwards';
@@ -1772,6 +1793,7 @@ export interface ResourceTypes {
   tax_documents: TaxDocuments;
   tax_inputs: TaxInputs;
   tax_payments: TaxPayments;
+  deductible_items: DeductibleItems;
   tax_carryforwards: TaxCarryforwards;
   tax_runs: TaxRuns;
   tax_strategies: TaxStrategies;

@@ -63,6 +63,7 @@ const router = createBrowserRouter([
       { path: 'equity', element: page(() => import('./pages/Equity')) },
       { path: 'equity/:id', element: page(() => import('./pages/EquityGrant')) },
       { path: 'tax', element: page(() => import('./pages/Tax')) },
+      { path: 'tax/deductions', element: page(() => import('./pages/TaxDeductions')) },
       { path: 'tax/units/:unit', element: page(() => import('./pages/TaxUnit')) },
       { path: 'tax/runs/:run', element: page(() => import('./pages/TaxRun')) },
       { path: 'tax/packs', element: page(() => import('./pages/TaxPacks')) },

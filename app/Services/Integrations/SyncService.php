@@ -59,7 +59,13 @@ final class SyncService
         $end = now()->toDateString();
         $days = (int) ($cfg['transactions_days'] ?? 90);
         $since = $c->last_success_at ? max(strtotime($c->last_success_at.' -7 days'), strtotime("-{$days} days")) : strtotime("-{$days} days");
-        $roles = ['holdings' => [], 'transactions' => ['_start' => date('Y-m-d', $since), '_end' => $end]];
+        $stagedSince = date('Y-m-d', $since);
+        $start = $stagedSince;
+        if ($cfg['track_deductions'] ?? true) {
+            // First pass reads from January of last year so this year's and last year's deductible spend is complete.
+            $start = min($start, isset($cfg['deductions_through']) ? date('Y-m-d', strtotime($cfg['deductions_through'].' -7 days')) : (now()->year - 1).'-01-01');
+        }
+        $roles = ['holdings' => [], 'transactions' => ['_start' => $start, '_end' => $end]];
         if (! ($cfg['import_transactions'] ?? true)) {
             unset($roles['transactions']);
         }
@@ -148,7 +154,7 @@ final class SyncService
         }
         unset($a);
 
-        return ['accounts' => $accounts, 'issues' => array_values(array_unique($issues)), 'tool_map' => $map, 'fetched_at' => now()->toIso8601String()];
+        return ['accounts' => $accounts, 'issues' => array_values(array_unique($issues)), 'tool_map' => $map, 'fetched_at' => now()->toIso8601String(), 'staged_since' => $stagedSince];
     }
 
     /** Decide, without writing, how each source account maps to canonical accounts. */
@@ -228,7 +234,8 @@ final class SyncService
         $today = now()->toDateString();
         $stats = ['accounts_created' => 0, 'accounts_linked' => 0, 'balances' => 0, 'holdings' => 0, 'observed_only' => 0, 'possible_duplicates' => 0, 'skipped_no_access' => 0, 'ignored' => 0];
         $txRows = [];
-        $touched = DB::transaction(function () use ($c, $snap, $p, $today, &$stats, &$txRows) {
+        $dedRows = [];
+        $touched = DB::transaction(function () use ($c, $snap, $p, $today, &$stats, &$txRows, &$dedRows) {
             $touched = [];
             foreach ($this->plan($c, $snap) as $row) {
                 $a = $snap['accounts'][$row['external_id']];
@@ -263,7 +270,13 @@ final class SyncService
                     continue;
                 }
                 $touched[] = $account->id;
-                $mine = array_keys(array_filter(self::effectiveRoles($account), fn ($cid) => $cid === $c->id));
+                $roles = self::effectiveRoles($account);
+                if (($roles['transactions'] ?? $c->id) === $c->id) {
+                    foreach ($a['transactions'] as $t) {
+                        $dedRows[] = ['account' => $account, 't' => $t];
+                    }
+                }
+                $mine = array_keys(array_filter($roles, fn ($cid) => $cid === $c->id));
                 if (! $mine) {
                     $stats['observed_only']++;
 
@@ -285,7 +298,7 @@ final class SyncService
                     }
                 }
                 foreach (in_array('transactions', $mine, true) ? $a['transactions'] : [] as $t) {
-                    if (! $t['pending']) {
+                    if (! $t['pending'] && $t['posted_on'] >= ($snap['staged_since'] ?? '0000-00-00')) {
                         $txRows[] = ['account' => $account, 't' => $t];
                     }
                 }
@@ -298,6 +311,11 @@ final class SyncService
         });
         $batch = $txRows ? $this->stageTransactions($c, $txRows) : null;
         $cfg = json_decode((string) $c->config, true) ?: [];
+        if (($cfg['track_deductions'] ?? true) && ! empty($snap['tool_map']['transactions'])) {
+            $stats += DB::transaction(fn () => \App\Services\Tax\Deductions::ingest($this->ctx, $c, $dedRows));
+            $cfg['deductions_through'] = $today;
+            DB::table('source_connections')->where('id', $c->id)->update(['config' => json_encode($cfg)]);
+        }
         if ($batch && ($batch['status'] ?? null) === 'previewed' && ($cfg['auto_commit_transactions'] ?? false) && (($batch['matching']['needs_review'] ?? 1) === 0)) {
             $batch['commit'] = app(ImportService::class)->commit($this->ctx, $batch['batch_id']);
         }

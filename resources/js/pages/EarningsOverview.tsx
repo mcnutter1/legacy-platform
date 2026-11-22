@@ -180,8 +180,9 @@ export default function EarningsOverview() {
           }
           const fed = r.federal;
           const nj = r.nj;
-          const due = n(r.combined.balance_due);
-          const refund = n(r.combined.refund);
+          const net = n(r.combined.refund) - n(r.combined.balance_due);
+          const side = (b: Record<string, string>) => (n(b.refund) - n(b.balance_due) >= 0 ? `${money(n(b.refund) - n(b.balance_due))} refund` : `${money(n(b.balance_due) - n(b.refund))} due`);
+          const split = `At filing, after withholding and estimates through year end${nj ? ` · federal ${side(fed)}, NJ ${side(nj)}` : ''}`;
           const paidNow = n(d.paid.federal_withholding) + n(d.paid.nj_withholding) + n(d.paid.federal_estimated) + n(d.paid.nj_estimated);
           // Everything between total (gross) income and federal taxable income: pre-tax payroll deductions, above-the-line adjustments, the standard/itemized deduction and QBI.
           const pretax = n(r.combined.pretax_deductions);
@@ -212,9 +213,9 @@ export default function EarningsOverview() {
                 <Stat label="Adjusted gross income" value={money(fed.agi)} hint={`Taxable income ${money(fed.taxable_income)}${nj ? ` · NJ ${money(nj.taxable_income)}` : ''}`} />
                 <Stat label="Tax paid vs owed" value={<>{money(paidNow)} <span className="text-base font-normal text-muted">of {money(r.combined.total_tax)}</span></>}
                   hint={<>{n(r.combined.total_tax) ? `${pct(paidNow / n(r.combined.total_tax), 0)} paid so far` : 'No income tax'} · effective rate <strong>{n(fed.agi) ? pct(n(r.combined.total_tax) / n(fed.agi), 1) : '—'}</strong> (fed + NJ ÷ AGI) · federal marginal {pct(fed.marginal_rate, 0)}</>} />
-                {due > 0
-                  ? <Stat label="Projected balance due" value={money(due)} tone="negative" hint={`At filing, after withholding and estimates through year end${nj ? ` · federal ${money(fed.balance_due)}, NJ ${money(nj.balance_due)}` : ''}`} />
-                  : <Stat label="Projected refund" value={money(refund)} tone={refund > 0 ? 'positive' : 'neutral'} hint={`At filing, after withholding and estimates through year end${nj ? ` · federal ${money(fed.refund)}, NJ ${money(nj.refund)}` : ''}`} />}
+                {net < 0
+                  ? <Stat label="Projected balance due" value={money(-net)} tone="negative" hint={split} />
+                  : <Stat label="Projected refund" value={money(net)} tone={net > 0 ? 'positive' : 'neutral'} hint={split} />}
               </div>
 
               <Card title="Where the money goes" subtitle="Income less income taxes and payroll taxes for the year.">

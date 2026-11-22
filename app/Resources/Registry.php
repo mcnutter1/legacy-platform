@@ -589,9 +589,11 @@ final class Registry
                 'date' => 'log_date',
             ],
             'property_improvements' => [
-                'domain' => 'real_estate', 'label' => 'Improvements', 'parent' => 'property_id',
-                'fields' => ['property_id' => 'ref:properties!', 'description' => 's!', 'placed_in_service_on' => 'd!', 'cost' => 'm!', 'recovery_years' => 'pct', 'method' => 'e:SL-MM|SL|200DB|150DB', 'kind' => 'e:building|land_improvement|personal_property', 'bonus_eligible' => 'b'],
-                'list' => ['property_id', 'description', 'placed_in_service_on', 'cost', 'recovery_years'],
+                'domain' => 'real_estate', 'label' => 'Depreciable assets', 'parent' => 'property_id',
+                'fields' => ['property_id' => 'ref:properties!', 'description' => 's!', 'placed_in_service_on' => 'd!', 'cost' => 'm!', 'recovery_years' => 'pct',
+                    'method' => 'e:SL-MM|SL|200DB|150DB|fixed', 'kind' => 'e:building|land_improvement|personal_property', 'bonus_eligible' => 'b', 'bonus_pct' => 'r',
+                    'section_179' => 'm', 'prior_depreciation' => 'm', 'annual_amount' => 'm', 'disposed_on' => 'd', 'notes' => 't'],
+                'list' => ['property_id', 'description', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method'],
             ],
             'property_expenses' => [
                 'domain' => 'real_estate', 'label' => 'Property expenses', 'order' => ['incurred_on', 'desc'], 'parent' => 'property_id',

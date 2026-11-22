@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — rental depreciation
+
+### Implemented
+- Property › Depreciation tab: building basis (with an assessment-based land/building split), depreciable assets
+  (SL-MM, SL, MACRS 200DB/150DB with bonus and §179, or a fixed amount carried from a prior return), this year's
+  amount, accumulated and remaining basis per component, and a year-by-year schedule.
+- Schedule E depreciation now comes from these components (previously building-only straight line); rental cards
+  on Business income show depreciation and net after depreciation.
+
+### Verified
+- Pub. 946 Table A-1 rates and mid-month first-year fractions against hand calculations in `RentalDepreciationTest`.
+  Not yet reconciled to a CPA asset list.
+
 ## Unreleased — accounts portfolio view, investments analytics, dividend & other income
 
 ### Implemented

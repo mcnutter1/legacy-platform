@@ -436,10 +436,13 @@ final class TaxInputBuilder
             if ($rentalNights === 0 && $personal === 0 && $stays->isEmpty()) {
                 continue;
             }
-            if (! $p->placed_in_service_on || ! $p->building_value) {
-                $this->missing[] = "{$p->name}: no depreciation is taken until the building basis and placed-in-service date are entered (see the prior return's Form 4562 depreciation detail).";
+            $dep = \App\Services\RealEstate\Depreciation::forYear($p, $year);
+            if ($dep['building_missing']) {
+                $this->missing[] = "{$p->name}: no depreciation is taken until the building basis and placed-in-service date (or the assets from the prior return's Form 4562) are entered under the property's Depreciation tab.";
+            } elseif (collect($dep['components'])->contains('method', 'fixed')) {
+                $this->assumptions[] = "{$p->name}: depreciation includes amounts carried from the prior return's Form 4562; replace them with the asset detail when available.";
             }
-            $out[] = ['property_id' => $p->id, 'name' => $p->name, 'rents' => $rents, 'expenses' => $exp, 'depreciation' => $this->depreciation($p, $year),
+            $out[] = ['property_id' => $p->id, 'name' => $p->name, 'rents' => $rents, 'expenses' => $exp, 'depreciation' => $dep['total'],
                 'fair_rental_days' => $rentalNights, 'personal_days' => $personal, 'available_days' => $available, 'guest_stays' => $guestStays,
                 'rental_nights' => $rentalNights, 'material_participation' => $material, 'active_participation' => true,
                 'facts' => array_merge(['property:'.$p->id], $stays->pluck('id')->map(fn ($i) => 'property_stay:'.$i)->take(150)->all())];
@@ -549,30 +552,7 @@ final class TaxInputBuilder
     /** Straight-line, mid-month residential (27.5y) or nonresidential (39y) depreciation for building and improvements. */
     public function depreciation(object $p, int $year): string
     {
-        $total = '0';
-        $pieces = [];
-        if ($p->placed_in_service_on && $p->building_value) {
-            $basis = $p->converted_to_rental_on && $p->fmv_at_conversion !== null ? min((float) $p->building_value, (float) $p->fmv_at_conversion) : (float) $p->building_value;
-            $pieces[] = [$p->placed_in_service_on, (string) $basis, (float) ($p->recovery_years ?: 27.5)];
-        }
-        foreach (DB::table('property_improvements')->where('property_id', $p->id)->whereNull('archived_at')->get() as $i) {
-            $pieces[] = [$i->placed_in_service_on, Dec::norm($i->cost), (float) $i->recovery_years];
-        }
-        foreach ($pieces as [$pis, $basis, $life]) {
-            $startYear = (int) substr($pis, 0, 4);
-            $month = (int) substr($pis, 5, 2);
-            if ($year < $startYear) {
-                continue;
-            }
-            $annual = (float) $basis / $life;
-            $firstYearMonths = 12 - $month + 0.5;
-            $taken = $firstYearMonths / 12 * $annual + max(0, $year - $startYear - 1) * $annual;
-            $amount = $year === $startYear ? $firstYearMonths / 12 * $annual : $annual;
-            $amount = max(0, min($amount, (float) $basis - ($year === $startYear ? 0 : $taken)));
-            $total = Dec::add($total, Dec::norm(round($amount, 2)));
-        }
-
-        return $total;
+        return \App\Services\RealEstate\Depreciation::forYear($p, $year)['total'];
     }
 
     private function isoBargain(int $year, array $personIds): string

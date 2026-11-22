@@ -3483,6 +3483,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/properties/{property}/depreciation": {
+            "get": {
+                "operationId": "get_workspaces_workspace_properties_property_depreciation",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/properties/{property}/public-records": {
             "post": {
                 "operationId": "post_workspaces_workspace_properties_property_public_records",
@@ -10447,7 +10481,8 @@
                             "SL-MM",
                             "SL",
                             "200DB",
-                            "150DB"
+                            "150DB",
+                            "fixed"
                         ]
                     },
                     "kind": {
@@ -10460,6 +10495,32 @@
                     },
                     "bonus_eligible": {
                         "type": "boolean"
+                    },
+                    "bonus_pct": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "section_179": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "prior_depreciation": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "annual_amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "disposed_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "notes": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -10468,7 +10529,7 @@
                     "placed_in_service_on",
                     "cost"
                 ],
-                "description": "Improvements (real_estate)"
+                "description": "Depreciable assets (real_estate)"
             },
             "PropertyExpenses": {
                 "type": "object",
@@ -22330,15 +22391,17 @@
         },
         "property_improvements": {
             "type": "property_improvements",
-            "label": "Improvements",
+            "label": "Depreciable assets",
             "domain": "real_estate",
             "title": null,
             "list": [
                 "property_id",
                 "description",
+                "kind",
                 "placed_in_service_on",
                 "cost",
-                "recovery_years"
+                "recovery_years",
+                "method"
             ],
             "readonly": false,
             "creatable": true,
@@ -22416,7 +22479,8 @@
                         "SL-MM",
                         "SL",
                         "200DB",
-                        "150DB"
+                        "150DB",
+                        "fixed"
                     ],
                     "ref": null,
                     "poly_type_field": null,
@@ -22443,6 +22507,78 @@
                 {
                     "name": "bonus_eligible",
                     "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "bonus_pct",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "section_179",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "prior_depreciation",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "annual_amount",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "disposed_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
                     "required": false,
                     "readonly": false,
                     "values": null,

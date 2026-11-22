@@ -1388,9 +1388,15 @@ export interface PropertyImprovements {
   placed_in_service_on: ISODate;
   cost: Decimal;
   recovery_years?: Decimal | null;
-  method?: 'SL-MM' | 'SL' | '200DB' | '150DB' | null;
+  method?: 'SL-MM' | 'SL' | '200DB' | '150DB' | 'fixed' | null;
   kind?: 'building' | 'land_improvement' | 'personal_property' | null;
   bonus_eligible?: boolean | null;
+  bonus_pct?: Decimal | null;
+  section_179?: Decimal | null;
+  prior_depreciation?: Decimal | null;
+  annual_amount?: Decimal | null;
+  disposed_on?: ISODate | null;
+  notes?: string | null;
 }
 
 export interface PropertyExpenses {

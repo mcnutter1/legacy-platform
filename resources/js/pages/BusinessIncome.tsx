@@ -16,7 +16,7 @@ interface Business {
 }
 interface Rental {
   property_id: string; name: string; kind: string; rents: string; platform_fees: string; expenses: string; improvements: string; undetermined: number; undetermined_amount: string;
-  days: Record<string, number>; stays: number; guest_stays: number; expenses_by_category: Record<string, string>; net: string;
+  days: Record<string, number>; stays: number; guest_stays: number; expenses_by_category: Record<string, string>; net: string; depreciation?: string;
   connection: (Conn & { reconciliation: { pms_gross_revenue: string | null; revenue_difference: string | null } | null }) | null;
 }
 interface Data { year: number; businesses: Business[]; rentals: Rental[]; connections: { id: string; provider: string; label: string; status: string }[] }
@@ -44,7 +44,7 @@ function RentalsTable({ rentals, year }: { rentals: Rental[]; year: number }) {
       <table className="data-table">
         <caption className="sr-only">Rental income, expenses and days by property for {year}</caption>
         <thead><tr><th>Property</th><th className="text-right">Rents</th><th className="text-right">Platform fees</th><th className="text-right">Expenses</th>
-          <th className="text-right">Net</th><th className="text-right">Rental days</th><th className="text-right">Personal days</th><th>Needs review</th></tr></thead>
+          <th className="text-right">Net</th><th className="text-right">Depreciation</th><th className="text-right">Rental days</th><th className="text-right">Personal days</th><th>Needs review</th></tr></thead>
         <tbody>
           {rentals.map((r) => (
             <tr key={r.property_id}>
@@ -53,6 +53,7 @@ function RentalsTable({ rentals, year }: { rentals: Rental[]; year: number }) {
               <td className="text-right"><Money value={r.platform_fees} cents /></td>
               <td className="text-right"><Money value={r.expenses} cents /></td>
               <td className="text-right"><Money value={r.net} cents /></td>
+              <td className="text-right"><Link className="hover:underline" to={path(`real-estate/${r.property_id}?tab=depreciation`)}><Money value={r.depreciation ?? 0} cents /></Link></td>
               <td className="num text-right">{r.days.rental}</td>
               <td className="num text-right">{r.days.personal}</td>
               <td className="text-xs">{r.undetermined > 0 ? <span className="text-warning">{r.undetermined} expense{r.undetermined === 1 ? '' : 's'}</span> : '—'}</td>
@@ -64,6 +65,7 @@ function RentalsTable({ rentals, year }: { rentals: Rental[]; year: number }) {
             <td className="text-right font-semibold"><Money value={sum(rentals, (r) => Number(r.platform_fees))} cents /></td>
             <td className="text-right font-semibold"><Money value={sum(rentals, (r) => Number(r.expenses))} cents /></td>
             <td className="text-right font-semibold"><Money value={sum(rentals, (r) => Number(r.net))} cents /></td>
+            <td className="text-right font-semibold"><Money value={sum(rentals, (r) => Number(r.depreciation ?? 0))} cents /></td>
             <td className="num text-right font-semibold">{sum(rentals, (r) => r.days.rental ?? 0)}</td>
             <td className="num text-right font-semibold">{sum(rentals, (r) => r.days.personal ?? 0)}</td>
             <td className="text-xs">{sum(rentals, (r) => r.undetermined) || '—'}</td>
@@ -112,11 +114,13 @@ function RentalCard({ r, year }: { r: Rental; year: number }) {
                 {Number(r.platform_fees) !== 0 && <tr><th scope="row">Platform fees</th><td className="text-right"><Money value={r.platform_fees} cents /></td></tr>}
                 {exp.map(([k, v]) => <tr key={k}><th scope="row">{humanize(k)}</th><td className="text-right"><Money value={v} cents /></td></tr>)}
                 <tr><th scope="row">Net before depreciation &amp; limits</th><td className="text-right font-semibold"><Money value={r.net} cents /></td></tr>
+                <tr><th scope="row"><Link className="link" to={path(`real-estate/${r.property_id}?tab=depreciation`)}>Depreciation</Link></th><td className="text-right"><Money value={-Number(r.depreciation ?? 0)} cents /></td></tr>
+                <tr><th scope="row">Net after depreciation, before limits</th><td className="text-right font-semibold"><Money value={Number(r.net) - Number(r.depreciation ?? 0)} cents /></td></tr>
               </tbody>
             </table>
           </div>
           <p className="mt-2 text-xs text-muted">
-            Depreciation, the vacation-home allocation (personal days) and passive-loss limits are applied in the tax calculation.{' '}
+            The vacation-home allocation (personal days), mortgage interest and passive-loss limits are applied in the tax calculation.{' '}
             {r.connection && <Link className="link" to={`${path('integrations')}?open=${r.connection.id}`}>Manage connection</Link>}
           </p>
         </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
+import { DepreciationPanel } from '../components/depreciation';
 import { useResource, useResourceList } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, Tabs } from '../components/ui';
@@ -16,7 +17,8 @@ export default function PropertyDetail() {
   const { id = '' } = useParams();
   const q = useResource('properties', id);
   const meta = useMetaFor('properties');
-  const [tab, setTab] = useState('records');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'records');
   const [edit, setEdit] = useState(false);
   const runs = useResourceList('tax_runs', { limit: 5 });
   const latestId = runs.data?.data.find((r) => ['estimate', 'calculated', 'reconciled', 'cpa_reviewed'].includes(String(r.status)))?.id;
@@ -34,7 +36,7 @@ export default function PropertyDetail() {
           </Card>
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
             { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'stays', label: 'Stays & bookings' }, { id: 'use', label: 'Use & participation' }, { id: 'expenses', label: 'Expenses' },
-            { id: 'improvements', label: 'Improvements' }, { id: 'valuations', label: 'Valuations' }, { id: 'tax', label: 'Rental tax treatment' }]} />
+            { id: 'depreciation', label: 'Depreciation' }, { id: 'valuations', label: 'Valuations' }, { id: 'tax', label: 'Rental tax treatment' }]} />
           {tab === 'taxes' && <PropertyTaxesPanel property={p} />}
           {tab === 'records' && <PublicRecordsPanel property={p} />}
           {tab === 'financing' && <FinancingPanel type="property" id={id} />}
@@ -42,7 +44,7 @@ export default function PropertyDetail() {
           {tab === 'stays' && <ResourceSection type="property_stays" filter={{ property_id: id }} description="Guest stays count as fair-rental days; personal, family-free and donated stays count as personal days. Availability alone never counts." />}
           {tab === 'use' && <ResourceSection type="property_use_logs" filter={{ property_id: id }} description="Log participation hours with evidence. Material participation is evaluated separately from the vacation-home day tests." />}
           {tab === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
-          {tab === 'improvements' && <ResourceSection type="property_improvements" filter={{ property_id: id }} />}
+          {tab === 'depreciation' && <DepreciationPanel property={p} />}
           {tab === 'valuations' && <ResourceSection type="valuations" filter={{ subject_type: 'property', subject_id: id }} />}
           {tab === 'ownership' && <TitlePanel type="property" id={id} />}
           {tab === 'tax' && (

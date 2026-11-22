@@ -254,11 +254,13 @@ class IntegrationController extends ApiController
                 ->whereBetween('incurred_on', ["{$y}-01-01", "{$y}-12-31"])->selectRaw('category, SUM(amount) as total')->groupBy('category')->pluck('total', 'category')
                 ->map(fn ($v) => Dec::round(Dec::norm((string) $v), 2))->sortKeys()->all();
             $guest = $stays->where('cancelled', false)->whereIn('kind', ['guest', 'family_fair_rent']);
+            $depreciation = \App\Services\RealEstate\Depreciation::forYear($p, $y)['total'];
             $rentals[] = ['property_id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'rents' => Dec::round($rents, 2), 'platform_fees' => Dec::round($fees, 2),
                 'expenses' => Dec::round(Dec::norm((string) ($exp['expense']->total ?? '0')), 2), 'improvements' => Dec::round(Dec::norm((string) ($exp['improvement']->total ?? '0')), 2),
                 'undetermined' => (int) ($exp['undetermined']->n ?? 0), 'undetermined_amount' => Dec::round(Dec::norm((string) ($exp['undetermined']->total ?? '0')), 2),
                 'days' => $days, 'stays' => $stays->count(), 'guest_stays' => $guest->count(), 'expenses_by_category' => (object) $byCategory,
                 'net' => Dec::round(Dec::sub(Dec::sub($rents, $fees), Dec::norm((string) ($exp['expense']->total ?? '0'))), 2),
+                'depreciation' => $depreciation,
                 'connection' => $conn ? ['id' => $conn->id, 'label' => $conn->label, 'status' => $conn->status, 'last_success_at' => $conn->last_success_at,
                     'reconciliation' => collect((json_decode((string) $conn->last_sync_stats, true) ?: [])['reconciliation'] ?? [])->firstWhere('year', $y)] : null];
         }

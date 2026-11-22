@@ -77,6 +77,23 @@ class PropertyController extends ApiController
         ]);
     }
 
+    /** Property › Depreciation: basis, components with this year's amount, and the year-by-year schedule. */
+    public function depreciation(Request $r, string $property): JsonResponse
+    {
+        $p = DB::table('properties')->find((new ResourceService($this->ctx()))->find('properties', $property)->id);
+        $year = max(1990, min(2100, (int) ($r->query('year') ?: now()->year)));
+        $d = \App\Services\RealEstate\Depreciation::forYear($p, $year);
+        $starts = array_map(fn ($c) => (int) substr($c['placed_in_service_on'], 0, 4), $d['components']);
+        $from = $starts ? min(min($starts), $year - 1) : $year - 1;
+
+        return $this->ok($d + ['year' => $year, 'property_id' => $p->id,
+            'basis' => ['purchase_price' => $p->purchase_price, 'closing_costs' => $p->closing_costs, 'land_value' => $p->land_value, 'building_value' => $p->building_value,
+                'placed_in_service_on' => $p->placed_in_service_on, 'recovery_years' => $p->recovery_years, 'prior_depreciation' => $p->prior_depreciation,
+                'converted_to_rental_on' => $p->converted_to_rental_on, 'fmv_at_conversion' => $p->fmv_at_conversion, 'edit_version' => (int) $p->edit_version],
+            'suggested_split' => \App\Services\RealEstate\Depreciation::suggestedSplit($p),
+            'schedule' => \App\Services\RealEstate\Depreciation::schedule($p, max($from, $year - 15), $year + 10)]);
+    }
+
     /** Pull bills, balances and payments from the property's municipal tax portal now. */
     public function syncTaxPortal(string $property): JsonResponse
     {

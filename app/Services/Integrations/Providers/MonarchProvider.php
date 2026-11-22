@@ -129,16 +129,20 @@ final class MonarchProvider extends Provider
         if (! in_array('GetNetWorthHistory', $tools, true)) {
             return null;
         }
-        $res = $client->call('GetNetWorthHistory', ['intent' => 'net_worth_tracking', 'start_date' => $since, 'include_account_breakdown' => true,
-            'interval' => strtotime($since) < strtotime('-40 days') ? 'week' : 'day']);
+        // Per-account breakdowns are only returned for coarse readings over long ranges: monthly for the year, weekly for the last quarter.
+        $recent = max($since, date('Y-m-d', strtotime('-92 days')));
+        $calls = $since < $recent ? [[$since, 'month'], [$recent, 'week']] : [[$since, strtotime($since) < strtotime('-31 days') ? 'week' : 'day']];
         $out = [];
-        foreach ((array) (is_array($res) ? ($res['snapshots'] ?? []) : []) as $s) {
-            $d = is_array($s) ? Shape::date($s, ['date']) : null;
-            foreach ($d ? (array) ($s['account_balances'] ?? []) : [] as $b) {
-                $id = is_array($b) ? Shape::str($b, ['account_id', 'id'], 191) : null;
-                $bal = is_array($b) ? Shape::dec($b, ['balance']) : null;
-                if ($id && $bal !== null) {
-                    $out[$id][$d] = $bal;
+        foreach ($calls as [$from, $interval]) {
+            $res = $client->call('GetNetWorthHistory', ['intent' => 'net_worth_tracking', 'start_date' => $from, 'include_account_breakdown' => true, 'interval' => $interval]);
+            foreach ((array) (is_array($res) ? ($res['snapshots'] ?? []) : []) as $s) {
+                $d = is_array($s) ? Shape::date($s, ['date']) : null;
+                foreach ($d ? (array) ($s['account_balances'] ?? []) : [] as $b) {
+                    $id = is_array($b) ? Shape::str($b, ['account_id', 'id'], 191) : null;
+                    $bal = is_array($b) ? Shape::dec($b, ['balance']) : null;
+                    if ($id && $bal !== null) {
+                        $out[$id][$d] = $bal;
+                    }
                 }
             }
         }

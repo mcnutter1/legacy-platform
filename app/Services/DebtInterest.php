@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Interest paid on a debt in a year, and the full-year amount the tax forecast uses.
  * Year-to-date comes from recorded payments or the statement's "interest paid this year", whichever is more recent;
- * the current year is completed at balance × rate (or the year-to-date pace when no rate is known).
+ * the rest of the year comes from the amortization schedule (DebtSchedule) when a payment is known, otherwise
+ * balance × rate (or the year-to-date pace when no rate is known).
  */
 final class DebtInterest
 {
@@ -36,11 +37,29 @@ final class DebtInterest
         $current = (int) now()->format('Y');
         $hasRate = $l->interest_rate !== null && $l->current_balance !== null && Dec::cmp(Dec::norm($l->interest_rate), '0') > 0;
         $annual = $hasRate ? Dec::mul(Dec::abs(Dec::norm($l->current_balance)), Dec::norm($l->interest_rate, 8)) : null;
-        $out = fn (string $projected, string $method, ?string $note = null) => ['ytd' => Dec::round($ytd, 2), 'ytd_as_of' => $asOf, 'ytd_source' => $source,
-            'projected' => Dec::round($projected, 2), 'method' => $method, 'note' => $note];
+        $out = function (string $projected, string $method, ?string $note = null) use (&$ytd, &$asOf, &$source) {
+            return ['ytd' => Dec::round($ytd, 2), 'ytd_as_of' => $asOf, 'ytd_source' => $source, 'projected' => Dec::round($projected, 2), 'method' => $method, 'note' => $note];
+        };
+        $s = $hasRate ? DebtSchedule::build($l, '0', "{$year}-01-01") : null;
+        $s = $s && $s['amortizing'] && DebtSchedule::covers($s, $year, $l) ? $s : null;
 
+        if ($year < $current && $source === 'none' && $s) {
+            [$ytd, $asOf, $source] = [DebtSchedule::interestIn($s, $year), "{$year}-12-31", 'schedule'];
+
+            return $out($ytd, 'schedule', "{$year} interest estimated from the amortization schedule (no prepayments); enter the Form 1098 amount.");
+        }
         if ($year < $current) {
             return $out($ytd, $source === 'none' ? 'none' : 'actual', $source === 'none' ? "No {$year} interest recorded; enter the Form 1098 amount." : null);
+        }
+        if ($s && $source === 'none') {
+            $today = now()->toDateString();
+            $last = collect($s['rows'])->last(fn ($r) => str_starts_with($r['due'], (string) $year) && $r['due'] <= $today);
+            [$ytd, $asOf, $source] = [DebtSchedule::interestIn($s, $year, null, $today), $last['due'] ?? null, $last ? 'schedule' : 'none'];
+
+            return $out(DebtSchedule::interestIn($s, $year), 'schedule', "{$year} interest from the amortization schedule (balance, rate and payment); a statement or the Form 1098 replaces it.");
+        }
+        if ($s) {
+            return $out(Dec::add($ytd, DebtSchedule::interestIn($s, $year, $asOf)), 'ytd_plus_schedule', "Interest paid through {$asOf}, plus the remaining {$year} payments on the amortization schedule.");
         }
         if ($year > $current || $source === 'none') {
             return $annual !== null
@@ -64,18 +83,25 @@ final class DebtInterest
     /** Boxes of an approved Form 1098 for the year that names this debt (boxes.liability_id). */
     private static function form1098(object $l, int $year, ?AccessContext $ctx): ?array
     {
+        return self::forms1098($l, $ctx, $year)[$year] ?? null;
+    }
+
+    /** @return array<int, array> approved Forms 1098 naming this debt, by tax year */
+    public static function forms1098(object $l, ?AccessContext $ctx, ?int $year = null): array
+    {
         if (! $ctx || ! $ctx->canAny('tax')) {
-            return null;
+            return [];
         }
-        foreach ($ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('form', '1098')->where('tax_year', $year)->where('status', 'approved')
-            ->whereNull('archived_at')->get(['boxes']) as $d) {
+        $out = [];
+        foreach ($ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('form', '1098')->when($year, fn ($q) => $q->where('tax_year', $year))
+            ->where('status', 'approved')->whereNull('archived_at')->orderBy('tax_year')->get(['tax_year', 'boxes']) as $d) {
             $b = json_decode((string) $d->boxes, true) ?: [];
             if (($b['liability_id'] ?? null) === $l->id) {
-                return $b;
+                $out[(int) $d->tax_year] = $b;
             }
         }
 
-        return null;
+        return $out;
     }
 
     /** Where this debt's interest lands on the return, as the tax forecast treats it. */

@@ -6,6 +6,7 @@ use App\Jobs\JobService;
 use App\Services\Planning\PlanInputBuilder;
 use App\Support\ApiError;
 use App\Support\Audit;
+use App\Support\Dec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -129,6 +130,69 @@ class PlanningController extends ApiController
                 'edit_version' => $l->edit_version, 'collateral' => $collateral ? ['id' => $collateral->id, 'name' => $collateral->name] : null,
                 'treatment' => \App\Services\DebtInterest::treatment($l, $collateral)] + \App\Services\DebtInterest::forYear($l, $year, $ctx);
         })->values()]);
+    }
+
+    /** Debts › one debt: amortization history and projection, interest by year, and Form 1098 reconciliation. */
+    public function debtDetail(Request $r, string $liability): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $d = $this->validated($r, ['extra_monthly' => ['nullable', 'numeric', 'min:0', 'max:10000000']]);
+        $l = $ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('id', $liability)->first();
+        if (! $l) {
+            throw ApiError::notFound();
+        }
+        $year = (int) now()->format('Y');
+        $s = \App\Services\DebtSchedule::build($l, '0', ($year - 10).'-01-01');
+        $extra = Dec::norm((string) ($d['extra_monthly'] ?? '0'));
+        $props = $ctx->canAny('real_estate') && $l->collateral_type === 'property'
+            ? $ctx->constrain(DB::table('properties'), 'real_estate', 'read')->where('id', $l->collateral_id)->first(['id', 'name', 'kind']) : null;
+        $interest = [];
+        foreach ([$year - 1, $year, $year + 1] as $y) {
+            $interest[] = ['year' => $y] + \App\Services\DebtInterest::forYear($l, $y, $ctx);
+        }
+        $out = ['id' => $l->id, 'treatment' => \App\Services\DebtInterest::treatment($l, $props), 'interest' => $interest, 'schedule' => null, 'forms_1098' => []];
+        if (! $s) {
+            return $this->ok($out);
+        }
+        $rows = collect($s['rows']);
+        $hist = $rows->where('kind', 'history');
+        $proj = $rows->where('kind', 'projected');
+        $sum = fn ($c, string $k) => Dec::round(array_reduce($c->pluck($k)->all(), fn ($a, $v) => Dec::add($a, $v), '0'), 2);
+        $years = $rows->groupBy(fn ($row) => (int) substr($row['due'], 0, 4))->map(fn ($g, $y) => ['year' => $y, 'interest' => $sum($g, 'interest'),
+            'principal' => Dec::round(Dec::add($sum($g, 'principal'), $sum($g, 'extra')), 2), 'payments' => $sum($g, 'payment'), 'end_balance' => $g->last()['balance'],
+            'kind' => $g->pluck('kind')->unique()->count() > 1 ? 'mixed' : $g->first()['kind']])->values();
+        $summary = fn (array $x) => ['payoff_date' => $x['payoff_date'], 'months' => collect($x['rows'])->where('kind', 'projected')->count(),
+            'interest' => $sum(collect($x['rows'])->where('kind', 'projected'), 'interest')];
+        $base = $summary($s);
+        $with = null;
+        if (Dec::cmp($extra, '0') > 0 && $s['amortizing']) {
+            $with = $summary(\App\Services\DebtSchedule::build($l, $extra, ($year - 10).'-01-01')) + ['extra_monthly' => Dec::round($extra, 2)];
+            $with['interest_saved'] = Dec::round(Dec::sub($base['interest'], $with['interest']), 2);
+            $with['months_saved'] = $base['months'] - $with['months'];
+        }
+        $next = $proj->first();
+        $balance = Dec::round(Dec::abs(Dec::norm($l->current_balance)), 2);
+        foreach (\App\Services\DebtInterest::forms1098($l, $ctx) as $y => $b) {
+            $before = $rows->last(fn ($row) => $row['due'] < "{$y}-01-01");
+            $end = $rows->last(fn ($row) => $row['due'] <= "{$y}-12-31");
+            $covered = \App\Services\DebtSchedule::covers($s, $y, $l);
+            $out['forms_1098'][] = ['year' => $y, 'interest' => isset($b['box1']) ? Dec::round(Dec::norm((string) $b['box1']), 2) : null,
+                'schedule_interest' => $covered ? Dec::round(\App\Services\DebtSchedule::interestIn($s, $y), 2) : null,
+                'opening_principal' => isset($b['box2']) ? Dec::round(Dec::norm((string) $b['box2']), 2) : null, 'schedule_opening' => $before['balance'] ?? null,
+                'year_end_balance' => isset($b['year_end_balance']) ? Dec::round(Dec::norm((string) $b['year_end_balance']), 2) : null,
+                'schedule_year_end' => $covered ? ($end['balance'] ?? null) : null, 'points' => $b['box6'] ?? null, 'property_tax' => $b['box10_real_estate_taxes'] ?? null];
+        }
+        $out['schedule'] = [
+            'amortizing' => $s['amortizing'], 'note' => $s['note'], 'balance' => $balance, 'as_of' => $s['as_of'], 'rate' => $s['rate'],
+            'payment' => $s['payment'], 'payment_source' => $s['payment_source'], 'escrow' => $s['escrow'],
+            'total_payment' => $s['payment'] !== null ? Dec::round(Dec::add($s['payment'], $s['escrow']), 2) : null,
+            'next' => $next, 'opening_balance' => $s['opening_balance'], 'history_from' => $hist->first()['due'] ?? null,
+            'interest_to_date' => $sum($hist, 'interest'), 'principal_to_date' => $sum($hist, 'principal'),
+            'paid_down' => Dec::cmp($s['opening_balance'], '0') > 0 ? Dec::round(Dec::div(Dec::sub($s['opening_balance'], $balance), $s['opening_balance']), 4) : null,
+            'remaining' => $base + ['payments' => $sum($proj, 'payment')], 'with_extra' => $with, 'years' => $years, 'rows' => $rows->values(),
+        ];
+
+        return $this->ok($out);
     }
 
     public function debtCompare(Request $r, JobService $jobs): JsonResponse

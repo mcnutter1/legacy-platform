@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCommand, useJob, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
@@ -14,6 +14,7 @@ interface InterestRow {
   edit_version: number; collateral: { id: string; name: string } | null; treatment: string; ytd: string; ytd_as_of: string | null; ytd_source: string; projected: string; method: string; note: string | null;
 }
 const TREATMENT: Record<string, string> = { schedule_a: 'Schedule A · mortgage interest', schedule_e: 'Schedule E · rental expense', not_modeled: 'Deductible, not yet in the forecast', not_deductible: 'Not deductible' };
+const METHOD: Record<string, string> = { schedule: 'amortization schedule', ytd_plus_schedule: 'YTD + schedule', ytd_plus_rate: 'YTD + balance × rate', ytd_pace: 'YTD pace', balance_rate: 'balance × rate' };
 
 function InterestCard() {
   const { path } = useWorkspace();
@@ -40,7 +41,7 @@ function InterestCard() {
                   <tbody>
                     {d.debts.map((r) => (
                       <tr key={r.id}>
-                        <td>{r.name}<span className="block text-xs text-muted">{[r.lender, r.collateral?.name].filter(Boolean).join(' · ')}</span></td>
+                        <td><Link className="link" to={path(`debts/${r.id}`)}>{r.name}</Link><span className="block text-xs text-muted">{[r.lender, r.collateral?.name].filter(Boolean).join(' · ')}</span></td>
                         <td className="num text-right">{r.interest_rate ? pct(r.interest_rate, 3) : <span className="text-warning">Missing</span>}</td>
                         <td className="text-right">
                           {edit?.id === r.id ? (
@@ -51,10 +52,10 @@ function InterestCard() {
                               <button type="button" className="btn-ghost btn-sm" onClick={() => setEdit(null)}>Cancel</button>
                             </form>
                           ) : r.ytd_source === 'none' ? <span className="text-muted">Not entered</span> : (
-                            <><Money value={r.ytd} cents /><span className="block text-xs text-muted">{r.ytd_source === 'form_1098' ? 'Form 1098' : r.ytd_source === 'statement' ? 'statement' : 'payments'} through {date(r.ytd_as_of)}</span></>
+                            <><Money value={r.ytd} cents /><span className="block text-xs text-muted">{r.ytd_source === 'form_1098' ? 'Form 1098' : r.ytd_source === 'statement' ? 'statement' : r.ytd_source === 'schedule' ? 'scheduled payments' : 'payments'} through {date(r.ytd_as_of)}</span></>
                           )}
                         </td>
-                        <td className="text-right"><Money value={r.projected} cents />{r.method !== 'actual' && r.method !== 'none' && <span className="block text-xs text-muted">{humanize(r.method === 'ytd_plus_rate' ? 'YTD + rate' : r.method === 'ytd_pace' ? 'YTD pace' : 'balance × rate')}</span>}</td>
+                        <td className="text-right"><Money value={r.projected} cents />{r.method !== 'actual' && r.method !== 'none' && <span className="block text-xs text-muted">{METHOD[r.method] ?? humanize(r.method)}</span>}</td>
                         <td className="text-sm">{TREATMENT[r.treatment] ?? humanize(r.treatment)}{r.method === 'none' && r.note && <span className="block text-xs text-warning">{r.note}</span>}</td>
                         <td>{edit?.id !== r.id && <button className="link text-xs" onClick={() => setEdit({ id: r.id, amount: r.interest_ytd ?? '', asOf: r.interest_ytd_as_of ?? today() })}>Update YTD</button>}</td>
                       </tr>
@@ -64,7 +65,7 @@ function InterestCard() {
               </div>
               <FormError error={save.error} />
               <p className="mt-3 text-sm">To the {d.year} forecast: <strong><Money value={sum('schedule_a')} /></strong> mortgage interest on Schedule A · <strong><Money value={sum('schedule_e')} /></strong> rental interest on Schedule E.</p>
-              <p className="mt-1 text-xs text-muted">Enter “interest paid year to date” from your latest statement; the rest of the year is projected at balance × rate. Recorded payments dated after the statement are added to it. In January, enter the Form 1098 amount for last year as of Dec 31. Set “deductible interest kind” on the debt to change where it goes.</p>
+              <p className="mt-1 text-xs text-muted">Without a statement, interest follows each debt’s amortization schedule (balance, rate and monthly payment; open a debt to see it). Enter “interest paid year to date” from a statement to override it; recorded payments dated after the statement are added. In January, enter the Form 1098 amount for last year as of Dec 31. Set “deductible interest kind” on the debt to change where it goes.</p>
             </>
           );
         }}
@@ -77,6 +78,8 @@ interface Strategy { months: number; debt_free: string; total_interest: string; 
 interface Amort { baseline: { rows: { n: number; due: string; payment: string; interest: string; principal: string; balance: string }[]; total_interest: string; payoff_date?: string; months?: number; negative_amortization: boolean }; with_extra?: { total_interest: string; payoff_date?: string; months?: number }; interest_saved?: string }
 
 export default function Debts() {
+  const { path } = useWorkspace();
+  const nav = useNavigate();
   const debts = useResourceList('liabilities', { limit: 100 });
   const [selected, setSelected] = useState<string[]>([]);
   const [extra, setExtra] = useState('500');
@@ -95,7 +98,7 @@ export default function Debts() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Wealth" title="Debts" description="Amortization on actual due dates with per-period rounding, reconciled to statements. Compare paydown strategies against investing the difference." />
-      <ResourceSection type="liabilities" />
+      <ResourceSection type="liabilities" onOpen={(r) => nav(path(`debts/${r.id}`))} />
       <InterestCard />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card title="Payoff strategies" subtitle="Minimum-only vs. avalanche vs. snowball, after tax">

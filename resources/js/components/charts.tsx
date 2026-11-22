@@ -109,6 +109,42 @@ export function BarChart({ items, format = (v: number) => money(v, { compact: tr
   );
 }
 
+export function StackedBarChart({ labels, series, format = (v: number) => money(v, { compact: true }), height = 240 }: { labels: (string | number)[]; series: Series[]; format?: (v: number) => string; height?: number }) {
+  const W = 720;
+  const H = height;
+  const P = { l: 64, r: 8, t: 10, b: 28 };
+  const totals = labels.map((_, i) => series.reduce((s, x) => s + Math.max(0, x.values[i] ?? 0), 0));
+  const max = Math.max(1, ...totals);
+  const y = scale(0, max, H - P.b, P.t);
+  const bw = (W - P.l - P.r) / Math.max(1, labels.length);
+  const every = Math.max(1, Math.ceil(labels.length / 12));
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img">
+      {ticks(0, max).map((t) => (
+        <g key={t}>
+          <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#e3e0d8" />
+          <text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b716c">{format(t)}</text>
+        </g>
+      ))}
+      {labels.map((l, i) => {
+        let base = 0;
+        return (
+          <g key={i}>
+            {series.map((s) => {
+              const v = Math.max(0, s.values[i] ?? 0);
+              const top = y(base + v);
+              const h = y(base) - top;
+              base += v;
+              return v > 0 ? <rect key={s.label} x={P.l + i * bw + bw * 0.12} y={top} width={bw * 0.76} height={Math.max(0.5, h)} fill={s.color} opacity={s.dashed ? 0.55 : 1} /> : null;
+            })}
+            {(i % every === 0 || i === labels.length - 1) && <text x={P.l + i * bw + bw / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="#6b716c">{l}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function Donut({ items, size = 180 }: { items: { label: string; value: number }[]; size?: number }) {
   const total = items.reduce((a, b) => a + Math.max(0, b.value), 0) || 1;
   const r = size / 2 - 14;

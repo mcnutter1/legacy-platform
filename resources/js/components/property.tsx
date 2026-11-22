@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
 import { useCommand, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
@@ -287,6 +288,7 @@ function EstimatesPanel({ type, id, hasValue }: { type: 'property' | 'asset'; id
 }
 
 export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
+  const { path } = useWorkspace();
   const q = useWsQuery<Financing>(['collateral', type, id], `collateral/${type}/${id}`);
   const liabilities = useResourceList('liabilities', { limit: 200 });
   const vals = useResourceList('valuations', { filter: { subject_type: type, subject_id: id }, limit: 50 });
@@ -315,7 +317,7 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
                     <thead><tr><th>Loan</th><th>Lender</th><th className="text-right">Balance</th><th className="text-right">Rate</th><th className="text-right">Payment</th><th>Matures</th><th>Status</th><th /></tr></thead>
                     <tbody>{f.loans.map((l) => (
                       <tr key={l.id}>
-                        <td>{String(l.name)} <span className="text-xs text-muted">{humanize(String(l.kind))}</span></td><td>{String(l.lender ?? '—')}</td>
+                        <td><Link className="link" to={path(`debts/${l.id}`)}>{String(l.name)}</Link> <span className="text-xs text-muted">{humanize(String(l.kind))}</span></td><td>{String(l.lender ?? '—')}</td>
                         <td className="text-right"><Money value={l.current_balance} /></td><td className="num text-right">{l.interest_rate ? pct(String(l.interest_rate), 3) : '—'}</td>
                         <td className="text-right"><Money value={l.payment_amount as string} cents /></td><td className="num">{date(l.maturity_on as string)}</td><td><StatusBadge status={String(l.status)} /></td>
                         <td><button className="btn-ghost btn-sm" onClick={() => save.mutate({ id: l.id, data: { collateral_type: 'none', collateral_id: null }, version: Number(l.edit_version) })}>Unlink</button></td>

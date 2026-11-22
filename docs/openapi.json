@@ -1017,6 +1017,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/debts/{liability}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_debts_liability",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "liability",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/debts/{liability}/amortize": {
             "post": {
                 "operationId": "post_workspaces_workspace_debts_liability_amortize",

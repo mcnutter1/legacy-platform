@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — debt detail and amortization-based interest
+
+### Implemented
+- Debts › each debt opens a detail view: balance history rebuilt from today's balance and projected to payoff,
+  interest vs. principal by year, the current payment's calculation, monthly and yearly schedule tables, an
+  extra-principal what-if, interest by year with its basis, Form 1098 reconciliation, payments and loan terms.
+- Debt interest for the tax forecast and the Debts card now follows the amortization schedule instead of
+  today's balance × rate (which understated interest on amortizing loans, e.g. a 2.5% mortgage by ~5%).
+  A closed year without a 1098 is estimated from the schedule instead of being missing.
+
+### Verified
+- Against a 2025 Form 1098: schedule interest within $1.01 of the reported amount for a fully amortizing loan.
+
 ## Unreleased — municipal tax portal collector
 
 ### Implemented

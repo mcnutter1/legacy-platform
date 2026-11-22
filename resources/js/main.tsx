@@ -52,6 +52,7 @@ const router = createBrowserRouter([
       { path: 'assets/:id', element: page(() => import('./pages/AssetDetail')) },
       { path: 'assets', element: page(() => import('./pages/Assets')) },
       { path: 'debts', element: page(() => import('./pages/Debts')) },
+      { path: 'debts/:id', element: page(() => import('./pages/DebtDetail')) },
       { path: 'imports', element: page(() => import('./pages/Imports')) },
       { path: 'integrations', element: page(() => import('./pages/Integrations')) },
       { path: 'imports/:batch', element: page(() => import('./pages/ImportBatch')) },

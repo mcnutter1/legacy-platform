@@ -140,6 +140,13 @@ final class FinanceSyncService
                 $stats['tax_estimate'] = ['provisional' => true, 'year' => (int) ($t['year'] ?? now()->year), 'entity' => mb_substr((string) ($t['entity'] ?? ''), 0, 24),
                     'net_business_income' => self::money($t['net_business_income'] ?? null), 'business_tax' => self::money($t['summary']['business_tax'] ?? null),
                     'business_federal' => self::money($t['summary']['business_federal'] ?? null), 'business_state' => self::money($t['summary']['business_state'] ?? null)];
+                // Finance knows how the owner files; use it when the LLC's classification was never set.
+                $class = ['smllc' => 'disregarded', 'sole_prop' => 'disregarded', 'scorp' => 's_corp', 's_corp' => 's_corp', 'partnership' => 'partnership', 'mmllc' => 'partnership', 'ccorp' => 'c_corp', 'c_corp' => 'c_corp'][strtolower((string) ($t['entity'] ?? ''))] ?? null;
+                if ($class && $entity->kind === 'llc' && $entity->tax_classification === null) {
+                    DB::table('legal_entities')->where('id', $entity->id)->update(['tax_classification' => $class, 'updated_at' => now()]);
+                    Audit::log('entity.classification_from_integration', 'legal_entity', $entity->id, ['tax_classification' => $class, 'provider' => 'invoices'], scopeId: $entity->scope_id);
+                    $stats['classification_set'] = $class;
+                }
             } catch (IntegrationError) {
                 // Optional: the owner may not have configured the Finance tax estimate.
             }

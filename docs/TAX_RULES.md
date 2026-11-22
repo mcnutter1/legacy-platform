@@ -60,7 +60,17 @@ labeled **estimate**. Editing a pack changes its hash and requires re-approval.
 | Projected installments = prior-year levy ÷ 4 (status `projected`, source `estimate`) | NJ preliminary bills are half the prior year (N.J.S.A. 54:4-66); final bills differ — replace with bill amounts |
 
 Only **paid** installments become `property_expenses` (category `property_tax`), which is what the engine reads for
-Schedule A real-estate tax, the NJ property-tax deduction/credit and Schedule E. Projections never reach a return.
+Schedule A real-estate tax, the NJ property-tax deduction/credit and Schedule E. For a closed year, projections never
+reach a return. For the current year (a forecast), installments not yet paid are added, and a property with neither
+bills nor installments uses its public-record annual tax; each such estimate is listed in the run's assumptions.
+
+## Current-year forecast inputs (estimates, labeled as assumptions)
+
+| Item | Treatment |
+| --- | --- |
+| Wages without a W-2 | Latest approved paycheck per employer: YTD + remaining regular paychecks (pay frequency) × the current amounts, with current bonus/RSU pay excluded from the repeat. Without YTD taxable-wage lines, box 1 = gross − cafeteria-plan deductions (medical, dental, vision, HSA, FSA) − 401(k); boxes 3/5 = gross − cafeteria-plan deductions (IRC 125, 3121(a)(5)(C)). Box 6 = Medicare + Additional Medicare. |
+| Mortgage interest without payments | Current balance × interest rate for a full year; no rate → missing-input note. Payments recorded (or a 1098) always win. Principal outstanding defaults to the sum of qualified-residence balances (IRC 163(h)(3)(F) limit). |
+| Loan rate from an aggregator | Filled on the linked debt only when blank; values above 1 are treated as percentages. |
 
 ## Business and rental inputs from connected systems (inputs, not engine rules)
 
@@ -70,7 +80,7 @@ Schedule A real-estate tax, the NJ property-tax deduction/credit and Schedule E.
 | Business meals | Mapped meals accounts are deducted at 50% | IRC 274(n)(1) |
 | Owner draws, distributions, income-tax payments | Mapped to `exclude`; never deducted | IRC 275(a)(1); draws are not expenses |
 | Entity eligibility | Only `sole_prop` and `llc` with `tax_classification = disregarded` reach Schedule C, and only with a person owner in the tax unit. S-corps and partnerships report through a K-1; connected books for them raise a missing-input note | Treas. Reg. 301.7701-3 |
-| Finance `reports/tax-estimate` | Stored as provisional comparison only; never an input | — |
+| Finance `reports/tax-estimate` | Stored as provisional comparison only; never an input. Its filing type (`smllc`, `scorp`, …) fills an LLC's blank `tax_classification` (audited; never overwrites) | — |
 | Rental stays (Beach House PMS `stays`) | Guest and family-fair-rent stays count as rental days; rents = gross rent + cleaning fee + kept damage deposit − refunds; platform fees are expenses. Personal, family-free and donated stays are personal days; owner maintenance days are neither. Lodging taxes collected and remitted are excluded. Approved-but-unpaid bookings are not imported | IRC 280A(d)(2), Treas. Reg. 1.280A-1(e); kept deposits are rent (Pub. 527) |
 | Rental expenses (PMS `expenses`) | `expense` → Schedule E by category; `undetermined` (improvements, mortgage payments) blocks a clean run until classified as repair or improvement | Treas. Reg. 1.263(a)-3 |
 

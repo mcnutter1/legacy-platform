@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — tax forecast inputs
+
+### Implemented
+- Payroll projection without a W-2: YTD plus remaining regular paychecks, bonus/RSU not repeated; W-2 boxes derived
+  from gross less pre-tax deductions when the stub has no taxable-wage YTD lines.
+- Current-year property tax: unpaid installments, else the public-record annual tax (labeled assumption). Also used
+  for Schedule E rentals.
+- Mortgage interest estimate (balance × rate) when no payments are recorded; missing-rate note otherwise. Mortgage
+  principal outstanding defaults from balances. Aggregator loan rates/payments fill blank debt fields.
+- McNutt Finance filing type sets an unclassified LLC's tax classification so its books reach Schedule C.
+
+### Not verified
+- Estimates are not reconciled to Form 1098 or tax bills; replace with actuals when they arrive.
+
 ## Unreleased — paystub lines
 
 ### Implemented

@@ -25,6 +25,8 @@ class BusinessAndRentalSourcesTest extends TestCase
 
     private array $events = [];
 
+    private string $entityType = 'sole_proprietor';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -84,7 +86,7 @@ class BusinessAndRentalSourcesTest extends TestCase
             $path = substr($u['path'], strlen('/api/v1/data'));
 
             return match ($path) {
-                '' => Http::response(['data' => ['business' => ['id' => 'b1', 'name' => 'Example Consulting', 'legal_name' => '', 'entity_type' => 'sole_proprietor', 'reporting_basis' => 'cash'],
+                '' => Http::response(['data' => ['business' => ['id' => 'b1', 'name' => 'Example Consulting', 'legal_name' => '', 'entity_type' => $this->entityType, 'reporting_basis' => 'cash'],
                     'key' => ['scopes' => ['ledger.read', 'reports.read']], 'datasets' => [['path' => '/api/v1/data/accounts', 'scope' => 'ledger.read', 'available' => true]]]]),
                 '/accounts' => ($q['cursor'] ?? null) === 'c2'
                     ? Http::response(['data' => [['id' => '21', 'code' => '6500', 'name' => 'Software & Hosting', 'type' => 'expense'], ['id' => '22', 'code' => '6900', 'name' => 'Income Tax Payments', 'type' => 'expense'],
@@ -259,5 +261,23 @@ class BusinessAndRentalSourcesTest extends TestCase
 
         $view = $this->signIn($u)->getJson($this->wsUrl($ws, 'earnings/business-and-rentals'))->assertOk()->json('data.businesses.0');
         $this->assertSame(['3000.00', '4100.00', '1000.00'], [$view['book']['net'], $view['schedule_c']['net'], $view['schedule_c']['excluded']]);
+    }
+
+    public function test_finance_tax_estimate_sets_an_unclassified_llc_to_disregarded_so_books_reach_schedule_c(): void
+    {
+        $this->entityType = 'llc';
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->connect($ws, $u, ['provider' => 'invoices', 'scope_id' => $joint->id], 'fin_example_key_123');
+        $entity = DB::table('legal_entities')->where('workspace_id', $ws->id)->first();
+        $this->assertSame(['llc', 'disregarded'], [$entity->kind, $entity->tax_classification]);
+        $this->assertTrue(DB::table('audit_events')->where('action', 'entity.classification_from_integration')->exists());
+
+        // A classification the owner already chose is never overwritten.
+        DB::table('legal_entities')->where('id', $entity->id)->update(['tax_classification' => 'partnership']);
+        $id = DB::table('source_connections')->where('workspace_id', $ws->id)->value('id');
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "integrations/{$id}/sync"))->assertStatus(202);
+        $this->work();
+        $this->assertSame('partnership', DB::table('legal_entities')->where('id', $entity->id)->value('tax_classification'));
     }
 }

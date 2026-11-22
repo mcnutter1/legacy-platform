@@ -121,19 +121,37 @@ final class TaxInputBuilder
             foreach ($snaps->groupBy('employment_id') as $empId => $rows) {
                 $latest = $rows->first();
                 $ytd = json_decode((string) $latest->ytd, true) ?: [];
+                $cur = json_decode((string) $latest->current, true) ?: [];
                 $emp = DB::table('employments')->find($empId);
                 $periods = ['weekly' => 52, 'biweekly' => 26, 'semimonthly' => 24, 'monthly' => 12, 'annual' => 1][$emp->pay_frequency ?? 'biweekly'] ?? 26;
-                $elapsed = max(1, (int) ceil((strtotime($latest->pay_date) - strtotime("{$year}-01-01")) / (365 / $periods * 86400)));
                 $endedEarly = $emp->end_on && $emp->end_on <= $yearEnd;
-                $factor = $endedEarly || strtotime($latest->pay_date) >= strtotime("{$year}-12-15") ? '1' : Dec::div((string) $periods, (string) $elapsed, 6);
-                $proj = fn ($k) => isset($ytd[$k]) ? Dec::round(bcmul(Dec::norm($ytd[$k]), $factor, 6), 2) : '0';
-                $income['wages'][] = ['person' => $pid, 'employer' => (string) ($emp->employer_name ?? ''), 'box1' => $proj('federal_taxable_wages') !== '0' ? $proj('federal_taxable_wages') : $proj('gross'),
-                    'box3' => $proj('ss_wages') !== '0' ? $proj('ss_wages') : $proj('gross'), 'box5' => $proj('medicare_wages') !== '0' ? $proj('medicare_wages') : $proj('gross'),
-                    'box16_nj' => $proj('state_wages') !== '0' ? $proj('state_wages') : null, 'fed_wh' => $proj('federal_withholding'), 'nj_wh' => $proj('nj_withholding'),
+                // Year-to-date plus the remaining regular paychecks at this paycheck's amounts; one-off bonus/RSU pay is not repeated.
+                $remaining = $endedEarly ? 0 : max(0, (int) floor((strtotime($yearEnd) - strtotime($latest->pay_date)) / (365 / $periods * 86400)));
+                $oneOff = Dec::add(Dec::norm($cur['bonus'] ?? '0'), Dec::norm($cur['rsu_income'] ?? '0'));
+                $proj = function (string $k) use ($ytd, $cur, $remaining, $oneOff): string {
+                    $base = Dec::norm($ytd[$k] ?? '0');
+                    $each = Dec::norm($cur[$k] ?? '0');
+                    if (in_array($k, ['gross', 'federal_taxable_wages', 'state_wages', 'ss_wages', 'medicare_wages'], true)) {
+                        $each = Dec::sub($each, $oneOff);
+                    }
+                    if (! isset($ytd[$k])) {
+                        return '0';
+                    }
+
+                    return Dec::round(Dec::add($base, Dec::mul($each, (string) $remaining)), 2);
+                };
+                $has = fn (string $k) => isset($ytd[$k]);
+                // Without YTD taxable-wage lines, derive W-2 boxes from gross less pre-tax deductions (cafeteria plan; 401(k) only for box 1).
+                $cafeteria = Dec::add($proj('medical_premium'), $proj('dental'), $proj('vision'), $proj('hsa'), $proj('fsa'));
+                $box1 = $has('federal_taxable_wages') ? $proj('federal_taxable_wages') : Dec::round(Dec::sub(Dec::sub($proj('gross'), $cafeteria), $proj('pretax_401k')), 2);
+                $fica = Dec::round(Dec::sub($proj('gross'), $cafeteria), 2);
+                $income['wages'][] = ['person' => $pid, 'employer' => (string) ($emp->employer_name ?? ''), 'box1' => $box1,
+                    'box3' => $has('ss_wages') ? $proj('ss_wages') : $fica, 'box5' => $has('medicare_wages') ? $proj('medicare_wages') : $fica,
+                    'box16_nj' => $has('state_wages') ? $proj('state_wages') : null, 'fed_wh' => $proj('federal_withholding'), 'nj_wh' => $proj('nj_withholding'),
                     'ss_tax' => $proj('social_security'), 'medicare_tax' => Dec::add($proj('medicare'), $proj('additional_medicare')), 'box12' => ['D' => $proj('pretax_401k')],
                     'facts' => $rows->pluck('id')->map(fn ($i) => 'payroll_snapshot:'.$i)->all()];
-                if ($factor !== '1') {
-                    $this->assumptions[] = 'Wages for '.($emp->employer_name ?? 'an employer').' projected from payroll YTD through '.$latest->pay_date." (×{$factor}); bonuses/vests not yet paid are excluded unless entered as inputs.";
+                if ($remaining > 0) {
+                    $this->assumptions[] = 'Wages for '.($emp->employer_name ?? 'an employer')." projected as year-to-date through {$latest->pay_date} plus {$remaining} more regular paycheck(s) at the latest amounts; future bonuses or vests are not assumed.";
                 }
                 $this->missing[] = 'W-2 not yet received from '.($emp->employer_name ?? 'an employer').'; payroll is used until the W-2 is approved.';
             }
@@ -166,12 +184,16 @@ final class TaxInputBuilder
             ->whereBetween('paid_on', ["{$year}-01-01", $yearEnd])->sum('amount');
         $njWh = array_reduce($income['wages'], fn ($c, $w) => Dec::add($c, Dec::norm($w['nj_wh'] ?? '0')), '0');
 
-        $mortgageInterest = (string) DB::table('liability_payments as p')->join('liabilities as l', 'l.id', '=', 'p.liability_id')
-            ->where('l.workspace_id', $this->ctx->workspace->id)->where('l.deductible_interest_kind', 'qualified_residence')->whereNull('p.archived_at')
-            ->whereBetween('p.paid_on', ["{$year}-01-01", $yearEnd])->sum('p.interest');
-        $propertyTax = (string) DB::table('property_expenses as e')->join('properties as p', 'p.id', '=', 'e.property_id')
-            ->where('p.workspace_id', $this->ctx->workspace->id)->whereIn('p.kind', ['primary', 'second_home'])->where('e.category', 'property_tax')
-            ->whereNull('e.archived_at')->whereBetween('e.incurred_on', ["{$year}-01-01", $yearEnd])->sum('e.amount');
+        $mortgageInterest = '0';
+        $mortgagePrincipal = '0';
+        foreach ($this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('deductible_interest_kind', 'qualified_residence')->get() as $l) {
+            $mortgageInterest = Dec::add($mortgageInterest, $this->interestFor($l, $year));
+            $mortgagePrincipal = Dec::add($mortgagePrincipal, Dec::abs(Dec::norm($l->current_balance ?? '0')));
+        }
+        $propertyTax = '0';
+        foreach ($this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->whereIn('kind', ['primary', 'second_home'])->get() as $p) {
+            $propertyTax = Dec::add($propertyTax, $this->propertyTaxFor($p, $year));
+        }
 
         $carry = DB::table('tax_carryforwards')->where('tax_unit_id', $unit->id)->whereNull('archived_at')->where('origin_year', '<', $year)
             ->where(fn ($q) => $q->whereNull('expires_year')->orWhere('expires_year', '>=', $year))->get();
@@ -204,7 +226,7 @@ final class TaxInputBuilder
             'itemized' => ['medical' => $get('itemized.medical'), 'state_local_income_tax' => Dec::add($njWh, Dec::norm($njPaidInYear ?: '0'), Dec::norm((string) $get('itemized.other_state_tax'))),
                 'real_estate_tax' => Dec::add(Dec::norm($propertyTax ?: '0'), Dec::norm((string) $get('itemized.real_estate_tax'))), 'personal_property_tax' => $get('itemized.personal_property_tax'),
                 'mortgage_interest' => $kv['itemized.mortgage_interest'] ?? Dec::norm($mortgageInterest ?: '0'), 'mortgage_points' => $get('itemized.mortgage_points'),
-                'mortgage_principal_outstanding' => $get('itemized.mortgage_principal_outstanding'), 'investment_interest' => $get('itemized.investment_interest'),
+                'mortgage_principal_outstanding' => $get('itemized.mortgage_principal_outstanding', $mortgagePrincipal), 'investment_interest' => $get('itemized.investment_interest'),
                 'charitable_cash' => $get('itemized.charitable_cash'), 'charitable_noncash' => $get('itemized.charitable_noncash'), 'other' => $get('itemized.other')],
             'credits' => ['child_care' => $get('credits.child_care'), 'education' => $get('credits.education'), 'energy' => $get('credits.energy'),
                 'foreign_tax' => array_reduce($income['dividends'], fn ($c, $d) => Dec::add($c, Dec::norm($d['foreign_tax'])), '0'), 'other_nonrefundable' => $get('credits.other')],
@@ -358,11 +380,13 @@ final class TaxInputBuilder
                 ->whereBetween('incurred_on', ["{$year}-01-01", "{$year}-12-31"])->exists()) {
                 $this->missing[] = "{$p->name}: some expenses are not yet classified as repair or improvement.";
             }
-            $interest = (string) DB::table('liability_payments as lp')->join('liabilities as l', 'l.id', '=', 'lp.liability_id')
-                ->where('l.collateral_type', 'property')->where('l.collateral_id', $p->id)->whereNull('lp.archived_at')
-                ->whereBetween('lp.paid_on', ["{$year}-01-01", "{$year}-12-31"])->sum('lp.interest');
-            if ($interest !== '' && (float) $interest > 0) {
-                $exp['mortgage_interest'] = Dec::add($exp['mortgage_interest'] ?? '0', Dec::norm($interest));
+            $tax = $this->propertyTaxFor($p, $year);
+            if (Dec::cmp($tax, '0') > 0) {
+                $exp['property_tax'] = $tax;
+            }
+            $interest = '0';
+            foreach (DB::table('liabilities')->where('workspace_id', $this->ctx->workspace->id)->where('collateral_type', 'property')->where('collateral_id', $p->id)->whereNull('archived_at')->get() as $l) {
+                $interest = Dec::add($interest, $this->interestFor($l, $year, ! isset($exp['mortgage_interest'])));
             }
             $mp = DB::table('tax_inputs')->where('workspace_id', $this->ctx->workspace->id)->where('key', 'material_participation:'.$p->id)->value('value');
             $material = $mp !== null ? (bool) json_decode((string) $mp, true) : $hours > 500;
@@ -379,6 +403,56 @@ final class TaxInputBuilder
         }
 
         return ['rentals' => $out, 'assumptions' => $assumptions];
+    }
+
+    /**
+     * Property tax for a year: paid bills, plus (for the current or a future year) installments not yet paid; with neither,
+     * the annual tax from public records. Estimates are labeled as assumptions.
+     */
+    private function propertyTaxFor(object $p, int $year): string
+    {
+        $paid = Dec::norm((string) (DB::table('property_expenses')->where('property_id', $p->id)->where('category', 'property_tax')->where('treatment', 'expense')
+            ->whereNull('archived_at')->whereBetween('incurred_on', ["{$year}-01-01", "{$year}-12-31"])->sum('amount') ?: '0'));
+        foreach (DB::table('property_tax_installments')->where('property_id', $p->id)->where('status', 'paid')->whereNull('expense_id')->whereNull('archived_at')
+            ->whereBetween('paid_on', ["{$year}-01-01", "{$year}-12-31"])->get() as $i) {
+            $paid = Dec::add($paid, Dec::norm($i->paid_amount ?? $i->amount));
+        }
+        if ($year < (int) now()->format('Y')) {
+            return $paid;
+        }
+        $open = DB::table('property_tax_installments')->where('property_id', $p->id)->where('tax_year', $year)->whereNull('archived_at')->where('status', '!=', 'paid')->get();
+        $unpaid = Dec::norm((string) ($open->sum('amount') ?: '0'));
+        if (Dec::cmp($unpaid, '0') > 0) {
+            $this->assumptions[] = "{$p->name}: {$open->count()} property-tax installment(s) not yet marked paid are included as projected (".Dec::round($unpaid, 2).').';
+
+            return Dec::add($paid, $unpaid);
+        }
+        if (Dec::cmp($paid, '0') === 0 && $p->annual_property_tax !== null && Dec::cmp(Dec::norm($p->annual_property_tax), '0') > 0) {
+            $this->assumptions[] = "{$p->name}: property tax estimated from the public-record annual tax (".Dec::round(Dec::norm($p->annual_property_tax), 2).'); record bills or installments for actuals.';
+
+            return Dec::norm($p->annual_property_tax);
+        }
+
+        return $paid;
+    }
+
+    /** Interest paid on a debt in a year; for the current year without recorded payments, balance × rate as a labeled estimate. */
+    private function interestFor(object $l, int $year, bool $estimate = true): string
+    {
+        $paid = Dec::norm((string) (DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')
+            ->whereBetween('paid_on', ["{$year}-01-01", "{$year}-12-31"])->sum('interest') ?: '0'));
+        if (Dec::cmp($paid, '0') > 0 || ! $estimate || $year < (int) now()->format('Y')) {
+            return $paid;
+        }
+        if ($l->interest_rate === null || $l->current_balance === null) {
+            $this->missing[] = "{$l->name}: add the interest rate (and balance) or record payments so mortgage interest can be estimated.";
+
+            return '0';
+        }
+        $est = Dec::round(Dec::mul(Dec::norm($l->current_balance), Dec::norm($l->interest_rate, 8)), 2);
+        $this->assumptions[] = "{$l->name}: {$year} interest estimated as balance × rate ({$est}); record payments or the Form 1098 for actuals.";
+
+        return $est;
     }
 
     /** Straight-line, mid-month residential (27.5y) or nonresidential (39y) depreciation for building and improvements. */

@@ -150,6 +150,8 @@ abstract class Provider
             'currency' => strtoupper(Shape::str($r, ['currency', 'currency_code', 'base_currency'], 3) ?? 'USD'),
             'as_of' => Shape::date($r, ['updated_at', 'display_last_updated_at', 'balance_date', 'as_of', 'last_updated']),
             'is_liability' => $liability,
+            'interest_rate' => Shape::dec($r, ['interest_rate', 'interestRate', 'apr']),
+            'minimum_payment' => Shape::dec($r, ['minimum_payment', 'minimumPayment', 'min_payment', 'payment_amount']),
             'closed' => (bool) (Shape::pick($r, ['deactivated_at', 'closed_at', 'is_closed']) ?? false),
         ];
     }

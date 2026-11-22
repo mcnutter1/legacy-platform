@@ -2912,6 +2912,32 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/payroll/pending": {
+            "get": {
+                "operationId": "get_workspaces_workspace_payroll_pending",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/planning/compare": {
             "get": {
                 "operationId": "get_workspaces_workspace_planning_compare",

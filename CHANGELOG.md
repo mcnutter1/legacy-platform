@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — mortgage payments from the PMS
+
+### Implemented
+- Beach-house PMS rows in a Mortgage/Loan category are filed as `loan_payment`, not rental expenses: a
+  mortgage payment is principal + interest + escrow, and the interest (from the debt) and escrowed taxes
+  (from the property) already reach Schedule E. Previously such rows marked "expense" were deducted in full.
+
 ## Unreleased — vehicle registration deductions
 
 ### Implemented

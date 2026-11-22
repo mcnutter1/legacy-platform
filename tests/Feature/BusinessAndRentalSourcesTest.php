@@ -48,6 +48,8 @@ class BusinessAndRentalSourcesTest extends TestCase
             ['external_id' => 'expense:11', 'incurred_on' => "{$y}-04-10", 'amount' => '900.00', 'category' => 'Home Improvements', 'suggested_category' => 'repairs', 'treatment' => 'undetermined'],
             ['external_id' => 'expense:12', 'incurred_on' => "{$y}-05-10", 'amount' => '80.00', 'category' => 'Utilities', 'suggested_category' => 'utilities', 'treatment' => 'expense',
                 'import_source' => 'monarch', 'import_reference' => 'tx-99'],
+            ['external_id' => 'expense:13', 'incurred_on' => "{$y}-05-16", 'amount' => '2500.00', 'category' => 'Mortgage', 'suggested_category' => 'other', 'treatment' => 'expense',
+                'vendor' => 'Example Servicing'],
         ];
         $this->events = [
             ['id' => '77', 'date' => "{$y}-02-15", 'account_id' => '12', 'account_code' => '4000', 'amount' => '5000.00', 'source_key' => 'payment:9:alloc:15', 'description' => 'Payment · INV-1'],
@@ -154,8 +156,9 @@ class BusinessAndRentalSourcesTest extends TestCase
         $this->assertSame(['booking:1', 'block:3', 'booking:4'], $stays->keys()->all(), 'unpaid booking is not revenue yet');
         $this->assertEquals(200, (float) $stays['booking:1']->damage_recovery);
         $this->assertSame(['beach_house_pms', $id], [$stays['booking:1']->source, $stays['booking:1']->source_ref]);
-        $this->assertSame(3, DB::table('property_expenses')->where('property_id', $prop)->count());
+        $this->assertSame(4, DB::table('property_expenses')->where('property_id', $prop)->count());
         $this->assertSame('undetermined', DB::table('property_expenses')->where('external_id', 'expense:11')->value('treatment'));
+        $this->assertSame('loan_payment', DB::table('property_expenses')->where('external_id', 'expense:13')->value('treatment'), 'a mortgage payment is not a rental expense');
         $stats = json_decode((string) DB::table('source_connections')->where('id', $id)->value('last_sync_stats'), true);
         $rec = collect($stats['reconciliation'])->firstWhere('year', $this->y);
         $this->assertSame(['2450.00', '0.00'], [$rec['legacy_gross_revenue'], $rec['revenue_difference']]);
@@ -180,6 +183,7 @@ class BusinessAndRentalSourcesTest extends TestCase
         $this->assertSame('1850', rtrim(rtrim($rental['rents'], '0'), '.'));
         $this->assertSame([7, 7], [$rental['fair_rental_days'], $rental['personal_days']]);
         $this->assertArrayNotHasKey('cleaning', $rental['expenses']);
+        $this->assertArrayNotHasKey('other', $rental['expenses']);
         $this->assertStringContainsString('not yet classified as repair or improvement', implode(' ', $in['missing_inputs']));
 
         $view = $this->signIn($u)->getJson($this->wsUrl($ws, 'earnings/business-and-rentals'))->assertOk()->json('data.rentals.0');

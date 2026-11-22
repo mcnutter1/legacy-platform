@@ -57,7 +57,7 @@ final class PropertyManagerProvider extends Provider
             ],
             'links' => [['label' => 'PMS admin', 'url' => 'https://beachdaysalways.com/admin/']],
             'notes' => [
-                'Expenses marked "undetermined" (home improvements, mortgage payments, other) need a repair-vs-improvement decision before the tax return is calculated.',
+                'Expenses marked "undetermined" (home improvements, other) need a repair-vs-improvement decision before the tax return is calculated. Mortgage payments are kept as loan payments, not expenses: the interest comes from the debt and escrowed taxes from the property.',
                 'Expenses the PMS imported from Monarch are linked to the matching Monarch transaction instead of counted twice.',
                 'Bookings that are approved but not yet confirmed/paid are not imported until they become revenue, matching the PMS profit & loss.',
             ],

@@ -10390,7 +10390,8 @@
                         "enum": [
                             "expense",
                             "improvement",
-                            "undetermined"
+                            "undetermined",
+                            "loan_payment"
                         ]
                     },
                     "improvement_id": {
@@ -22255,7 +22256,8 @@
                     "values": [
                         "expense",
                         "improvement",
-                        "undetermined"
+                        "undetermined",
+                        "loan_payment"
                     ],
                     "ref": null,
                     "poly_type_field": null,

@@ -159,6 +159,10 @@ final class PmsSyncService
             $seen[] = $ext;
             $category = in_array($r['suggested_category'] ?? '', self::EXPENSE_CATEGORIES, true) ? $r['suggested_category'] : 'other';
             $treatment = ($r['treatment'] ?? '') === 'expense' ? 'expense' : 'undetermined';
+            // Interest comes from the loan and escrowed taxes from the servicer; the payment itself is not an expense.
+            if (preg_match('/^(mortgage|loan)/i', (string) ($r['category'] ?? ''))) {
+                $treatment = 'loan_payment';
+            }
             $notes = mb_substr(trim(implode(' · ', array_filter([(string) ($r['category'] ?? ''), (string) ($r['vendor'] ?? ''), (string) ($r['description'] ?? '')]))), 0, 255) ?: null;
             $txId = null;
             if (($r['import_source'] ?? null) === 'monarch' && ! empty($r['import_reference'])) {

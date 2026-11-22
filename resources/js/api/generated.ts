@@ -1384,7 +1384,7 @@ export interface PropertyExpenses {
   incurred_on: ISODate;
   category: 'mortgage_interest' | 'property_tax' | 'insurance' | 'repairs' | 'maintenance' | 'utilities' | 'cleaning' | 'management' | 'supplies' | 'hoa' | 'advertising' | 'travel' | 'legal_professional' | 'platform_fees' | 'other';
   amount: Decimal;
-  treatment?: 'expense' | 'improvement' | 'undetermined' | null;
+  treatment?: 'expense' | 'improvement' | 'undetermined' | 'loan_payment' | null;
   improvement_id?: Ulid | null;
   transaction_id?: Ulid | null;
   notes?: string | null;

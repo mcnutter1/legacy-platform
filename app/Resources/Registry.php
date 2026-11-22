@@ -590,7 +590,7 @@ final class Registry
                 'domain' => 'real_estate', 'label' => 'Property expenses', 'order' => ['incurred_on', 'desc'], 'parent' => 'property_id',
                 'fields' => [
                     'property_id' => 'ref:properties!', 'incurred_on' => 'd!', 'category' => 'e:mortgage_interest|property_tax|insurance|repairs|maintenance|utilities|cleaning|management|supplies|hoa|advertising|travel|legal_professional|platform_fees|other!',
-                    'amount' => 'm!', 'treatment' => 'e:expense|improvement|undetermined', 'improvement_id' => 'ref:property_improvements', 'transaction_id' => 'ref:transactions', 'notes' => 's', 'source' => '~s',
+                    'amount' => 'm!', 'treatment' => 'e:expense|improvement|undetermined|loan_payment', 'improvement_id' => 'ref:property_improvements', 'transaction_id' => 'ref:transactions', 'notes' => 's', 'source' => '~s',
                     'external_id' => '~s',
                 ],
                 'list' => ['property_id', 'incurred_on', 'category', 'amount', 'treatment'],

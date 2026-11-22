@@ -753,7 +753,7 @@ export interface Assets {
   created_at: string | null;
   updated_at: string | null;
   name: string;
-  kind: 'vehicle' | 'boat' | 'aircraft' | 'jewelry' | 'art' | 'collectible' | 'wine' | 'business_interest' | 'private_fund' | 'digital_asset' | 'intellectual_property' | 'receivable' | 'other';
+  kind: 'vehicle' | 'boat' | 'trailer' | 'aircraft' | 'jewelry' | 'art' | 'collectible' | 'wine' | 'business_interest' | 'private_fund' | 'digital_asset' | 'intellectual_property' | 'receivable' | 'other';
   description?: string | null;
   serial_number?: string | null;
   location?: string | null;
@@ -1439,7 +1439,7 @@ export interface InsurancePolicies {
   created_at: string | null;
   updated_at: string | null;
   name: string;
-  kind: 'homeowners' | 'flood' | 'auto' | 'boat' | 'jewelry' | 'valuable_articles' | 'umbrella' | 'term_life' | 'whole_life' | 'universal_life' | 'variable_life' | 'disability' | 'long_term_care' | 'health' | 'cyber' | 'general_liability' | 'professional_liability' | 'business_owners' | 'workers_comp' | 'other';
+  kind: 'homeowners' | 'flood' | 'auto' | 'boat' | 'jewelry' | 'valuable_articles' | 'umbrella' | 'term_life' | 'whole_life' | 'universal_life' | 'variable_life' | 'permanent_life' | 'group_life' | 'disability' | 'long_term_care' | 'health' | 'cyber' | 'general_liability' | 'professional_liability' | 'business_owners' | 'workers_comp' | 'other';
   carrier?: string | null;
   agent?: string | null;
   policy_number_last4?: string | null;
@@ -1465,6 +1465,9 @@ export interface InsurancePolicies {
   tail_terms?: string | null;
   status?: 'active' | 'lapsed' | 'cancelled' | 'expired' | 'quoted' | null;
   document_id?: Ulid | null;
+  extended_term_end?: ISODate | null;
+  employer_sponsored?: boolean | null;
+  notes?: string | null;
 }
 
 export interface PolicyCoverages {
@@ -1478,10 +1481,13 @@ export interface PolicyCoverages {
   updated_at: string | null;
   policy_id: Ulid;
   coverage: string;
+  line_kind?: 'coverage' | 'deductible' | 'fee' | 'tax' | 'credit' | 'endorsement' | null;
   limit_amount?: Decimal | null;
+  limit_text?: string | null;
   sublimit?: Decimal | null;
   deductible?: Decimal | null;
   attachment_point?: Decimal | null;
+  premium?: Decimal | null;
   valuation_basis?: 'RC' | 'ACV' | 'agreed' | 'stated' | null;
   subject_type?: 'property' | 'asset' | 'person' | 'entity' | 'vehicle' | null;
   subject_id?: Ulid | null;
@@ -1489,6 +1495,21 @@ export interface PolicyCoverages {
   endorsements?: unknown | null;
   waiting_period_days?: number | null;
   evidence_locator?: string | null;
+}
+
+export interface PolicyPremiums {
+  id: Ulid;
+  type: 'policy_premiums';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  policy_id: Ulid;
+  period_year: number;
+  amount: Decimal;
+  notes?: string | null;
 }
 
 export interface InsuranceClaims {
@@ -1765,6 +1786,7 @@ export interface ResourceTypes {
   liability_payments: LiabilityPayments;
   insurance_policies: InsurancePolicies;
   policy_coverages: PolicyCoverages;
+  policy_premiums: PolicyPremiums;
   insurance_claims: InsuranceClaims;
   insurance_shopping_cases: InsuranceShoppingCases;
   insurance_quotes: InsuranceQuotes;

@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\DB;
 /** Coverage analysis, gap/duplicate/dependency flags, loss summaries and quote comparison. Never binds or sends. */
 final class InsuranceService
 {
+    public const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
+
+    public const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
+
     public function analysis(AccessContext $ctx): array
     {
         $policies = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')->get();
@@ -44,13 +48,14 @@ final class InsuranceService
                 if (! $has) {
                     $flags[] = ['severity' => 'high', 'code' => 'uncovered_property', 'subject_id' => $prop->id, 'message' => "{$prop->name} has no recorded property coverage."];
                 }
-                if (in_array($prop->kind, ['rental_str', 'rental_ltr'], true) && ! $policies->contains(fn ($p) => in_array($p->kind, ['business_owners', 'general_liability', 'umbrella'], true))) {
+                if (in_array($prop->kind, ['rental_str', 'rental_ltr'], true) && ! $policies->contains(fn ($p) => in_array($p->kind, ['business_owners', 'general_liability', 'umbrella'], true))
+                    && ! $cov->contains(fn ($c) => str_contains(strtolower($c->coverage), 'umbrella'))) {
                     $flags[] = ['severity' => 'normal', 'code' => 'rental_liability', 'subject_id' => $prop->id, 'message' => "{$prop->name} is a rental; confirm landlord/short-term rental liability coverage."];
                 }
             }
         }
         if ($ctx->canAny('assets')) {
-            foreach ($ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine', 'vehicle', 'boat', 'aircraft'])->get() as $a) {
+            foreach ($ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine', 'vehicle', 'boat', 'trailer', 'aircraft'])->get() as $a) {
                 if (! $cov->where('subject_type', 'asset')->where('subject_id', $a->id)->count()) {
                     $flags[] = ['severity' => 'normal', 'code' => 'unscheduled_asset', 'subject_id' => $a->id, 'message' => "{$a->name} is not scheduled on any policy."];
                 }
@@ -61,17 +66,66 @@ final class InsuranceService
             }
         }
         // Duplicate coverage (same subject + coverage across policies).
-        foreach ($cov->whereNotNull('subject_id')->groupBy(fn ($c) => $c->subject_type.'|'.$c->subject_id.'|'.strtolower($c->coverage)) as $group) {
+        // Different policy kinds insure different perils (a flood policy and a homeowners policy on one house are not an overlap).
+        $kindOf = $policies->pluck('kind', 'id');
+        foreach ($cov->whereNotNull('subject_id')->where('line_kind', 'coverage')->groupBy(fn ($c) => ($kindOf[$c->policy_id] ?? '').'|'.$c->subject_type.'|'.$c->subject_id.'|'.strtolower($c->coverage)) as $group) {
             if ($group->pluck('policy_id')->unique()->count() > 1) {
                 $flags[] = ['severity' => 'info', 'code' => 'overlap', 'message' => 'Overlapping '.$group->first()->coverage.' coverage on the same item across policies; totals are not additive.'];
             }
         }
-        $life = $policies->whereIn('kind', ['term_life', 'whole_life', 'universal_life', 'variable_life']);
+        $life = $policies->whereIn('kind', self::LIFE_KINDS);
         $premiums = $policies->sum(fn ($p) => (float) ($p->premium ?? 0) * (['annual' => 1, 'semiannual' => 2, 'quarterly' => 4, 'monthly' => 12, 'single' => 0][$p->premium_frequency] ?? 1));
 
         return ['policies' => $policies->count(), 'annual_premiums' => Dec::norm(round($premiums, 2)), 'life_death_benefit' => Dec::norm($life->sum(fn ($p) => (float) ($p->face_amount ?? 0))),
             'net_surrender_value' => Dec::norm(round($life->sum(fn ($p) => max(0, (float) ($p->cash_value ?? 0) - (float) ($p->loan_balance ?? 0) - (float) ($p->surrender_charge ?? 0))), 2)),
             'flags' => $flags, 'note' => 'Overlapping limits are never summed into an unconditional total.'];
+    }
+
+    /** Policy cards: each policy with its coverage lines (grouped by insured item), insured people and premium history. */
+    public function schedule(AccessContext $ctx): array
+    {
+        $policies = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->orderBy('kind')->orderBy('name')->get();
+        $ids = $policies->pluck('id');
+        $cov = DB::table('policy_coverages')->whereIn('policy_id', $ids)->whereNull('archived_at')->orderBy('created_at')->get()->groupBy('policy_id');
+        $hist = DB::table('policy_premiums')->whereIn('policy_id', $ids)->whereNull('archived_at')->orderBy('period_year')->get()->groupBy('policy_id');
+        $labels = $this->subjectLabels($ctx, $cov->flatten(1), $policies);
+
+        return $policies->map(function ($p) use ($cov, $hist, $labels) {
+            $insured = json_decode((string) $p->insured, true) ?: [];
+
+            return [
+                'id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'carrier' => $p->carrier, 'policy_number_last4' => $p->policy_number_last4, 'status' => $p->status,
+                'term_start' => $p->term_start, 'term_end' => $p->term_end, 'extended_term_end' => $p->extended_term_end, 'premium' => $p->premium, 'premium_frequency' => $p->premium_frequency,
+                'face_amount' => $p->face_amount, 'cash_value' => $p->cash_value, 'deductible' => $p->deductible, 'employer_sponsored' => (bool) $p->employer_sponsored, 'notes' => $p->notes,
+                'edit_version' => $p->edit_version,
+                'insured' => array_values(array_map(fn ($i) => ['person_id' => $i['person_id'] ?? null, 'name' => $labels['person|'.($i['person_id'] ?? '')] ?? ($i['name'] ?? null)], array_filter($insured, 'is_array'))),
+                'coverages' => ($cov[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount,
+                    'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis,
+                    'subject_type' => $c->subject_type, 'subject_id' => $c->subject_id,
+                    'subject_name' => $c->subject_id ? ($labels[$c->subject_type.'|'.$c->subject_id] ?? 'Restricted item') : null])->values(),
+                'premiums' => ($hist[$p->id] ?? collect())->map(fn ($h) => ['year' => (int) $h->period_year, 'amount' => $h->amount])->values(),
+            ];
+        })->values()->all();
+    }
+
+    /** Names for insured items the caller may see; anything else stays unlabeled. */
+    private function subjectLabels(AccessContext $ctx, \Illuminate\Support\Collection $cov, \Illuminate\Support\Collection $policies): array
+    {
+        $out = [];
+        $personIds = $policies->flatMap(fn ($p) => array_column(array_filter(json_decode((string) $p->insured, true) ?: [], 'is_array'), 'person_id'))
+            ->merge($cov->where('subject_type', 'person')->pluck('subject_id'))->filter()->unique();
+        foreach ([['property', 'properties', 'real_estate', 'name', $cov->where('subject_type', 'property')->pluck('subject_id')],
+            ['asset', 'assets', 'assets', 'name', $cov->where('subject_type', 'asset')->pluck('subject_id')],
+            ['person', 'persons', 'household', 'display_name', $personIds]] as [$type, $table, $domain, $col, $want]) {
+            if ($want->isEmpty() || ! $ctx->canAny($domain)) {
+                continue;
+            }
+            foreach ($ctx->constrain(DB::table($table), $domain, 'read')->whereIn('id', $want->unique()->values())->get(['id', $col]) as $r) {
+                $out[$type.'|'.$r->id] = $r->{$col};
+            }
+        }
+
+        return $out;
     }
 
     /** Estimated recovery for a loss: deductible, sublimit, then excess from umbrella above the attachment point. */

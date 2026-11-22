@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — insurance schedule
+
+### Implemented
+- Coverage lines carry their own premium, a line kind (coverage, deductible, fee, tax, credit) and text limits
+  ("Included", "Yes"). Policies add an extendable term end, employer-sponsored flag and notes; premium history per year.
+- New policy kinds `permanent_life` and `group_life`; asset kind `trailer`. Life totals, estate inputs and net worth
+  (cash value) include them.
+- Insurance › Policies shows each policy as a card with coverage grouped by insured property/asset (linked), fees and
+  credits apart, premium history and year-over-year change; life policies in one table with cost per $1,000.
+- Analysis: flood and homeowners lines on one house are no longer reported as overlaps; an umbrella coverage line
+  counts as umbrella coverage for rentals.
+- `php artisan legacy:insurance-import` loads a normalized schedule as a member (grants and audit apply), links
+  properties by address, people by name, assets by VIN/hull number, creates missing vehicles/boats, and is re-runnable.
+
 ## Unreleased — Earnings overview
 
 ### Implemented

@@ -1,8 +1,137 @@
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
+import { useWorkspace } from '../app/workspace';
 import { Card, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceSection } from '../components/resource';
-import { humanize, money } from '../lib/format';
+import { date, humanize, money } from '../lib/format';
+
+interface Coverage { id: string; coverage: string; line_kind: string; limit_amount: string | null; limit_text: string | null; deductible: string | null; premium: string | null;
+  valuation_basis: string | null; subject_type: string | null; subject_id: string | null; subject_name: string | null }
+interface Policy {
+  id: string; name: string; kind: string; carrier: string | null; policy_number_last4: string | null; status: string; term_start: string | null; term_end: string | null;
+  extended_term_end: string | null; premium: string | null; premium_frequency: string; face_amount: string | null; cash_value: string | null; employer_sponsored: boolean; notes: string | null;
+  insured: { person_id: string | null; name: string | null }[]; coverages: Coverage[]; premiums: { year: number; amount: string }[];
+}
+const LIFE = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
+const KIND_LABEL: Record<string, string> = { homeowners: 'Homeowners', flood: 'Flood', auto: 'Auto', boat: 'Boat', umbrella: 'Umbrella', cyber: 'Cyber', term_life: 'Term life',
+  permanent_life: 'Permanent life', group_life: 'Group life (employer)', whole_life: 'Whole life', universal_life: 'Universal life', variable_life: 'Variable life' };
+
+function limitCell(c: Coverage) {
+  if (c.limit_amount !== null) return <Money value={c.limit_amount} />;
+  if (c.limit_text) return <span className="text-muted">{c.limit_text}</span>;
+  if (c.valuation_basis) return <span className="text-muted">{c.valuation_basis === 'ACV' ? 'Actual cash value' : c.valuation_basis === 'RC' ? 'Replacement cost' : humanize(c.valuation_basis)}</span>;
+  return <span className="text-muted">—</span>;
+}
+
+function PolicyCard({ p }: { p: Policy }) {
+  const { path } = useWorkspace();
+  const groups = new Map<string, { label: ReactNode; rows: Coverage[] }>();
+  for (const c of p.coverages) {
+    const k = c.line_kind !== 'coverage' && !c.subject_id ? 'policy' : `${c.subject_type ?? ''}|${c.subject_id ?? ''}`;
+    if (!groups.has(k)) {
+      const label = k === 'policy' ? 'Policy fees, taxes & credits' : !c.subject_id ? 'Whole policy'
+        : <Link className="link" to={path(c.subject_type === 'property' ? `real-estate/${c.subject_id}` : c.subject_type === 'asset' ? `assets/${c.subject_id}` : 'family')}>{c.subject_name}</Link>;
+      groups.set(k, { label, rows: [] });
+    }
+    groups.get(k)!.rows.push(c);
+  }
+  const ordered = [...groups.entries()].sort(([a], [b]) => (a === 'policy' ? 1 : b === 'policy' ? -1 : 0));
+  const hist = p.premiums;
+  const last = hist.at(-1);
+  const prev = hist.at(-2);
+  const change = last && prev && Number(prev.amount) ? (Number(last.amount) / Number(prev.amount) - 1) * 100 : null;
+  return (
+    <Card title={p.name}
+      subtitle={<>{KIND_LABEL[p.kind] ?? humanize(p.kind)}{p.carrier ? ` · ${p.carrier}` : ''}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}
+        {p.term_end ? ` · ${LIFE.includes(p.kind) ? 'level to' : 'renews'} ${date(p.term_end)}` : ''}{p.extended_term_end ? ` (extendable to ${date(p.extended_term_end)})` : ''}
+        {p.employer_sponsored ? ' · through employer' : ''}</>}
+      actions={<div className="text-right"><Money value={p.premium} cents className="font-semibold" /><span className="block text-xs text-muted">per {p.premium_frequency === 'annual' ? 'year' : humanize(p.premium_frequency)}</span></div>}>
+      {(p.insured.length > 0 || p.face_amount) && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+          {p.insured.length > 0 && <span>Insured: {p.insured.map((i) => i.name ?? 'Unlinked person').join(', ')}</span>}
+          {p.face_amount && <span>{LIFE.includes(p.kind) ? 'Death benefit' : 'Limit'}: <Money value={p.face_amount} /></span>}
+          {p.cash_value && <span>Cash value: <Money value={p.cash_value} /></span>}
+        </div>
+      )}
+      {p.coverages.length > 0 && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <caption className="sr-only">Coverage lines for {p.name}</caption>
+            <thead><tr><th>Coverage</th><th className="text-right">Limit</th><th className="text-right">Deductible</th><th className="text-right">Premium</th></tr></thead>
+            <tbody>
+              {ordered.map(([k, g]) => (
+                <Fragment key={k}>
+                  {ordered.length > 1 || k !== '|' ? <tr className="bg-sunken/50"><th colSpan={4} scope="colgroup" className="text-left text-xs font-semibold uppercase tracking-wide">{g.label}</th></tr> : null}
+                  {g.rows.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.coverage}{c.line_kind !== 'coverage' && <span className="ml-2 text-xs text-muted">{humanize(c.line_kind)}</span>}</td>
+                      <td className="text-right">{c.line_kind === 'coverage' ? limitCell(c) : <span className="text-muted">—</span>}</td>
+                      <td className="text-right">{c.deductible !== null && Number(c.deductible) !== 0 ? <Money value={c.deductible} /> : <span className="text-muted">—</span>}</td>
+                      <td className="text-right">{c.premium !== null ? <Money value={c.premium} cents /> : <span className="text-muted">—</span>}</td>
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {hist.length > 0 && (
+        <p className="mt-3 text-xs text-muted">Premium history: {hist.map((h) => `${h.year} ${money(h.amount, { cents: true })}`).join(' · ')}
+          {change !== null && <span className={change > 0 ? 'text-negative' : 'text-positive'}> ({change > 0 ? '+' : ''}{change.toFixed(1)}% vs prior year)</span>}</p>
+      )}
+      {p.notes && <p className="mt-1 text-xs text-muted">{p.notes}</p>}
+    </Card>
+  );
+}
+
+function PolicySchedule() {
+  const q = useWsQuery<Policy[]>(['insurance-schedule'], 'insurance/schedule');
+  return (
+    <Query q={q}>
+      {(all) => {
+        const life = all.filter((p) => LIFE.includes(p.kind));
+        const pc = all.filter((p) => !LIFE.includes(p.kind));
+        const lifeTotal = life.reduce((s, p) => s + Number(p.face_amount ?? 0), 0);
+        return (
+          <div className="space-y-6">
+            {pc.length > 0 && <section aria-labelledby="pc-h" className="space-y-4"><h2 id="pc-h" className="text-xl">Property &amp; casualty</h2>{pc.map((p) => <PolicyCard key={p.id} p={p} />)}</section>}
+            {life.length > 0 && (
+              <section aria-labelledby="life-h" className="space-y-4">
+                <h2 id="life-h" className="text-xl">Life</h2>
+                <Card pad={false}>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <caption className="sr-only">Life insurance policies</caption>
+                      <thead><tr><th>Policy</th><th>Insured</th><th>Type</th><th className="text-right">Death benefit</th><th>Level to</th><th className="text-right">Premium / yr</th><th className="text-right">Per $1,000</th></tr></thead>
+                      <tbody>
+                        {life.map((p) => (
+                          <tr key={p.id}>
+                            <td>{p.name}<span className="block text-xs text-muted">{p.carrier}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}</span></td>
+                            <td>{p.insured.map((i) => i.name ?? 'Unlinked').join(', ') || '—'}</td>
+                            <td>{KIND_LABEL[p.kind] ?? humanize(p.kind)}</td>
+                            <td className="text-right"><Money value={p.face_amount} /></td>
+                            <td>{p.term_end ? date(p.term_end) : p.kind === 'group_life' ? 'While employed' : '—'}{p.extended_term_end && <span className="block text-xs text-muted">extendable to {date(p.extended_term_end)}</span>}</td>
+                            <td className="text-right"><Money value={p.premium} cents /></td>
+                            <td className="num text-right">{Number(p.face_amount) ? money((Number(p.premium ?? 0) / Number(p.face_amount)) * 1000, { cents: true }) : '—'}</td>
+                          </tr>
+                        ))}
+                        <tr><th scope="row" colSpan={3}>Total death benefit</th><td className="text-right font-semibold"><Money value={lifeTotal} /></td><td />
+                          <td className="text-right font-semibold"><Money value={life.reduce((s, p) => s + Number(p.premium ?? 0), 0)} cents /></td><td /></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </section>
+            )}
+            {all.length === 0 && <Notice>No policies yet. Add them below.</Notice>}
+          </div>
+        );
+      }}
+    </Query>
+  );
+}
 
 interface Analysis { policies: number; annual_premiums: string; life_death_benefit: string; net_surrender_value: string; flags: { severity: string; code: string; message: string }[]; note: string }
 interface Loss { loss: string; deductible: string; applicable_limit: string | null; primary_recovery: string; excess_recovery: string; uninsured: string; valuation_basis: string | null; exclusions_to_review: string[]; unknown_terms: string[]; note: string }
@@ -40,7 +169,7 @@ export default function Insurance() {
         )}
       </Query>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'policies', label: 'Policies' }, { id: 'coverages', label: 'Coverages' }, { id: 'claims', label: 'Claims' }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
-      {tab === 'policies' && <ResourceSection type="insurance_policies" />}
+      {tab === 'policies' && <div className="space-y-6"><PolicySchedule /><ResourceSection type="insurance_policies" title="Edit policies" /><ResourceSection type="policy_premiums" /></div>}
       {tab === 'coverages' && <ResourceSection type="policy_coverages" description="One row per coverage with its own limit, sublimit, deductible and valuation basis." />}
       {tab === 'claims' && <ResourceSection type="insurance_claims" />}
       {tab === 'loss' && (

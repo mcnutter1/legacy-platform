@@ -199,6 +199,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/estate/scenarios/{scenario}/runs', [RiskController::class, 'estateRun']);
         Route::get('/estate/runs/{run}', [RiskController::class, 'estateRunShow']);
         Route::get('/insurance/analysis', [RiskController::class, 'insuranceAnalysis']);
+        Route::get('/insurance/schedule', [RiskController::class, 'insuranceSchedule']);
         Route::post('/insurance/loss-summary', [RiskController::class, 'lossSummary']);
         Route::get('/insurance/cases/{case}/compare', [RiskController::class, 'compareQuotes']);
         Route::get('/governance/prompts', [RiskController::class, 'prompts']);

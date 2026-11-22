@@ -92,7 +92,7 @@ final class EstateInputBuilder
         }
         if ($this->ctx->canAny('insurance')) {
             foreach ($this->ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')
-                ->whereIn('kind', ['term_life', 'whole_life', 'universal_life', 'variable_life'])->get() as $pol) {
+                ->whereIn('kind', \App\Services\InsuranceService::LIFE_KINDS)->get() as $pol) {
                 $insured = json_decode((string) $pol->insured, true);
                 $insuredId = is_array($insured) ? ($insured[0]['person_id'] ?? ($insured['person_id'] ?? null)) : null;
                 if (! $pol->face_amount || ! $insuredId) {

@@ -20,7 +20,7 @@ final class Registry
     private const TXN_KINDS = 'spend|income|transfer|buy|sell|dividend|interest|fee|contribution|withdrawal|reinvest|split|corporate_action|tax|refund|payment|adjustment|other';
     private const VALUE_STATES = 'actual|provisional|projected|override';
     private const PROPERTY_KINDS = 'primary|second_home|rental_ltr|rental_str|mixed|land|commercial';
-    private const POLICY_KINDS = 'homeowners|flood|auto|boat|jewelry|valuable_articles|umbrella|term_life|whole_life|universal_life|variable_life|disability|long_term_care|health|cyber|general_liability|professional_liability|business_owners|workers_comp|other';
+    private const POLICY_KINDS = 'homeowners|flood|auto|boat|jewelry|valuable_articles|umbrella|term_life|whole_life|universal_life|variable_life|permanent_life|group_life|disability|long_term_care|health|cyber|general_liability|professional_liability|business_owners|workers_comp|other';
     private const SUBJECT_TYPES = 'account|asset|property|liability|policy|entity|person|holding|document|trust|plan|equity_grant';
 
     public static function all(): array
@@ -351,7 +351,7 @@ final class Registry
             'assets' => [
                 'domain' => 'assets', 'label' => 'Assets', 'title' => 'name',
                 'fields' => [
-                    'name' => 's!', 'kind' => 'e:vehicle|boat|aircraft|jewelry|art|collectible|wine|business_interest|private_fund|digital_asset|intellectual_property|receivable|other!',
+                    'name' => 's!', 'kind' => 'e:vehicle|boat|trailer|aircraft|jewelry|art|collectible|wine|business_interest|private_fund|digital_asset|intellectual_property|receivable|other!',
                     'description' => 't', 'serial_number' => 's', 'location' => 's', 'acquired_on' => 'd', 'cost' => 'm', 'currency' => 'cur',
                     'entity_id' => '~ref:legal_entities', 'liquidity' => 'e:daily|monthly|quarterly|restricted|illiquid', 'status' => 'e:owned|sold|gifted|lost',
                     'disposed_on' => 'd', 'disposal_amount' => 'm', 'unfunded_commitment' => 'm',
@@ -624,7 +624,7 @@ final class Registry
                     'premium_frequency' => 'e:annual|semiannual|quarterly|monthly|single', 'deductible' => 'm', 'face_amount' => 'm', 'cash_value' => 'm',
                     'cash_value_as_of' => 'd', 'loan_balance' => 'm', 'surrender_charge' => 'm', 'cost_basis' => 'm', 'required_underlying_auto' => 'm',
                     'required_underlying_home' => 'm', 'carrier_rating' => 's', 'carrier_rating_source' => 's', 'retroactive_date' => 'd', 'tail_terms' => 's',
-                    'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents',
+                    'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents', 'extended_term_end' => 'd', 'employer_sponsored' => 'b', 'notes' => 't',
                 ],
                 'list' => ['name', 'kind', 'carrier', 'term_end', 'premium', 'face_amount', 'status'],
                 'poly' => ['owner_id' => 'owner_type'],
@@ -632,12 +632,18 @@ final class Registry
             'policy_coverages' => [
                 'domain' => 'insurance', 'label' => 'Coverages', 'title' => 'coverage', 'parent' => 'policy_id',
                 'fields' => [
-                    'policy_id' => 'ref:insurance_policies!', 'coverage' => 's!', 'limit_amount' => 'm', 'sublimit' => 'm', 'deductible' => 'm', 'attachment_point' => 'm',
+                    'policy_id' => 'ref:insurance_policies!', 'coverage' => 's!', 'line_kind' => 'e:coverage|deductible|fee|tax|credit|endorsement', 'limit_amount' => 'm', 'limit_text' => 's',
+                    'sublimit' => 'm', 'deductible' => 'm', 'attachment_point' => 'm', 'premium' => 'm',
                     'valuation_basis' => 'e:RC|ACV|agreed|stated', 'subject_type' => 'e:property|asset|person|entity|vehicle', 'subject_id' => 'poly', 'exclusions' => 'j',
                     'endorsements' => 'j', 'waiting_period_days' => 'i', 'evidence_locator' => 's',
                 ],
-                'list' => ['policy_id', 'coverage', 'limit_amount', 'sublimit', 'deductible', 'valuation_basis', 'subject_type'],
+                'list' => ['policy_id', 'coverage', 'subject_type', 'subject_id', 'limit_amount', 'deductible', 'premium', 'valuation_basis'],
                 'poly' => ['subject_id' => 'subject_type'],
+            ],
+            'policy_premiums' => [
+                'domain' => 'insurance', 'label' => 'Premium history', 'order' => ['period_year', 'desc'], 'parent' => 'policy_id',
+                'fields' => ['policy_id' => 'ref:insurance_policies!', 'period_year' => 'y!', 'amount' => 'm!', 'notes' => 's'],
+                'list' => ['policy_id', 'period_year', 'amount', 'notes'],
             ],
             'insurance_claims' => [
                 'domain' => 'insurance', 'label' => 'Claims', 'order' => ['loss_date', 'desc'], 'parent' => 'policy_id',

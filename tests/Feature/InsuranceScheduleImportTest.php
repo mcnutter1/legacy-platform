@@ -1,0 +1,91 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class InsuranceScheduleImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function doc(): array
+    {
+        return [
+            'assets' => [
+                ['key' => 'boat', 'name' => '2024 Example 220 Bowrider', 'kind' => 'boat', 'make' => 'Example Marine', 'model' => '220', 'model_year' => 2024, 'serial_number' => 'EXA00001X424'],
+                ['key' => 'car', 'name' => '2021 Example Sedan', 'kind' => 'vehicle', 'serial_number' => 'EXAMPLEVIN0000001'],
+            ],
+            'policies' => [
+                ['name' => 'Example Mutual homeowners', 'kind' => 'homeowners', 'carrier' => 'Example Mutual', 'policy_number' => 'HO-0001234', 'premium' => '4800', 'term_end' => '2027-03-09',
+                    'premiums' => [['year' => 2025, 'amount' => '3687'], ['year' => 2026, 'amount' => '4800']],
+                    'coverages' => [
+                        ['coverage' => 'Dwelling', 'limit_amount' => '1000000', 'premium' => '2500', 'subject' => ['type' => 'property', 'match' => '1 Example Circle']],
+                        ['coverage' => 'Personal Excess Liability (Umbrella) Coverage', 'limit_amount' => '5000000', 'premium' => '690', 'subject' => ['type' => 'property', 'match' => '1 Example Circle']],
+                        ['coverage' => 'Policy Fee', 'line_kind' => 'fee', 'premium' => '25'],
+                    ]],
+                ['name' => 'Example Flood', 'kind' => 'flood', 'carrier' => 'Example Flood Co', 'policy_number' => 'FL-9', 'premium' => '3000',
+                    'coverages' => [['coverage' => 'Dwelling', 'limit_amount' => '500000', 'subject' => ['type' => 'property', 'match' => '1 example circle']]]],
+                ['name' => 'Example Marine boat', 'kind' => 'boat', 'carrier' => 'Example Marine Ins', 'policy_number' => 'B-77', 'premium' => '1100',
+                    'coverages' => [['coverage' => 'Property Damage', 'limit_amount' => '90000', 'deductible' => '900', 'subject' => ['type' => 'asset', 'key' => 'boat']],
+                        ['coverage' => 'Passenger Liability', 'limit_text' => 'Included', 'subject' => ['type' => 'asset', 'key' => 'boat']],
+                        ['coverage' => 'Collision', 'valuation_basis' => 'ACV', 'deductible' => '750', 'subject' => ['type' => 'asset', 'key' => 'car']],
+                        ['coverage' => 'Dwelling', 'limit_amount' => '1', 'subject' => ['type' => 'property', 'match' => '99 Nowhere Rd']]]],
+                ['name' => 'Group life', 'kind' => 'group_life', 'carrier' => 'Example Life', 'face_amount' => '600000', 'premium' => '0', 'employer_sponsored' => true,
+                    'owner' => 'Alex Example', 'insured' => ['Alex Example']],
+                ['name' => 'Spouse term', 'kind' => 'term_life', 'carrier' => 'Example Life', 'policy_number' => '95013', 'face_amount' => '1000000', 'premium' => '1020',
+                    'term_end' => '2049-07-16', 'extended_term_end' => '2080-07-16', 'insured' => ['Sam Maidenname']],
+            ],
+        ];
+    }
+
+    public function test_import_links_items_creates_assets_is_idempotent_and_feeds_the_schedule(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => '1 EXAMPLE CIR', 'kind' => 'primary'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'My sedan', 'kind' => 'vehicle', 'serial_number' => 'examplevin0000001'])->assertCreated();
+        $alex = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Alex Example'])->json('data.id');
+        $sam = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Sam Example'])->json('data.id');
+        $file = tempnam(sys_get_temp_dir(), 'ins');
+        file_put_contents($file, json_encode($this->doc()));
+
+        $this->artisan('legacy:insurance-import', ['file' => $file, '--workspace' => $ws->id, '--user' => $u->email, '--dry-run' => true])->assertSuccessful();
+        $this->assertSame(0, DB::table('insurance_policies')->count());
+
+        $this->artisan('legacy:insurance-import', ['file' => $file, '--workspace' => $ws->id, '--user' => $u->email])->assertSuccessful();
+        $this->artisan('legacy:insurance-import', ['file' => $file, '--workspace' => $ws->id, '--user' => $u->email])->assertSuccessful();
+        unlink($file);
+        $this->assertSame(5, DB::table('insurance_policies')->whereNull('archived_at')->count());
+        $this->assertSame(8, DB::table('policy_coverages')->whereNull('archived_at')->count(), 'second run updates instead of duplicating');
+        $this->assertSame(2, DB::table('policy_premiums')->count());
+        $this->assertSame(2, DB::table('assets')->count(), 'the sedan matched by VIN; only the boat was created');
+        $this->assertSame('1234', DB::table('insurance_policies')->where('kind', 'homeowners')->value('policy_number_last4'));
+        $boat = DB::table('assets')->where('kind', 'boat')->first();
+        $this->assertSame(['Example Marine', 2024], [$boat->make, (int) $boat->model_year]);
+
+        $sched = collect($this->signIn($u)->getJson($this->wsUrl($ws, 'insurance/schedule'))->assertOk()->json('data'))->keyBy('name');
+        $ho = $sched['Example Mutual homeowners'];
+        $this->assertSame([$home, '1 EXAMPLE CIR'], [$ho['coverages'][0]['subject_id'], $ho['coverages'][0]['subject_name']]);
+        $this->assertSame('fee', $ho['coverages'][2]['line_kind']);
+        $this->assertSame([2025, 2026], array_column($ho['premiums'], 'year'));
+        $this->assertSame([['person_id' => $alex, 'name' => 'Alex Example']], $sched['Group life']['insured']);
+        $this->assertSame($sam, $sched['Spouse term']['insured'][0]['person_id'], 'unique first name matches a maiden name');
+        $this->assertSame('2080-07-16', $sched['Spouse term']['extended_term_end']);
+        $boatLines = collect($sched['Example Marine boat']['coverages']);
+        $this->assertSame('Included', $boatLines->firstWhere('coverage', 'Passenger Liability')['limit_text']);
+        $this->assertNull($boatLines->firstWhere('limit_amount', '1.0000')['subject_id'] ?? null);
+
+        $a = $this->signIn($u)->getJson($this->wsUrl($ws, 'insurance/analysis'))->assertOk()->json('data');
+        $codes = array_column($a['flags'], 'code');
+        $this->assertNotContains('overlap', $codes, 'flood and homeowners on one house insure different perils');
+        $this->assertNotContains('uncovered_property', $codes);
+        $this->assertEquals(1600000, (float) $a['life_death_benefit']);
+
+        $other = $this->makeUser('member-without-grants');
+        $this->addMember($ws, $other);
+        $this->assertSame([], $this->signIn($other)->getJson($this->wsUrl($ws, 'insurance/schedule'))->assertOk()->json('data'));
+    }
+}

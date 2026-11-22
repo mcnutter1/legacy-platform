@@ -1996,6 +1996,32 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/insurance/schedule": {
+            "get": {
+                "operationId": "get_workspaces_workspace_insurance_schedule",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/integrations": {
             "get": {
                 "operationId": "get_workspaces_workspace_integrations",
@@ -7596,6 +7622,7 @@
                         "enum": [
                             "vehicle",
                             "boat",
+                            "trailer",
                             "aircraft",
                             "jewelry",
                             "art",
@@ -10205,6 +10232,8 @@
                             "whole_life",
                             "universal_life",
                             "variable_life",
+                            "permanent_life",
+                            "group_life",
                             "disability",
                             "long_term_care",
                             "health",
@@ -10335,6 +10364,16 @@
                     "document_id": {
                         "type": "string",
                         "description": "ULID"
+                    },
+                    "extended_term_end": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "employer_sponsored": {
+                        "type": "boolean"
+                    },
+                    "notes": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -10368,10 +10407,24 @@
                     "coverage": {
                         "type": "string"
                     },
+                    "line_kind": {
+                        "type": "string",
+                        "enum": [
+                            "coverage",
+                            "deductible",
+                            "fee",
+                            "tax",
+                            "credit",
+                            "endorsement"
+                        ]
+                    },
                     "limit_amount": {
                         "type": "string",
                         "pattern": "^-?\\d+(\\.\\d+)?$",
                         "description": "Decimal string (money)"
+                    },
+                    "limit_text": {
+                        "type": "string"
                     },
                     "sublimit": {
                         "type": "string",
@@ -10384,6 +10437,11 @@
                         "description": "Decimal string (money)"
                     },
                     "attachment_point": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "premium": {
                         "type": "string",
                         "pattern": "^-?\\d+(\\.\\d+)?$",
                         "description": "Decimal string (money)"
@@ -10435,6 +10493,47 @@
                     "coverage"
                 ],
                 "description": "Coverages (insurance)"
+            },
+            "PolicyPremiums": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "policy_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "period_year": {
+                        "type": "integer"
+                    },
+                    "amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "policy_id",
+                    "period_year",
+                    "amount"
+                ],
+                "description": "Premium history (insurance)"
             },
             "InsuranceClaims": {
                 "type": "object",
@@ -16659,6 +16758,7 @@
                     "values": [
                         "vehicle",
                         "boat",
+                        "trailer",
                         "aircraft",
                         "jewelry",
                         "art",
@@ -22160,6 +22260,8 @@
                         "whole_life",
                         "universal_life",
                         "variable_life",
+                        "permanent_life",
+                        "group_life",
                         "disability",
                         "long_term_care",
                         "health",
@@ -22490,6 +22592,42 @@
                     "sensitive": null,
                     "derived_from": null,
                     "required_without": null
+                },
+                {
+                    "name": "extended_term_end",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "employer_sponsored",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
                 }
             ]
         },
@@ -22501,11 +22639,12 @@
             "list": [
                 "policy_id",
                 "coverage",
+                "subject_type",
+                "subject_id",
                 "limit_amount",
-                "sublimit",
                 "deductible",
-                "valuation_basis",
-                "subject_type"
+                "premium",
+                "valuation_basis"
             ],
             "readonly": false,
             "creatable": true,
@@ -22539,8 +22678,39 @@
                     "required_without": null
                 },
                 {
+                    "name": "line_kind",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "coverage",
+                        "deductible",
+                        "fee",
+                        "tax",
+                        "credit",
+                        "endorsement"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
                     "name": "limit_amount",
                     "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "limit_text",
+                    "type": "s",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -22576,6 +22746,18 @@
                 },
                 {
                     "name": "attachment_point",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "premium",
                     "type": "m",
                     "required": false,
                     "readonly": false,
@@ -22671,6 +22853,74 @@
                 },
                 {
                     "name": "evidence_locator",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "policy_premiums": {
+            "type": "policy_premiums",
+            "label": "Premium history",
+            "domain": "insurance",
+            "title": null,
+            "list": [
+                "policy_id",
+                "period_year",
+                "amount",
+                "notes"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "policy_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "policy_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "insurance_policies",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "period_year",
+                    "type": "y",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "amount",
+                    "type": "m",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
                     "type": "s",
                     "required": false,
                     "readonly": false,

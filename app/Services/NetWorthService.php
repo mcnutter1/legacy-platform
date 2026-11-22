@@ -90,7 +90,7 @@ final class NetWorthService
         }
         // Insurance cash value (net surrender), never alongside death benefit.
         if ($ctx->canAny('insurance')) {
-            foreach ($ctx->constrain(DB::table('insurance_policies')->whereNull('archived_at')->where('status', 'active')->whereIn('kind', ['whole_life', 'universal_life', 'variable_life']), 'insurance', 'read')->get() as $pol) {
+            foreach ($ctx->constrain(DB::table('insurance_policies')->whereNull('archived_at')->where('status', 'active')->whereIn('kind', InsuranceService::CASH_VALUE_KINDS), 'insurance', 'read')->get() as $pol) {
                 if ($pol->cash_value === null) {
                     $add('Insurance cash value', $pol->name, 'policy', $pol->id, null, 'missing', null, false);
                     continue;

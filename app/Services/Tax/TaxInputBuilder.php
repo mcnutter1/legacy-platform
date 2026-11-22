@@ -422,6 +422,9 @@ final class TaxInputBuilder
             if ($rentalNights === 0 && $personal === 0 && $stays->isEmpty()) {
                 continue;
             }
+            if (! $p->placed_in_service_on || ! $p->building_value) {
+                $this->missing[] = "{$p->name}: no depreciation is taken until the building basis and placed-in-service date are entered (see the prior return's Form 4562 depreciation detail).";
+            }
             $out[] = ['property_id' => $p->id, 'name' => $p->name, 'rents' => $rents, 'expenses' => $exp, 'depreciation' => $this->depreciation($p, $year),
                 'fair_rental_days' => $rentalNights, 'personal_days' => $personal, 'available_days' => $available, 'guest_stays' => $guestStays,
                 'rental_nights' => $rentalNights, 'material_participation' => $material, 'active_participation' => true,

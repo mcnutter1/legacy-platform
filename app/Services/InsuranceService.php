@@ -105,11 +105,104 @@ final class InsuranceService
                 'insured' => array_values(array_map(fn ($i) => ['person_id' => $i['person_id'] ?? null, 'name' => $labels['person|'.($i['person_id'] ?? '')] ?? ($i['name'] ?? null)], array_filter($insured, 'is_array'))),
                 'coverages' => ($cov[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount,
                     'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis,
-                    'subject_type' => $c->subject_type, 'subject_id' => $c->subject_id,
+                    'subject_type' => $c->subject_type, 'subject_id' => $c->subject_id, 'placeholder' => $this->isPlaceholder($c),
                     'subject_name' => $c->subject_id ? ($labels[$c->subject_type.'|'.$c->subject_id] ?? 'Restricted item') : null])->values(),
                 'premiums' => ($hist[$p->id] ?? collect())->map(fn ($h) => ['year' => (int) $h->period_year, 'amount' => $h->amount])->values(),
             ];
         })->values()->all();
+    }
+
+    private const PLACEHOLDER = 'Covered item';
+
+    /** Policies with coverage lines on one property or asset. */
+    public function coverageFor(AccessContext $ctx, string $type, string $id): array
+    {
+        $subject = $this->subject($ctx, $type, $id);
+        if (! $ctx->canAny('insurance')) {
+            return ['visible' => false, 'policies' => [], 'expected' => null];
+        }
+        $policies = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->get()->keyBy('id');
+        $lines = DB::table('policy_coverages')->whereIn('policy_id', $policies->keys())->where('subject_type', $type)->where('subject_id', $id)->whereNull('archived_at')
+            ->orderBy('created_at')->get()->groupBy('policy_id');
+        $out = [];
+        foreach ($lines as $pid => $ls) {
+            $p = $policies[$pid];
+            $out[] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'carrier' => $p->carrier, 'status' => $p->status, 'term_end' => $p->term_end,
+                'premium' => $p->premium, 'premium_frequency' => $p->premium_frequency, 'edit_version' => $p->edit_version,
+                'lines' => $ls->reject(fn ($c) => $this->isPlaceholder($c))->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind,
+                    'limit_amount' => $c->limit_amount, 'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis])->values()];
+        }
+        usort($out, fn ($a, $b) => [$a['status'] !== 'active', $a['kind'], $a['name']] <=> [$b['status'] !== 'active', $b['kind'], $b['name']]);
+        $expected = match (true) {
+            $type === 'property' && in_array($subject->kind, ['rental_ltr', 'rental_str'], true) => 'a homeowners or landlord (dwelling) policy',
+            $type === 'property' => 'a homeowners policy',
+            in_array($subject->kind, ['vehicle', 'trailer'], true) => 'an auto policy',
+            $subject->kind === 'boat' => 'a boat policy',
+            in_array($subject->kind, ['jewelry', 'art', 'collectible', 'wine'], true) => 'a valuable-articles policy or scheduled personal property',
+            default => null,
+        };
+
+        return ['visible' => true, 'policies' => $out, 'expected' => $expected];
+    }
+
+    /** Put an item on a policy: assign chosen coverage lines to it, or record it as covered when no line is chosen. */
+    public function link(AccessContext $ctx, string $policyId, string $type, string $id, array $coverageIds): array
+    {
+        $this->subject($ctx, $type, $id);
+        $p = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'write')->whereNull('archived_at')->where('id', $policyId)->first() ?? throw ApiError::notFound();
+        $svc = new \App\Resources\ResourceService($ctx);
+        DB::transaction(function () use ($p, $type, $id, $coverageIds, $svc) {
+            $chosen = DB::table('policy_coverages')->where('policy_id', $p->id)->whereNull('archived_at')->whereIn('id', $coverageIds)->get();
+            if ($chosen->count() !== count(array_unique($coverageIds))) {
+                throw new ApiError('validation_failed', 'Choose coverage lines from this policy.', 422, ['coverage_ids' => ['Not on this policy.']]);
+            }
+            foreach ($chosen as $c) {
+                $svc->update('policy_coverages', $c->id, ['subject_type' => $type, 'subject_id' => $id], (int) $c->edit_version);
+            }
+            $has = DB::table('policy_coverages')->where('policy_id', $p->id)->where('subject_type', $type)->where('subject_id', $id)->whereNull('archived_at')->exists();
+            if (! $has) {
+                $svc->create('policy_coverages', ['scope_id' => $p->scope_id, 'policy_id' => $p->id, 'coverage' => self::PLACEHOLDER, 'line_kind' => 'coverage',
+                    'subject_type' => $type, 'subject_id' => $id]);
+            }
+        });
+
+        return $this->coverageFor($ctx, $type, $id);
+    }
+
+    /** Take an item off a policy; its coverage lines stay on the policy as whole-policy lines. */
+    public function unlink(AccessContext $ctx, string $policyId, string $type, string $id): array
+    {
+        $this->subject($ctx, $type, $id);
+        $p = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'write')->whereNull('archived_at')->where('id', $policyId)->first() ?? throw ApiError::notFound();
+        $svc = new \App\Resources\ResourceService($ctx);
+        DB::transaction(function () use ($p, $type, $id, $svc) {
+            foreach (DB::table('policy_coverages')->where('policy_id', $p->id)->where('subject_type', $type)->where('subject_id', $id)->whereNull('archived_at')->get() as $c) {
+                $this->isPlaceholder($c)
+                    ? $svc->archive('policy_coverages', $c->id, (int) $c->edit_version)
+                    : $svc->update('policy_coverages', $c->id, ['subject_type' => null, 'subject_id' => null], (int) $c->edit_version);
+            }
+        });
+
+        return $this->coverageFor($ctx, $type, $id);
+    }
+
+    private function isPlaceholder(object $c): bool
+    {
+        return $c->coverage === self::PLACEHOLDER && $c->limit_amount === null && $c->limit_text === null && $c->deductible === null && $c->premium === null;
+    }
+
+    private function subject(AccessContext $ctx, string $type, string $id): object
+    {
+        [$table, $domain] = match ($type) {
+            'property' => ['properties', 'real_estate'],
+            'asset' => ['assets', 'assets'],
+            default => throw new ApiError('validation_failed', 'Only properties and assets can be linked here.', 422),
+        };
+        if (! $ctx->canAny($domain)) {
+            throw ApiError::notFound();
+        }
+
+        return $ctx->constrain(DB::table($table), $domain, 'read')->whereNull('archived_at')->where('id', $id)->first(['id', 'name', 'kind']) ?? throw ApiError::notFound();
     }
 
     /** Names for insured items the caller may see; anything else stays unlabeled. */

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — insurance ↔ property/asset linking
+
+### Implemented
+- Real estate and asset pages have an Insurance tab listing the policies that cover the item (with its limits,
+  deductibles and premiums) and linking it to another policy; policy cards on Insurance › Policies show
+  "Covers:" with add/remove. Links are coverage lines; with no line chosen a "Covered item" line records it.
+
 ## Unreleased — debt detail and amortization-based interest
 
 ### Implemented

@@ -52,6 +52,26 @@ class RiskController extends ApiController
         return $this->ok($svc->schedule($this->ctx()));
     }
 
+    public function coverageFor(InsuranceService $svc, string $type, string $id): JsonResponse
+    {
+        return $this->ok($svc->coverageFor($this->ctx(), $type, $id));
+    }
+
+    public function linkCoverage(Request $r, InsuranceService $svc, string $policy): JsonResponse
+    {
+        $d = $this->validated($r, ['subject_type' => ['required', 'in:property,asset'], 'subject_id' => ['required', 'string', 'size:26'],
+            'coverage_ids' => ['nullable', 'array', 'max:100'], 'coverage_ids.*' => ['string', 'size:26']]);
+
+        return $this->ok($svc->link($this->ctx(), $policy, $d['subject_type'], $d['subject_id'], $d['coverage_ids'] ?? []));
+    }
+
+    public function unlinkCoverage(Request $r, InsuranceService $svc, string $policy): JsonResponse
+    {
+        $d = $this->validated($r, ['subject_type' => ['required', 'in:property,asset'], 'subject_id' => ['required', 'string', 'size:26']]);
+
+        return $this->ok($svc->unlink($this->ctx(), $policy, $d['subject_type'], $d['subject_id']));
+    }
+
     public function lossSummary(Request $r, InsuranceService $svc): JsonResponse
     {
         return $this->ok($svc->lossSummary($this->ctx(), $r->all()));

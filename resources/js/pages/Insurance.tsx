@@ -4,10 +4,11 @@ import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceSection } from '../components/resource';
+import { AddCoveredItemDialog, useCoverageCommands } from '../components/insurance';
 import { date, humanize, money } from '../lib/format';
 
 interface Coverage { id: string; coverage: string; line_kind: string; limit_amount: string | null; limit_text: string | null; deductible: string | null; premium: string | null;
-  valuation_basis: string | null; subject_type: string | null; subject_id: string | null; subject_name: string | null }
+  valuation_basis: string | null; subject_type: string | null; subject_id: string | null; subject_name: string | null; placeholder: boolean }
 interface Policy {
   id: string; name: string; kind: string; carrier: string | null; policy_number_last4: string | null; status: string; term_start: string | null; term_end: string | null;
   extended_term_end: string | null; premium: string | null; premium_frequency: string; face_amount: string | null; cash_value: string | null; employer_sponsored: boolean; notes: string | null;
@@ -26,8 +27,12 @@ function limitCell(c: Coverage) {
 
 function PolicyCard({ p }: { p: Policy }) {
   const { path } = useWorkspace();
+  const [adding, setAdding] = useState(false);
+  const { unlink } = useCoverageCommands();
+  const items = [...new Map(p.coverages.filter((c) => (c.subject_type === 'property' || c.subject_type === 'asset') && c.subject_id)
+    .map((c) => [`${c.subject_type}:${c.subject_id}`, { type: c.subject_type as 'property' | 'asset', id: c.subject_id as string, name: c.subject_name ?? 'Item' }])).values()];
   const groups = new Map<string, { label: ReactNode; rows: Coverage[] }>();
-  for (const c of p.coverages) {
+  for (const c of p.coverages.filter((x) => !x.placeholder)) {
     const k = c.line_kind !== 'coverage' && !c.subject_id ? 'policy' : `${c.subject_type ?? ''}|${c.subject_id ?? ''}`;
     if (!groups.has(k)) {
       const label = k === 'policy' ? 'Policy fees, taxes & credits' : !c.subject_id ? 'Whole policy'
@@ -47,6 +52,22 @@ function PolicyCard({ p }: { p: Policy }) {
         {p.term_end ? ` · ${LIFE.includes(p.kind) ? 'level to' : 'renews'} ${date(p.term_end)}` : ''}{p.extended_term_end ? ` (extendable to ${date(p.extended_term_end)})` : ''}
         {p.employer_sponsored ? ' · through employer' : ''}</>}
       actions={<div className="text-right"><Money value={p.premium} cents className="font-semibold" /><span className="block text-xs text-muted">per {p.premium_frequency === 'annual' ? 'year' : humanize(p.premium_frequency)}</span></div>}>
+      {!LIFE.includes(p.kind) && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">Covers:</span>
+          {items.length === 0 && <span className="text-muted">No property or asset linked</span>}
+          {items.map((i) => (
+            <span key={`${i.type}:${i.id}`} className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5">
+              <Link className="link" to={path(i.type === 'property' ? `real-estate/${i.id}` : `assets/${i.id}`)}>{i.name}</Link>
+              <button className="text-muted hover:text-ink" aria-label={`Remove ${i.name} from ${p.name}`} disabled={unlink.isPending}
+                onClick={() => { if (window.confirm(`Remove ${i.name} from ${p.name}? Its coverage lines stay on the policy.`)) unlink.mutate({ policy: p.id, subject_type: i.type, subject_id: i.id }); }}>×</button>
+            </span>
+          ))}
+          <button className="btn-ghost btn-sm" onClick={() => setAdding(true)}>+ Add item</button>
+          <FormError error={unlink.error} />
+        </div>
+      )}
+      {adding && <AddCoveredItemDialog policy={p} lines={p.coverages.filter((c) => !c.subject_id && c.line_kind === 'coverage')} onClose={() => setAdding(false)} />}
       {(p.insured.length > 0 || p.face_amount) && (
         <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
           {p.insured.length > 0 && <span>Insured: {p.insured.map((i) => i.name ?? 'Unlinked person').join(', ')}</span>}

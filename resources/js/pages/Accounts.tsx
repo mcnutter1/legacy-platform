@@ -62,7 +62,7 @@ export default function Accounts() {
           return (
             <>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <Stat label="Net worth (accounts)" value={money(d.totals.net)} hint={`As of ${date(d.as_of)}`} />
+                <Stat label="Net worth (accounts)" value={money(d.totals.net)} hint={<>As of {date(d.as_of)} · homes and assets are on <Link className="link" to={path('net-worth')}>Net worth</Link></>} />
                 <Stat label="Assets" value={money(d.totals.assets)} />
                 <Stat label="Liabilities" value={money(d.totals.liabilities)} tone="negative" />
                 <Stat label={`Change · ${PERIODS.find((p) => p.id === period)?.label}`} value={net ? `${Number(net.amount) >= 0 ? '+' : '−'}${money(Math.abs(Number(net.amount)))}` : '—'}

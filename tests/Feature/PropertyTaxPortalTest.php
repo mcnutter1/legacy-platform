@@ -75,5 +75,12 @@ class PropertyTaxPortalTest extends TestCase
         $this->assertSame(7, DB::table('property_expenses')->where('property_id', $home)->count());
         $this->artisan('legacy:tick property_taxes')->assertSuccessful();
         $this->assertSame(7, DB::table('property_expenses')->where('property_id', $home)->count());
+
+        // Paid by hand before the portal posts it: the payment stays, the overdue warning stops.
+        $this->send('POST', $this->wsUrl($ws, "property-tax-installments/{$inst["{$y}Q4"]->id}/pay"), ['paid_on' => "{$y}-11-20", 'amount' => '3340.50'])->assertOk();
+        $res = $this->send('POST', $this->wsUrl($ws, "properties/{$home}/tax-portal/sync"))->assertOk()->json('data');
+        $q4 = DB::table('property_tax_installments')->find($inst["{$y}Q4"]->id);
+        $this->assertSame([[], 'paid', "{$y}-11-20"], [$res['overdue'], $q4->status, $q4->paid_on]);
+        $this->assertStringContainsString('does not show the payment yet', $q4->notes);
     }
 }

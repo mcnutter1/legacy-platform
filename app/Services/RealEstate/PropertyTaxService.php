@@ -161,7 +161,9 @@ final class PropertyTaxService
             $paid = Dec::cmp($b['balance'], '0') <= 0;
             $row = DB::table('property_tax_installments')->where('property_id', $property->id)->where('tax_year', $b['year'])->where('quarter', $b['quarter'])->first();
             $note = 'From the municipal tax portal.';
-            if (! $paid && $b['due_on'] < now()->toDateString()) {
+            if (! $paid && $row?->status === 'paid') {
+                $note = 'Recorded as paid here; the municipal tax portal does not show the payment yet.';
+            } elseif (! $paid && $b['due_on'] < now()->toDateString()) {
                 $note = 'Past due on the municipal tax portal'.(Dec::cmp($b['interest_due'], '0') > 0 ? ' with '.Dec::round($b['interest_due'], 2).' interest accrued' : '').'.';
                 $stats['overdue'][] = ['year' => $b['year'], 'quarter' => $b['quarter'], 'due_on' => $b['due_on'], 'balance' => Dec::round($b['balance'], 2), 'interest' => Dec::round($b['interest_due'], 2)];
             }
@@ -174,6 +176,9 @@ final class PropertyTaxService
                 $row = DB::table('property_tax_installments')->find($id);
             } elseif ($row->status !== 'paid') {
                 DB::table('property_tax_installments')->where('id', $row->id)->update($vals + ['status' => 'billed', 'edit_version' => $row->edit_version + 1]);
+            } elseif ($row->source !== 'tax_portal' || $row->notes !== $note || Dec::cmp($row->amount, $b['amount']) !== 0) {
+                // A payment recorded by hand stays as entered; only the billed amount is corrected.
+                DB::table('property_tax_installments')->where('id', $row->id)->update($vals + ['edit_version' => $row->edit_version + 1]);
             }
             $stats['installments']++;
             if ($paid && $row->status !== 'paid') {

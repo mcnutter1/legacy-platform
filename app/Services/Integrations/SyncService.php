@@ -84,7 +84,8 @@ final class SyncService
             $paged = isset($schema['properties']['offset']);
             foreach (array_slice($calls, 0, 60) as [$owner, $values]) {
                 $offset = 0;
-                for ($page = 0; $page < ($paged ? 20 : 1); $page++) {
+                // Transactions may backfill most of two years for deductions; providers cap page size (Monarch: 100).
+                for ($page = 0; $page < ($paged ? ($role === 'transactions' ? 150 : 20) : 1); $page++) {
                     $args = Args::build($schema, $values + $extra + ['_limit' => 500, '_prefer' => $p->preferredEnums($role)] + ($paged && $offset ? ['offset' => $offset] : []));
                     if ($args === null) {
                         $issues[] = "{$tool} needs parameters Legacy cannot supply; {$role} skipped.";

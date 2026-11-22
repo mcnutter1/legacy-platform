@@ -3218,6 +3218,61 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/planning/retirement": {
+            "get": {
+                "operationId": "get_workspaces_workspace_planning_retirement",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/planning/retirement/setup": {
+            "post": {
+                "operationId": "post_workspaces_workspace_planning_retirement_setup",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/planning/runs/{run}": {
             "get": {
                 "operationId": "get_workspaces_workspace_planning_runs_run",
@@ -3317,6 +3372,35 @@
                     },
                     {
                         "name": "scenario",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/planning/social-security/estimate": {
+            "post": {
+                "operationId": "post_workspaces_workspace_planning_social_security_estimate",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -11625,6 +11709,65 @@
                 },
                 "required": [],
                 "description": "Plan runs (planning)"
+            },
+            "SsProfiles": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "person_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "earnings": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "statement_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "statement_pia": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "future_earnings": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "ssa_statement",
+                            "w2",
+                            "manual"
+                        ]
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "person_id"
+                ],
+                "description": "Social Security records (planning)"
             },
             "Documents": {
                 "type": "object",
@@ -24810,6 +24953,114 @@
                     "type": "s",
                     "required": false,
                     "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "ss_profiles": {
+            "type": "ss_profiles",
+            "label": "Social Security records",
+            "domain": "planning",
+            "title": "person_id",
+            "list": [
+                "person_id",
+                "source",
+                "statement_date",
+                "statement_pia"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "person_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "person_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "persons",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "earnings",
+                    "type": "j",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "statement_date",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "statement_pia",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "future_earnings",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "source",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "ssa_statement",
+                        "w2",
+                        "manual"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
                     "values": null,
                     "ref": null,
                     "poly_type_field": null,

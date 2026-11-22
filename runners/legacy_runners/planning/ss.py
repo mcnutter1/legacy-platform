@@ -47,3 +47,62 @@ def spousal_factor(birth_year: int, claim_age_months: int) -> float:
     claim = max(62 * 12, min(fra, claim_age_months))
     early = fra - claim
     return 0.5 * (1 - (min(early, 36) * 25 / 3600) - (max(0, early - 36) * 5 / 1200))
+
+
+def spousal_excess(own_pia: float, worker_pia: float, birth_year: int, claim_age_months: int) -> float:
+    """Monthly spousal top-up: (50% of the worker's PIA - own PIA), reduced for claiming before FRA (POMS RS 00615.020)."""
+    excess = max(0.0, 0.5 * worker_pia - own_pia)
+    return excess * spousal_factor(birth_year, claim_age_months) / 0.5
+
+
+def survivor_fra_months(birth_year: int) -> int:
+    """Survivor full retirement age: 66 for 1945-56, +2 months/yr 1957-61, 67 for 1962+ (SSA survivor FRA table)."""
+    if birth_year <= 1956:
+        return 66 * 12
+    if birth_year >= 1962:
+        return 67 * 12
+    return 66 * 12 + (birth_year - 1956) * 2
+
+
+def survivor_factor(birth_year: int, age_months: int) -> float:
+    """Widow(er) benefit as a fraction of the 100% survivor amount: 71.5% at 60 rising linearly to 100% at survivor FRA."""
+    fra = survivor_fra_months(birth_year)
+    m = max(60 * 12, min(fra, age_months))
+    return 0.715 + 0.285 * (m - 720) / max(1, fra - 720)
+
+
+def survivor_benefit(dec_pia: float, dec_birth_year: int, dec_claim_months: int, dec_death_months: int,
+                     surv_birth_year: int, surv_start_months: int) -> float:
+    """Monthly survivor benefit. A deceased who claimed early leaves the larger of their benefit or 82.5% of PIA (RIB-LIM);
+    one who delayed leaves the benefit with delayed credits; one who died before claiming leaves PIA (plus credits earned
+    to the month of death after FRA). Reduced if the survivor starts before survivor FRA."""
+    if dec_pia <= 0:
+        return 0.0
+    fra = fra_months(dec_birth_year)
+    if dec_claim_months <= dec_death_months:
+        dec_benefit = dec_pia * claim_factor(dec_birth_year, dec_claim_months)
+    else:
+        dec_benefit = dec_pia * (claim_factor(dec_birth_year, dec_death_months) if dec_death_months > fra else 1.0)
+    sf = survivor_factor(surv_birth_year, surv_start_months)
+    if dec_benefit >= dec_pia:
+        return dec_benefit * sf
+    return min(dec_pia * sf, max(dec_benefit, 0.825 * dec_pia))
+
+
+# Retirement earnings test exempt amounts (SSA, oact/cola/rtea.html): (years before FRA, year reaching FRA).
+EARNINGS_TEST = {2026: (24480.0, 65160.0), 2027: (25560.0, 67920.0)}
+
+
+def earnings_test_withholding(wages: float, age_months_end: int, birth_year: int, year: int, wage_index: float) -> float:
+    """Annual benefit withheld for earnings above the exempt amount: $1 per $2 before the FRA year, $1 per $3 in it.
+    Amounts after the latest published year are indexed by `wage_index`. Withheld benefits are credited back at FRA
+    by SSA (adjustment of the reduction factor); the projection conservatively ignores that recredit."""
+    fra = fra_months(birth_year)
+    fra_year = birth_year + fra // 12
+    if wages <= 0 or year > fra_year or age_months_end >= fra + 12:
+        return 0.0
+    base_year = min(max(EARNINGS_TEST), max(min(EARNINGS_TEST), year))
+    low, high = EARNINGS_TEST[base_year]
+    if year == fra_year:
+        return max(0.0, wages - high * wage_index) / 3
+    return max(0.0, wages - low * wage_index) / 2

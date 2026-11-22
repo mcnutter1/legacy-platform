@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Jobs\JobService;
 use App\Services\Planning\PlanInputBuilder;
+use App\Services\Planning\RetirementService;
+use App\Services\Planning\SocialSecurity;
 use App\Support\ApiError;
 use App\Support\Audit;
 use App\Support\Dec;
@@ -14,34 +16,79 @@ use Illuminate\Support\Str;
 
 class PlanningController extends ApiController
 {
-    public function run(Request $r, JobService $jobs, string $scenario): JsonResponse
+    public function run(Request $r, string $scenario): JsonResponse
     {
         $ctx = $this->ctx();
         $sc = $ctx->constrain(DB::table('plan_scenarios'), 'planning', 'read')->where('id', $scenario)->whereNull('archived_at')->first();
         if (! $sc) {
             throw ApiError::notFound();
         }
-        $plan = DB::table('plans')->find($sc->plan_id);
-        $participants = json_decode((string) $plan->participant_person_ids, true) ?: [];
-        if (count($participants) > 1 && $plan->kind !== 'individual') {
-            // Combined planning requires each participant's recorded consent when they have their own login.
-            $linked = DB::table('memberships')->where('workspace_id', $ctx->workspace->id)->whereIn('person_id', $participants)->where('status', 'active')->pluck('id');
-            foreach ($linked as $mid) {
-                if ($mid !== $ctx->membership->id && ! DB::table('consents')->where('membership_id', $mid)->where('kind', 'combined_planning')->whereNull('revoked_at')->exists()) {
-                    throw new ApiError('consent_required', 'Every participant with a login must consent to combined planning (Settings → Consents).', 403);
-                }
+        $kind = match ($r->input('kind', 'deterministic')) { 'montecarlo' => 'montecarlo', 'stress' => 'stress', default => 'deterministic' };
+        $paths = $r->input('paths');
+        $seed = $r->input('seed');
+
+        return response()->json(['data' => (new RetirementService($ctx))->enqueueRun($sc, $kind, $paths !== null ? (int) $paths : null, $seed !== null ? (int) $seed : null)], 202);
+    }
+
+    /** Retirement dashboard: people, Social Security, latest projection / Monte Carlo / stress results and the spending baseline. */
+    public function retirement(Request $r): JsonResponse
+    {
+        if (! $this->ctx()->canAny('planning')) {
+            throw ApiError::forbidden();
+        }
+
+        return $this->ok((new RetirementService($this->ctx()))->dashboard($r->query('scenario') ? (string) $r->query('scenario') : null));
+    }
+
+    /** Guided retirement setup (wizard): saves plan, baseline scenario, birth dates and Social Security records, then queues runs. */
+    public function setup(Request $r): JsonResponse
+    {
+        $year = (int) now()->year;
+        $in = $r->validate([
+            'plan_id' => 'nullable|ulid', 'plan_version' => 'nullable|integer', 'scenario_id' => 'nullable|ulid', 'scenario_version' => 'nullable|integer', 'scope_id' => 'nullable|ulid',
+            'participants' => 'required|array|min:1|max:4', 'participants.*' => 'ulid',
+            'people' => 'required|array|max:4', 'people.*.id' => 'required|ulid', 'people.*.birth_date' => 'nullable|date|before:today', 'people.*.edit_version' => 'nullable|integer',
+            'people.*.retire_age' => 'required|integer|between:30,85', 'people.*.death_age' => 'required|integer|between:50,115', 'people.*.ss_claim_age' => 'required|numeric|between:62,70',
+            'people.*.ss_pia' => 'nullable|numeric|between:0,10000', 'people.*.no_social_security' => 'nullable|boolean', 'people.*.salary' => 'nullable|numeric|between:0,100000000',
+            'people.*.pension' => 'nullable|array', 'people.*.pension.annual' => 'nullable|numeric|between:0,10000000', 'people.*.pension.start_age' => 'nullable|integer|between:40,90',
+            'people.*.pension.cola' => 'nullable|numeric|between:0,0.1', 'people.*.pension.survivor_pct' => 'nullable|numeric|between:0,1',
+            'people.*.ss' => 'nullable|array', 'people.*.ss.earnings' => 'nullable|array', 'people.*.ss.earnings.*' => 'numeric|between:0,10000000',
+            'people.*.ss.statement_pia' => 'nullable|numeric|between:0,10000', 'people.*.ss.statement_date' => 'nullable|date', 'people.*.ss.future_earnings' => 'nullable|numeric|between:0,100000000',
+            'people.*.ss.source' => 'nullable|in:ssa_statement,w2,manual', 'people.*.ss.profile_id' => 'nullable|ulid', 'people.*.ss.profile_version' => 'nullable|integer',
+            'assumptions' => 'required|array', 'assumptions.inflation' => 'nullable|numeric|between:0,0.15', 'assumptions.essential_spending' => 'nullable|numeric|between:0,100000000',
+            'assumptions.discretionary_spending' => 'nullable|numeric|between:0,100000000', 'assumptions.healthcare_pre65' => 'nullable|numeric|between:0,1000000',
+            'assumptions.healthcare_65' => 'nullable|numeric|between:0,1000000', 'assumptions.survivor_multiplier' => 'nullable|numeric|between:0.3,1.2',
+            'events' => 'nullable|array|max:100', 'events.*.kind' => 'required|in:windfall,expense,equity_exit,inheritance,property_sale,education,gift,income_loss',
+            'events.*.amount' => 'required|numeric|between:0,1000000000', 'events.*.year' => 'nullable|integer|between:'.$year.','.($year + 80), 'events.*.age' => 'nullable|integer|between:0,115',
+            'events.*.person' => 'nullable|ulid', 'events.*.label' => 'nullable|string|max:120', 'events.*.tax' => 'nullable|in:ordinary,qualified,none',
+            'events.*.repeat_years' => 'nullable|integer|between:1,40', 'events.*.today_dollars' => 'nullable|boolean',
+            'strategy' => 'nullable|array', 'run' => 'nullable|boolean',
+        ]);
+        foreach ($in['people'] as $p) {
+            if ($p['death_age'] <= $p['retire_age']) {
+                throw new ApiError('validation_failed', 'Planning age must be after retirement age.');
             }
         }
-        $kind = match ($r->input('kind', 'deterministic')) { 'montecarlo' => 'montecarlo', 'stress' => 'stress', default => 'deterministic' };
-        $runId = (string) Str::ulid();
-        DB::table('plan_runs')->insert(['id' => $runId, 'workspace_id' => $sc->workspace_id, 'scope_id' => $sc->scope_id, 'scenario_id' => $sc->id, 'kind' => $kind,
-            'status' => 'pending', 'created_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
-        $type = ['deterministic' => 'plan.project', 'montecarlo' => 'plan.montecarlo', 'stress' => 'plan.stress'][$kind];
-        $job = $jobs->enqueue($ctx, $type, array_filter(['scenario_id' => $sc->id, 'run_id' => $runId, 'paths' => $r->input('paths'), 'seed' => $r->input('seed')], fn ($v) => $v !== null),
-            'plan_run', $runId, $sc->scope_id);
-        DB::table('plan_runs')->where('id', $runId)->update(['job_id' => $job->id]);
+        foreach ($in['events'] ?? [] as $e) {
+            if (! isset($e['year']) && ! (isset($e['age'], $e['person']) && in_array($e['person'], $in['participants'], true))) {
+                throw new ApiError('validation_failed', 'Each event needs a year, or an age and a participant.');
+            }
+        }
 
-        return response()->json(['data' => ['run_id' => $runId, 'job' => $job->present()]], 202);
+        return $this->ok((new RetirementService($this->ctx()))->setup($in), 201);
+    }
+
+    /** Social Security estimate for an earnings record (pure calculation; nothing is saved). */
+    public function socialSecurityEstimate(Request $r): JsonResponse
+    {
+        if (! $this->ctx()->canAny('planning')) {
+            throw ApiError::forbidden();
+        }
+        $in = $r->validate(['birth_date' => 'required|date|before:today', 'earnings' => 'nullable|array', 'earnings.*' => 'numeric|between:0,10000000',
+            'future_earnings' => 'nullable|numeric|between:0,100000000', 'retire_year' => 'nullable|integer|between:1950,2150', 'statement_pia' => 'nullable|numeric|between:0,10000']);
+
+        return $this->ok(SocialSecurity::estimate($in['birth_date'], $in['earnings'] ?? [], (float) ($in['future_earnings'] ?? 0), $in['retire_year'] ?? null,
+            isset($in['statement_pia']) ? (float) $in['statement_pia'] : null));
     }
 
     public function show(string $run): JsonResponse

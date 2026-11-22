@@ -366,10 +366,12 @@ class Engine:
         ess_short_track = np.zeros((Pn, len(self.years)))
         max_resid = 0.0
         discretionary_scale = np.ones(Pn)
+        shift = int(mods.get("retire_shift", 0))
+        retire = {pp.id: max(p.start_year, pp.retire_year + shift) if pp.retire_year > p.start_year else pp.retire_year for pp in p.people}
 
         for yi, y in enumerate(self.years):
             infl = I[:, yi]
-            alive = {pp.id: (y - pp.birth_year) < death_age[pp.id] for pp in p.people}
+            alive = {pp.id: (y - pp.birth_year) <= death_age[pp.id] for pp in p.people}
             n_alive = sum(alive.values())
             if n_alive == 0:
                 liquid_track[:, yi:] = liquid_track[:, max(0, yi - 1):max(1, yi)]
@@ -389,35 +391,39 @@ class Engine:
             age62 = np.full(Pn, any(alive[pp.id] and y - pp.birth_year >= 62 for pp in p.people))
             line: dict[str, Any] = {"year": y}
 
-            # ---- earned income, Social Security, pensions
-            ss_own: dict[str, np.ndarray] = {}
-            for pp in p.people:
-                age = y - pp.birth_year
-                claimed = age >= pp.ss_claim_age
-                cola = price  # benefits indexed by inflation from start year
-                factor = ssmod.claim_factor(pp.birth_year, int(round(pp.ss_claim_age * 12)))
-                ss_own[pp.id] = np.where(claimed, pp.ss_pia * 12 * factor * cola, 0.0) if pp.ss_pia else np.zeros(Pn)
+            # ---- earned income, Social Security (indexed by inflation from the start year), pensions
+            pensions = np.zeros(Pn)
             for pp in p.people:
                 age = y - pp.birth_year
                 if not alive[pp.id]:
                     continue
-                if y < pp.retire_year and not (mods.get("income_loss_years") and y in mods["income_loss_years"]):
+                w = 0.0
+                if y < retire[pp.id] and not (mods.get("income_loss_years") and y in mods["income_loss_years"]):
                     w = (pp.salary + pp.bonus) * (1 + pp.salary_growth) ** (y - p.start_year)
                     wages_total += w
                     base = 184500.0 * price
                     payroll += np.minimum(w, base) * 0.062 + w * 0.0145 + np.clip(w - 250000, 0, None) * 0.009
-                benefit = ss_own[pp.id].copy()
-                others = [o for o in p.people if o.id != pp.id]
-                for o in others:
+                claim_m = int(round(pp.ss_claim_age * 12))
+                monthly = pp.ss_pia * ssmod.claim_factor(pp.birth_year, claim_m) if pp.ss_pia and age >= pp.ss_claim_age else 0.0
+                for o in p.people:
+                    if o.id == pp.id:
+                        continue
                     if not alive[o.id]:
-                        # Survivor: the larger of own benefit or deceased's benefit (floor 82.5% of PIA if claimed early).
-                        dec_age_claim = o.ss_claim_age
-                        dec = o.ss_pia * 12 * max(ssmod.claim_factor(o.birth_year, int(round(dec_age_claim * 12))), 0.825) * price
-                        if age >= 60:
-                            benefit = np.maximum(benefit, dec)
+                        # Planning age is the last year alive; death is taken mid-way through the following year of age.
+                        o_death_year = o.birth_year + death_age[o.id] + 1
+                        start_m = max(60 * 12, min(claim_m, ssmod.survivor_fra_months(pp.birth_year)), (o_death_year - pp.birth_year) * 12)
+                        if age * 12 >= start_m:
+                            surv = ssmod.survivor_benefit(o.ss_pia, o.birth_year, int(round(o.ss_claim_age * 12)), death_age[o.id] * 12 + 6, pp.birth_year, start_m)
+                            monthly = max(monthly, surv)
                     elif age >= pp.ss_claim_age and (y - o.birth_year) >= o.ss_claim_age:
-                        top = o.ss_pia * 12 * ssmod.spousal_factor(pp.birth_year, int(round(pp.ss_claim_age * 12))) * price - pp.ss_pia * 12 * price
-                        benefit = benefit + np.clip(top, 0, None)
+                        monthly += ssmod.spousal_excess(pp.ss_pia, o.ss_pia, pp.birth_year, claim_m)
+                benefit = monthly * 12 * price
+                if w and monthly:
+                    withheld = ssmod.earnings_test_withholding(w, age * 12, pp.birth_year, y, (1 + p.inflation) ** max(0, y - 2027))
+                    if withheld > 0:
+                        benefit = np.clip(benefit - withheld, 0, None)
+                        if not any(i["code"] == "earnings_test" for i in self.issues):
+                            self.issues.append({"code": "earnings_test", "year": y, "message": f"{pp.name or pp.id} claims Social Security before full retirement age while still working; benefits above the earnings-test limit are withheld (SSA recredits them at FRA, which the projection ignores)."})
                 ss_total += benefit
                 if pp.pension and age >= pp.pension.start_age:
                     pen = pp.pension.annual * (1 + pp.pension.cola) ** max(0, age - pp.pension.start_age)
@@ -425,6 +431,7 @@ class Engine:
                     nj_income += pen
                     nj_retire += pen
                     cash_flow += pen
+                    pensions += pen
             for pp in p.people:
                 if not alive[pp.id] and pp.pension and pp.pension.survivor_pct and any(alive.values()):
                     age = y - pp.birth_year
@@ -434,15 +441,18 @@ class Engine:
                         nj_income += pen
                         nj_retire += pen
                         cash_flow += pen
+                        pensions += pen
             cash_flow += wages_total + ss_total
             line["wages"] = wages_total
             line["social_security"] = ss_total
+            line["pensions"] = pensions
 
             # ---- contributions while working
             contrib_out = np.zeros(Pn)
             pretax_contrib = np.zeros(Pn)
             for a in p.accounts:
-                owner_working = a.owner is None or any(pp.id == a.owner and alive[pp.id] and y < pp.retire_year for pp in p.people)
+                owner_working = (any(alive[pp.id] and y < retire[pp.id] for pp in p.people) if a.owner is None
+                                 else any(pp.id == a.owner and alive[pp.id] and y < retire[pp.id] for pp in p.people))
                 if a.annual_contribution and owner_working and (a.contribution_end_year is None or y <= a.contribution_end_year):
                     amt = a.annual_contribution * price
                     acc[a.id] += amt + a.employer_match * price
@@ -492,10 +502,14 @@ class Engine:
             line["roth_conversion"] = conv
 
             # ---- streams, properties, events
+            other_income = np.zeros(Pn)
+            windfalls = np.zeros(Pn)
+            labels: list[str] = []
             for s in p.streams:
                 if s.start_year <= y <= s.end_year and (s.owner is None or alive.get(s.owner, True)):
                     amt = s.amount * (1 + s.growth) ** (y - s.start_year)
                     cash_flow += amt
+                    other_income += amt
                     if s.tax == "ordinary":
                         ordinary += amt
                         nj_income += amt
@@ -512,6 +526,7 @@ class Engine:
                     props[h.id] -= loss
                     cash_flow -= np.where(live, loss * 0.5, 0.0)  # half rebuilt from cash
                 cash_flow += np.where(live, h.net_rent * price, 0.0)
+                other_income += np.where(live, h.net_rent * price, 0.0)
                 prop_cost += np.where(live, h.annual_cost * price, 0.0)
                 if h.net_rent:
                     ordinary += np.where(live, h.net_rent * price * 0.5, 0.0)
@@ -527,17 +542,21 @@ class Engine:
                     qualified += gain
                     nj_income += gain
                     cash_flow += gross - mort
+                    windfalls += gross - mort
                     sold[h.id] = np.ones(Pn, dtype=bool)
+                    labels.append(f"Sell {h.name or 'property'}")
             ev_expense = np.zeros(Pn)
             for e in p.events:
                 if e.year != y and not (e.kind == "equity_exit" and mods.get("exit_delay") and e.year + mods["exit_delay"] == y):
                     continue
                 if e.kind == "equity_exit" and (mods.get("no_exit") or (mods.get("exit_delay") and e.year == y)):
                     continue
+                labels.append(e.label or e.kind.replace("_", " ").capitalize())
                 if e.kind in ("expense", "education", "gift"):
                     ev_expense += e.amount
                 else:
                     cash_flow += e.amount
+                    windfalls += e.amount
                     if e.tax == "ordinary":
                         ordinary += e.amount
                         nj_income += e.amount
@@ -557,12 +576,15 @@ class Engine:
                 if y >= ph.from_year:
                     mult = ph.multiplier
             surv = p.expenses.survivor_multiplier if (n_alive < len(p.people) and len(p.people) > 1) else 1.0
-            essential = p.expenses.essential * price * mult * surv
-            discretionary = p.expenses.discretionary * price * mult * surv * discretionary_scale
+            spend_scale = mods.get("spend_scale", 1.0)
+            essential = p.expenses.essential * price * mult * surv * spend_scale
+            discretionary = p.expenses.discretionary * price * mult * surv * discretionary_scale * spend_scale
             hc = np.zeros(Pn)
             for pp in p.people:
                 if alive[pp.id]:
-                    hc += np.where(y - pp.birth_year >= 65, p.expenses.healthcare_65, p.expenses.healthcare_pre65) * hc_index
+                    # Before 65 the household buys its own coverage only once retired; while working, premiums come out of pay.
+                    pre = p.expenses.healthcare_pre65 if y >= retire[pp.id] else 0.0
+                    hc += np.where(y - pp.birth_year >= 65, p.expenses.healthcare_65, pre) * hc_index
             debt_service = np.zeros(Pn)
             deductible_int = np.zeros(Pn)
             for d in p.liabilities:
@@ -570,13 +592,17 @@ class Engine:
                 interest = bal * d.rate
                 pay = np.minimum(d.payment + d.extra_payment, bal + interest)
                 debts[d.id] = np.clip(bal + interest - pay, 0, None)
+                if detail and bal[0] > 0.5 >= debts[d.id][0]:
+                    labels.append(f"{d.name or 'Debt'} paid off")
                 debt_service += pay
                 if d.interest_deductible:
                     deductible_int += interest
             outflow = essential + discretionary + hc + debt_service + prop_cost + ev_expense + payroll
             cash_flow -= outflow
             line.update({"essential_spending": essential, "discretionary_spending": discretionary, "healthcare": hc,
-                         "debt_service": debt_service, "payroll_tax": payroll})
+                         "debt_service": debt_service, "payroll_tax": payroll, "property_costs": prop_cost, "event_expenses": ev_expense,
+                         "other_income": other_income, "windfalls": windfalls,
+                         "spending_total": essential + discretionary + hc + debt_service + prop_cost + ev_expense})
 
             # ---- returns on invested balances
             gains = {}
@@ -662,7 +688,11 @@ class Engine:
             ess_short_track[:, yi] = ess_short
             if detail:
                 pretax_bal = sum((acc[a.id] for a in p.accounts if a.bucket == "pretax"), np.zeros(Pn))
+                invested_open = sum((snapshot[a.id] for a in p.accounts if a.bucket in ("taxable", "pretax", "roth", "hsa", "cash")), np.zeros(Pn))
                 line.update({
+                    "events": labels,
+                    "retired": {pp.id: y >= retire[pp.id] for pp in p.people},
+                    "withdrawal_rate": np.where(invested_open > 0, total_withdrawn / np.maximum(invested_open, 1), 0.0),
                     "ages": {pp.id: (y - pp.birth_year) if alive[pp.id] else None for pp in p.people},
                     "alive": {pp.id: alive[pp.id] for pp in p.people},
                     "opening_assets": opening_total,
@@ -710,16 +740,109 @@ def run_deterministic(inp: dict[str, Any]) -> dict[str, Any]:
     first_short = next((r["year"] for r in years if r["shortfall"] > 0.5), None)
     sens = sensitivity(eng)
     last = years[-1] if years else {}
+    summary = {
+        "ending_net_worth": last.get("net_worth"), "ending_liquid": last.get("ending_liquid"),
+        "ending_net_worth_real": round(last.get("net_worth", 0) / last.get("deflator", 1), 2) if last else None,
+        "first_shortfall_year": first_short, "total_shortfall": round(sum(r["shortfall"] for r in years), 2),
+        "total_taxes": round(sum(r["total_tax"] for r in years), 2), "legacy_after_tax": last.get("legacy_after_tax"),
+        "legacy_after_tax_real": round(last.get("legacy_after_tax", 0) / last.get("deflator", 1), 2) if last else None,
+        "sensitivity": sens,
+    }
+    summary.update(retirement_analytics(eng, years, first_short))
     return {
         "kind": "deterministic", "engine_version": ENGINE_VERSION, "input_hash": input_hash(inp),
-        "summary": {
-            "ending_net_worth": last.get("net_worth"), "ending_liquid": last.get("ending_liquid"),
-            "ending_net_worth_real": round(last.get("net_worth", 0) / last.get("deflator", 1), 2) if last else None,
-            "first_shortfall_year": first_short, "total_shortfall": round(sum(r["shortfall"] for r in years), 2),
-            "total_taxes": round(sum(r["total_tax"] for r in years), 2), "legacy_after_tax": last.get("legacy_after_tax"),
-            "sensitivity": sens,
-        },
-        "years": years, "issues": eng.issues,
+        "summary": summary, "years": years, "issues": eng.issues,
+    }
+
+
+def retirement_analytics(eng: Engine, years: list[dict[str, Any]], first_short: Optional[int]) -> dict[str, Any]:
+    """Answers the retirement questions: when, how long the money lasts, what it supports, and what happens when."""
+    p = eng.p
+    R, I = eng.deterministic_returns()
+    names = {pp.id: pp.name or pp.id for pp in p.people}
+
+    def outcome(mods: dict[str, Any]) -> tuple[Optional[int], float, float]:
+        sim = eng.simulate(R, I, detail=False, mods=mods)
+        short = sim["short"][0]
+        first = next((eng.years[i] for i, v in enumerate(short) if v > 0.5), None)
+        return first, float(sim["nw"][0, -1]), float(sim["liquid"][0, -1])
+
+    defl_end = (1 + p.inflation) ** (len(eng.years) - 1)
+    working = [pp for pp in p.people if pp.retire_year > p.start_year]
+    options = []
+    for k in range(-5, 6):
+        if not working or any(pp.retire_year + k <= p.start_year for pp in working):
+            continue
+        first, nw, liq = outcome({"retire_shift": k})
+        options.append({"shift": k, "retire_ages": {pp.id: pp.retire_year + k - pp.birth_year for pp in working},
+                        "retire_years": {pp.id: pp.retire_year + k for pp in working}, "first_shortfall_year": first,
+                        "ending_net_worth_real": round(nw / defl_end, 2), "ending_liquid_real": round(liq / defl_end, 2)})
+    earliest = next((o for o in options if o["first_shortfall_year"] is None), None)
+
+    base_spend = p.expenses.essential + p.expenses.discretionary
+    sustainable: Optional[float] = None
+    capped = False
+    if base_spend > 0:
+        if outcome({"spend_scale": 0.0})[0] is not None:
+            sustainable = 0.0
+        else:
+            lo, hi = 0.0, 1.0
+            while outcome({"spend_scale": hi})[0] is None:
+                lo, hi = hi, hi * 2
+                if hi > 16:
+                    capped = True
+                    break
+            if not capped:
+                for _ in range(20):
+                    mid = (lo + hi) / 2
+                    if outcome({"spend_scale": mid})[0] is None:
+                        lo = mid
+                    else:
+                        hi = mid
+            sustainable = round(lo * base_spend, -2)
+
+    by_year = {r["year"]: r for r in years}
+    ms: list[dict[str, Any]] = []
+
+    def add(year: int, kind: str, label: str, person: Optional[str] = None) -> None:
+        if p.start_year <= year <= p.end_year:
+            ms.append({"year": year, "kind": kind, "label": label, "person": person})
+    for pp in p.people:
+        n = names[pp.id]
+        if pp.retire_year > p.start_year:
+            add(pp.retire_year, "retire", f"{n} retires at {pp.retire_year - pp.birth_year}", pp.id)
+        if pp.ss_pia:
+            age = pp.ss_claim_age
+            add(pp.birth_year + int(np.ceil(age)), "social_security", f"{n} starts Social Security at {age:g}", pp.id)
+        add(pp.birth_year + 65, "medicare", f"{n} turns 65: Medicare", pp.id)
+        add(pp.birth_year + ssmod.rmd_start_age(pp.birth_year), "rmd", f"{n}'s required minimum distributions begin", pp.id)
+        add(pp.birth_year + pp.death_age, "end_of_plan", f"{n}: planning age {pp.death_age}", pp.id)
+    for r in years:
+        for label in r.get("events", []):
+            add(r["year"], "event", label)
+    if first_short:
+        add(first_short, "shortfall", "Savings run out: spending can no longer be covered")
+    ms.sort(key=lambda m: (m["year"], m["kind"]))
+
+    retire_all = max((pp.retire_year for pp in p.people), default=p.start_year)
+    ry = by_year.get(max(retire_all, p.start_year))
+    deflate = (lambda r, k: round(r[k] / r["deflator"], 2)) if ry else None
+    retirement = None
+    if ry:
+        income = ry["wages"] + ry["social_security"] + ry["pensions"] + ry["other_income"]
+        retirement = {
+            "year": ry["year"], "spending_real": deflate(ry, "spending_total"), "tax_real": deflate(ry, "total_tax"),
+            "guaranteed_income_real": round(income / ry["deflator"], 2),
+            "portfolio_draw_real": round(max(0.0, ry["spending_total"] + ry["total_tax"] - income) / ry["deflator"], 2),
+            "withdrawal_rate": ry.get("withdrawal_rate"),
+        }
+    lasts = (first_short - 1) if first_short else p.end_year
+    return {
+        "retirement_options": options, "earliest_retirement": earliest,
+        "sustainable_spending_real": sustainable, "sustainable_spending_capped": capped, "planned_spending_real": round(base_spend, 2),
+        "milestones": ms, "retirement_year": retire_all, "at_retirement": retirement,
+        "money_lasts_through": lasts, "money_lasts_ages": {pp.id: lasts - pp.birth_year for pp in p.people},
+        "funded_through_end_of_life": first_short is None,
     }
 
 

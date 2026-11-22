@@ -701,6 +701,14 @@ final class Registry
                 'list' => ['scenario_id', 'kind', 'status', 'paths', 'created_at'],
                 'heavy' => ['years', 'input_manifest'],
             ],
+            'ss_profiles' => [
+                'domain' => 'planning', 'label' => 'Social Security records', 'title' => 'person_id', 'parent' => 'person_id',
+                'fields' => [
+                    'person_id' => 'ref:persons!', 'earnings' => 'j', 'statement_date' => 'd', 'statement_pia' => 'm', 'future_earnings' => 'm',
+                    'source' => 'e:ssa_statement|w2|manual', 'notes' => 't',
+                ],
+                'list' => ['person_id', 'source', 'statement_date', 'statement_pia'],
+            ],
 
             // ---------------- Vault & workflow ----------------
             'documents' => [

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Money, Notice, PageHeader, Query } from '../components/ui';
@@ -19,7 +19,7 @@ export default function Planning() {
   const cmp = useWsQuery<Compare>(['plan-compare', ...pick], 'planning/compare', { query: { scenarios: pick }, enabled: pick.length >= 2 });
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Planning" title="Retirement & goals" description="Annual cash-flow projections with taxes, Monte Carlo ranges and stress tests. Every result is conditional on the scenario's stated assumptions." />
+      <PageHeader eyebrow="Planning · Retirement" title="Scenarios & goals" description={<>Branch the plan to compare alternatives, run Monte Carlo and stress tests, and track family goals. <Link className="link" to={path('planning')}>Back to the retirement overview</Link>.</>} />
       <ResourceSection type="plans" description="A plan covers one or more people over a horizon. Combined plans need each participant's consent." />
       <ResourceSection type="plan_scenarios" onOpen={(r) => nav(path(`planning/scenarios/${r.id}`))} description="Branch a scenario to change one thing at a time; comparisons list exactly which assumptions differ." />
       <Card title="Compare scenarios">

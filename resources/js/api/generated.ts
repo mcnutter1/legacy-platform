@@ -1682,6 +1682,24 @@ export interface PlanRuns {
   job_id?: string | null;
 }
 
+export interface SsProfiles {
+  id: Ulid;
+  type: 'ss_profiles';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  person_id: Ulid;
+  earnings?: unknown | null;
+  statement_date?: ISODate | null;
+  statement_pia?: Decimal | null;
+  future_earnings?: Decimal | null;
+  source?: 'ssa_statement' | 'w2' | 'manual' | null;
+  notes?: string | null;
+}
+
 export interface Documents {
   id: Ulid;
   type: 'documents';
@@ -1851,6 +1869,7 @@ export interface ResourceTypes {
   plans: Plans;
   plan_scenarios: PlanScenarios;
   plan_runs: PlanRuns;
+  ss_profiles: SsProfiles;
   documents: Documents;
   document_extractions: DocumentExtractions;
   review_items: ReviewItems;

@@ -33,6 +33,8 @@ automated test yet · **P** = partial / gated as unsupported · **—** = not st
 | 3 Retirement & debt | Deterministic projection, conservation check, sensitivity | V | `runners/tests/test_planning.py`, `ComputeJobsTest` |
 | 3 | Monte Carlo reproducibility (seeded PCG64) | V | `test_planning.py`, `ComputeJobsTest` (seed persisted) |
 | 3 | Stress scenarios | V | `test_planning.py` |
+| 3 | Social Security PIA from earnings (AWI indexing, bend points, COLAs, credits), claiming, spousal, survivor, earnings test | V | `RetirementPlanningTest`, `test_planning.py` |
+| 3 | Retirement overview: guided setup, projection through end of life, milestones, retire-age options, sustainable spending, burn rate, today's-dollar view | V (engine/API) / I (UI) | `RetirementPlanningTest`, `test_planning.py` |
 | 3 | Debt amortization (actual dates, rounding), payoff strategies, refi | V | `runners/tests/test_engines.py` |
 | 4 Legal, estate, insurance | Estate distribution: title/beneficiary first, trusts, federal + NJ inheritance, liquidity, first-death fixtures | V | `runners/tests/test_engines.py` (estate) |
 | 4 | Insurance gaps/overlaps/umbrella underlying, loss scenario, quote compare | I | `InsuranceService` |

@@ -202,6 +202,9 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/planning/compare', [PlanningController::class, 'compare']);
         Route::get('/planning/runs/{run}', [PlanningController::class, 'show']);
         Route::get('/planning/spending-baseline', [PlanningController::class, 'spendingBaseline']);
+        Route::get('/planning/retirement', [PlanningController::class, 'retirement']);
+        Route::post('/planning/retirement/setup', [PlanningController::class, 'setup']);
+        Route::post('/planning/social-security/estimate', [PlanningController::class, 'socialSecurityEstimate']);
         Route::get('/debts/interest', [PlanningController::class, 'debtInterest']);
         Route::get('/debts/{liability}', [PlanningController::class, 'debtDetail'])->where('liability', $ulid);
         Route::post('/debts/compare', [PlanningController::class, 'debtCompare']);

@@ -60,7 +60,7 @@ def test_claim_factors():
 def test_survivor_takes_larger_benefit():
     data = copy.deepcopy(BASE)
     data["people"] = [
-        {"id": "a", "birth_year": 1956, "retire_year": 2020, "death_age": 71, "ss_pia": 3000, "ss_claim_age": 67},
+        {"id": "a", "birth_year": 1956, "retire_year": 2020, "death_age": 70, "ss_pia": 3000, "ss_claim_age": 67},
         {"id": "b", "birth_year": 1956, "retire_year": 2020, "death_age": 100, "ss_pia": 1000, "ss_claim_age": 67},
     ]
     res = run_deterministic(data)
@@ -100,3 +100,61 @@ def test_plan_comparison_differs_only_by_explicit_change():
     ra, rb = run_deterministic(a), run_deterministic(b)
     assert ra["input_hash"] != rb["input_hash"]
     assert round(ra["years"][0]["ending_cash"] - rb["years"][0]["ending_cash"]) == 2000
+
+
+def test_spousal_and_survivor_rules():
+    # Spousal excess: 50% of 2,000 minus own 600 = 400, reduced 30% at 62 with FRA 67 (36 x 25/36% + 24 x 5/12%).
+    assert abs(ss.spousal_excess(600, 2000, 1962, 62 * 12) - 400 * 0.65) < 1e-9
+    assert ss.spousal_excess(1200, 2000, 1962, 67 * 12) == 0
+    # Survivor at 60 gets 71.5%; at survivor FRA 100%.
+    assert abs(ss.survivor_factor(1962, 60 * 12) - 0.715) < 1e-9
+    assert ss.survivor_factor(1962, 67 * 12) == 1.0
+    # Deceased claimed at 62 (70%): survivor at FRA receives the larger of that and 82.5% of PIA.
+    assert abs(ss.survivor_benefit(2000, 1960, 62 * 12, 75 * 12, 1962, 67 * 12) - 1650) < 1e-9
+    # Deceased delayed to 70 (124%): survivor at FRA inherits the delayed credits.
+    assert abs(ss.survivor_benefit(2000, 1960, 70 * 12, 80 * 12, 1962, 67 * 12) - 2480) < 1e-9
+    # Died at 64 before claiming: survivor amount is the PIA.
+    assert ss.survivor_benefit(2000, 1960, 67 * 12, 64 * 12, 1962, 67 * 12) == 2000
+
+
+def test_earnings_test_withholds_before_fra():
+    # Born 1964 (FRA 67 in 2031), age 63 in 2027 earning 45,560: (45,560 - 25,560) / 2 = 10,000 withheld.
+    assert ss.earnings_test_withholding(45560, 63 * 12, 1964, 2027, 1.0) == 10000
+    assert ss.earnings_test_withholding(97920, 67 * 12, 1964, 2031, 1.0) == 10000
+    assert ss.earnings_test_withholding(500000, 68 * 12, 1964, 2032, 1.0) == 0
+    data = copy.deepcopy(BASE)
+    data["people"] = [{"id": "a", "birth_year": 1964, "retire_year": 2029, "death_age": 90, "salary": 45560, "salary_growth": 0.0,
+                       "ss_pia": 2000, "ss_claim_age": 62}]
+    res = run_deterministic(data)
+    y = {r["year"]: r for r in res["years"]}
+    assert y[2027]["social_security"] == round(2000 * 12 * 0.7 - 10000, 2)
+    assert y[2029]["social_security"] == round(2000 * 12 * 0.7, 2)
+    assert any(i["code"] == "earnings_test" for i in res["issues"])
+
+
+def test_retirement_analytics_answers_when_and_how_much():
+    data = copy.deepcopy(BASE)
+    data.update({"start_year": 2026, "end_year": 2070})
+    data["people"] = [{"id": "a", "name": "Example", "birth_year": 1980, "retire_year": 2040, "death_age": 90, "salary": 100000, "salary_growth": 0.0,
+                       "ss_pia": 2500, "ss_claim_age": 67}]
+    data["accounts"] = [{"id": "cash", "bucket": "cash", "balance": 600000, "allocation": {"cash": 1.0}}]
+    data["expenses"] = {"essential": 60000}
+    data["events"] = [{"year": 2045, "kind": "inheritance", "amount": 100000, "label": "Example inheritance"}]
+    s = run_deterministic(data)["summary"]
+    kinds = {m["kind"] for m in s["milestones"]}
+    assert {"retire", "social_security", "medicare", "rmd", "end_of_plan", "event"} <= kinds
+    assert any(m["label"] == "Example inheritance" and m["year"] == 2045 for m in s["milestones"])
+    opts = {o["shift"]: o for o in s["retirement_options"]}
+    assert set(opts) == set(range(-5, 6))
+    # Working longer never runs out sooner.
+    assert (opts[5]["first_shortfall_year"] or 9999) >= (opts[-5]["first_shortfall_year"] or 9999)
+    sus = s["sustainable_spending_real"]
+    assert sus is not None and sus > 0
+    # Spending at the sustainable level lasts to the end; 10% more does not.
+    ok = copy.deepcopy(data)
+    ok["expenses"]["essential"] = sus * 0.999
+    assert run_deterministic(ok)["summary"]["first_shortfall_year"] is None
+    over = copy.deepcopy(data)
+    over["expenses"]["essential"] = sus * 1.1
+    assert run_deterministic(over)["summary"]["first_shortfall_year"] is not None
+    assert s["at_retirement"]["year"] == 2040

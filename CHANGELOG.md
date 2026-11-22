@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — retirement planning
+
+### Implemented
+- Planning › Retirement overview: when you retire, chance of success, how long money lasts, retirement spending and
+  what the plan supports, estate at end of plan; savings chart with Monte Carlo range and income-source chart
+  through the end of life, in today's or future dollars; life-event timeline; burn rate; retire-earlier/later table;
+  per-person Social Security with claiming-age comparison; year-by-year table; stress tests.
+- Six-step setup wizard (people, Social Security, spending, income & windfalls, savings & investing, review) that
+  saves the plan and baseline scenario and runs the projection and Monte Carlo.
+- Social Security benefit calculated from the SSA earnings record (paste from ssa.gov or W-2s on file), or from a
+  statement PIA; stored per person (`ss_profiles`).
+- Engine: spousal top-up corrected to (50% of worker PIA − own PIA) with its own reduction; survivor reduction and
+  RIB-LIM; earnings test; planning age inclusive; pre-65 healthcare only after retirement; age-dated and repeating
+  events in today's dollars; 401(k) contributions default from payroll; salary from payroll when no base salary.
+- Spending baseline includes synced transactions awaiting import review and excludes mortgage/loan payments.
+
+### Verified
+- PIA hand calculation (average earner born 1965 → $2,718.30), claim/spousal/survivor factors, earnings-test
+  withholding, sustainable-spending bisection. Not reconciled to an SSA statement.
+
 ## Unreleased — rental depreciation
 
 ### Implemented

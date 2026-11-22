@@ -142,7 +142,8 @@ class PlanningController extends ApiController
             throw ApiError::notFound();
         }
         $year = (int) now()->format('Y');
-        $s = \App\Services\DebtSchedule::build($l, '0', ($year - 10).'-01-01');
+        $from = $l->origination_on ? ($year - 10).'-01-01' : null;
+        $s = \App\Services\DebtSchedule::build($l, '0', $from);
         $extra = Dec::norm((string) ($d['extra_monthly'] ?? '0'));
         $props = $ctx->canAny('real_estate') && $l->collateral_type === 'property'
             ? $ctx->constrain(DB::table('properties'), 'real_estate', 'read')->where('id', $l->collateral_id)->first(['id', 'name', 'kind']) : null;
@@ -166,7 +167,7 @@ class PlanningController extends ApiController
         $base = $summary($s);
         $with = null;
         if (Dec::cmp($extra, '0') > 0 && $s['amortizing']) {
-            $with = $summary(\App\Services\DebtSchedule::build($l, $extra, ($year - 10).'-01-01')) + ['extra_monthly' => Dec::round($extra, 2)];
+            $with = $summary(\App\Services\DebtSchedule::build($l, $extra, $from)) + ['extra_monthly' => Dec::round($extra, 2)];
             $with['interest_saved'] = Dec::round(Dec::sub($base['interest'], $with['interest']), 2);
             $with['months_saved'] = $base['months'] - $with['months'];
         }

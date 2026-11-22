@@ -59,6 +59,10 @@ final class InsuranceService
                 if (! $cov->where('subject_type', 'asset')->where('subject_id', $a->id)->count()) {
                     $flags[] = ['severity' => 'normal', 'code' => 'unscheduled_asset', 'subject_id' => $a->id, 'message' => "{$a->name} is not scheduled on any policy."];
                 }
+                // Vehicles, boats and trailers are insured at stated/actual cash value; appraisals matter for scheduled valuables.
+                if (! in_array($a->kind, ['jewelry', 'art', 'collectible', 'wine', 'aircraft'], true)) {
+                    continue;
+                }
                 $val = DB::table('valuations')->where('subject_type', 'asset')->where('subject_id', $a->id)->whereIn('purpose', ['insurance', 'replacement'])->where('status', 'accepted')->max('as_of');
                 if (! $val || $val < now()->subYears(3)->toDateString()) {
                     $flags[] = ['severity' => 'normal', 'code' => 'stale_appraisal', 'subject_id' => $a->id, 'message' => "{$a->name} has no replacement appraisal in the last three years."];

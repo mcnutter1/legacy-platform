@@ -189,6 +189,9 @@ export default function EarningsOverview() {
           const reductions = Math.max(0, n(r.combined.total_income) - n(fed.taxable_income));
           const adjustments = Math.max(0, n(r.combined.total_income) - pretax - n(fed.agi));
           const credits = n(fed.credits) + n(fed.refundable_credits);
+          const items = r.income.flatMap((g) => g.items);
+          const losses = items.reduce((s, i) => s + Math.min(0, n(i.amount)), 0);
+          const gross = n(r.combined.total_income) - losses;
           const steps = [{ label: 'Total income', value: n(r.combined.total_income), total: true },
             ...(pretax > 0 ? [{ label: 'Pre-tax 401(k) & benefits', value: -pretax }] : []), { label: 'Federal income tax', value: -n(fed.total_tax) },
             ...(nj ? [{ label: 'NJ income tax', value: -n(nj.total_tax) }] : []), { label: 'Social Security & Medicare', value: -n(r.combined.fica) },
@@ -205,8 +208,8 @@ export default function EarningsOverview() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-                <Stat label="Total income" value={money(r.combined.total_income)}
-                  hint={`Wages, business, rentals and investments${d.year >= thisYear ? ' · projected for the full year' : ''}`} />
+                <Stat label="Total income" value={money(gross)}
+                  hint={<>Less business &amp; rental losses: <strong>{money(r.combined.total_income)}</strong>{losses < 0 && <> ({money(losses)} in losses)</>}{d.year >= thisYear ? ' · projected for the full year' : ''}</>} />
                 <Stat label="Deductions & credits" value={money(reductions)}
                   hint={<>{pretax > 0 && <>Pre-tax payroll (401(k), health, HSA) {money(pretax)} · </>}{adjustments > 0 && <>Adjustments {money(adjustments)} · </>}{humanize(fed.deduction_type)} deduction {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
                     {credits > 0 && <> · plus {money(credits)} in credits off the tax</>}</>} />

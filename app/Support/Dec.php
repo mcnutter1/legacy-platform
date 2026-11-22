@@ -24,6 +24,10 @@ final class Dec
         if (preg_match('/^\((.*)\)$/', $v, $m)) {
             $v = '-'.$m[1];
         }
+        // JSON floats stringify in exponent form ("-8.93E-5").
+        if (preg_match('/^[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+$/', $v)) {
+            $v = rtrim(rtrim(number_format((float) $v, $scale + 6, '.', ''), '0'), '.') ?: '0';
+        }
         if (! preg_match('/^[+-]?\d*(\.\d+)?$/', $v) || $v === '' || $v === '-' || $v === '+') {
             throw new InvalidArgumentException("Invalid decimal: {$v}");
         }

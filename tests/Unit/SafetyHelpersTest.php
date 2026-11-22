@@ -36,5 +36,6 @@ class SafetyHelpersTest extends TestCase
     {
         $this->assertSame('0.3000', Dec::add('0.1', '0.2'));
         $this->assertSame('-5.0000', Dec::norm('-5'));
+        $this->assertSame(['-0.00008930', '12500.0000'], [Dec::norm('-8.93E-5', 8), Dec::norm('1.25e4')]);
     }
 }

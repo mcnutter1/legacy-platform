@@ -56,6 +56,7 @@ const router = createBrowserRouter([
       { path: 'integrations', element: page(() => import('./pages/Integrations')) },
       { path: 'imports/:batch', element: page(() => import('./pages/ImportBatch')) },
       { path: 'year-close', element: page(() => import('./pages/YearClose')) },
+      { path: 'earnings', element: page(() => import('./pages/EarningsOverview')) },
       { path: 'payroll', element: page(() => import('./pages/Payroll')) },
       { path: 'business-income', element: page(() => import('./pages/BusinessIncome')) },
       { path: 'schedules', element: page(() => import('./pages/Schedules')) },

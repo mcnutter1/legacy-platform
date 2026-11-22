@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Earnings overview
+
+### Implemented
+- Earnings › Overview (`GET /earnings/overview`): income by source from the latest tax run with drill-down, income →
+  taxes → after-tax waterfall, paid-to-date vs year-end vs tax for federal and NJ, estimated payments, monthly actuals
+  with a payroll-only projection to year end, year-over-year AGI and tax, and the run's missing inputs and assumptions.
+  Flags the forecast as out of date when paychecks, books or tax forms change after it ran. Every chart has a table.
+
 ## Unreleased — tax forecast inputs
 
 ### Implemented

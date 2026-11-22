@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — vehicle registration deductions
+
+### Implemented
+- New deduction type "Vehicle registration" (Schedule A line 5c, personal property tax, within the SALT cap),
+  matched by default to categories like "Car Registration"; its included total feeds the forecast's
+  personal property tax unless a tax input is entered.
+
+### Not verified
+- Only the value-based part of a fee is deductible; NJ fees are not value-based, so items need review.
+
 ## Unreleased — insurance ↔ property/asset linking
 
 ### Implemented

@@ -29,6 +29,8 @@ final class Deductions
             'note' => 'NJ deduction up to $10,000 per taxpayer when NJ gross income is $200,000 or less.'],
         'property_tax' => ['label' => 'Property tax payments', 'form' => 'Schedule A, line 5b', 'feeds' => null,
             'note' => 'Property taxes are taken from each property; shown here to reconcile.'],
+        'vehicle_registration' => ['label' => 'Vehicle registration', 'form' => 'Schedule A, line 5c', 'feeds' => 'itemized.personal_property_tax',
+            'note' => 'Only the part of a registration fee based on the vehicle’s value is deductible (personal property tax, within the $10,000 SALT cap). New Jersey fees are set by weight and age, not value — set the amount that counts to the value-based portion shown on the renewal, or exclude it.'],
         'taxes_paid' => ['label' => 'Income tax payments', 'form' => 'Schedule A, line 5a', 'feeds' => null,
             'note' => 'Record estimated payments under the tax unit so they count as payments.'],
         'business' => ['label' => 'Business expenses', 'form' => 'Schedule C', 'feeds' => null,
@@ -43,6 +45,7 @@ final class Deductions
         'education' => '/\b(tuition|education)\b/i',
         'nj_529' => '/\b529\b/',
         'property_tax' => '/\bproperty tax/i',
+        'vehicle_registration' => '/\b((car|auto|vehicle|boat) registration|registration fees?|dmv|motor vehicle (fees?|commission))\b/i',
         'taxes_paid' => '/^(taxes|income tax(es)?|federal tax(es)?|state tax(es)?)$/i',
     ];
 

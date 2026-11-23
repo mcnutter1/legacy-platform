@@ -72,7 +72,9 @@ class WealthController extends ApiController
 
     public function netWorthHistory(Request $r, NetWorthService $svc): JsonResponse
     {
-        return $this->ok($svc->history($this->ctx(), max(3, min(60, (int) ($r->query('months') ?: 24))), $this->owners($r)));
+        $days = $r->query('days') !== null ? max(7, min(90, (int) $r->query('days'))) : null;
+
+        return $this->ok($svc->history($this->ctx(), max(3, min(60, (int) ($r->query('months') ?: 24))), $this->owners($r), $days, max(1, min(7, (int) ($r->query('step') ?: 3)))));
     }
 
     /** Index futures before the U.S. open (only while futures trade and the cash market is closed). */

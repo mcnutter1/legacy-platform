@@ -17,7 +17,6 @@ final class MarketFutures
         'ES' => ['symbol' => 'ES=F', 'index' => 'S&P 500'],
         'NQ' => ['symbol' => 'NQ=F', 'index' => 'Nasdaq-100'],
         'YM' => ['symbol' => 'YM=F', 'index' => 'Dow Jones'],
-        'RTY' => ['symbol' => 'RTY=F', 'index' => 'Russell 2000'],
     ];
 
     /** Quotes older than this (e.g. during a halt) don't count as live trading. */
@@ -55,6 +54,8 @@ final class MarketFutures
             default => $min < 17 * 60 || $min >= 18 * 60,
         };
         $cash = $dow >= 1 && $dow <= 5 && $min >= 9 * 60 + 30 && $min < 16 * 60;
+        // The pre-open view starts with the evening futures session; the 4-6 pm hours after the close belong to the day just ended.
+        $evening = $dow === 0 || $min >= 18 * 60 || $min < 9 * 60 + 30;
         $open = $et->copy()->setTime(9, 30);
         if ($min >= 9 * 60 + 30 || $dow === 6 || $dow === 0) {
             $open->addDay();
@@ -63,7 +64,7 @@ final class MarketFutures
             $open->addDay();
         }
 
-        return ['futures_open' => $futures, 'cash_open' => $cash, 'window' => $futures && ! $cash, 'next_cash_open' => $open->toAtomString(), 'now_et' => $et->toAtomString()];
+        return ['futures_open' => $futures, 'cash_open' => $cash, 'window' => $futures && ! $cash && $evening, 'next_cash_open' => $open->toAtomString(), 'now_et' => $et->toAtomString()];
     }
 
     private function fetch(): array

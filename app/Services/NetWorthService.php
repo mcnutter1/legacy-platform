@@ -188,14 +188,21 @@ final class NetWorthService
      *
      * @return list<array{date: string, net_worth: string, assets: string, liabilities: string, categories: array<string, string>}>
      */
-    public function history(AccessContext $ctx, int $months = 24, ?array $personIds = null): array
+    public function history(AccessContext $ctx, int $months = 24, ?array $personIds = null, ?int $days = null, int $step = 3): array
     {
         $first = $ctx->constrain(DB::table('balance_snapshots'), 'ledger', 'read')->whereNull('archived_at')->min('as_of');
         if (! $first) {
             return [];
         }
         $dates = [];
-        for ($i = $months; $i >= 1; $i--) {
+        // Recent window: a point every $step days back to $days ago (e.g. the last 30 days).
+        for ($i = $days ?? 0; $days !== null && $i >= 1; $i -= $step) {
+            $d = now()->subDays($i)->toDateString();
+            if ($d >= $first) {
+                $dates[] = $d;
+            }
+        }
+        for ($i = $days === null ? $months : 0; $i >= 1; $i--) {
             $d = now()->startOfMonth()->subMonths($i - 1)->subDay()->toDateString();
             if ($d >= $first) {
                 $dates[] = $d;

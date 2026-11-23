@@ -4,13 +4,12 @@ import { Money } from './ui';
 import { Sparkline } from './charts';
 import { money, pct } from '../lib/format';
 
-export interface FuturesQuote { code: 'ES' | 'NQ' | 'YM' | 'RTY'; index: string; contract: string; price: number | null; previous_close: number | null; change: number | null; change_pct: number | null; time: number | null; spark: number[] }
+export interface FuturesQuote { code: 'ES' | 'NQ' | 'YM'; index: string; contract: string; price: number | null; previous_close: number | null; change: number | null; change_pct: number | null; time: number | null; spark: number[] }
 interface Futures { enabled: boolean; active: boolean; session: { futures_open: boolean; cash_open: boolean; window: boolean; next_cash_open: string }; quotes: FuturesQuote[]; as_of: string | null; source?: string }
 export interface ImpactPosition { symbol: string | null; sector: string | null; asset_class: string; value: string; account: string }
 
 // Funds whose overnight move follows a specific index future, or none at all (bonds, cash-like).
 const NASDAQ = new Set(['QQQ', 'QQQM', 'TQQQ', 'ONEQ', 'VGT', 'XLK', 'FTEC', 'IYW', 'SMH', 'SOXX', 'XLC', 'VOX']);
-const SMALL = new Set(['IWM', 'VTWO', 'IJR', 'VB', 'SCHA', 'AVUV', 'VBR', 'IWN', 'IWO', 'SLYV']);
 const DOW = new Set(['DIA']);
 const NONE = new Set(['BND', 'AGG', 'TLT', 'IEF', 'SHY', 'SGOV', 'BIL', 'VGIT', 'VGSH', 'BSV', 'SCHZ', 'VTIP', 'TIP', 'MUB', 'LQD', 'HYG', 'JNK', 'BNDX', 'IGSB', 'USFR',
   'TFLO', 'SHV', 'GOVT', 'VCSH', 'VCIT', 'SCHO', 'SCHR', 'SPAXX', 'FDRXX', 'SWVXX', 'VMFXX', 'CASH', 'GLD', 'IAU']);
@@ -23,7 +22,6 @@ export function driverOf(p: ImpactPosition): FuturesQuote['code'] | null {
   const s = (p.symbol ?? '').toUpperCase();
   if (OFF_MARKET.has(p.asset_class) || p.sector === 'Crypto' || NONE.has(s)) return null;
   if (NASDAQ.has(s) || (p.sector && GROWTH_SECTORS.has(p.sector))) return 'NQ';
-  if (SMALL.has(s)) return 'RTY';
   if (DOW.has(s)) return 'YM';
   return 'ES';
 }
@@ -66,7 +64,7 @@ export function PreOpen({ positions, scopeLabel }: { positions: ImpactPosition[]
   const im = futuresImpact(positions, f.quotes);
   const opens = new Date(f.session.next_cash_open);
   const when = opens.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
-  const labels: Record<string, string> = { ES: 'S&P 500', NQ: 'Nasdaq-100', YM: 'Dow', RTY: 'Russell 2000' };
+  const labels: Record<string, string> = { ES: 'S&P 500', NQ: 'Nasdaq-100', YM: 'Dow' };
   return (
     <section className="card overflow-hidden" aria-label="Futures before the open">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-sunken/50 px-5 py-3">
@@ -78,7 +76,7 @@ export function PreOpen({ positions, scopeLabel }: { positions: ImpactPosition[]
         <span className="text-xs text-muted">Delayed quotes{f.as_of ? ` · ${new Date(f.as_of).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}</span>
       </div>
       <div className="grid grid-cols-1 gap-0 lg:grid-cols-[1fr_20rem]">
-        <ul className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
+        <ul className="grid grid-cols-3 divide-x divide-line">
           {f.quotes.map((x) => (
             <li key={x.code} className="px-5 py-4">
               <p className="text-xs text-ink-soft">{x.index} <span className="text-muted">({x.code})</span></p>
@@ -100,7 +98,7 @@ export function PreOpen({ positions, scopeLabel }: { positions: ImpactPosition[]
           </ul>
         </div>
       </div>
-      <p className="border-t border-line px-5 py-2 text-xs text-muted">Estimate: each stock or fund moves with the index future that best tracks it (tech and growth with the Nasdaq-100, small caps with the Russell 2000, the rest with the S&P 500); bonds, cash and crypto are left out. {f.source}.</p>
+      <p className="border-t border-line px-5 py-2 text-xs text-muted">Estimate: each stock or fund moves with the index future that best tracks it (tech and growth with the Nasdaq-100, the rest with the S&P 500); bonds, cash and crypto are left out. {f.source}.</p>
     </section>
   );
 }

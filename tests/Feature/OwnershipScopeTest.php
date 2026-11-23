@@ -60,6 +60,8 @@ class OwnershipScopeTest extends TestCase
         $this->assertTrue(MarketFutures::session($et('2026-11-22 19:00'))['window'], 'Sunday evening');
         $this->assertTrue(MarketFutures::session($et('2026-11-23 08:15'))['window'], 'weekday pre-market');
         $this->assertFalse(MarketFutures::session($et('2026-11-23 10:00'))['window'], 'cash market open');
+        $this->assertFalse(MarketFutures::session($et('2026-11-23 16:30'))['window'], 'just after the close: the day just ended');
+        $this->assertTrue(MarketFutures::session($et('2026-11-23 18:30'))['window'], 'evening futures session');
         $this->assertFalse(MarketFutures::session($et('2026-11-24 17:30'))['window'], 'daily futures break');
         $this->assertFalse(MarketFutures::session($et('2026-11-27 17:30'))['window'], 'Friday after the futures close');
         $this->assertFalse(MarketFutures::session($et('2026-11-28 12:00'))['window'], 'Saturday');
@@ -73,12 +75,12 @@ class OwnershipScopeTest extends TestCase
         [$ws] = $this->makeWorkspace($u);
         $f = $this->signIn($u)->getJson($this->wsUrl($ws, 'market/futures'))->assertOk()->json('data');
         $this->assertTrue($f['active']);
-        $this->assertCount(4, $f['quotes']);
+        $this->assertCount(3, $f['quotes']);
         $this->assertEquals(0.01, $f['quotes'][0]['change_pct']);
-        Http::assertSentCount(4);
+        Http::assertSentCount(3);
 
         $this->travelTo($et('2026-11-23 11:00'));
         $this->assertFalse($this->getJson($this->wsUrl($ws, 'market/futures'))->json('data.active'));
-        Http::assertSentCount(4);
+        Http::assertSentCount(3);
     }
 }

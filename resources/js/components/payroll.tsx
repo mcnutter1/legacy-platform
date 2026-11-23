@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
-import { useWsQuery } from '../api/hooks';
+import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice } from './ui';
 import { JobStatus } from './security';
@@ -16,6 +16,7 @@ interface Pending { id: string; engine: string; provided_by: string | null; docu
 export function PendingPaychecks({ employer }: { employer?: string }) {
   const { path } = useWorkspace();
   const q = useWsQuery<Pending[]>(['payroll-pending'], 'payroll/pending');
+  const dismiss = useCommand<{ id: string }>((b) => `vault/extractions/${b.id}/reject`);
   const rows = (q.data ?? []).filter((r) => !employer || !r.employer || r.employer.toLowerCase() === employer.toLowerCase());
   if (rows.length === 0) return null;
   return (
@@ -32,11 +33,16 @@ export function PendingPaychecks({ employer }: { employer?: string }) {
               <td className="text-right"><Money value={r.net} cents /></td>
               <td className="text-xs">{r.provided_by ? `Values from ${r.provided_by}` : r.document_id ? 'Read from upload' : humanize(r.engine)}
                 {r.checks_failed > 0 && <span className="block text-warning">{r.checks_failed} check{r.checks_failed === 1 ? '' : 's'} to look at</span>}</td>
-              <td className="text-right"><Link className="btn-primary btn-sm" to={path(`extractions/${r.id}`)}>Review &amp; approve</Link></td>
+              <td className="text-right"><div className="flex justify-end gap-2">
+                <button type="button" className="btn-ghost btn-sm" disabled={dismiss.isPending} aria-label={`Dismiss paycheck${r.pay_date ? ` dated ${date(r.pay_date)}` : ''}`}
+                  onClick={() => { if (confirm('Dismiss this paycheck draft? Nothing is added to payroll; the uploaded file stays in the Vault.')) dismiss.mutate({ id: r.id }); }}>Dismiss</button>
+                <Link className="btn-primary btn-sm" to={path(`extractions/${r.id}`)}>Review &amp; approve</Link>
+              </div></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
+      {dismiss.error ? <div className="px-5 pb-4"><FormError error={dismiss.error} /></div> : null}
     </Card>
   );
 }

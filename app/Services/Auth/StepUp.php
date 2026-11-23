@@ -69,7 +69,14 @@ final class StepUp
     public static function markVerified(): void
     {
         session()->put(self::SESSION_KEY, time());
+        // Concurrent requests rewrite the whole (unlocked) session payload and can drop the key above.
+        Cache::put(self::cacheKey(), time(), now()->addHours(max(1, (int) config('legacy.auth.absolute_session_hours'))));
         Audit::log('auth.stepup.verified');
+    }
+
+    private static function cacheKey(): string
+    {
+        return 'stepup-at:'.hash('sha256', session()->getId());
     }
 
     public static function isFresh(): bool
@@ -77,7 +84,7 @@ final class StepUp
         if (! config('legacy.stepup.required')) {
             return true;
         }
-        $at = (int) session(self::SESSION_KEY, 0);
+        $at = max((int) session(self::SESSION_KEY, 0), (int) Cache::get(self::cacheKey(), 0));
         $ttl = (int) config('legacy.stepup.ttl_seconds');
 
         // ttl 0: one verification lasts the sign-in session, which is bounded by idle and absolute session limits.

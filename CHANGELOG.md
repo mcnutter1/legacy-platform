@@ -2,6 +2,10 @@
 
 ## Unreleased — forecasting
 
+### Fixed
+- Repeated authenticator prompts during one sign-in: overlapping requests rewrote the unlocked session and dropped the
+  step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
+
 ### Implemented
 - Investments shows "Futures before the open" only while CME equity index futures trade and the U.S. cash market is
   closed (Sun 6 pm – Fri 5 pm ET, excluding 9:30–4 and the 5–6 pm break): S&P 500, Nasdaq-100, Dow and Russell 2000

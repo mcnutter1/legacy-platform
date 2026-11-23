@@ -62,7 +62,8 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
   const [real, setReal] = useState(true);
   const [showYears, setShowYears] = useState(false);
   const run = useCommand<{ id: string; kind: string }, unknown>((b) => `planning/scenarios/${b.id}/runs`);
-  const det = d.runs.deterministic;
+  const det = d.runs.deterministic?.summary?.milestones ? d.runs.deterministic : null;
+  const legacyRun = !!d.runs.deterministic && !det;
   const mc = d.runs.montecarlo;
   const stress = d.runs.stress;
   const years = det?.years ?? [];
@@ -76,7 +77,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
     <div className="space-y-6">
       {pending && <Notice>Running the projection{d.runs.montecarlo_pending ? ' and market simulations' : ''}… results refresh automatically.</Notice>}
       {!pending && (det?.stale || mc?.stale) && <Notice tone="warning">Your plan changed since these results were calculated. <button className="link" onClick={rerun}>Re-run now</button></Notice>}
-      {!det && !pending && <Notice>No projection yet. <button className="link" onClick={rerun}>Run it now</button></Notice>}
+      {!det && !pending && <Notice>{legacyRun ? 'The last projection predates the retirement overview.' : 'No projection yet.'} <button className="link" onClick={rerun}>Run it now</button></Notice>}
       <FormError error={run.error} />
       {s && (
         <>
@@ -87,7 +88,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
             <Stat label="Money lasts" value={lasts} tone={s.funded_through_end_of_life ? 'positive' : 'negative'}
               hint={d.people.map((p) => `${first(p)} ${s.money_lasts_ages[p.id]}`).join(' · ')} />
             <Stat label="Retirement spending" value={s.at_retirement ? `${money(s.at_retirement.spending_real, { compact: true })}/yr` : '—'}
-              hint={s.sustainable_spending_real != null ? `Plan supports up to ${money(s.sustainable_spending_real, { compact: true })}/yr of living costs${s.sustainable_spending_capped ? '+' : ''}` : "Today's dollars"} />
+              hint={s.sustainable_spending_real != null ? `Living costs the plan can sustain: ${money(s.sustainable_spending_real, { compact: true })}${s.sustainable_spending_capped ? '+' : ''} vs ${money(s.planned_spending_real, { compact: true })} planned` : "Today's dollars"} />
             <Stat label="Left at end of plan" value={money(s.legacy_after_tax_real, { compact: true })} hint="After heirs' income tax on pre-tax accounts; today's dollars" />
           </div>
 
@@ -122,7 +123,9 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
                   <SsSummary ss={p.social_security} />
                   <ClaimTable ss={p.social_security} birthYear={p.social_security.birth_year} deathAge={p.death_age} chosen={p.ss_claim_age} />
                 </div>
-              ) : !p.no_social_security && <Notice tone="warning">No Social Security estimate yet. <button className="link" onClick={() => openWizard(1)}>Add the earnings record</button> — without it the plan assumes no benefit.</Notice>}
+              ) : !p.no_social_security && (p.ss_pia_override != null
+                ? <p className="text-sm text-ink-soft">The scenario uses the PIA above. <button className="link" onClick={() => openWizard(1)}>Add the earnings record</button> to calculate it and compare claiming ages.</p>
+                : <Notice tone="warning">No Social Security estimate yet. <button className="link" onClick={() => openWizard(1)}>Add the earnings record</button> — without it the plan assumes no benefit.</Notice>)}
             </Card>
           ))}
         </div>
@@ -173,7 +176,7 @@ function BurnRate({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
   return (
     <Card title="Burn rate" actions={<button className="btn-ghost btn-sm" onClick={() => openWizard(2)}>Adjust spending</button>}>
       <div className="grid grid-cols-2 gap-4">
-        <div><p className="text-xs text-muted">Actual spending (last {b?.complete_months ?? 0} months)</p><p className="text-lg font-semibold">{b && b.complete_months ? <><Money value={b.monthly_average} />/mo</> : '—'}</p>
+        <div><p className="text-xs text-muted">{b && b.complete_months ? `Actual spending (last ${b.complete_months} full months)` : 'Actual spending'}</p><p className="text-lg font-semibold">{b && b.complete_months ? <><Money value={b.monthly_average} />/mo</> : 'No transactions yet'}</p>
           {b && b.complete_months > 0 && <p className="text-xs text-muted"><Money value={b.annualized} /> a year, excluding mortgage and loans</p>}</div>
         <div><p className="text-xs text-muted">Plan assumes today</p><p className="text-lg font-semibold"><Money value={planned / 12} />/mo</p>
           <p className="text-xs text-muted"><Money value={a.essential_spending} /> essential + <Money value={a.discretionary_spending} /> discretionary / yr</p></div>

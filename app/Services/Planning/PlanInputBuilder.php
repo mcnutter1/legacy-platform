@@ -199,18 +199,24 @@ final class PlanInputBuilder
         return ['pretax' => round((float) ($cur['pretax_401k'] ?? 0) * $periods, 2), 'roth' => round((float) ($cur['roth_401k'] ?? 0) * $periods, 2)];
     }
 
-    /** Regular annual pay from the latest approved paycheck when the employment has no base salary. */
+    /** Regular annual pay when the employment has no base salary: the median recent paycheck (so a bonus check doesn't set the rate), annualized. */
     public function payrollAnnualBase(object $emp): float
     {
-        $snap = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('employment_id', $emp->id)->where('status', 'approved')
-            ->whereNull('archived_at')->orderByDesc('pay_date')->first();
-        if (! $snap) {
+        $snaps = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('employment_id', $emp->id)->where('status', 'approved')
+            ->whereNull('archived_at')->orderByDesc('pay_date')->limit(8)->get();
+        if ($snaps->isEmpty()) {
             return 0.0;
         }
-        $cur = json_decode((string) $snap->current, true) ?: [];
+        $regular = $snaps->map(function ($s) {
+            $cur = json_decode((string) $s->current, true) ?: [];
+
+            return max(0.0, (float) ($cur['gross'] ?? $s->gross ?? 0) - (float) ($cur['bonus'] ?? 0) - (float) ($cur['rsu_income'] ?? 0));
+        })->sort()->values();
+        $mid = intdiv($regular->count(), 2);
+        $median = $regular->count() % 2 ? $regular[$mid] : ($regular[$mid - 1] + $regular[$mid]) / 2;
         $periods = ['weekly' => 52, 'biweekly' => 26, 'semimonthly' => 24, 'monthly' => 12, 'annual' => 1][$emp->pay_frequency ?? 'biweekly'] ?? 26;
 
-        return max(0.0, ((float) ($cur['gross'] ?? $snap->gross ?? 0) - (float) ($cur['bonus'] ?? 0) - (float) ($cur['rsu_income'] ?? 0)) * $periods);
+        return round($median * $periods, 2);
     }
 
     /** Scenario events may be dated by a person's age, repeat for several years and be stated in today's dollars; the engine takes nominal amounts by calendar year. */

@@ -207,6 +207,7 @@ export function SsSummary({ ss }: { ss: SsEstimate }) {
         <div className="col-span-2"><dt className="text-xs text-muted">Formula ({ss.eligibility_year} bend points {money(ss.bend_points[0])} / {money(ss.bend_points[1])})</dt>
           <dd className="text-xs">90% × first {money(ss.bend_points[0])} + 32% to {money(ss.bend_points[1])} + 15% above = {money(ss.formula.reduce((a, b) => a + b, 0), { cents: true })} → {money(ss.computed_pia, { cents: true })}</dd></div>
       </>}
+      {ss.method === 'projection_only' && <p className="col-span-full text-xs text-warning">No past earnings are entered, so every year before now counts as zero and this understates the benefit. Add the earnings record from ssa.gov.</p>}
       {ss.statement_difference != null && Math.abs(ss.statement_difference) >= 1 && <p className="col-span-full text-xs text-warning">Differs from the statement PIA by {money(ss.statement_difference, { cents: true, sign: true })}; statements assume you keep earning until full retirement age.</p>}
     </dl>
   );

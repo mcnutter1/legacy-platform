@@ -26,11 +26,13 @@ final class RetirementService
             throw ApiError::notFound();
         }
         $household = $this->household();
+        $participants = $sc ? (json_decode((string) DB::table('plans')->where('id', $sc->plan_id)->value('participant_person_ids'), true) ?: [])
+            : array_column(array_filter($household, fn ($p) => $p['age'] === null || $p['age'] >= 18), 'id');
         $common = [
             'today' => now()->toDateString(),
             'household' => $household,
             'spending' => $this->ctx->canAny('ledger') ? $b->spendingBaseline(12) : null,
-            'accounts' => $this->accounts(),
+            'accounts' => $this->accounts($participants),
             'scenarios' => $scenarios->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'is_baseline' => (bool) $s->is_baseline])->values(),
         ];
         if (! $sc) {
@@ -207,8 +209,8 @@ final class RetirementService
             ->values()->all();
     }
 
-    /** Investable accounts with balances and the contribution the projection assumes by default. */
-    private function accounts(): array
+    /** Investable accounts the projection uses (participants' or jointly held) with balances and the default contribution. */
+    private function accounts(array $participants): array
     {
         if (! $this->ctx->canAny('ledger')) {
             return [];
@@ -218,7 +220,8 @@ final class RetirementService
         $out = [];
         $used = [];
         foreach ($this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('status', 'open')->where('visibility', 'visible')->where('is_liability', false)
-            ->whereNotIn('kind', ['credit_card', 'loan', 'mortgage', 'heloc'])->orderBy('name')->get() as $a) {
+            ->whereNotIn('kind', ['credit_card', 'loan', 'mortgage', 'heloc'])->where(fn ($q) => $q->whereIn('owner_person_id', $participants)->orWhereNull('owner_person_id'))
+            ->orderBy('name')->get() as $a) {
             [$val] = $nw->accountValue($a->id, now()->toDateString());
             $default = 0.0;
             if ($a->owner_person_id && in_array($a->kind, ['401k', '403b', '457b', 'roth_401k'], true)) {

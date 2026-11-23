@@ -44,8 +44,8 @@ function initial(d: Dashboard): WState {
     return {
       id: h.id, name: h.name, include: planned ? planned.includes(h.id) : true, birth_date: h.birth_date ?? '', original_birth_date: h.birth_date, edit_version: h.edit_version,
       retire_age: s(p?.retire_age ?? 65), death_age: s(p?.death_age ?? h.life_expectancy_age ?? 95), ss_claim_age: p?.ss_claim_age ?? 67, salary: p ? s(Math.round(p.salary)) : '',
-      ss_mode: p?.no_social_security ? 'none' : hasEarnings ? 'earnings' : prof?.statement_pia ? 'statement' : 'earnings',
-      earnings: (prof?.earnings as Record<string, number>) ?? {}, paste: '', statement_pia: s(prof?.statement_pia), future_earnings: s(prof?.future_earnings),
+      ss_mode: p?.no_social_security ? 'none' : hasEarnings ? 'earnings' : prof?.statement_pia || p?.ss_pia_override ? 'statement' : 'earnings',
+      earnings: (prof?.earnings as Record<string, number>) ?? {}, paste: '', statement_pia: s(prof?.statement_pia ?? p?.ss_pia_override), future_earnings: s(prof?.future_earnings),
       profile_id: prof?.id, profile_version: prof?.edit_version, w2: h.w2_earnings ?? {},
       pension: { annual: s(p?.pension?.annual), start_age: s(p?.pension?.start_age ?? 65), cola: s(p?.pension?.cola ?? 0), survivor_pct: s(p?.pension?.survivor_pct ?? 0.5) },
     };

@@ -20,6 +20,8 @@ final class VaultService
 {
     private const CHUNK = 65536;
 
+    private const THUMB_PX = 600;
+
     public const ALLOWED = [
         'application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/heic' => 'heic',
         'image/heif' => 'heic', 'text/csv' => 'csv', 'text/plain' => 'txt', 'application/csv' => 'csv',
@@ -182,6 +184,14 @@ final class VaultService
         $dek = sodium_crypto_secretstream_xchacha20poly1305_keygen();
         [$wrapped, $keyId] = $this->wrap($dek);
         $rel = $workspaceId.'/'.now()->format('Y/m').'/'.$versionId.'.bin';
+        $this->writeStream($rel, $dek, $bytes);
+        sodium_memzero($dek);
+
+        return [$rel, $wrapped, $keyId];
+    }
+
+    private function writeStream(string $rel, string $dek, string $bytes): void
+    {
         $abs = rtrim((string) config('legacy.vault.root'), '/').'/'.$rel;
         File::ensureDirectoryExists(dirname($abs), 0700);
         [$state, $header] = sodium_crypto_secretstream_xchacha20poly1305_init_push($dek);
@@ -201,20 +211,26 @@ final class VaultService
         }
         fclose($fh);
         chmod($abs, 0600);
-        sodium_memzero($dek);
-
-        return [$rel, $wrapped, $keyId];
     }
 
     /** Decrypts and verifies integrity (AEAD per chunk + SHA-256 of plaintext). */
     public function decrypt(object $version): string
     {
-        $abs = rtrim((string) config('legacy.vault.root'), '/').'/'.$version->storage_path;
+        $dek = $this->unwrap($version->wrapped_key, $version->key_id);
+        try {
+            return $this->readStream($version->storage_path, $dek, $version->sha256);
+        } finally {
+            sodium_memzero($dek);
+        }
+    }
+
+    private function readStream(string $rel, string $dek, string $sha256): string
+    {
+        $abs = rtrim((string) config('legacy.vault.root'), '/').'/'.$rel;
         $fh = fopen($abs, 'rb');
         if (! $fh) {
             throw new RuntimeException('Vault file missing');
         }
-        $dek = $this->unwrap($version->wrapped_key, $version->key_id);
         $header = fread($fh, SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES);
         $state = sodium_crypto_secretstream_xchacha20poly1305_init_pull($header, $dek);
         $out = '';
@@ -236,12 +252,95 @@ final class VaultService
             }
         }
         fclose($fh);
-        sodium_memzero($dek);
-        if (! $final || ! hash_equals($version->sha256, hash('sha256', $out))) {
+        if (! $final || ! hash_equals($sha256, hash('sha256', $out))) {
             throw new RuntimeException('Vault integrity check failed');
         }
 
         return $out;
+    }
+
+    /**
+     * Small JPEG preview of the first page (PDF, rendered by the runner) or the image itself, re-encoded by GD and
+     * encrypted with the version's own data key, so key rotation and purge cover it. CLI workers only.
+     */
+    public function makeThumbnail(string $versionId): bool
+    {
+        $v = DB::table('document_versions')->find($versionId);
+        if (! $v || $v->wrapped_key === '' || ! function_exists('imagecreatefromstring')) {
+            return false;
+        }
+        $raw = null;
+        if ($v->detected_mime === 'application/pdf') {
+            $dir = rtrim((string) config('legacy.vault.job_dir'), '/').'/thumb-'.Str::random(12);
+            File::ensureDirectoryExists($dir, 0700);
+            try {
+                $file = $this->writeJobFile($v, $dir);
+                $res = app(\App\Jobs\RunnerClient::class)->run('document.thumbnail', 'thumb-'.$v->id, ['file_path' => $file, 'max_px' => self::THUMB_PX], 'bulk', $dir);
+                $raw = base64_decode((string) ($res['result']['png'] ?? ''), true) ?: null;
+            } finally {
+                File::deleteDirectory($dir);
+            }
+        } elseif (in_array($v->detected_mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+            $raw = $this->decrypt($v);
+        }
+        $img = $raw ? @imagecreatefromstring($raw) : false;
+        if (! $img) {
+            return false;
+        }
+        if ($v->detected_mime === 'image/jpeg' && function_exists('exif_read_data')) {
+            $mem = fopen('php://memory', 'w+b');
+            fwrite($mem, $raw);
+            rewind($mem);
+            $o = (int) ((@exif_read_data($mem) ?: [])['Orientation'] ?? 1);
+            fclose($mem);
+            $img = match ($o) { 3 => imagerotate($img, 180, 0), 6 => imagerotate($img, -90, 0), 8 => imagerotate($img, 90, 0), default => $img };
+        }
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $scale = min(1, self::THUMB_PX / max($w, $h));
+        $tw = max(1, (int) round($w * $scale));
+        $th = max(1, (int) round($h * $scale));
+        $thumb = imagecreatetruecolor($tw, $th);
+        imagefill($thumb, 0, 0, imagecolorallocate($thumb, 255, 255, 255));
+        imagecopyresampled($thumb, $img, 0, 0, 0, 0, $tw, $th, $w, $h);
+        ob_start();
+        imagejpeg($thumb, null, 78);
+        $jpeg = (string) ob_get_clean();
+        $rel = dirname($v->storage_path).'/'.$v->id.'.thumb.bin';
+        @unlink(rtrim((string) config('legacy.vault.root'), '/').'/'.$rel);
+        $dek = $this->unwrap($v->wrapped_key, $v->key_id);
+        try {
+            $this->writeStream($rel, $dek, $jpeg);
+        } finally {
+            sodium_memzero($dek);
+        }
+        DB::table('document_versions')->where('id', $v->id)->update(['thumb_path' => $rel, 'thumb_sha256' => hash('sha256', $jpeg), 'updated_at' => now()]);
+
+        return true;
+    }
+
+    /** JPEG preview of a document's current version, or null when there is none yet. Same access rule as downloads. */
+    public function thumbnail(AccessContext $ctx, string $documentId): ?string
+    {
+        $doc = DB::table('documents')->where('workspace_id', $ctx->workspace->id)->where('id', $documentId)->whereNull('archived_at')->first();
+        if (! $doc || ! $ctx->can('vault', 'read', $doc->scope_id)) {
+            throw ApiError::notFound();
+        }
+        if (in_array($doc->status, ['quarantined', 'rejected', 'purged'], true)) {
+            return null;
+        }
+        $v = DB::table('document_versions')->where('id', $doc->current_version_id)->first();
+        if (! $v || ! $v->thumb_path || $v->wrapped_key === '') {
+            return null;
+        }
+        $dek = $this->unwrap($v->wrapped_key, $v->key_id);
+        try {
+            return $this->readStream($v->thumb_path, $dek, $v->thumb_sha256);
+        } catch (RuntimeException) {
+            return null;
+        } finally {
+            sodium_memzero($dek);
+        }
     }
 
     public function writeJobFile(object $version, string $dir): string
@@ -286,6 +385,13 @@ final class VaultService
         ]);
         if ($status === 'infected') {
             @unlink(rtrim((string) config('legacy.vault.root'), '/').'/'.$v->storage_path);
+        }
+        if ($docStatus === 'clean') {
+            try {
+                $this->makeThumbnail($versionId);
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
         Audit::log('document.scanned', 'document', $v->document_id, ['status' => $status], $v->workspace_id);
 
@@ -372,7 +478,10 @@ final class VaultService
         }
         foreach (DB::table('document_versions')->where('document_id', $doc->id)->get() as $v) {
             @unlink(rtrim((string) config('legacy.vault.root'), '/').'/'.$v->storage_path);
-            DB::table('document_versions')->where('id', $v->id)->update(['wrapped_key' => '', 'updated_at' => now()]);
+            if ($v->thumb_path) {
+                @unlink(rtrim((string) config('legacy.vault.root'), '/').'/'.$v->thumb_path);
+            }
+            DB::table('document_versions')->where('id', $v->id)->update(['wrapped_key' => '', 'thumb_path' => null, 'updated_at' => now()]);
         }
         DB::table('documents')->where('id', $doc->id)->update(['status' => 'purged', 'archived_at' => now(), 'updated_at' => now()]);
         Audit::log('document.purged', 'document', $doc->id, scopeId: $doc->scope_id);

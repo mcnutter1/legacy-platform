@@ -30,6 +30,7 @@ Host: shared McNutt Cloud server (`ubuntu@login.mcnutt.cloud`, 34.234.75.3). App
 | Restore drill | `sudo /usr/local/sbin/mcnutt-legacy-restore-check` |
 | Renew/issue TLS | `sudo /usr/local/sbin/mcnutt-legacy-letsencrypt` |
 | Rotate vault key | add old key to `VAULT_PREVIOUS_KEYS=id:b64`, set new `VAULT_ROOT_KEY`/`VAULT_ROOT_KEY_ID`, `artisan config:cache`, `artisan legacy:vault-rewrap` |
+| Build document previews | `artisan legacy:vault-thumbnails` (missing only; `--force` rebuilds). New uploads get one after their scan |
 
 ## First production setup (after first deploy)
 1. McNutt Cloud app `legacy` is registered (callback `https://legacy.mcnutt.cloud/auth/callback`, MFA required);

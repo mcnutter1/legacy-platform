@@ -14,6 +14,10 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Document cards show a preview of the file (first page of a PDF, or the image), with a larger one in the document
+  dialog. Previews are built after the virus scan (`document.thumbnail` runner using pypdfium2 for PDFs, GD for images),
+  stored encrypted with the file's own key, and served from `GET vault/documents/{id}/thumbnail` under the download rule.
+  Existing files: `artisan legacy:vault-thumbnails`.
 - One documents section everywhere (`DocumentsSection`): people, entities, assets, real estate, jobs, and now debts and
   accounts (new Documents tabs; debts also show their recorded mortgage and 1098s). Cards | Table like IDs & vital
   records, click a document to rename what it is, unlink it or open it, and Add to upload (with crop) or link from the Vault.

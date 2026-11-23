@@ -29,6 +29,7 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
 | Malicious uploads | MIME sniffing allow-list, PDF active-content rejection, pixel/page limits, macro workbook rejection, quarantine until ClamAV scan, CSP sandbox on downloads | `VaultTest` |
 | Vault compromise at rest | Per-file XChaCha20-Poly1305 with wrapped DEK; key outside DB/backups; integrity hash on decrypt | `VaultTest` |
 | Download link leakage | 48-char single-use tokens, 120 s TTL, bound to user, access re-checked at redemption; tokens redacted from Apache logs | `VaultTest` |
+| Document previews | 600 px JPEG built by the worker after a clean scan (PDF first page rendered by the sandboxed runner with pdfium, then re-decoded and re-encoded by GD); encrypted with the version's own data key so rotation and purge cover it; served only to members with vault read on the scope, never for quarantined/rejected files; `private` cache. Previews of ID scans are legible, the same as the file | `VaultThumbnailTest`, `test_thumbnail.py` |
 | CSV/Excel formula injection in reports | `ReportService::cell` prefixes `= + - @ \t \r` | `SafetyHelpersTest` |
 | Runner escape / resource exhaustion | No runner from FPM (`proc_open` disabled); CLI runner `-I`, minimal env, rlimits (CPU, AS, files), job-dir confinement, output cap, timeouts within lease | runner `test_contract.py` |
 | Stale authority in background jobs | Initiator re-authorized at execution; suspended members fail closed | `ComputeJobsTest::…fail_closed…` |

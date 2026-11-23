@@ -43,6 +43,18 @@ class VaultController extends ApiController
         return $this->ok((new SubjectDocuments($this->ctx()))->list($r->input('subject_type'), $r->input('subject_id')));
     }
 
+    /** JPEG card preview; 404 until one has been built (after the scan). */
+    public function thumbnail(VaultService $vault, string $document): \Symfony\Component\HttpFoundation\Response
+    {
+        $bytes = $vault->thumbnail($this->ctx(), $document);
+        if ($bytes === null) {
+            throw ApiError::notFound('No preview yet.');
+        }
+
+        return response($bytes, 200, ['Content-Type' => 'image/jpeg', 'Content-Disposition' => 'inline', 'Cache-Control' => 'private, max-age=600',
+            'X-Content-Type-Options' => 'nosniff']);
+    }
+
     public function versions(string $document): JsonResponse
     {
         $doc = DB::table('documents')->where('workspace_id', $this->ctx()->workspace->id)->where('id', $document)->first();

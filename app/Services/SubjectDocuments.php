@@ -83,9 +83,11 @@ final class SubjectDocuments
             return [];
         }
 
+        $mimes = DB::table('document_versions')->whereIn('id', DB::table('documents')->whereIn('id', array_keys($docs))->pluck('current_version_id')->filter())->pluck('detected_mime', 'document_id');
+
         return $this->ctx->constrain(DB::table('documents'), 'vault')->whereNull('archived_at')->whereIn('id', array_keys($docs))->orderByDesc('created_at')
             ->get(['id', 'title', 'doc_type', 'status', 'created_at'])
-            ->map(fn ($d) => ['id' => $d->id, 'title' => $d->title, 'doc_type' => $d->doc_type, 'status' => $d->status, 'created_at' => $d->created_at,
+            ->map(fn ($d) => ['id' => $d->id, 'title' => $d->title, 'doc_type' => $d->doc_type, 'status' => $d->status, 'created_at' => $d->created_at, 'mime' => $mimes[$d->id] ?? null,
                 'role' => $docs[$d->id]['label'], 'source' => $docs[$d->id]['source'], 'link' => $docs[$d->id]['link']])->values()->all();
     }
 }

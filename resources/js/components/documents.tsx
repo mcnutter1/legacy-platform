@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useArchiveResource, useSaveResource, useWsQuery } from '../api/hooks';
+import { ws } from '../api/client';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, Empty, FormError, KeyValue, Loading, StatusBadge } from './ui';
 import { CardGrid, CardLink, RecordPicker, ViewToggle, useView } from './resource';
 import { Dropzone, ImageEditor, isEditableImage, useVaultUpload } from './upload';
 import { date, humanize } from '../lib/format';
 
-export interface VaultDoc { id: string; title: string; doc_type: string | null; status: string | null; created_at: string; role: string | null; source?: string; link?: { id: string; version: number } | null }
+export interface VaultDoc { id: string; title: string; doc_type: string | null; status: string | null; created_at: string; role: string | null; source?: string; link?: { id: string; version: number } | null; mime?: string | null }
 
 const DOC_TYPES = ['title', 'deed', 'appraisal', 'receipt', 'policy', 'declarations', 'contract', 'warranty', 'statement', 'tax_form', 'photo', 'id', 'correspondence', 'other'];
 const SOURCES: Record<string, string> = { id: 'ID record', estate: 'Estate document', recorded: 'Recorded document', policy: 'Policy', ownership: 'Ownership', valuation: 'Valuation',
@@ -16,16 +17,42 @@ const SOURCES: Record<string, string> = { id: 'ID record', estate: 'Estate docum
 const status = (d: VaultDoc) => (d.status === 'quarantined' ? 'scanning' : d.status);
 const via = (d: VaultDoc) => (d.source && d.source !== 'linked' ? `via ${SOURCES[d.source] ?? humanize(d.source)}` : null);
 
+const KIND_ICON: Record<string, string> = { 'application/pdf': 'PDF', 'text/csv': 'CSV', 'text/plain': 'TXT', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'XLSX' };
+
+/** Preview of the first page or image; a typed placeholder while it's being scanned or when there is none. */
+export function DocThumb({ d, className = 'h-40', fit = 'cover' }: { d: VaultDoc; className?: string; fit?: 'cover' | 'contain' }) {
+  const { id: wsId } = useWorkspace();
+  const [failed, setFailed] = useState(false);
+  const pending = d.status === 'quarantined';
+  const pdf = d.mime === 'application/pdf';
+  return (
+    <div className={`relative overflow-hidden rounded-lg border border-line bg-sunken ${className}`}>
+      {!pending && !failed ? (
+        <img src={`/api/v1/${ws(wsId, `vault/documents/${d.id}/thumbnail`)}`} alt="" loading="lazy" onError={() => setFailed(true)}
+          className={`h-full w-full ${fit === 'contain' ? 'object-contain' : `object-cover ${pdf ? 'object-top' : 'object-center'}`}`} />
+      ) : (
+        <div className="flex h-full flex-col items-center justify-center gap-1 text-muted">
+          <span aria-hidden className="text-3xl">{pending ? '⧗' : '▣'}</span>
+          <span className="text-xs font-medium tracking-wide">{pending ? 'Scanning…' : (d.mime && KIND_ICON[d.mime]) ?? (d.doc_type ? humanize(d.doc_type) : 'Document')}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DocCard({ d }: { d: VaultDoc }) {
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
+      <DocThumb d={d} />
+      <div className="mt-3 flex items-start justify-between gap-2">
         <div className="min-w-0"><p className="eyebrow truncate">{d.role ? humanize(d.role) : d.doc_type ? humanize(d.doc_type) : 'Document'}</p>
-          <p className="mt-1 truncate font-medium">{d.title}</p></div>
+          <p className="mt-1 truncate font-medium" title={d.title}>{d.title}</p></div>
         <StatusBadge status={status(d)} />
       </div>
-      <p className="mt-3 text-xs text-muted">{[d.doc_type ? humanize(d.doc_type) : null, via(d), `added ${date(d.created_at)}`].filter(Boolean).join(' · ')}</p>
-      <p className="mt-3 text-xs"><CardLink to={`vault/${d.id}`}>▣ Open in Vault</CardLink></p>
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
+        <span className="truncate">{[d.doc_type ? humanize(d.doc_type) : null, via(d), date(d.created_at)].filter(Boolean).join(' · ')}</span>
+        <CardLink to={`vault/${d.id}`} className="shrink-0">Open</CardLink>
+      </div>
     </>
   );
 }
@@ -90,6 +117,7 @@ function DocumentDialog({ d, onClose }: { d: VaultDoc; onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} title={d.title}>
       <div className="space-y-4">
+        <DocThumb d={d} className="h-72" fit="contain" />
         <KeyValue items={[['What it is', d.role ? humanize(d.role) : '—'], ['Type', d.doc_type ? humanize(d.doc_type) : '—'], ['From', via(d) ?? 'Linked to this record'],
           ['Added', date(d.created_at)], ['Status', <StatusBadge key="s" status={status(d)} />]]} />
         {d.link ? (

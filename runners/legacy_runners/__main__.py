@@ -51,7 +51,7 @@ def _handlers() -> dict[str, Callable[[dict[str, Any]], dict[str, Any]]]:
     from .tax import engine as tax_engine
     from .tax import strategies, rental
     from .planning import projection
-    from . import debt, estate, imports, equity, documents
+    from . import debt, estate, imports, equity, documents, thumbnail
 
     return {
         "tax.compute": tax_engine.run,
@@ -66,6 +66,7 @@ def _handlers() -> dict[str, Callable[[dict[str, Any]], dict[str, Any]]]:
         "import.normalize": imports.run,
         "equity.model": equity.run,
         "document.extract": documents.run,
+        "document.thumbnail": thumbnail.run,
         "selfcheck": selfcheck,
     }
 

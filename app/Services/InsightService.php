@@ -53,7 +53,7 @@ final class InsightService
 
         return ['as_of' => $nw['as_of'], 'net_worth' => $nw['net_worth'], 'total_assets' => $nw['total_assets'], 'total_liabilities' => $nw['total_liabilities'],
             'liquid_assets' => $nw['liquid_assets'], 'categories' => array_map(fn ($c) => array_diff_key($c, ['items' => 1]), $nw['categories']),
-            'unvalued' => count($nw['unvalued']), 'issues' => $nw['issues'], 'tax' => $taxReserve, 'due' => $due, 'review_open' => $review,
+            'unvalued' => count($nw['unvalued']), 'unvalued_items' => $nw['unvalued'], 'issues' => $nw['issues'], 'tax' => $taxReserve, 'due' => $due, 'review_open' => $review,
             'recent' => array_slice($recent, 0, 10), 'sources' => $sources, 'methodology' => $nw['methodology'],
             'upcoming' => (new UpcomingService($ctx))->items(),
             'prompts' => array_slice(app(GovernanceService::class)->prompts($ctx), 0, 6)];

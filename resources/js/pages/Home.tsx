@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
@@ -13,6 +13,7 @@ import { date, money, pct, relative } from '../lib/format';
 interface HomeData {
   as_of: string; net_worth: string; total_assets: string; total_liabilities: string; liquid_assets: string;
   categories: { section: string; category: string; value: string }[]; unvalued: number; issues: { code: string; message: string }[];
+  unvalued_items?: { category: string; label: string; type: string; id: string }[];
   tax: { year: number; status: string; balance_due: string | null; refund: string | null; total_tax: string | null; run_id: string; as_of: string;
     net: string | null; federal_net: string | null; state_net: string | null; state: string | null; trend: { at: string; net: string | null }[] } | null;
   due: ActionItem[]; review_open: number;
@@ -67,6 +68,54 @@ function TrendStat({ label, badge, value, change, changeLabel, upIsGood = true, 
       </div>
       <div className="mt-2"><Trend values={values} good={good} /></div>
     </div>
+  );
+}
+
+const RECORD_PATH: Record<string, string> = { account: 'accounts', property: 'real-estate', asset: 'assets', liability: 'debts', policy: 'insurance' };
+const ISSUE_LABEL: Record<string, string> = { stale_valuation: 'Shown at cost', ownership_assumed: 'Owner not recorded' };
+
+/** Items left out of the totals and other data caveats, with a filter to see exactly which records. */
+function DataGaps({ unvalued, issues }: { unvalued: NonNullable<HomeData['unvalued_items']>; issues: HomeData['issues'] }) {
+  const { path } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const groups = [...new Set(unvalued.map((u) => u.category))];
+  const issueCodes = [...new Set(issues.map((i) => i.code))];
+  const chips = [['all', 'All'], ...groups.map((g) => [`cat:${g}`, `No value · ${g}`]), ...issueCodes.map((c) => [`issue:${c}`, ISSUE_LABEL[c] ?? c.replace(/_/g, ' ')])] as [string, string][];
+  const showUnvalued = unvalued.filter((u) => filter === 'all' || filter === `cat:${u.category}`);
+  const showIssues = issues.filter((i) => filter === 'all' || filter === `issue:${i.code}`);
+  const summary = [unvalued.length ? `${unvalued.length} item${unvalued.length === 1 ? ' has' : 's have'} no current value and ${unvalued.length === 1 ? 'is' : 'are'} excluded from totals` : null,
+    issues.length ? `${issues.length} other note${issues.length === 1 ? '' : 's'} on how totals are figured` : null].filter(Boolean).join('; ');
+  return (
+    <Notice tone="warning">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>{summary}.</span>
+        <button type="button" className="link text-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'Show details'}</button>
+      </div>
+      {open && (
+        <div className="mt-3 space-y-3">
+          {chips.length > 2 && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter">
+              {chips.map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
+                  className={`rounded-full border px-3 py-0.5 text-xs ${filter === k ? 'border-pine bg-pine text-white' : 'border-line bg-surface text-ink-soft hover:border-pine/50'}`}>{l}</button>
+              ))}
+            </div>
+          )}
+          {showUnvalued.length > 0 && (
+            <ul className="divide-y divide-line rounded-lg border border-line bg-surface text-sm">
+              {showUnvalued.map((u) => (
+                <li key={`${u.type}:${u.id}`} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0"><span className="block truncate font-medium text-ink">{u.label}</span><span className="text-xs text-muted">{u.category} · no current value</span></span>
+                  {RECORD_PATH[u.type] && <Link className="btn-secondary btn-sm shrink-0" to={path(`${RECORD_PATH[u.type]}/${u.id}`)}>Add a value</Link>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {showIssues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{showIssues.map((i, k) => <li key={k}>{i.message}</li>)}</ul>}
+        </div>
+      )}
+    </Notice>
   );
 }
 
@@ -296,12 +345,7 @@ export default function Home() {
                   badge={d.tax ? <StatusBadge status={d.tax.status} /> : undefined}
                   hint={d.tax ? <>Federal {side(d.tax.federal_net)}{d.tax.state && <> · {d.tax.state} {side(d.tax.state_net)}</>}</> : <Link className="link" to={path('tax')}>Run a tax forecast</Link>} />
               </div>
-              {(d.unvalued > 0 || d.issues.length > 0) && (
-                <Notice tone="warning">
-                  {d.unvalued > 0 && <>{d.unvalued} item(s) have no current value and are excluded from totals. </>}
-                  {d.issues.slice(0, 2).map((i) => i.message).join(' ')}
-                </Notice>
-              )}
+              {(d.unvalued > 0 || d.issues.length > 0) && <DataGaps unvalued={d.unvalued_items ?? []} issues={d.issues} />}
               <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
                 <div className="space-y-6 xl:col-span-2">
                   {positions.length > 0 && <>

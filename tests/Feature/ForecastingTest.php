@@ -47,6 +47,7 @@ class ForecastingTest extends TestCase
         $this->send('PATCH', $this->wsUrl($ws, "r/forecast_scenarios/{$id['id']}"), ['config' => ['version' => 1, 'participants' => [$adult], 'inflation' => 0.025]],
             ['If-Match' => '"'.$id['edit_version'].'"'])->assertOk();
         $this->assertSame(0.025, json_decode((string) DB::table('forecast_scenarios')->value('config'), true)['inflation']);
+        $this->assertEquals(0.025, $this->getJson($this->wsUrl($ws, 'r/forecast_scenarios'))->assertOk()->json('data.0.config.inflation'), 'the page loads scenarios from the list');
     }
 
     public function test_seed_carries_property_basis_equity_and_the_retirement_plan(): void

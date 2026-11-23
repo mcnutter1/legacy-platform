@@ -52,6 +52,7 @@ function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRe
         const r = await api<{ data: AnyRecord }>(ws(wsId, `r/forecast_scenarios/${current.id}`), { method: 'PATCH', body: { config: next }, ifMatch: version.current });
         version.current = Number(r.data.edit_version);
         setSaveErr(null);
+        void qc.invalidateQueries({ queryKey: [wsId, 'r', 'forecast_scenarios'] });
       } catch (e) { setSaveErr(e); } finally { setSaving(false); }
     }, immediate ? 0 : 700);
   };

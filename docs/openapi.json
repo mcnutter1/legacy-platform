@@ -25073,6 +25073,7 @@
             "list": [
                 "name",
                 "is_primary",
+                "config",
                 "updated_at"
             ],
             "readonly": false,

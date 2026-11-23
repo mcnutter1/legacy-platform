@@ -181,6 +181,7 @@ final class Deductions
         $latest = DB::table('portfolio_metrics')->where('workspace_id', $workspaceId)->whereNull('archived_at')->whereNotNull('dividends_monthly')
             ->orderByDesc('as_of')->get(['account_id', 'dividends_monthly'])->unique('account_id');
         $stats = ['dividend_topups' => 0];
+        $kept = [];
         $today = now()->toDateString();
         foreach ($latest as $m) {
             $acct = DB::table('accounts')->where('id', $m->account_id)->first(['id', 'name', 'scope_id', 'visibility', 'connection_id']);
@@ -216,9 +217,12 @@ final class Deductions
                         'connection_id' => DB::table('source_connections')->where('workspace_id', $workspaceId)->where('provider', 'snowball')->value('id'),
                         'external_id' => $ext, 'created_by' => $ctx->user->id, 'created_at' => now(), 'edit_version' => 1]);
                 }
+                $kept[] = $ext;
                 $stats['dividend_topups']++;
             }
         }
+        DB::table('deductible_items')->where('workspace_id', $workspaceId)->where('external_id', 'like', 'snowball:divsum:%')->whereNull('archived_at')
+            ->whereNotIn('external_id', $kept ?: ['-'])->update(['archived_at' => now(), 'updated_at' => now()]);
 
         return $stats;
     }

@@ -14,6 +14,19 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- People & entities is a family-office directory: an overview (readiness, IDs expiring or expired, filings and estate
+  reviews needing attention, person and entity cards) and a page for each person and entity.
+  - Person: profile, family, a life-stage checklist (IDs, will, POA, healthcare proxy, beneficiaries, guardian for
+    minors, college plan), IDs & vital records (`person_documents`: passports, licenses, cards, certificates,
+    trusted-traveler; last 4 only, encrypted, identity-redacted; renewal windows by type and a 6-month passport
+    warning), linked Vault documents (`document_links`), medical & emergency info (`person_medical`, identity-redacted),
+    health coverage, money & work (net worth share, accounts held for them, beneficiary designations, jobs with
+    benefits, entity roles), insurance (including employer plans), estate roles, Social Security (benefit by claim
+    age, credits, earnings record) and, for children, education history and a college plan (`college_plans`;
+    cost inflation, aid, 529/UTMA balances via the new `accounts.beneficiary_person_id`, monthly saving needed).
+  - Entity: details, people and roles, owners and holdings, policies, filings, trust terms and documents.
+  - Alerts for IDs entering their renewal window; filing alerts link to the entity.
+  College cost defaults are approximate College Board 2024-25 averages and editable. Implemented; not verified.
 - Equity for private-equity-owned employers: exit value models (`equity_exit_models`: invested capital, entry price
   per share, company value or ARR × multiple, net debt, ARR plan, performance MOIC hurdle and below-hurdle vesting).
   Value per share = entry price × (company value − net debt) ÷ invested capital; it prices grants when there's no 409A.

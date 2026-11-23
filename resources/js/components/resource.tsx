@@ -29,7 +29,7 @@ export function RefLabel({ type, id }: { type: string; id: string | null | undef
 
 const POLY: Record<string, string> = {
   account: 'accounts', asset: 'assets', property: 'properties', liability: 'liabilities', policy: 'insurance_policies', entity: 'legal_entities',
-  person: 'persons', trust: 'legal_entities', plan: 'plans', equity_grant: 'equity_grants', holding: 'holdings', document: 'documents', charity: 'contacts',
+  person: 'persons', trust: 'legal_entities', plan: 'plans', equity_grant: 'equity_grants', holding: 'holdings', document: 'documents', charity: 'contacts', employment: 'employments',
 };
 
 export function CellValue({ field, record }: { field: FieldMeta; record: AnyRecord }) {

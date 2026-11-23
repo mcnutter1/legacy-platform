@@ -23,6 +23,10 @@ final class Registry
     private const POLICY_KINDS = 'homeowners|flood|auto|boat|jewelry|valuable_articles|umbrella|term_life|whole_life|universal_life|variable_life|permanent_life|group_life|disability|long_term_care|health|cyber|general_liability|professional_liability|business_owners|workers_comp|other';
     private const SUBJECT_TYPES = 'account|asset|property|liability|policy|entity|person|holding|document|trust|plan|equity_grant';
 
+    private const PERSON_DOC_KINDS = 'passport|passport_card|drivers_license|state_id|real_id|birth_certificate|social_security_card|global_entry|tsa_precheck|nexus|'
+        .'green_card|visa|naturalization_certificate|marriage_certificate|divorce_decree|adoption_record|death_certificate|military_id|dd214|medicare_card|'
+        .'health_insurance_card|vaccination_record|professional_license|firearm_license|hunting_fishing_license|boating_license|school_id|other';
+
     public static function all(): array
     {
         static $defs = null;
@@ -43,7 +47,7 @@ final class Registry
         'policy' => 'insurance_policies', 'entity' => 'legal_entities', 'person' => 'persons', 'holding' => 'holdings',
         'document' => 'documents', 'trust' => 'legal_entities', 'plan' => 'plans', 'equity_grant' => 'equity_grants',
         'transaction' => 'transactions', 'tax_unit' => 'tax_units', 'estate_document' => 'estate_documents',
-        'contact' => 'contacts', 'payroll_snapshot' => 'payroll_snapshots', 'tax_run' => 'tax_runs',
+        'contact' => 'contacts', 'payroll_snapshot' => 'payroll_snapshots', 'tax_run' => 'tax_runs', 'employment' => 'employments',
     ];
 
     private static function definitions(): array
@@ -61,6 +65,36 @@ final class Registry
                 'sensitive' => ['ssn_last4' => 'identity', 'email' => 'identity', 'phone' => 'identity'],
                 'casts' => ['ssn_last4' => 'encrypted'],
                 'patterns' => ['ssn_last4' => '/^\d{4}$/'],
+            ],
+            'person_documents' => [
+                'domain' => 'household', 'label' => 'IDs & vital records', 'title' => 'label', 'order' => ['expires_on', 'asc'], 'parent' => 'person_id',
+                'fields' => [
+                    'person_id' => 'ref:persons!', 'kind' => 'e:'.self::PERSON_DOC_KINDS.'!', 'label' => 's', 'number_last4' => 's', 'issuing_authority' => 's',
+                    'issued_on' => 'd', 'expires_on' => 'd', 'renew_reminder_days' => 'i', 'status' => 'e:current|renewing|expired|lost|replaced',
+                    'original_location' => 's', 'document_id' => 'ref:documents', 'notes' => 't',
+                ],
+                'list' => ['person_id', 'kind', 'label', 'issuing_authority', 'expires_on', 'status'],
+                'sensitive' => ['number_last4' => 'identity'],
+                'casts' => ['number_last4' => 'encrypted'],
+                'patterns' => ['number_last4' => '/^[A-Za-z0-9]{2,4}$/'],
+            ],
+            'person_medical' => [
+                'domain' => 'household', 'label' => 'Medical & emergency info', 'parent' => 'person_id',
+                'fields' => [
+                    'person_id' => 'ref:persons!', 'blood_type' => 'e:O+|O-|A+|A-|B+|B-|AB+|AB-|unknown', 'allergies' => 't', 'medications' => 't', 'conditions' => 't',
+                    'primary_physician_contact_id' => 'ref:contacts', 'dentist_contact_id' => 'ref:contacts', 'preferred_hospital' => 's', 'organ_donor' => 'b', 'emergency_notes' => 't',
+                ],
+                'list' => ['person_id', 'blood_type', 'primary_physician_contact_id', 'preferred_hospital'],
+                'sensitive' => ['blood_type' => 'identity', 'allergies' => 'identity', 'medications' => 'identity', 'conditions' => 'identity', 'emergency_notes' => 'identity'],
+            ],
+            'education_records' => [
+                'domain' => 'household', 'label' => 'Education', 'title' => 'institution', 'order' => ['start_on', 'desc'], 'parent' => 'person_id',
+                'fields' => [
+                    'person_id' => 'ref:persons!', 'institution' => 's!', 'level' => 'e:preschool|elementary|middle_school|high_school|undergraduate|graduate|professional|certificate|other!',
+                    'program' => 's', 'start_on' => 'd', 'end_on' => 'd', 'graduation_year' => 'y', 'status' => 'e:planned|enrolled|graduated|withdrawn',
+                    'annual_cost' => 'm', 'notes' => 't',
+                ],
+                'list' => ['person_id', 'institution', 'level', 'graduation_year', 'status', 'annual_cost'],
             ],
             'relationships' => [
                 'domain' => 'household', 'label' => 'Relationships',
@@ -261,7 +295,7 @@ final class Registry
                 'domain' => 'ledger', 'label' => 'Accounts', 'title' => 'name', 'order' => ['name', 'asc'],
                 'fields' => [
                     'name' => 's!', 'institution' => 's', 'kind' => 'e:'.self::ACCOUNT_KINDS.'!', 'tax_bucket' => 'e:'.self::TAX_BUCKETS,
-                    'currency' => 'cur', 'mask' => 's', 'owner_person_id' => '~ref:persons', 'owner_entity_id' => '~ref:legal_entities',
+                    'currency' => 'cur', 'mask' => 's', 'owner_person_id' => '~ref:persons', 'owner_entity_id' => '~ref:legal_entities', 'beneficiary_person_id' => 'ref:persons',
                     'connection_id' => 'ref:source_connections', 'external_ref' => 's', 'opened_on' => 'd', 'closed_on' => 'd',
                     'status' => 'e:open|closed|frozen', 'liquidity' => 'e:daily|t_plus|monthly|quarterly|restricted|illiquid', 'restrictions' => 't', 'is_liability' => 'b',
                     'visibility' => '~e:visible|hidden|ignored', 'visibility_reason' => '~s', 'source_roles' => '~j',
@@ -739,6 +773,14 @@ final class Registry
                 ],
                 'list' => ['person_id', 'source', 'statement_date', 'statement_pia'],
             ],
+            'college_plans' => [
+                'domain' => 'planning', 'label' => 'College plans', 'title' => 'person_id', 'parent' => 'person_id',
+                'fields' => [
+                    'person_id' => 'ref:persons!', 'start_year' => 'y!', 'years' => 'i', 'school_type' => 'e:in_state_public|out_of_state_public|private|custom',
+                    'annual_cost' => 'm', 'cost_inflation' => 'r', 'expected_aid' => 'm', 'return_rate' => 'r', 'monthly_contribution' => 'm', 'coverage_goal' => 'r', 'notes' => 't',
+                ],
+                'list' => ['person_id', 'start_year', 'school_type', 'annual_cost', 'monthly_contribution'],
+            ],
 
             // ---------------- Vault & workflow ----------------
             'documents' => [
@@ -751,6 +793,12 @@ final class Registry
                 'list' => ['title', 'doc_type', 'status', 'tax_year', 'created_at'],
                 'search' => ['title'],
                 'no_create' => true,
+            ],
+            'document_links' => [
+                'domain' => 'vault', 'label' => 'Linked documents', 'parent' => 'document_id',
+                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle!', 'subject_id' => 'poly!', 'role' => 's'],
+                'list' => ['document_id', 'subject_type', 'subject_id', 'role'],
+                'poly' => ['subject_id' => 'subject_type'],
             ],
             'document_extractions' => [
                 'domain' => 'vault', 'label' => 'Extractions', 'readonly' => true, 'order' => ['created_at', 'desc'], 'parent' => 'document_id',

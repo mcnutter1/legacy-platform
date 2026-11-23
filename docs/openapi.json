@@ -1666,6 +1666,100 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/family": {
+            "get": {
+                "operationId": "get_workspaces_workspace_family",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/family/entities/{entity}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_family_entities_entity",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entity",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/family/people/{person}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_family_people_person",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "person",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/governance/binders/{binder}/break-glass": {
             "post": {
                 "operationId": "post_workspaces_workspace_governance_binders_binder_break_glass",
@@ -5836,6 +5930,254 @@
                 ],
                 "description": "People (household)"
             },
+            "PersonDocuments": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "person_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "passport",
+                            "passport_card",
+                            "drivers_license",
+                            "state_id",
+                            "real_id",
+                            "birth_certificate",
+                            "social_security_card",
+                            "global_entry",
+                            "tsa_precheck",
+                            "nexus",
+                            "green_card",
+                            "visa",
+                            "naturalization_certificate",
+                            "marriage_certificate",
+                            "divorce_decree",
+                            "adoption_record",
+                            "death_certificate",
+                            "military_id",
+                            "dd214",
+                            "medicare_card",
+                            "health_insurance_card",
+                            "vaccination_record",
+                            "professional_license",
+                            "firearm_license",
+                            "hunting_fishing_license",
+                            "boating_license",
+                            "school_id",
+                            "other"
+                        ]
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "number_last4": {
+                        "type": "string"
+                    },
+                    "issuing_authority": {
+                        "type": "string"
+                    },
+                    "issued_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "expires_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "renew_reminder_days": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "current",
+                            "renewing",
+                            "expired",
+                            "lost",
+                            "replaced"
+                        ]
+                    },
+                    "original_location": {
+                        "type": "string"
+                    },
+                    "document_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "person_id",
+                    "kind"
+                ],
+                "description": "IDs & vital records (household)"
+            },
+            "PersonMedical": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "person_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "blood_type": {
+                        "type": "string",
+                        "enum": [
+                            "O+",
+                            "O-",
+                            "A+",
+                            "A-",
+                            "B+",
+                            "B-",
+                            "AB+",
+                            "AB-",
+                            "unknown"
+                        ]
+                    },
+                    "allergies": {
+                        "type": "string"
+                    },
+                    "medications": {
+                        "type": "string"
+                    },
+                    "conditions": {
+                        "type": "string"
+                    },
+                    "primary_physician_contact_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "dentist_contact_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "preferred_hospital": {
+                        "type": "string"
+                    },
+                    "organ_donor": {
+                        "type": "boolean"
+                    },
+                    "emergency_notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "person_id"
+                ],
+                "description": "Medical & emergency info (household)"
+            },
+            "EducationRecords": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "person_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "institution": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "preschool",
+                            "elementary",
+                            "middle_school",
+                            "high_school",
+                            "undergraduate",
+                            "graduate",
+                            "professional",
+                            "certificate",
+                            "other"
+                        ]
+                    },
+                    "program": {
+                        "type": "string"
+                    },
+                    "start_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "end_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "graduation_year": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "planned",
+                            "enrolled",
+                            "graduated",
+                            "withdrawn"
+                        ]
+                    },
+                    "annual_cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "person_id",
+                    "institution",
+                    "level"
+                ],
+                "description": "Education (household)"
+            },
             "Relationships": {
                 "type": "object",
                 "properties": {
@@ -7600,6 +7942,10 @@
                         "type": "string",
                         "description": "ULID",
                         "readOnly": true
+                    },
+                    "beneficiary_person_id": {
+                        "type": "string",
+                        "description": "ULID"
                     },
                     "connection_id": {
                         "type": "string",
@@ -12388,6 +12734,80 @@
                 ],
                 "description": "Social Security records (planning)"
             },
+            "CollegePlans": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "person_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "start_year": {
+                        "type": "integer"
+                    },
+                    "years": {
+                        "type": "integer"
+                    },
+                    "school_type": {
+                        "type": "string",
+                        "enum": [
+                            "in_state_public",
+                            "out_of_state_public",
+                            "private",
+                            "custom"
+                        ]
+                    },
+                    "annual_cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "cost_inflation": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "expected_aid": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "return_rate": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "monthly_contribution": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "coverage_goal": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "person_id",
+                    "start_year"
+                ],
+                "description": "College plans (planning)"
+            },
             "Documents": {
                 "type": "object",
                 "properties": {
@@ -12492,6 +12912,56 @@
                     "title"
                 ],
                 "description": "Documents (vault)"
+            },
+            "DocumentLinks": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "document_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "subject_type": {
+                        "type": "string",
+                        "enum": [
+                            "person",
+                            "entity",
+                            "account",
+                            "property",
+                            "asset",
+                            "policy",
+                            "employment",
+                            "vehicle"
+                        ]
+                    },
+                    "subject_id": {
+                        "type": "string",
+                        "description": "ULID of the record named by the sibling *_type field"
+                    },
+                    "role": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "document_id",
+                    "subject_type",
+                    "subject_id"
+                ],
+                "description": "Linked documents (vault)"
             },
             "DocumentExtractions": {
                 "type": "object",
@@ -12930,6 +13400,514 @@
                 {
                     "name": "life_expectancy_age",
                     "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "person_documents": {
+            "type": "person_documents",
+            "label": "IDs & vital records",
+            "domain": "household",
+            "title": "label",
+            "list": [
+                "person_id",
+                "kind",
+                "label",
+                "issuing_authority",
+                "expires_on",
+                "status"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "person_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "person_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "persons",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "kind",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "passport",
+                        "passport_card",
+                        "drivers_license",
+                        "state_id",
+                        "real_id",
+                        "birth_certificate",
+                        "social_security_card",
+                        "global_entry",
+                        "tsa_precheck",
+                        "nexus",
+                        "green_card",
+                        "visa",
+                        "naturalization_certificate",
+                        "marriage_certificate",
+                        "divorce_decree",
+                        "adoption_record",
+                        "death_certificate",
+                        "military_id",
+                        "dd214",
+                        "medicare_card",
+                        "health_insurance_card",
+                        "vaccination_record",
+                        "professional_license",
+                        "firearm_license",
+                        "hunting_fishing_license",
+                        "boating_license",
+                        "school_id",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "label",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "number_last4",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "issuing_authority",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "issued_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "expires_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "renew_reminder_days",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "status",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "current",
+                        "renewing",
+                        "expired",
+                        "lost",
+                        "replaced"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "original_location",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "person_medical": {
+            "type": "person_medical",
+            "label": "Medical & emergency info",
+            "domain": "household",
+            "title": null,
+            "list": [
+                "person_id",
+                "blood_type",
+                "primary_physician_contact_id",
+                "preferred_hospital"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "person_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "person_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "persons",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "blood_type",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "O+",
+                        "O-",
+                        "A+",
+                        "A-",
+                        "B+",
+                        "B-",
+                        "AB+",
+                        "AB-",
+                        "unknown"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "allergies",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "medications",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "conditions",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "primary_physician_contact_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "dentist_contact_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "preferred_hospital",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "organ_donor",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "emergency_notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "education_records": {
+            "type": "education_records",
+            "label": "Education",
+            "domain": "household",
+            "title": "institution",
+            "list": [
+                "person_id",
+                "institution",
+                "level",
+                "graduation_year",
+                "status",
+                "annual_cost"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "person_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "person_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "persons",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "institution",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "level",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "preschool",
+                        "elementary",
+                        "middle_school",
+                        "high_school",
+                        "undergraduate",
+                        "graduate",
+                        "professional",
+                        "certificate",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "program",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "start_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "end_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "graduation_year",
+                    "type": "y",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "status",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "planned",
+                        "enrolled",
+                        "graduated",
+                        "withdrawn"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "annual_cost",
+                    "type": "m",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -16336,6 +17314,18 @@
                     "readonly": true,
                     "values": null,
                     "ref": "legal_entities",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "beneficiary_person_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "persons",
                     "poly_type_field": null,
                     "sensitive": null,
                     "derived_from": null,
@@ -26328,6 +27318,164 @@
                 }
             ]
         },
+        "college_plans": {
+            "type": "college_plans",
+            "label": "College plans",
+            "domain": "planning",
+            "title": "person_id",
+            "list": [
+                "person_id",
+                "start_year",
+                "school_type",
+                "annual_cost",
+                "monthly_contribution"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "person_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "person_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "persons",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "start_year",
+                    "type": "y",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "years",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "school_type",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "in_state_public",
+                        "out_of_state_public",
+                        "private",
+                        "custom"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "annual_cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "cost_inflation",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "expected_aid",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "return_rate",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "monthly_contribution",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "coverage_goal",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
         "documents": {
             "type": "documents",
             "label": "Documents",
@@ -26518,6 +27666,83 @@
                     "type": "t",
                     "required": false,
                     "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "document_links": {
+            "type": "document_links",
+            "label": "Linked documents",
+            "domain": "vault",
+            "title": null,
+            "list": [
+                "document_id",
+                "subject_type",
+                "subject_id",
+                "role"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "document_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "subject_type",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "person",
+                        "entity",
+                        "account",
+                        "property",
+                        "asset",
+                        "policy",
+                        "employment",
+                        "vehicle"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "subject_id",
+                    "type": "poly",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": "subject_type",
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "role",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
                     "values": null,
                     "ref": null,
                     "poly_type_field": null,

@@ -26,6 +26,71 @@ export interface Persons {
   notes?: string | null;
 }
 
+export interface PersonDocuments {
+  id: Ulid;
+  type: 'person_documents';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  person_id: Ulid;
+  kind: 'passport' | 'passport_card' | 'drivers_license' | 'state_id' | 'real_id' | 'birth_certificate' | 'social_security_card' | 'global_entry' | 'tsa_precheck' | 'nexus' | 'green_card' | 'visa' | 'naturalization_certificate' | 'marriage_certificate' | 'divorce_decree' | 'adoption_record' | 'death_certificate' | 'military_id' | 'dd214' | 'medicare_card' | 'health_insurance_card' | 'vaccination_record' | 'professional_license' | 'firearm_license' | 'hunting_fishing_license' | 'boating_license' | 'school_id' | 'other';
+  label?: string | null;
+  number_last4?: string | null;
+  issuing_authority?: string | null;
+  issued_on?: ISODate | null;
+  expires_on?: ISODate | null;
+  renew_reminder_days?: number | null;
+  status?: 'current' | 'renewing' | 'expired' | 'lost' | 'replaced' | null;
+  original_location?: string | null;
+  document_id?: Ulid | null;
+  notes?: string | null;
+}
+
+export interface PersonMedical {
+  id: Ulid;
+  type: 'person_medical';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  person_id: Ulid;
+  blood_type?: 'O+' | 'O-' | 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'unknown' | null;
+  allergies?: string | null;
+  medications?: string | null;
+  conditions?: string | null;
+  primary_physician_contact_id?: Ulid | null;
+  dentist_contact_id?: Ulid | null;
+  preferred_hospital?: string | null;
+  organ_donor?: boolean | null;
+  emergency_notes?: string | null;
+}
+
+export interface EducationRecords {
+  id: Ulid;
+  type: 'education_records';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  person_id: Ulid;
+  institution: string;
+  level: 'preschool' | 'elementary' | 'middle_school' | 'high_school' | 'undergraduate' | 'graduate' | 'professional' | 'certificate' | 'other';
+  program?: string | null;
+  start_on?: ISODate | null;
+  end_on?: ISODate | null;
+  graduation_year?: number | null;
+  status?: 'planned' | 'enrolled' | 'graduated' | 'withdrawn' | null;
+  annual_cost?: Decimal | null;
+  notes?: string | null;
+}
+
 export interface Relationships {
   id: Ulid;
   type: 'relationships';
@@ -504,6 +569,7 @@ export interface Accounts {
   mask?: string | null;
   owner_person_id?: Ulid | null;
   owner_entity_id?: Ulid | null;
+  beneficiary_person_id?: Ulid | null;
   connection_id?: Ulid | null;
   external_ref?: string | null;
   opened_on?: ISODate | null;
@@ -1787,6 +1853,28 @@ export interface SsProfiles {
   notes?: string | null;
 }
 
+export interface CollegePlans {
+  id: Ulid;
+  type: 'college_plans';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  person_id: Ulid;
+  start_year: number;
+  years?: number | null;
+  school_type?: 'in_state_public' | 'out_of_state_public' | 'private' | 'custom' | null;
+  annual_cost?: Decimal | null;
+  cost_inflation?: Decimal | null;
+  expected_aid?: Decimal | null;
+  return_rate?: Decimal | null;
+  monthly_contribution?: Decimal | null;
+  coverage_goal?: Decimal | null;
+  notes?: string | null;
+}
+
 export interface Documents {
   id: Ulid;
   type: 'documents';
@@ -1808,6 +1896,21 @@ export interface Documents {
   tags?: unknown | null;
   origin?: string | null;
   rejection_reason?: string | null;
+}
+
+export interface DocumentLinks {
+  id: Ulid;
+  type: 'document_links';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  document_id: Ulid;
+  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle';
+  subject_id: Ulid;
+  role?: string | null;
 }
 
 export interface DocumentExtractions {
@@ -1883,6 +1986,9 @@ export interface ReportManifests {
 
 export interface ResourceTypes {
   persons: Persons;
+  person_documents: PersonDocuments;
+  person_medical: PersonMedical;
+  education_records: EducationRecords;
   relationships: Relationships;
   households: Households;
   household_members: HouseholdMembers;
@@ -1961,7 +2067,9 @@ export interface ResourceTypes {
   plan_runs: PlanRuns;
   forecast_scenarios: ForecastScenarios;
   ss_profiles: SsProfiles;
+  college_plans: CollegePlans;
   documents: Documents;
+  document_links: DocumentLinks;
   document_extractions: DocumentExtractions;
   review_items: ReviewItems;
   report_manifests: ReportManifests;

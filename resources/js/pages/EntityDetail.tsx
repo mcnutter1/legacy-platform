@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { useResource, useWsQuery } from '../api/hooks';
+import { useWorkspace } from '../app/workspace';
+import { Card, Dialog, KeyValue, Money, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
+import { DueChip, LinkedDocuments, type VaultDoc } from '../components/people';
+import { date, humanize, money, pct } from '../lib/format';
+import type { EntityCard } from './Family';
+
+interface Detail extends EntityCard {
+  roles: { id: string; person_id: string; person: string | null; role: string; effective_from: string | null; effective_to: string | null; current: boolean }[];
+  owners: { owner_type: string; owner_id: string; name: string; fraction: number; basis: string | null; units: string | null }[];
+  holdings: { subject_type: string; subject_id: string; name: string; fraction: number; value: number | null }[];
+  accounts: { id: string; name: string; kind: string; institution: string | null; value: number | null }[];
+  policies: { id: string; name: string; kind: string; face_amount: string | null; status: string }[];
+  obligations: { id: string; title: string; kind: string; due_on: string; status: string; recurrence: string | null; overdue: boolean; responsible: string | null }[];
+  trust: { id: string; trust_type: string; revocable: boolean; grantor_trust: boolean; funding_status: string | null; governing_law: string | null; gst_exempt: boolean; settlors: { id: string; name: string | null }[] } | null;
+  beneficiary_of: { subject_type: string; subject_id: string; name: string; tier: string | null; share: number }[];
+  vault: VaultDoc[]; value: number; scope_id?: string;
+}
+const LINK: Record<string, string> = { account: 'accounts', property: 'real-estate', asset: 'assets', entity: 'family/entities' };
+
+export default function EntityDetail() {
+  const { id = '' } = useParams();
+  const { path } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const q = useWsQuery<Detail>(['family-entity', id], `family/entities/${id}`);
+  const rec = useResource('legal_entities', id);
+  const meta = useMetaFor('legal_entities');
+  const [edit, setEdit] = useState(false);
+  const tab = params.get('tab') ?? 'overview';
+  const setTab = (t: string) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
+  return (
+    <Query q={q}>{(d) => {
+      const isTrust = d.kind === 'trust' || !!d.trust;
+      const openFilings = d.obligations.filter((o) => o.status === 'open');
+      return (
+        <div className="space-y-6">
+          <PageHeader eyebrow={d.trust_type ? `${humanize(d.trust_type)} trust` : humanize(d.kind)} title={d.name}
+            description={<>{[d.jurisdiction, d.formed_on ? `formed ${date(d.formed_on)}` : null, d.tax_classification ? `taxed as ${humanize(d.tax_classification).toLowerCase()}` : null].filter(Boolean).join(' · ')} · <Link className="link" to={path('family')}>All people & entities</Link></>}
+            actions={<>{d.status && <StatusBadge status={d.status} />}<button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Stat label="Holds" value={money(d.value, { compact: true })} hint={`${d.holdings.length + d.accounts.length} item${d.holdings.length + d.accounts.length === 1 ? '' : 's'}`} />
+            <Stat label="People with roles" value={String(d.roles.filter((r) => r.current).length)} hint={d.roles.filter((r) => r.current).slice(0, 2).map((r) => r.person).join(', ') || undefined} />
+            <Stat label="Owners" value={String(d.owners.length)} hint={d.owners.map((o) => `${o.name} ${pct(o.fraction, 0)}`).join(', ') || 'Not recorded'} />
+            <Stat label="Next filing" value={openFilings[0] ? date(openFilings[0].due_on) : '—'} tone={openFilings.some((o) => o.overdue) ? 'negative' : 'neutral'} hint={openFilings[0]?.title} />
+          </div>
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'people', label: 'People & roles', count: d.roles.length || undefined },
+            { id: 'ownership', label: 'Ownership & holdings' }, { id: 'filings', label: 'Filings', count: openFilings.length || undefined }, ...(isTrust ? [{ id: 'trust', label: 'Trust terms' }] : []),
+            { id: 'documents', label: 'Documents', count: d.vault.length || undefined }]} />
+          {tab === 'overview' && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <Card title="Details"><KeyValue items={[['Kind', humanize(d.kind)], ['Jurisdiction', d.jurisdiction ?? '—'], ['Formed', date(d.formed_on)], ['Tax classification', humanize(d.tax_classification ?? '—')],
+                ['EIN', (rec.data?._redacted ?? []).includes('ein_last4') ? '•••' : rec.data?.ein_last4 ? `••-•••${String(rec.data.ein_last4)}` : '—'], ['Registered agent', String(rec.data?.registered_agent ?? '—')],
+                ['Fiscal year end', String(rec.data?.fiscal_year_end ?? '—')], ['Accounting', humanize(String(rec.data?.accounting_basis ?? '—'))]]} /></Card>
+              <Card title="Upcoming filings" pad={false}>{openFilings.length ? <ul className="divide-y divide-line">{openFilings.slice(0, 6).map((o) => (
+                <li key={o.id} className="flex items-center gap-3 px-5 py-2.5"><DueChip date={o.due_on} status={o.overdue ? 'expired' : 'expiring'} /><span className="flex-1">{o.title}<span className="block text-xs text-muted">{humanize(o.kind)}{o.responsible ? ` · ${o.responsible}` : ''}</span></span></li>
+              ))}</ul> : <p className="px-5 py-4 text-sm text-muted">No open filings.</p>}</Card>
+              {isTrust && d.trust && <Card title="Trust summary" className="xl:col-span-2"><KeyValue items={[['Type', humanize(d.trust.trust_type)], ['Revocable', d.trust.revocable ? 'Yes' : 'No'], ['Grantor trust', d.trust.grantor_trust ? 'Yes' : 'No'],
+                ['Funding', humanize(d.trust.funding_status ?? 'unknown')], ['Settlors', d.trust.settlors.map((s) => s.name).join(', ') || '—'], ['GST exempt', d.trust.gst_exempt ? 'Yes' : 'No']]} /></Card>}
+            </div>
+          )}
+          {tab === 'people' && (
+            <div className="space-y-6">
+              {d.roles.length > 0 && <Card title="People" pad={false}><ul className="divide-y divide-line">{d.roles.map((r) => (
+                <li key={r.id} className="flex items-center justify-between px-5 py-2.5"><Link className="link" to={path(`family/people/${r.person_id}`)}>{r.person}</Link>
+                  <span className="text-sm text-muted">{humanize(r.role)}{r.effective_from ? ` since ${date(r.effective_from)}` : ''}{r.current ? '' : ` (until ${date(r.effective_to)})`}</span></li>
+              ))}</ul></Card>}
+              <ResourceSection type="control_roles" title="Roles" filter={{ entity_id: id }} description="Managers, members, officers, directors, trustees, successor trustees, protectors and signatories." />
+            </div>
+          )}
+          {tab === 'ownership' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Card title="Owned by" pad={false}>{d.owners.length ? <ul className="divide-y divide-line">{d.owners.map((o, i) => (
+                  <li key={i} className="flex justify-between px-5 py-2.5">{o.owner_type === 'person' ? <Link className="link" to={path(`family/people/${o.owner_id}`)}>{o.name}</Link> : <Link className="link" to={path(`family/entities/${o.owner_id}`)}>{o.name}</Link>}
+                    <span className="num">{pct(o.fraction, 1)}{o.basis ? <span className="ml-1 text-xs text-muted">{humanize(o.basis)}</span> : null}</span></li>
+                ))}</ul> : <p className="px-5 py-4 text-sm text-muted">Owners not recorded.</p>}</Card>
+                <Card title="What it holds" pad={false}>{d.holdings.length + d.accounts.length ? <ul className="divide-y divide-line">
+                  {d.holdings.map((h, i) => <li key={i} className="flex justify-between px-5 py-2.5"><span>{LINK[h.subject_type] ? <Link className="link" to={path(`${LINK[h.subject_type]}/${h.subject_id}`)}>{h.name}</Link> : h.name}<span className="block text-xs text-muted">{humanize(h.subject_type)} · {pct(h.fraction, 0)}</span></span><Money value={h.value != null ? h.value * h.fraction : null} /></li>)}
+                  {d.accounts.map((a) => <li key={a.id} className="flex justify-between px-5 py-2.5"><span><Link className="link" to={path(`accounts/${a.id}`)}>{a.name}</Link><span className="block text-xs text-muted">{a.institution ?? humanize(a.kind)}</span></span><Money value={a.value} /></li>)}
+                </ul> : <p className="px-5 py-4 text-sm text-muted">Nothing titled to this entity yet.</p>}</Card>
+              </div>
+              {d.policies.length > 0 && <Card title="Policies it owns" pad={false}><ul className="divide-y divide-line">{d.policies.map((p) => <li key={p.id} className="flex justify-between px-5 py-2.5"><span>{p.name}<span className="block text-xs text-muted">{humanize(p.kind)}</span></span><Money value={p.face_amount} /></li>)}</ul></Card>}
+              {d.beneficiary_of.length > 0 && <Card title="Named as beneficiary" pad={false}><ul className="divide-y divide-line">{d.beneficiary_of.map((b, i) => <li key={i} className="flex justify-between px-5 py-2.5"><span>{b.name}<span className="block text-xs text-muted">{humanize(b.subject_type)} · {b.tier ?? 'primary'}</span></span><span className="num">{pct(b.share, 0)}</span></li>)}</ul></Card>}
+              <ResourceSection type="ownership_interests" title="Ownership records" filter={{ subject_type: 'entity', subject_id: id }} description="Who owns this entity, with fractions that total 100%." />
+            </div>
+          )}
+          {tab === 'filings' && <ResourceSection type="legal_obligations" title="Filings & obligations" filter={{ entity_id: id }} defaults={{ status: 'open', recurrence: 'annual' }}
+            description="Annual reports, franchise taxes, BOI reports, trust and partnership returns. Reminders go out 30 days ahead." />}
+          {tab === 'trust' && (
+            <div className="space-y-6">
+              <ResourceSection type="trust_details" title="Trust terms" filter={{ entity_id: id }} />
+              <ResourceSection type="estate_documents" title="Trust documents" filter={{ entity_id: id }} />
+            </div>
+          )}
+          {tab === 'documents' && (
+            <div className="space-y-6">
+              <LinkedDocuments subjectType="entity" subjectId={id} scopeId={String(rec.data?.scope_id ?? '')} docs={d.vault} />
+              <ResourceSection type="entity_classifications" title="Classification history" filter={{ entity_id: id }} description="Tax classification over time (e.g. disregarded → S corporation) with effective dates and elections." />
+            </div>
+          )}
+          <Dialog open={edit} onClose={() => setEdit(false)} title={`Edit ${d.name}`} wide>
+            {meta && rec.data && <ResourceForm meta={meta} record={rec.data} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}
+          </Dialog>
+        </div>
+      );
+    }}</Query>
+  );
+}

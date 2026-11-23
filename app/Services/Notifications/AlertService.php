@@ -33,7 +33,17 @@ final class AlertService
                 $send('compensation', $g->scope_id, '83b_deadline', "83(b) election deadline {$g->election_83b_deadline}", "/employment/grants/{$g->id}", "83b:{$g->id}", $g->election_83b_deadline, 'high');
             }
             foreach (DB::table('legal_obligations')->where('workspace_id', $ws->id)->where('status', 'open')->whereBetween('due_on', [$today, $soon(30)])->whereNull('archived_at')->get() as $o) {
-                $send('governance', $o->scope_id, 'filing_due', "Filing due {$o->due_on}: {$o->title}", '/governance', "oblig:{$o->id}:{$o->due_on}", $o->due_on);
+                $send('governance', $o->scope_id, 'filing_due', "Filing due {$o->due_on}: {$o->title}", $o->entity_id ? "/family/entities/{$o->entity_id}?tab=filings" : '/family', "oblig:{$o->id}:{$o->due_on}", $o->due_on);
+            }
+            foreach (DB::table('person_documents as d')->join('persons as p', 'p.id', '=', 'd.person_id')->where('d.workspace_id', $ws->id)->where('d.status', 'current')
+                ->whereNull('d.archived_at')->whereBetween('d.expires_on', [$soon(-30), $soon(365)])->get(['d.id', 'd.scope_id', 'd.kind', 'd.label', 'd.expires_on', 'd.renew_reminder_days', 'd.person_id', 'p.display_name']) as $d) {
+                $days = $d->renew_reminder_days ?? (\App\Services\PeopleService::RENEW_DAYS[$d->kind] ?? 60);
+                if ($d->expires_on <= $soon($days)) {
+                    $what = $d->label ?: ucfirst(str_replace('_', ' ', $d->kind));
+                    $verb = $d->expires_on < $today ? 'expired' : 'expires';
+                    $send('household', $d->scope_id, 'id_expiring', "{$d->display_name}'s {$what} {$verb} {$d->expires_on}", "/family/people/{$d->person_id}?tab=documents",
+                        "iddoc:{$d->id}:{$d->expires_on}", $d->expires_on, $d->expires_on <= $soon(30) ? 'high' : 'normal');
+                }
             }
             foreach (DB::table('estate_documents')->where('workspace_id', $ws->id)->where('status', 'executed')->whereBetween('review_due_on', [$today, $soon(30)])->whereNull('archived_at')->get() as $e) {
                 $send('estate', $e->scope_id, 'estate_review', 'Estate document review due', '/estate', "estrev:{$e->id}:{$e->review_due_on}", $e->review_due_on);

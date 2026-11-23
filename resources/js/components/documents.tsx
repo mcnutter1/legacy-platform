@@ -4,7 +4,7 @@ import { useArchiveResource, useSaveResource, useWsQuery } from '../api/hooks';
 import { ws } from '../api/client';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, Empty, FormError, KeyValue, Loading, StatusBadge } from './ui';
-import { CardGrid, CardLink, RecordPicker, ViewToggle, useView } from './resource';
+import { CardGrid, CardLink, RecordPicker, SectionHeader, ViewToggle, useView } from './resource';
 import { Dropzone, ImageEditor, isEditableImage, useVaultUpload } from './upload';
 import { date, humanize } from '../lib/format';
 
@@ -73,17 +73,11 @@ export function DocumentsSection({ subjectType, subjectId, scopeId, docs, docTyp
   const [adding, setAdding] = useState(false);
   return (
     <section className="card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-        <div>
-          <h2 className="text-lg">{title}</h2>
-          <p className="mt-0.5 text-xs text-muted">{description ?? 'Scans and originals for this record: added here, linked from the Vault, or attached to a related record.'}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ViewToggle label={`${title} view`} view={view} onChange={setView} />
-          <Link className="btn-ghost btn-sm" to={path('vault')}>Vault</Link>
-          {scopeId && <button className="btn-primary btn-sm" onClick={() => setAdding(true)}>Add</button>}
-        </div>
-      </div>
+      <SectionHeader title={title} description={description ?? 'Scans and originals for this record: added here, linked from the Vault, or attached to a related record.'}>
+        <ViewToggle label={`${title} view`} view={view} onChange={setView} />
+        <Link className="btn-ghost btn-sm" to={path('vault')}>Vault</Link>
+        {scopeId && <button className="btn-primary btn-sm" onClick={() => setAdding(true)}>Add</button>}
+      </SectionHeader>
       <div className="card-pad">
         {own.isLoading && !docs ? <Loading /> : list.length === 0 ? (
           <Empty title="No documents yet" action={scopeId ? <button className="btn-primary" onClick={() => setAdding(true)}>Add document</button> : undefined}>

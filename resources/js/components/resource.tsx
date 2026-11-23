@@ -284,6 +284,19 @@ export function ViewToggle({ view, onChange, label }: { view: View; onChange: (v
   return <Segmented label={label} value={view} onChange={onChange} options={[['cards', 'Cards'], ['table', 'Table']]} />;
 }
 
+/** Standard list-section header: title and description on the left, controls kept together on the right. */
+export function SectionHeader({ title, description, children }: { title: ReactNode; description?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg">{title}</h2>
+        {description && <p className="mt-0.5 max-w-3xl text-xs text-muted">{description}</p>}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{children}</div>
+    </div>
+  );
+}
+
 /** Standard card grid: each card opens its item (links inside use `CardLink`), with an Add tile at the end. */
 export function CardGrid<T extends { id: string }>({ items, card, onOpen, openLabel, onAdd, addLabel }: {
   items: T[]; card: (item: T) => ReactNode; onOpen: (item: T) => void; openLabel: (item: T) => string; onAdd?: () => void; addLabel?: string;
@@ -327,18 +340,12 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
   const noun = nounProp ?? meta.label.replace(/s$/, '').toLowerCase();
   return (
     <section className="card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-        <div>
-          <h2 className="text-lg">{title ?? meta.label}</h2>
-          {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {meta.searchable && !compact && <input className="input max-w-48" placeholder="Search" aria-label={`Search ${meta.label}`} value={q} onChange={(e) => { setQ(e.target.value); setCursor(null); }} />}
-          {!compact && <ViewToggle label={`${meta.label} view`} view={view} onChange={setView} />}
-          {extraActions}
-          {meta.creatable && <button className="btn-primary btn-sm" onClick={() => setEditing('new')}>Add</button>}
-        </div>
-      </div>
+      <SectionHeader title={title ?? meta.label} description={description}>
+        {meta.searchable && !compact && <input className="input max-w-48" placeholder="Search" aria-label={`Search ${meta.label}`} value={q} onChange={(e) => { setQ(e.target.value); setCursor(null); }} />}
+        {!compact && <ViewToggle label={`${meta.label} view`} view={view} onChange={setView} />}
+        {extraActions}
+        {meta.creatable && <button className="btn-primary btn-sm" onClick={() => setEditing('new')}>Add</button>}
+      </SectionHeader>
       <div className="card-pad">
         {list.isLoading ? <Loading /> : list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : rows.length === 0 ? (
           <Empty title={`No ${meta.label.toLowerCase()} yet`} action={meta.creatable ? <button className="btn-primary" onClick={() => setEditing('new')}>Add {noun}</button> : undefined}>

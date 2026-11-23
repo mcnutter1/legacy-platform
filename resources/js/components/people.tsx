@@ -1,5 +1,6 @@
 import type { AnyRecord } from '../api/types';
 import { CardLink, RefLabel, ResourceSection } from './resource';
+import { DocThumb } from './documents';
 import { date, humanize } from '../lib/format';
 
 const TONES: Record<string, string> = { minor: 'bg-gold-tint text-warning', adult: 'bg-pine-tint text-pine', senior: 'bg-info/10 text-info', deceased: 'bg-sunken text-muted' };
@@ -49,21 +50,27 @@ function IdRecordCard({ r, showPerson }: { r: AnyRecord; showPerson: boolean }) 
   const last4 = (r._redacted ?? []).includes('number_last4') ? '•••' : r.number_last4 ? `••••${String(r.number_last4)}` : null;
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0"><p className="eyebrow">{showPerson ? <RefLabel type="persons" id={String(r.person_id)} /> : label.toLowerCase() === kind.toLowerCase() ? (r.expires_on ? 'Expires' : 'On file') : kind}</p>
-          <p className="mt-1 truncate font-medium">{label}</p></div>
+      {r.document_id
+        ? <DocThumb d={{ id: String(r.document_id), title: label, doc_type: 'id', status: null, created_at: '', role: null }} />
+        : <div className="flex h-40 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong bg-sunken/40 text-muted">
+            <span aria-hidden className="text-2xl">▣</span><span className="text-xs">No scan yet — open to add one</span></div>}
+      <div className="mt-3 flex items-start justify-between gap-2">
+        <div className="min-w-0"><p className="eyebrow truncate">{showPerson ? <RefLabel type="persons" id={String(r.person_id)} /> : label.toLowerCase() === kind.toLowerCase() ? (r.expires_on ? 'Expires' : 'On file') : kind}</p>
+          <p className="mt-1 truncate font-medium" title={label}>{label}</p></div>
         <DueChip date={r.expires_on ? String(r.expires_on) : null} status={e.status} />
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-        <div><dt className="text-xs text-muted">Issued by</dt><dd className="truncate">{String(r.issuing_authority ?? '—')}</dd></div>
-        <div><dt className="text-xs text-muted">Expires</dt><dd>{r.expires_on ? date(String(r.expires_on)) : 'Never'}</dd></div>
-        <div><dt className="text-xs text-muted">Number</dt><dd>{last4 ?? '—'}</dd></div>
-        <div><dt className="text-xs text-muted">Original kept</dt><dd className="truncate">{String(r.original_location ?? '—')}</dd></div>
+      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+        <div className="min-w-0"><dt className="text-muted">Issued by</dt><dd className="truncate">{String(r.issuing_authority ?? '—')}</dd></div>
+        <div><dt className="text-muted">Expires</dt><dd>{r.expires_on ? date(String(r.expires_on)) : 'Never'}</dd></div>
+        <div><dt className="text-muted">Number</dt><dd>{last4 ?? '—'}</dd></div>
+        <div className="min-w-0"><dt className="text-muted">Original kept</dt><dd className="truncate">{String(r.original_location ?? '—')}</dd></div>
       </dl>
       {e.travelWarning && <p className="mt-2 text-xs text-warning">Under 6 months left: many countries won't admit you on this passport.</p>}
       {e.status === 'expiring' && <p className="mt-2 text-xs text-warning">Renewal window opened {date(e.renewFrom)}.</p>}
-      <p className="mt-3 flex items-center justify-between text-xs text-muted"><span>{r.document_id ? <CardLink to={`vault/${String(r.document_id)}`}>▣ View scan</CardLink> : 'No scan attached'}</span>
-        {['lost', 'replaced', 'renewing'].includes(String(r.status)) && <span>{humanize(String(r.status))}</span>}</p>
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
+        <span>{['lost', 'replaced', 'renewing'].includes(String(r.status)) ? humanize(String(r.status)) : r.issued_on ? `Issued ${date(String(r.issued_on))}` : ''}</span>
+        {r.document_id ? <CardLink to={`vault/${String(r.document_id)}`} className="shrink-0">Open</CardLink> : null}
+      </div>
     </>
   );
 }

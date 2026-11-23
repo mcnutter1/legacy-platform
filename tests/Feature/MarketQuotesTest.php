@@ -35,7 +35,9 @@ class MarketQuotesTest extends TestCase
         $this->assertEqualsCanonicalizing(['us_equity', 'bonds', 'cash'], $classes);
 
         $t = now()->getTimestamp();
-        Http::fake(['query1.finance.yahoo.com/v8/finance/spark*' => Http::response([
+        Http::fake(['query1.finance.yahoo.com/v8/finance/spark*' => fn ($r) => str_contains($r->url(), 'range=5d') ? Http::response([
+            'EXA' => ['timestamp' => [$t - 3600, $t - 1800, $t], 'close' => [98, null, 103], 'chartPreviousClose' => 97.5],
+        ]) : Http::response([
             'EXA' => ['timestamp' => [$t - 600, $t - 300], 'close' => [101, 102], 'previousClose' => 100.0],
             'EXB' => ['timestamp' => [], 'close' => null, 'chartPreviousClose' => 50.0],
         ])]);
@@ -44,5 +46,10 @@ class MarketQuotesTest extends TestCase
         $this->assertSame(['EXA'], array_keys($q['quotes']), 'funds without intraday prints are left out');
         $this->assertEquals(0.02, $q['quotes']['EXA']['change_pct']);
         Http::assertSent(fn ($r) => str_contains($r->url(), 'symbols=EXA%2CEXB') && ! str_contains($r->url(), 'EXMXX'));
+
+        $h = $this->getJson($this->wsUrl($ws, 'market/history').'?range=5d')->assertOk()->json('data');
+        $this->assertSame('5d', $h['range']);
+        $this->assertSame([[$t - 3600, $t], [98, 103], 97.5], [$h['series']['EXA']['times'], $h['series']['EXA']['closes'], $h['series']['EXA']['previous_close']]);
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'range=5d') && str_contains($r->url(), 'interval=30m'));
     }
 }

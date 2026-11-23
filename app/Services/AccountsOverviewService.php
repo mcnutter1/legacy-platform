@@ -15,12 +15,17 @@ final class AccountsOverviewService
 
     public function __construct(private readonly AccessContext $ctx) {}
 
-    public function build(?string $today = null): array
+    /** @param int $weeks history length in weeks (-1 = since the earliest snapshot, up to 20 years); $step 'week' or 'day' */
+    public function build(?string $today = null, int $weeks = 52, string $step = 'week'): array
     {
         $today ??= now()->toDateString();
         $accts = $this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('visibility', 'visible')->orderBy('name')->get();
         $ids = $accts->pluck('id');
-        $since = date('Y-m-d', strtotime($today.' -400 days'));
+        if ($weeks < 0) {
+            $first = DB::table('balance_snapshots')->whereIn('account_id', $ids)->whereNull('archived_at')->min('as_of');
+            $weeks = $first ? min(1040, max(52, (int) floor((strtotime($today) - strtotime(substr((string) $first, 0, 10))) / 604800))) : 52;
+        }
+        $since = date('Y-m-d', strtotime($today.' -'.max(400, $weeks * 7 + 31).' days'));
         $series = [];
         $raw = DB::table('balance_snapshots')->whereIn('account_id', $ids)->whereNull('archived_at')->where('as_of', '>=', $since)->where('as_of', '<=', $today)
             ->orderBy('as_of')->orderBy('updated_at')->get(['account_id', 'as_of', 'balance', 'source', 'source_ref'])->groupBy('account_id');
@@ -71,8 +76,14 @@ final class AccountsOverviewService
         $periods = ['1d' => date('Y-m-d', strtotime($today.' -1 day')), '1m' => date('Y-m-d', strtotime($today.' -1 month')), '3m' => date('Y-m-d', strtotime($today.' -3 months')),
             'ytd' => ((int) substr($today, 0, 4) - 1).'-12-31', '1y' => date('Y-m-d', strtotime($today.' -1 year'))];
         $grid = [];
-        for ($i = 52; $i >= 0; $i--) {
-            $grid[] = date('Y-m-d', strtotime($today." -{$i} weeks"));
+        if ($step === 'day') {
+            for ($i = $weeks * 7; $i >= 0; $i--) {
+                $grid[] = date('Y-m-d', strtotime($today." -{$i} days"));
+            }
+        } else {
+            for ($i = $weeks; $i >= 0; $i--) {
+                $grid[] = date('Y-m-d', strtotime($today." -{$i} weeks"));
+            }
         }
         $at = function (array $pts, string $date): ?string {
             $v = null;
@@ -99,7 +110,15 @@ final class AccountsOverviewService
                 $changes[$k] = $start === null ? null : ['amount' => Dec::round(Dec::sub($balance, $start), 2),
                     'pct' => Dec::cmp(Dec::abs($start), '0.01') > 0 ? Dec::round(Dec::div(Dec::sub($balance, $start), Dec::abs($start), 8), 6) : null];
             }
-            $spark = array_map(fn ($d) => ($v = $at($pts, $d)) === null ? null : round((float) $v, 2), $grid);
+            $spark = [];
+            $keys = array_keys($pts);
+            $k = -1;
+            foreach ($grid as $d) {
+                while ($k + 1 < count($keys) && $keys[$k + 1] <= $d) {
+                    $k++;
+                }
+                $spark[] = $k < 0 ? null : round((float) $pts[$keys[$k]][0], 2);
+            }
             foreach ($spark as $i => $v) {
                 if ($v !== null) {
                     $net[$i] = ($net[$i] ?? 0) + $v;

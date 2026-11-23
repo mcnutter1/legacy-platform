@@ -169,45 +169,102 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
   );
 }
 
-const RANGE: [string, number][] = [['3M', 13], ['6M', 26], ['1Y', 53]];
+type Range = '1d' | '5d' | '1m' | '3m' | '6m' | '1y' | '3y' | '5y' | 'max';
+const RANGES: [Range, string][] = [['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['3y', '3Y'], ['5y', '5Y'], ['max', 'Lifetime']];
+/** Weekly points shown from the standard (1 year) overview. */
+const WEEKS: Partial<Record<Range, number>> = { '3m': 14, '6m': 27, '1y': 53 };
+interface MarketHistory { enabled: boolean; series: Record<string, { times: number[]; closes: number[]; previous_close: number | null }> }
+
+/** Account balances on the overview's date grid, combined for the accounts that hold these positions. */
+function accountHistory(d: PortfolioData, ov: Overview) {
+  const ids = new Set(d.positions.map((p) => p.account_id));
+  const shareOf = Object.fromEntries(d.positions.map((p) => [p.account_id, Number(p.share ?? 1)]));
+  const accts = ov.groups.flatMap((g) => g.accounts).filter((a) => ids.has(a.id)).map((a) => ({ ...a, spark: a.spark.map((v) => (v == null ? null : v * (shareOf[a.id] ?? 1))) }));
+  let carried = 0, start = ov.series.dates.length - 1;
+  const filled = accts.map((a) => {
+    const first = a.spark.findIndex((v) => v != null);
+    if (first >= 0) start = Math.min(start, first);
+    if (first > 0) carried++;
+    return a.spark.map((v, i) => (v ?? (first >= 0 && i < first ? a.spark[first]! : v)));
+  });
+  const values = ov.series.dates.map((_, i) => filled.reduce<number | null>((s, sp) => (sp[i] == null ? s : (s ?? 0) + sp[i]!), null));
+  const held: Record<string, number> = {};
+  for (const p of d.positions) held[p.account_id] = (held[p.account_id] ?? 0) + Number(p.value);
+  const differ = accts.map((a) => ({ name: a.name, balance: a.spark[a.spark.length - 1] ?? null, held: held[a.id] ?? 0 }))
+    .filter((x) => x.balance != null && Math.abs(x.balance - x.held) > 1);
+  // Before the earliest recorded balance there's nothing to show.
+  const from = Math.max(0, start);
+  return { times: ov.series.dates.slice(from).map((x) => new Date(`${x}T12:00:00`).getTime()), values: values.slice(from), carried, accounts: accts.length, differ };
+}
+
+/** Current share counts priced along today's (or the last 5 days') delayed bars; everything without intraday prices is held flat. */
+function intradayHistory(d: PortfolioData, h: MarketHistory) {
+  const qty: Record<string, number> = {};
+  let flat = 0;
+  for (const p of d.positions) {
+    const sym = (p.symbol ?? '').toUpperCase();
+    if (h.series[sym]) qty[sym] = (qty[sym] ?? 0) + Number(p.quantity);
+    else flat += Number(p.value);
+  }
+  const syms = Object.keys(qty);
+  if (!syms.length) return null;
+  // Use the exchange-traded bars so round-the-clock crypto doesn't stretch the chart overnight.
+  const crypto = new Set(d.positions.filter((p) => p.asset_class === 'crypto').map((p) => (p.symbol ?? '').toUpperCase()));
+  const clock = syms.some((s) => !crypto.has(s)) ? syms.filter((s) => !crypto.has(s)) : syms;
+  const times = [...new Set(clock.flatMap((s) => h.series[s]!.times))].sort((a, b) => a - b);
+  const at = syms.map(() => -1);
+  const values = times.map((t) => syms.reduce((sum, s, k) => {
+    const sr = h.series[s]!;
+    while (at[k]! + 1 < sr.times.length && sr.times[at[k]! + 1]! <= t) at[k]!++;
+    const price = at[k]! >= 0 ? sr.closes[at[k]!]! : sr.previous_close ?? sr.closes[0]!;
+    return sum + qty[s]! * price;
+  }, flat));
+  const out = { times: times.map((t) => t * 1000), values: values as (number | null)[], flat, symbols: syms.length };
+  // Start from the prior close so the change matches the day's change.
+  if (times.length > 1 && syms.every((s) => h.series[s]!.previous_close != null)) {
+    out.times.unshift((times[0]! - (times[1]! - times[0]!)) * 1000);
+    out.values.unshift(syms.reduce((sum, s) => sum + qty[s]! * h.series[s]!.previous_close!, flat));
+  }
+  return out;
+}
 
 /** The same accounts as the positions, so the latest point equals the portfolio value. */
 function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
-  const [range, setRange] = useState(53);
-  const data = useMemo(() => {
-    if (!ov) return null;
-    const ids = new Set(d.positions.map((p) => p.account_id));
-    const shareOf = Object.fromEntries(d.positions.map((p) => [p.account_id, Number(p.share ?? 1)]));
-    const accts = ov.groups.flatMap((g) => g.accounts).filter((a) => ids.has(a.id)).map((a) => ({ ...a, spark: a.spark.map((v) => (v == null ? null : v * (shareOf[a.id] ?? 1))) }));
-    let carried = 0;
-    const filled = accts.map((a) => {
-      const first = a.spark.findIndex((v) => v != null);
-      if (first > 0) carried++;
-      return a.spark.map((v, i) => (v ?? (first >= 0 && i < first ? a.spark[first]! : v)));
-    });
-    const values = ov.series.dates.map((_, i) => filled.reduce<number | null>((s, sp) => (sp[i] == null ? s : (s ?? 0) + sp[i]!), null));
-    const held: Record<string, number> = {};
-    for (const p of d.positions) held[p.account_id] = (held[p.account_id] ?? 0) + Number(p.value);
-    const differ = accts.map((a) => ({ name: a.name, balance: a.spark[a.spark.length - 1] ?? null, held: held[a.id] ?? 0 }))
-      .filter((x) => x.balance != null && Math.abs(x.balance - x.held) > 1);
-    return { dates: ov.series.dates, values, carried, accounts: accts.length, differ };
-  }, [ov, d.positions]);
-  if (!data) return <p className="text-sm text-muted">Loading history…</p>;
-  const n = data.dates.length;
-  const dates = data.dates.slice(Math.max(0, n - range));
-  const values = data.values.slice(Math.max(0, n - range));
+  const [range, setRange] = useState<Range>('1y');
+  const intraday = range === '1d' || range === '5d';
+  const longer = !intraday && !WEEKS[range];
+  const ovr = useWsQuery<Overview>(['accounts-overview', range], 'accounts/overview', { query: { range }, enabled: longer });
+  const mh = useWsQuery<MarketHistory>(['market-history', range], 'market/history', { query: { range }, enabled: intraday, retry: false, refetchInterval: range === '1d' ? 120_000 : false });
+  const source = longer ? ovr.data ?? null : ov;
+  const hist = useMemo(() => (source ? accountHistory(d, source) : null), [source, d]);
+  const live = useMemo(() => (intraday && mh.data ? intradayHistory(d, mh.data) : null), [intraday, mh.data, d]);
+  if (intraday ? mh.isLoading : !hist) return <p className="text-sm text-muted">Loading history…</p>;
+  let times: number[] = [], values: (number | null)[] = [];
+  if (intraday) {
+    if (live) ({ times, values } = live);
+  } else {
+    const n = WEEKS[range] ?? hist!.times.length;
+    times = hist!.times.slice(-n);
+    values = hist!.values.slice(-n);
+  }
   const firstV = values.find((v) => v != null) ?? null, lastV = values[values.length - 1] ?? null;
+  const since = range === '1d' ? 'since the previous close' : range === '5d' ? 'over 5 trading days' : times.length ? `since ${date(new Date(times[0]!).toISOString().slice(0, 10))}` : '';
+  const title = intraday ? 'Portfolio value, intraday' : range === '1m' ? 'Portfolio value, daily' : 'Portfolio value, weekly';
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
-        <Segmented value={String(range)} onChange={(v) => setRange(Number(v))} options={RANGE.map(([l, w]) => [String(w), l])} label="Range" />
-        {firstV != null && lastV != null && <span className={`ml-auto ${tone(lastV - firstV)}`}>{signedMoney(lastV - firstV)} ({signedPct((lastV - firstV) / Math.abs(firstV || 1))}) since {date(dates[0]!)}</span>}
+        <Segmented value={range} onChange={setRange} options={RANGES} label="Range" />
+        {firstV != null && lastV != null && <span className={`ml-auto ${tone(lastV - firstV)}`}>{signedMoney(lastV - firstV)} ({signedPct((lastV - firstV) / Math.abs(firstV || 1))}) {since}</span>}
       </div>
-      <TrendChart title="Portfolio value, weekly" summary={`${money(lastV ?? 0)} now`} legend={false}
-        times={dates.map((x) => new Date(`${x}T12:00:00`).getTime())} lines={[{ label: 'Portfolio value', values }]} />
-      <p className="mt-2 text-xs text-muted">Week-end values of the {data.accounts} accounts that hold these positions. Includes deposits and withdrawals, so it isn't a return.
-        {data.carried > 0 && ` ${data.carried} account${data.carried === 1 ? ' has' : 's have'} no earlier history and ${data.carried === 1 ? 'is' : 'are'} held at ${data.carried === 1 ? 'its' : 'their'} first value.`}
-        {data.differ.length > 0 && ` The chart uses each account's balance as on Accounts and Net worth; ${data.differ.map((x) => `${x.name} shows ${money(x.balance)} there vs ${money(x.held)} in positions`).join('; ')} (its balance comes from another source; change it on the account's Sources).`}</p>
+      {intraday && !live
+        ? <p className="py-10 text-center text-sm text-muted">{mh.data?.enabled === false ? 'Live quotes are turned off.' : 'No intraday prices for these holdings right now.'}</p>
+        : <TrendChart title={title} summary={`${money(lastV ?? 0)} now`} legend={false} intraday={intraday} times={times} lines={[{ label: 'Portfolio value', values }]} />}
+      {intraday
+        ? live && <p className="mt-2 text-xs text-muted">Today's share counts of {live.symbols} quoted securit{live.symbols === 1 ? 'y' : 'ies'} priced at delayed {range === '1d' ? '5' : '30'}-minute quotes (Yahoo Finance, unofficial). Cash and funds without intraday prices are held at their latest value ({money(live.flat)}).</p>
+        : hist && <p className="mt-2 text-xs text-muted">{range === '1m' ? 'Day-end' : 'Week-end'} values of the {hist.accounts} accounts that hold these positions. Includes deposits and withdrawals, so it isn't a return.
+          {longer && range !== '1m' && ' Goes back as far as recorded balances do.'}
+          {hist.carried > 0 && ` ${hist.carried} account${hist.carried === 1 ? ' has' : 's have'} no earlier history and ${hist.carried === 1 ? 'is' : 'are'} held at ${hist.carried === 1 ? 'its' : 'their'} first value.`}
+          {hist.differ.length > 0 && ` The chart uses each account's balance as on Accounts and Net worth; ${hist.differ.map((x) => `${x.name} shows ${money(x.balance)} there vs ${money(x.held)} in positions`).join('; ')} (its balance comes from another source; change it on the account's Sources).`}</p>}
     </div>
   );
 }

@@ -156,7 +156,30 @@ class WealthController extends ApiController
             throw ApiError::forbidden();
         }
 
-        return $this->ok((new \App\Services\AccountsOverviewService($this->ctx()))->build());
+        $range = (string) request()->query('range', '1y');
+        [$weeks, $step] = match ($range) {
+            '1m' => [5, 'day'], '3y' => [157, 'week'], '5y' => [261, 'week'], 'max' => [-1, 'week'], default => [52, 'week'],
+        };
+
+        return $this->ok((new \App\Services\AccountsOverviewService($this->ctx()))->build(null, $weeks, $step));
+    }
+
+    /** Intraday prices (1 day at 5-minute bars, 5 days at 30-minute bars) for the securities currently held. */
+    public function marketHistory(Request $r, PortfolioService $portfolio, \App\Services\MarketQuotes $svc): JsonResponse
+    {
+        $ctx = $this->ctx();
+        if (! $ctx->canAny('portfolio')) {
+            throw ApiError::forbidden();
+        }
+        $range = $r->query('range') === '5d' ? '5d' : '1d';
+        $symbols = [];
+        foreach ($portfolio->summary($ctx)['positions'] as $p) {
+            if ($p['symbol']) {
+                $symbols[$p['symbol']] = $p['asset_class'] === 'crypto' ? 'crypto' : 'security';
+            }
+        }
+
+        return $this->ok($svc->history($symbols, $range));
     }
 
     public function performance(Request $r, PortfolioService $svc, string $account): JsonResponse

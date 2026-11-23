@@ -55,6 +55,15 @@ class AccountsAndIncomeTest extends TestCase
         $this->assertSame(['150000.00', '-1000.00', '149000.00'], [$d['totals']['assets'], $d['totals']['liabilities'], $d['totals']['net']]);
         $this->assertCount(53, $d['series']['net']);
         $this->assertEquals(149000, end($d['series']['net']));
+
+        $month = $this->getJson($this->wsUrl($ws, 'accounts/overview').'?range=1m')->assertOk()->json('data.series');
+        $this->assertCount(36, $month['dates'], 'daily points');
+        $this->assertSame('2026-06-29', $month['dates'][34]);
+        $snap($brk, '2022-01-07', '40000');
+        $life = $this->getJson($this->wsUrl($ws, 'accounts/overview').'?range=max')->assertOk()->json('data');
+        $this->assertSame('2022-01-11', $life['series']['dates'][0], 'back to the earliest balance');
+        $this->assertEquals(40000, $life['groups'][0]['accounts'][0]['spark'][0]);
+        $this->assertCount(158, $this->getJson($this->wsUrl($ws, 'accounts/overview').'?range=3y')->json('data.series.dates'));
     }
 
     public function test_dividends_from_taxable_accounts_feed_the_forecast_and_retirement_dividends_do_not(): void

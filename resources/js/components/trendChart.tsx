@@ -9,27 +9,29 @@ export interface TrendProjection { label: string; points: { t: number; v: number
 const W = 760, P = { l: 64, r: 16, t: 16, b: 28 };
 const PRIMARY = '#1f3a33', GOLD = '#a8823a';
 const SECONDARY = ['#3f7d6e', '#b4532a', '#6b716c'];
+const ET = 'America/New_York';
 
 /**
  * The standard value-over-time chart (Net worth, Accounts, Investments): the first line is filled,
  * other lines are thin, and an optional dashed projection continues from the last actual point.
  */
-export function TrendChart({ title, summary, times, lines, projection, height = 280, legend = true, footer }: {
-  title: string; summary: string; times: number[]; lines: TrendLine[]; projection?: TrendProjection | null; height?: number; legend?: boolean; footer?: ReactNode;
+export function TrendChart({ title, summary, times, lines, projection, height = 280, legend = true, footer, intraday = false }: {
+  title: string; summary: string; times: number[]; lines: TrendLine[]; projection?: TrendProjection | null; height?: number; legend?: boolean; footer?: ReactNode; intraday?: boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const H = height;
   const nowT = Date.now();
   const primary = lines[0]!;
-  const actual = times.map((t, i) => ({ t, label: date(new Date(t).toISOString().slice(0, 10)), values: lines.map((l) => l.values[i] ?? null), kind: 'actual' as const }))
+  const labelOf = (t: number) => (intraday ? `${new Date(t).toLocaleString('en-US', { timeZone: ET, weekday: 'short', hour: 'numeric', minute: '2-digit' })} ET` : date(new Date(t).toISOString().slice(0, 10)));
+  const actual = times.map((t, i) => ({ t, label: labelOf(t), values: lines.map((l) => l.values[i] ?? null), kind: 'actual' as const }))
     .filter((p) => p.values.some((v) => v != null));
   const lastActual = [...actual].reverse().find((p) => p.values[0] != null);
   const proj = projection && projection.points.length && lastActual
     ? [{ t: lastActual.t, v: lastActual.values[0]!, label: lastActual.label }, ...projection.points.filter((p) => p.t > lastActual.t)] : [];
   const all = [...actual, ...proj.slice(1).map((p) => ({ t: p.t, label: p.label, values: [p.v] as (number | null)[], kind: 'projection' as const }))];
   if (!all.length) return <p className="py-10 text-center text-sm text-muted">No history yet.</p>;
-  const t0 = all[0]!.t, t1 = Math.max(all[all.length - 1]!.t, t0 + 86400000);
+  const t0 = all[0]!.t, t1 = Math.max(all[all.length - 1]!.t, t0 + (intraday ? 3600000 : 86400000));
   const vals = all.flatMap((p) => p.values).filter((v): v is number => v != null);
   const vmin = Math.min(...vals), vmax = Math.max(...vals, vmin + 1);
   const pad = Math.max((vmax - vmin) * 0.12, Math.abs(vmax) * 0.02, 1);
@@ -46,7 +48,7 @@ export function TrendChart({ title, summary, times, lines, projection, height = 
     if (a >= 1e3) return `${s}${(a / 1e3).toFixed(step >= 1e3 ? 0 : 1)}K`;
     return money(v);
   };
-  const xTicks = axisTicks(t0, t1);
+  const xTicks = intraday ? intradayTicks(t0, t1, all.map((p) => p.t)) : axisTicks(t0, t1);
   const linePath = (pts: { t: number; v: number | null }[]) => {
     let d = '', pen = false;
     for (const p of pts) {
@@ -116,10 +118,31 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
   );
 }
 
-/** Year labels for long spans, month labels for shorter ones. */
+/** Hour labels within a day; one label per trading day across several days (market time). */
+function intradayTicks(t0: number, t1: number, ts: number[]): { t: number; label: string }[] {
+  const out: { t: number; label: string }[] = [];
+  if (t1 - t0 <= 36 * 3600000) {
+    const every = (t1 - t0 > 8 * 3600000 ? 2 : 1) * 3600000;
+    for (let h = Math.ceil(t0 / every) * every; h <= t1; h += every) out.push({ t: h, label: new Date(h).toLocaleString('en-US', { timeZone: ET, hour: 'numeric' }) });
+    return out;
+  }
+  let last = '';
+  for (const t of ts) {
+    const day = new Date(t).toLocaleDateString('en-US', { timeZone: ET });
+    if (day !== last) out.push({ t, label: new Date(t).toLocaleString('en-US', { timeZone: ET, weekday: 'short', day: 'numeric' }) });
+    last = day;
+  }
+  return out;
+}
+
+/** Year labels for long spans, month labels for shorter ones, weekly labels within about a month. */
 function axisTicks(t0: number, t1: number): { t: number; label: string }[] {
   const years = (t1 - t0) / (365.25 * 86400000);
   const out: { t: number; label: string }[] = [];
+  if (years < 0.12) {
+    for (let t = t0 + 7 * 86400000; t <= t1; t += 7 * 86400000) out.push({ t, label: new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) });
+    return out;
+  }
   if (years > 2.5) {
     const every = Math.max(1, Math.ceil(years / 8));
     for (let yr = new Date(t0).getUTCFullYear() + 1; Date.UTC(yr, 0, 1) <= t1; yr++) if (yr % every === 0) out.push({ t: Date.UTC(yr, 0, 1), label: String(yr) });

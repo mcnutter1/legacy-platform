@@ -55,6 +55,7 @@ final class InsightService
             'liquid_assets' => $nw['liquid_assets'], 'categories' => array_map(fn ($c) => array_diff_key($c, ['items' => 1]), $nw['categories']),
             'unvalued' => count($nw['unvalued']), 'issues' => $nw['issues'], 'tax' => $taxReserve, 'due' => $due, 'review_open' => $review,
             'recent' => array_slice($recent, 0, 10), 'sources' => $sources, 'methodology' => $nw['methodology'],
+            'upcoming' => (new UpcomingService($ctx))->items(),
             'prompts' => array_slice(app(GovernanceService::class)->prompts($ctx), 0, 6)];
     }
 

@@ -18,7 +18,9 @@ interface HomeData {
   due: ActionItem[]; review_open: number;
   sources: { id: string; label: string; provider: string; status: string; last_success_at: string | null; stale: boolean }[];
   methodology: string; prompts: { code: string; message: string }[];
+  upcoming: Upcoming[];
 }
+interface Upcoming { kind: 'vest' | 'payday' | 'payment' | 'stay' | 'birthday'; date: string; title: string; detail: string | null; amount: string | null; link: string | null }
 interface HistoryPoint { date: string; net_worth: string; assets: string; liabilities: string; liquid: string; categories: Record<string, string> }
 type Position = QuotedPosition & ImpactPosition & { account_id: string; share?: string };
 interface News { enabled: boolean; movers: { symbol: string; name: string | null; change_pct: number; gain: number; headlines: Headline[] }[]; market: Headline[]; source?: string }
@@ -130,6 +132,45 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
         );
       })()}
     </Card>
+  );
+}
+
+const UPCOMING_ICON: Record<Upcoming['kind'], [string, string]> = {
+  vest: ['◆', 'bg-pine/10 text-pine'], payday: ['$', 'bg-positive/10 text-positive'], payment: ['↻', 'bg-sunken text-ink-soft'], stay: ['⌂', 'bg-gold-tint text-warning'], birthday: ['★', 'bg-info/10 text-info'],
+};
+
+/** Things happening soon that don't need anyone to act, grouped by day. */
+function UpcomingCard({ items }: { items: Upcoming[] }) {
+  const { path } = useWorkspace();
+  if (!items.length) return null;
+  const dayLabel = (d: string) => {
+    const days = Math.round((new Date(`${d}T12:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000);
+    return days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+  const byDay = items.reduce<Record<string, Upcoming[]>>((m, i) => ({ ...m, [i.date]: [...(m[i.date] ?? []), i] }), {});
+  return (
+    <FillCard title="Upcoming" subtitle="Coming up, nothing to do">
+      <div className="space-y-3">
+        {Object.entries(byDay).map(([day, rows]) => (
+          <div key={day}>
+            <p className="eyebrow">{dayLabel(day)}</p>
+            <ul className="mt-1 space-y-1.5">
+              {rows.map((u, k) => {
+                const [glyph, cls] = UPCOMING_ICON[u.kind];
+                const title = u.link ? <Link className="hover:text-pine" to={path(u.link)}>{u.title}</Link> : u.title;
+                return (
+                  <li key={k} className="flex items-start gap-2.5 text-sm">
+                    <span aria-hidden className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${cls}`}>{glyph}</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{title}</span>{u.detail && <span className="block truncate text-xs text-muted">{u.detail}</span>}</span>
+                    {u.amount != null && <span className={`num shrink-0 text-sm ${u.kind === 'payment' ? 'text-ink-soft' : 'text-positive'}`}>{u.kind === 'payment' ? '−' : ''}{money(u.amount, { compact: n(u.amount) >= 100_000 })}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </FillCard>
   );
 }
 
@@ -271,6 +312,7 @@ export default function Home() {
                 </div>
                 <div className="space-y-6">
                   {hasNews && <WhatsMoving news={news.data} />}
+                  <UpcomingCard items={d.upcoming ?? []} />
                   <FillCard title="Needs you" subtitle={`${dueNow.length} due now · ${soon.length} in the next two weeks`} actions={<Link className="btn-ghost btn-sm" to={path('actions')}>All →</Link>}
                     footer={d.prompts.length > 0 ? <details><summary className="cursor-pointer">{d.prompts.length} thing{d.prompts.length === 1 ? '' : 's'} to raise with your advisors</summary>
                       <ul className="mt-2 list-disc space-y-1 pl-5">{d.prompts.map((p, i) => <li key={i}>{p.message}</li>)}</ul></details> : undefined}>

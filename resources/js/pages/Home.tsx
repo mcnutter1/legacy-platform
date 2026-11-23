@@ -68,19 +68,17 @@ function TrendStat({ label, badge, value, change, changeLabel, upIsGood = true, 
   );
 }
 
-/** A card that takes its height from the row it sits in and scrolls its body (side columns next to taller cards). */
+/** A side-column card with a capped height whose body scrolls. */
 function FillCard({ title, subtitle, actions, footer, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
-    <div className="relative min-h-72">
-      <section className="card flex max-h-[32rem] flex-col xl:absolute xl:inset-0 xl:max-h-none" aria-label={title}>
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-3">
-          <div className="min-w-0"><h2 className="text-base">{title}</h2>{subtitle && <p className="text-xs text-muted">{subtitle}</p>}</div>
-          {actions}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">{children}</div>
-        {footer && <div className="border-t border-line px-5 py-2 text-xs text-muted">{footer}</div>}
-      </section>
-    </div>
+    <section className="card flex max-h-[32rem] flex-col" aria-label={title}>
+      <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-3">
+        <div className="min-w-0"><h2 className="text-base">{title}</h2>{subtitle && <p className="text-xs text-muted">{subtitle}</p>}</div>
+        {actions}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">{children}</div>
+      {footer && <div className="border-t border-line px-5 py-2 text-xs text-muted">{footer}</div>}
+    </section>
   );
 }
 
@@ -249,27 +247,27 @@ export default function Home() {
                   {d.issues.slice(0, 2).map((i) => i.message).join(' ')}
                 </Notice>
               )}
-              {positions.length > 0 && (
-                <div className={`grid grid-cols-1 gap-6 ${hasNews ? 'xl:grid-cols-3' : ''}`}>
-                  <div className={`space-y-6 ${hasNews ? 'xl:col-span-2' : ''}`}>
+              <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+                <div className="space-y-6 xl:col-span-2">
+                  {positions.length > 0 && <>
                     <PreOpen positions={positions} scopeLabel="your portfolio" />
                     <MarketsToday positions={positions} history={mh.data} />
-                  </div>
-                  {hasNews && <WhatsMoving news={news.data} />}
+                  </>}
+                  <BalanceSheet d={d} month={base} year={yearAgo} />
                 </div>
-              )}
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-                <div className="xl:col-span-2"><BalanceSheet d={d} month={base} year={yearAgo} /></div>
-                <FillCard title="Needs you" subtitle={`${dueNow.length} due now · ${soon.length} in the next two weeks`} actions={<Link className="btn-ghost btn-sm" to={path('actions')}>All →</Link>}
-                  footer={d.prompts.length > 0 ? <details><summary className="cursor-pointer">{d.prompts.length} thing{d.prompts.length === 1 ? '' : 's'} to raise with your advisors</summary>
-                    <ul className="mt-2 list-disc space-y-1 pl-5">{d.prompts.map((p, i) => <li key={i}>{p.message}</li>)}</ul></details> : undefined}>
-                  {dueNow.length + soon.length === 0 ? <p className="text-sm text-muted">Nothing due in the next two weeks.</p> : (
-                    <div className="space-y-4">
-                      {dueNow.length > 0 && <div><p className="eyebrow mb-1">Due now</p><ActionList items={dueNow} /></div>}
-                      {soon.length > 0 && <div><p className="eyebrow mb-1">Next two weeks</p><ActionList items={soon} /></div>}
-                    </div>
-                  )}
-                </FillCard>
+                <div className="space-y-6">
+                  {hasNews && <WhatsMoving news={news.data} />}
+                  <FillCard title="Needs you" subtitle={`${dueNow.length} due now · ${soon.length} in the next two weeks`} actions={<Link className="btn-ghost btn-sm" to={path('actions')}>All →</Link>}
+                    footer={d.prompts.length > 0 ? <details><summary className="cursor-pointer">{d.prompts.length} thing{d.prompts.length === 1 ? '' : 's'} to raise with your advisors</summary>
+                      <ul className="mt-2 list-disc space-y-1 pl-5">{d.prompts.map((p, i) => <li key={i}>{p.message}</li>)}</ul></details> : undefined}>
+                    {dueNow.length + soon.length === 0 ? <p className="text-sm text-muted">Nothing due in the next two weeks.</p> : (
+                      <div className="space-y-4">
+                        {dueNow.length > 0 && <div><p className="eyebrow mb-1">Due now</p><ActionList items={dueNow} /></div>}
+                        {soon.length > 0 && <div><p className="eyebrow mb-1">Next two weeks</p><ActionList items={soon} /></div>}
+                      </div>
+                    )}
+                  </FillCard>
+                </div>
               </div>
             </div>
           );

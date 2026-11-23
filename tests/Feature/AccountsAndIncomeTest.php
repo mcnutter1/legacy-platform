@@ -6,6 +6,7 @@ use App\Services\Integrations\Providers\MonarchProvider;
 use App\Services\Tax\Deductions;
 use App\Services\Tax\TaxInputBuilder;
 use App\Support\AccessContext;
+use App\Support\Dec;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -106,5 +107,38 @@ class AccountsAndIncomeTest extends TestCase
         $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
         $this->assertCount(1, $in['income']['dividends']);
         $this->assertEquals(1200, (float) $in['income']['dividends'][0]['ordinary']);
+    }
+
+    public function test_snowball_monthly_dividends_fill_gaps_in_transactions_without_double_counting(): void
+    {
+        $this->travelTo(Carbon::create(2026, 9, 30));
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $ctx = new AccessContext($u, $ws, $m);
+        $brk = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Brokerage', 'kind' => 'brokerage'])->json('data.id'));
+        $ira = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example IRA', 'kind' => 'ira', 'tax_bucket' => 'pretax'])->json('data.id'));
+        $metrics = fn ($acct, array $monthly) => DB::table('portfolio_metrics')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id,
+            'account_id' => $acct->id, 'as_of' => '2026-09-30', 'dividends_monthly' => json_encode($monthly), 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $metrics($brk, ['2026-07' => '100.00', '2026-08' => '250.00', '2026-09' => '80.00']);
+        $metrics($ira, ['2026-08' => '900.00']);
+        $tx = fn (string $id, string $on, string $amt) => ['account' => $brk, 't' => ['external_id' => $id, 'posted_on' => $on, 'amount' => $amt, 'kind' => 'income',
+            'category' => 'Dividends & Capital Gains', 'merchant' => 'Example Fund', 'description' => 'Dividend', 'pending' => false, 'currency' => 'USD']];
+        $monarch = (object) ['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'provider' => 'monarch'];
+        Deductions::ingest($ctx, $monarch, [$tx('a', '2026-07-15', '100.00'), $tx('b', '2026-08-15', '150.00')]);
+
+        Deductions::reconcileDividends($ctx, $ws->id);
+        $top = DB::table('deductible_items')->where('external_id', 'like', 'snowball:divsum:%')->whereNull('archived_at')->orderBy('posted_on')->get();
+        $this->assertSame([['2026-08-31', '100.00'], ['2026-09-30', '80.00']], $top->map(fn ($r) => [$r->posted_on, Dec::round(Dec::norm($r->amount), 2)])->all(),
+            'July matches; August is topped up by the gap; September has no transactions yet; the IRA is skipped');
+        $this->assertSame('430.00', Deductions::totals($ctx, 2026)['dividends']['amount']);
+
+        // The same payout arriving through another connection is not added twice; transactions catching up retire the top-up.
+        $snow = (object) ['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'provider' => 'snowball'];
+        Deductions::ingest($ctx, $snow, [$tx('s1', '2026-07-15', '100.00')]);
+        Deductions::ingest($ctx, $monarch, [$tx('c', '2026-09-15', '80.00')]);
+        Deductions::reconcileDividends($ctx, $ws->id);
+        $this->assertSame('430.00', Deductions::totals($ctx, 2026)['dividends']['amount']);
+        $this->assertNotNull(DB::table('deductible_items')->where('external_id', "snowball:divsum:{$brk->id}:2026-09")->value('archived_at'));
     }
 }

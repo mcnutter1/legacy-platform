@@ -272,7 +272,8 @@ final class SyncService
                 }
                 $touched[] = $account->id;
                 $roles = self::effectiveRoles($account);
-                if (($roles['transactions'] ?? $c->id) === $c->id) {
+                // Monarch's categories drive Tax › Deductions & income even where another connection owns the ledger role.
+                if (($roles['transactions'] ?? $c->id) === $c->id || $c->provider === 'monarch') {
                     foreach ($a['transactions'] as $t) {
                         $dedRows[] = ['account' => $account, 't' => $t];
                     }
@@ -319,6 +320,7 @@ final class SyncService
         }
         $stats += $this->history($c, $p, $cfg);
         $stats += (new PortfolioInsights($this->ctx))->refresh($c, $cfg);
+        $stats += DB::transaction(fn () => \App\Services\Tax\Deductions::reconcileDividends($this->ctx, $c->workspace_id));
         DB::table('source_connections')->where('id', $c->id)->update(['config' => json_encode($cfg)]);
         if ($batch && ($batch['status'] ?? null) === 'previewed' && ($cfg['auto_commit_transactions'] ?? false) && (($batch['matching']['needs_review'] ?? 1) === 0)) {
             $batch['commit'] = app(ImportService::class)->commit($this->ctx, $batch['batch_id']);

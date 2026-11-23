@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — dividend imports
+
+### Fixed
+- Dividends in accounts whose transactions are owned by Snowball (e.g. the individual brokerage) were never read from
+  Monarch for Tax › Dividends & income. Monarch income now feeds the tax view for all linked accounts, cross-connection
+  duplicates are skipped, and Snowball's monthly dividend totals fill any remaining gap per taxable account.
+
 ## Unreleased — standard vs itemized
 
 ### Implemented

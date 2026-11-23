@@ -132,6 +132,12 @@ final class Deductions
             }
             $ext = mb_substr($c->provider.':'.$t['external_id'], 0, 191);
             $existing = DB::table('deductible_items')->where('workspace_id', $c->workspace_id)->where('external_id', $ext)->first();
+            // The same payout seen through two connections is kept once.
+            if (! $existing && $bucket && self::kindOf($bucket) === 'income' && ($account->id ?? null)
+                && DB::table('deductible_items')->where('workspace_id', $c->workspace_id)->where('account_id', $account->id)->where('bucket', $bucket)->whereNull('archived_at')
+                    ->where('posted_on', $t['posted_on'])->where('amount', Dec::norm($t['amount']))->where('external_id', 'not like', $c->provider.':%')->exists()) {
+                continue;
+            }
             if (! $bucket && (! $existing || $existing->bucket_source === 'map')) {
                 if ($existing && ! $existing->archived_at) {
                     DB::table('deductible_items')->where('id', $existing->id)->update(['archived_at' => now(), 'updated_at' => now()]);
@@ -160,6 +166,57 @@ final class Deductions
             $s['seen_categories'] = array_values(array_unique(array_merge((array) ($s['seen_categories'] ?? []), array_keys($seen))));
             sort($s['seen_categories']);
             DB::table('workspaces')->where('id', $ws->id)->update(['settings' => json_encode($s), 'updated_at' => now()]);
+        }
+
+        return $stats;
+    }
+
+    /**
+     * Fill dividend gaps from the investments view: where Snowball's monthly dividends for a taxable account exceed the
+     * dividend transactions on file, add one "summary" item for the difference (and drop it once transactions catch up).
+     */
+    public static function reconcileDividends(AccessContext $ctx, string $workspaceId): array
+    {
+        $sheltered = self::shelteredAccounts()->where('workspace_id', $workspaceId)->pluck('id')->flip();
+        $latest = DB::table('portfolio_metrics')->where('workspace_id', $workspaceId)->whereNull('archived_at')->whereNotNull('dividends_monthly')
+            ->orderByDesc('as_of')->get(['account_id', 'dividends_monthly'])->unique('account_id');
+        $stats = ['dividend_topups' => 0];
+        $today = now()->toDateString();
+        foreach ($latest as $m) {
+            $acct = DB::table('accounts')->where('id', $m->account_id)->first(['id', 'name', 'scope_id', 'visibility', 'connection_id']);
+            if (! $acct || $acct->visibility === 'ignored' || isset($sheltered[$acct->id])) {
+                continue;
+            }
+            foreach ((array) json_decode((string) $m->dividends_monthly, true) as $month => $amount) {
+                if (! preg_match('/^\d{4}-\d{2}$/', (string) $month)) {
+                    continue;
+                }
+                $ext = "snowball:divsum:{$acct->id}:{$month}";
+                $from = "{$month}-01";
+                $to = date('Y-m-t', strtotime($from));
+                $have = (string) (DB::table('deductible_items')->where('workspace_id', $workspaceId)->where('account_id', $acct->id)->where('bucket', 'dividends')
+                    ->whereNull('archived_at')->whereBetween('posted_on', [$from, $to])->where('external_id', '!=', $ext)->sum('amount') ?: '0');
+                $gap = Dec::sub(Dec::norm((string) $amount), Dec::norm($have));
+                $existing = DB::table('deductible_items')->where('workspace_id', $workspaceId)->where('external_id', $ext)->first();
+                if (Dec::cmp($gap, '1') < 0) {
+                    if ($existing && ! $existing->archived_at) {
+                        DB::table('deductible_items')->where('id', $existing->id)->update(['archived_at' => now(), 'updated_at' => now()]);
+                    }
+
+                    continue;
+                }
+                $vals = ['tax_year' => (int) substr($month, 0, 4), 'posted_on' => min($to, $today), 'amount' => Dec::round($gap, 2), 'merchant' => $acct->name,
+                    'description' => 'Dividends reported by Snowball for '.date('M Y', strtotime($from)).' not matched to transactions', 'source_category' => 'Dividends (Snowball summary)',
+                    'account_id' => $acct->id, 'archived_at' => null, 'updated_at' => now()];
+                if ($existing) {
+                    DB::table('deductible_items')->where('id', $existing->id)->update($vals + ['edit_version' => $existing->edit_version + 1]);
+                } else {
+                    DB::table('deductible_items')->insert($vals + ['id' => (string) Str::ulid(), 'workspace_id' => $workspaceId, 'scope_id' => $acct->scope_id, 'bucket' => 'dividends',
+                        'connection_id' => DB::table('source_connections')->where('workspace_id', $workspaceId)->where('provider', 'snowball')->value('id'),
+                        'external_id' => $ext, 'created_by' => $ctx->user->id, 'created_at' => now(), 'edit_version' => 1]);
+                }
+                $stats['dividend_topups']++;
+            }
         }
 
         return $stats;

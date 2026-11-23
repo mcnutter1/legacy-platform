@@ -18,7 +18,7 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
   Other multi-select filters reuse the `.dropdown` / `.dropdown-trigger` / `.dropdown-panel` / `.dropdown-option` classes.
 - Value-over-time charts use `TrendChart` (`components/trendChart.tsx`) with a `Segmented` range toggle above it.
 - Record lists use `ResourceSection`: it has a Cards | Table toggle (remembered per type), clickable cards/rows that open
-  the view/edit dialog, and an Add tile. Pass `card={(r) => ...}` for a custom card body (no links or buttons inside) and
+  the view/edit dialog, and an Add tile. Pass `card={(r) => ...}` for a custom card body (links inside use `CardLink`) and
   `noun` for the Add label; wrap a resource's standard section in one component (e.g. `IdDocumentsSection`) and reuse it.
 - Anything with a due date, expiry or missing required info should surface as an action item: add a source in
   `ActionItemService::items()` (key `kind:id`, the record to update) and a quick action in `components/actionItems.tsx`.

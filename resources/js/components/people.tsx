@@ -4,7 +4,7 @@ import { useArchiveResource, useSaveResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import type { AnyRecord } from '../api/types';
 import { Card, FormError, StatusBadge } from './ui';
-import { RecordPicker, RefLabel, ResourceSection } from './resource';
+import { CardLink, RecordPicker, RefLabel, ResourceSection } from './resource';
 import { Dropzone, ImageEditor, isEditableImage, useVaultUpload } from './upload';
 import { date, humanize } from '../lib/format';
 
@@ -68,7 +68,7 @@ function IdRecordCard({ r, showPerson }: { r: AnyRecord; showPerson: boolean }) 
       </dl>
       {e.travelWarning && <p className="mt-2 text-xs text-warning">Under 6 months left: many countries won't admit you on this passport.</p>}
       {e.status === 'expiring' && <p className="mt-2 text-xs text-warning">Renewal window opened {date(e.renewFrom)}.</p>}
-      <p className="mt-3 flex items-center justify-between text-xs text-muted"><span>{r.document_id ? '▣ Scan on file' : 'No scan attached'}</span>
+      <p className="mt-3 flex items-center justify-between text-xs text-muted"><span>{r.document_id ? <CardLink to={`vault/${String(r.document_id)}`}>▣ View scan</CardLink> : 'No scan attached'}</span>
         {['lost', 'replaced', 'renewing'].includes(String(r.status)) && <span>{humanize(String(r.status))}</span>}</p>
     </>
   );

@@ -349,7 +349,7 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
 /** Current value: record an estimate or price from nearby sales, then accept, reject or edit each valuation. */
 export function ValuationsPanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
   const q = useWsQuery<Financing>(['collateral', type, id], `collateral/${type}/${id}`);
-  const vals = useResourceList('valuations', { filter: { subject_type: type, subject_id: id }, limit: 50 });
+  const vals = useResourceList('valuations', { filter: { subject_type: type, subject_id: id }, limit: 50, full: 1 });
   const decide = useCommand<{ id: string; decision: string }>((b) => `valuations/${b.id}/decision`);
   const meta = useMetaFor('valuations');
   const archive = useArchiveResource('valuations');

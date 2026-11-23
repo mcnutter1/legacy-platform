@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { ApiError, api, ws } from '../api/client';
 import { useArchiveResource, useMeta, useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AccessOverview, AnyRecord, FieldMeta, ResourceMeta } from '../api/types';
@@ -48,6 +49,17 @@ export function RefLabel({ type, id }: { type: string; id: string | null | undef
   return <span>{q.data?._title ?? <span className="text-muted">Restricted</span>}</span>;
 }
 
+/** A link inside a clickable card or row: it stays clickable and doesn't open the record. */
+export function CardLink({ to, children, className = '' }: { to: string; children: ReactNode; className?: string }) {
+  const { path } = useWorkspace();
+  return <Link to={path(to)} onClick={(e) => e.stopPropagation()} className={`link pointer-events-auto relative z-10 ${className}`}>{children}</Link>;
+}
+
+function DocumentLink({ id }: { id: string }) {
+  const q = useResource('documents', id);
+  return <CardLink to={`vault/${id}`}>{q.data?._title ?? (q.isLoading ? '…' : 'Open scan')}</CardLink>;
+}
+
 const POLY: Record<string, string> = {
   account: 'accounts', asset: 'assets', property: 'properties', liability: 'liabilities', policy: 'insurance_policies', entity: 'legal_entities',
   person: 'persons', trust: 'legal_entities', plan: 'plans', equity_grant: 'equity_grants', holding: 'holdings', document: 'documents', charity: 'contacts', employment: 'employments',
@@ -57,6 +69,7 @@ export function CellValue({ field, record }: { field: FieldMeta; record: AnyReco
   const v = record[field.name as keyof AnyRecord] as unknown;
   if ((record._redacted ?? []).includes(field.name)) return <span className="text-muted" title="Restricted">•••</span>;
   if (v === null || v === undefined || v === '') return <span className="text-muted">—</span>;
+  if (field.type === 'ref' && field.ref === 'documents') return <DocumentLink id={String(v)} />;
   if (field.type === 'ref' && field.ref) return <RefLabel type={field.ref} id={String(v)} />;
   if (field.type === 'poly' && field.poly_type_field) {
     const t = POLY[String(record[field.poly_type_field as keyof AnyRecord] ?? '')];
@@ -270,17 +283,20 @@ function useView(type: string, fallback: View): [View, (v: View) => void] {
 export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact, card, view: initialView, noun: nounProp }: {
   type: string; filter?: Record<string, string>; defaults?: Record<string, unknown>; hidden?: string[]; title?: string; description?: ReactNode;
   columns?: string[]; emptyText?: ReactNode; extraActions?: ReactNode; onOpen?: (r: AnyRecord) => void; compact?: boolean;
-  /** Card body for one record (no links or buttons inside: the whole card opens the record). */
+  /** Card body for one record; the whole card opens the record, so use `CardLink` for any link inside. */
   card?: (r: AnyRecord) => ReactNode; view?: View; noun?: string;
 }) {
   const metaQ = useMeta();
   const meta = metaQ.data?.resources[type];
   const [cursor, setCursor] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const list = useResourceList(type, { filter, cursor, q: q || undefined, limit: compact ? 10 : 50 }, !!meta);
-  const [editing, setEditing] = useState<AnyRecord | 'new' | null>(null);
-  const archive = useArchiveResource(type);
   const [view, setView] = useView(type, initialView ?? (card ? 'cards' : 'table'));
+  const cards = view === 'cards' && !compact;
+  // List rows only carry the list columns; cards and the edit form need every field (scan, last 4, dates).
+  const list = useResourceList(type, { filter, cursor, q: q || undefined, limit: compact ? 10 : 50, full: cards ? 1 : undefined }, !!meta);
+  const [editing, setEditing] = useState<AnyRecord | 'new' | null>(null);
+  const fullRecord = useResource(type, editing && editing !== 'new' ? editing.id : undefined);
+  const archive = useArchiveResource(type);
   if (!meta) return metaQ.isLoading ? <Loading /> : null;
   const rows = list.data?.data ?? [];
   const open = (r: AnyRecord) => (onOpen ? onOpen(r) : setEditing(r));
@@ -305,13 +321,13 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
             {emptyText ?? (meta.creatable ? 'Add the first record to get started.' : 'Records appear here when they are created by the application.')}</Empty>
         ) : (
           <>
-            {view === 'cards' && !compact ? (
+            {cards ? (
               <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {rows.map((r) => (
-                  <li key={r.id}><button type="button" onClick={() => open(r)} aria-label={`Open ${r._title ?? noun}`}
-                    className="block h-full w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-pine/50 hover:shadow-sm focus:border-pine focus:outline-none">
-                    {card ? card(r) : <DefaultCard meta={meta} record={r} />}
-                  </button></li>
+                  <li key={r.id} className="relative h-full rounded-xl border border-line bg-surface transition hover:border-pine/50 hover:shadow-sm focus-within:border-pine">
+                    <button type="button" onClick={() => open(r)} aria-label={`Open ${r._title ?? noun}`} className="absolute inset-0 rounded-xl focus:outline-none" />
+                    <div className="pointer-events-none relative p-5">{card ? card(r) : <DefaultCard meta={meta} record={r} />}</div>
+                  </li>
                 ))}
                 {meta.creatable && <li><button type="button" onClick={() => setEditing('new')}
                   className="flex h-full min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line-strong text-sm text-muted transition hover:border-pine/60 hover:text-pine">
@@ -328,23 +344,23 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
         )}
       </div>
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? `Add ${noun}` : (editing?._title ?? (editing?.kind ? humanize(String(editing.kind)) : meta.label))} wide>
-        {editing && (
-          meta.readonly ? <RecordDetails meta={meta} record={editing as AnyRecord} /> : (
+        {editing === 'new' ? (
+          <ResourceForm meta={meta} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
+        ) : editing && (fullRecord.isLoading ? <Loading /> : !fullRecord.data ? <ErrorState error={fullRecord.error} retry={() => fullRecord.refetch()} /> : (
+          meta.readonly ? <RecordDetails meta={meta} record={fullRecord.data} /> : (
             <>
-              <ResourceForm meta={meta} record={editing === 'new' ? undefined : editing} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]}
+              <ResourceForm key={`${fullRecord.data.id}:${fullRecord.data.edit_version}`} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]}
                 onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
-              {editing !== 'new' && (
-                <div className="mt-6 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
-                  <span>Version {editing.edit_version} · updated {date(editing.updated_at)}</span>
-                  <button className="btn-danger btn-sm" disabled={archive.isPending}
-                    onClick={() => { if (confirm('Archive this record? It stays in history and audit trails.')) archive.mutate({ id: editing.id, version: editing.edit_version }, { onSuccess: () => setEditing(null) }); }}>
-                    Archive
-                  </button>
-                </div>
-              )}
+              <div className="mt-6 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
+                <span>Version {fullRecord.data.edit_version} · updated {date(fullRecord.data.updated_at)}</span>
+                <button className="btn-danger btn-sm" disabled={archive.isPending}
+                  onClick={() => { const r = fullRecord.data!; if (confirm('Archive this record? It stays in history and audit trails.')) archive.mutate({ id: r.id, version: r.edit_version }, { onSuccess: () => setEditing(null) }); }}>
+                  Archive
+                </button>
+              </div>
             </>
           )
-        )}
+        ))}
       </Dialog>
     </section>
   );

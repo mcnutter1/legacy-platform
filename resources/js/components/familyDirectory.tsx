@@ -14,7 +14,7 @@ const ROLES = ['head', 'spouse', 'dependent', 'member'];
 /** Households as cards: address and who lives there, with members added or removed in place. */
 export function Households({ people }: { people: Person[] }) {
   const { path } = useWorkspace();
-  const hh = useResourceList('households', { limit: 50 });
+  const hh = useResourceList('households', { limit: 50, full: 1 });
   const members = useResourceList('household_members', { limit: 500 });
   const meta = useMetaFor('households');
   const save = useSaveResource('household_members');
@@ -73,7 +73,7 @@ const kindLabel = (k: string) => (k === 'cpa' ? 'CPA' : humanize(k));
 export function Advisors() {
   const { path } = useWorkspace();
   const q = useWsQuery<ContactUse[]>(['family-contacts'], 'family/contacts');
-  const details = useResourceList('contacts', { limit: 300 });
+  const details = useResourceList('contacts', { limit: 300, full: 1 });
   const meta = useMetaFor('contacts');
   const [edit, setEdit] = useState<AnyRecord | 'new' | null>(null);
   const [kind, setKind] = useState('all');

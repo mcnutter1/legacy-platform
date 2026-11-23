@@ -11,6 +11,10 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Investments: today's change, position prices and a new "Movers" card (up most, down most, biggest dollar moves)
+  use delayed quotes for held tickers (`GET market/quotes`, Yahoo Finance, every minute while the market is open),
+  with an as-of time on the card; mutual funds without intraday prices are listed as not quoted.
+- Net worth, Accounts and Investments share one value-over-time chart (`TrendChart`) with range toggles.
 - Investments shows "Futures before the open" only while CME equity index futures trade and the U.S. cash market is
   closed (Sun 6 pm – Fri 5 pm ET, excluding 9:30–4 and the 5–6 pm break): S&P 500, Nasdaq-100, Dow and Russell 2000
   futures (delayed Yahoo Finance quotes, cached 60 s, `MARKET_FUTURES_ENABLED`) and an estimated opening move for the

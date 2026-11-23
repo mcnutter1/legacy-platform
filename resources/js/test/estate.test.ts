@@ -52,6 +52,12 @@ describe('estate outlook', () => {
     expect(o.step_up).toBeCloseTo(600000, 0);
     // After the term ends the policy is gone.
     expect(estateAt(seed, c, r, facts(), 2046, 2046).insurance_in).toHaveLength(0);
+    // A policy on a child, or group cover after the insured retires, doesn't pay at the parents' deaths.
+    const extra = facts({ policies: [...facts().policies, { ...facts().policies[0]!, id: 'kid', insured: ['k1'], term_end: null },
+      { ...facts().policies[0]!, id: 'grp', kind: 'group_life', term_end: null, employer_sponsored: true }] });
+    const retired = { ...c, events: [...c.events, { id: 'r', type: 'retire' as const, owner: 'a', age: 60, expense_pct: 100, extra_expenses: 0, income_reduction: 100 }] };
+    expect(estateAt(seed, retired, simulate(seed, retired), extra, 2031, 2031).insurance_in.map((x) => x.amount)).toEqual([2000000, 2000000]);
+    expect(estateAt(seed, retired, simulate(seed, retired), extra, 2041, 2041).insurance_in).toHaveLength(1);
   });
 
   it('taxes the excess over the exemption and keeps trust-owned insurance outside', () => {

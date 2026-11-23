@@ -88,10 +88,13 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
   const insurance_in: EstateLine[] = [], insurance_outside: EstateLine[] = [];
   for (const p of facts.policies) {
     if (!p.face_amount) continue;
-    const who = p.insured.find((id) => cfg.participants.includes(id)) ?? p.insured[0];
+    const who = p.insured.find((id) => cfg.participants.includes(id));
+    // Policies on the children pay on their death, not the parents'.
+    if (p.insured.length && !who) continue;
     const at = who ? diesIn(who) : year;
     const ends = yearOf(p.term_end);
-    if ((ends != null && at > ends) || (p.employer_sponsored && who && at >= retireYear(who))) continue;
+    const group = p.employer_sponsored || p.kind === 'group_life';
+    if ((ends != null && at > ends) || (group && who && at >= retireYear(who))) continue;
     (p.owner_is_trust ? insurance_outside : insurance_in).push({ label: p.name, amount: p.face_amount, probate: !p.has_beneficiary });
   }
   if (insurance_in.length && !insurance_outside.length) notes.push('Life insurance you own counts in your taxable estate; an irrevocable life insurance trust (ILIT) keeps it out.');

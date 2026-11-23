@@ -11,6 +11,13 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Equity for private-equity-owned employers: exit value models (`equity_exit_models`: invested capital, entry price
+  per share, company value or ARR × multiple, net debt, ARR plan, performance MOIC hurdle and below-hurdle vesting).
+  Value per share = entry price × (company value − net debt) ÷ invested capital; it prices grants when there's no 409A.
+  Tranches carry their own strike (repricings), performance/liquidity tranches are contingent until vested, and the
+  job's Equity tab has an exit calculator (company value slider or ARR × multiple, value by date, sensitivity table).
+  Implemented; verified against the source spreadsheet's vested counts and exercise cost (performance options differ:
+  the spreadsheet subtracts the full strike cost below the hurdle, this counts strike only on options that vest).
 - Employment replaces Payroll and Equity: a list of jobs (current cards, past jobs, equity not tied to a job) and a page
   per job with Overview (salary over time, pay today), Job history (`employment_roles`), Pay & paychecks (pay by year,
   paystub upload, approval queue), W-2s (linked forms vs paycheck gross, with same-payer W-2s offered for linking),

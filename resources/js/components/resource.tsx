@@ -6,9 +6,22 @@ import { useWorkspace } from '../app/workspace';
 import { date, humanize, money, num } from '../lib/format';
 import { Dialog, Empty, ErrorState, FormError, Loading, StatusBadge } from './ui';
 import { recordSources, SourceIcons } from './sources';
+import { DocumentField } from './upload';
 import { useQuery } from '@tanstack/react-query';
 
 const MONEY = new Set(['m']);
+
+/** Vault document type for a file attached from a record's form. */
+function docTypeFor(type: string, vals: Record<string, unknown>): string {
+  const kind = String(vals.kind ?? vals.form ?? '');
+  if (type === 'person_documents') return /insurance|medicare/.test(kind) ? 'insurance_card' : 'id';
+  if (type === 'estate_documents') return kind === 'will' || kind === 'codicil' ? 'will' : /trust/.test(kind) ? 'trust' : /poa/.test(kind) ? 'poa' : /healthcare/.test(kind) ? 'directive' : 'other';
+  if (type === 'tax_documents') return /^W-2/.test(kind) ? 'w2' : /^1099/.test(kind) ? '1099' : /^K-1/.test(kind) ? 'k1' : 'tax_form';
+  if (type === 'insurance_policies' || type === 'policy_coverages') return 'policy';
+  if (type === 'equity_grants' || type === 'contracts') return 'contract';
+  if (type === 'ownership_interests' || type === 'recorded_instruments') return 'deed';
+  return 'other';
+}
 const DECIMAL = new Set(['q', 'p', 'r', 'f', 'pct']);
 // Rates are stored as fractions (0.065) but typed and shown as percentages (6.5).
 const toPercent = (v: unknown) => String(Number((Number(v) * 100).toFixed(6)));
@@ -169,6 +182,16 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
                 <option value="">— Select —</option>
                 {(f.values ?? []).map((o) => <option key={o} value={o}>{humanize(o)}</option>)}
               </select>
+            );
+          } else if (f.type === 'ref' && f.ref === 'documents') {
+            const title = [vals.label, vals.title, vals.name, vals.company_name, vals.payer].find((x) => typeof x === 'string' && x.trim()) as string | undefined;
+            return (
+              <div key={f.name} className="field sm:col-span-2">
+                <span>{label}</span>
+                <DocumentField value={String(v ?? '')} onChange={(x) => set(f.name, x)} scopeId={String(vals.scope_id ?? record?.scope_id ?? '')}
+                  docType={docTypeFor(meta.type, vals)} title={title ? `${title}${f.name === 'document_id' ? '' : ` (${humanize(f.name.replace(/_id$/, ''))})`}` : undefined} />
+                {err && <span className="text-xs text-negative">{err}</span>}
+              </div>
             );
           } else if (f.type === 'ref') {
             input = <RefSelect field={f} value={String(v ?? '')} onChange={(x) => set(f.name, x)} />;

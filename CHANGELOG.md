@@ -14,6 +14,10 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Attach documents from any form: fields that hold a Vault document (ID scans, estate documents, W-2s, policies,
+  grants, evidence) take drag-and-drop, browse, paste or a phone photo, or pick an existing Vault file. Images open an
+  editor first: crop (free, ID card, letter, square; mouse, touch or keyboard), rotate, flip and clean-up looks
+  (enhance, grayscale, black & white), saved as JPEG. The Vault and paystub uploads use the same drop zone and editor.
 - People & entities is a family-office directory: an overview (readiness, IDs expiring or expired, filings and estate
   reviews needing attention, person and entity cards) and a page for each person and entity.
   - Person: profile, family, a life-stage checklist (IDs, will, POA, healthcare proxy, beneficiaries, guardian for

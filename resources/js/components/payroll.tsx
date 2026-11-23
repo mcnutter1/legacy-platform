@@ -6,6 +6,7 @@ import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice } from './ui';
 import { JobStatus } from './security';
+import { Dropzone, ImageEditor, isEditableImage } from './upload';
 import { date, humanize } from '../lib/format';
 
 interface Pending { id: string; engine: string; provided_by: string | null; document_id: string | null; employer: string | null; pay_date: string | null; gross: string | null; net: string | null;
@@ -45,6 +46,7 @@ export function PaystubUpload({ employmentId, scopeId }: { employmentId: string;
   const { id } = useWorkspace();
   const qc = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
+  const [editing, setEditing] = useState<File | null>(null);
   const [job, setJob] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const upload = async (e: FormEvent) => {
@@ -68,11 +70,20 @@ export function PaystubUpload({ employmentId, scopeId }: { employmentId: string;
   };
   return (
     <Card title="Add a paystub" subtitle="Camera, PDF or photo. You review what was read before anything is saved.">
-      <form onSubmit={upload} className="flex flex-wrap items-end gap-3">
-        <label className="field min-w-64 flex-1"><span>Paystub (PDF or photo)</span><input type="file" accept="application/pdf,image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required /></label>
-        <button className="btn-primary" disabled={!file}>Upload &amp; read</button>
-        <JobStatus jobId={job} label="Scan & extraction" />
+      <form onSubmit={upload} className="space-y-3">
+        {file ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+            {isEditableImage(file) && <button type="button" className="link text-xs" onClick={() => setEditing(file)}>Crop & adjust</button>}
+            <button type="button" className="link text-xs text-negative" onClick={() => setFile(null)}>Remove</button>
+          </div>
+        ) : <Dropzone onFiles={(fs) => { const f = fs[0]!; if (isEditableImage(f)) setEditing(f); else setFile(f); }} accept="application/pdf,image/*" label="Drop a paystub PDF or photo" />}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-primary" disabled={!file}>Upload &amp; read</button>
+          <JobStatus jobId={job} label="Scan & extraction" />
+        </div>
       </form>
+      {editing && <ImageEditor file={editing} onCancel={() => { setFile(editing); setEditing(null); }} onDone={(f) => { setFile(f); setEditing(null); }} />}
       <div className="mt-3"><FormError error={err} /></div>
       <div className="mt-3"><Notice>Files are scanned and encrypted before reading. Values appear in Paychecks to approve; nothing changes until you confirm them.</Notice></div>
     </Card>

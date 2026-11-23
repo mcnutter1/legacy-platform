@@ -143,7 +143,7 @@ function Documents({ d }: { d: Detail }) {
           {x.document_id && <p className="mt-2 text-xs"><WsLink to={`vault/${x.document_id}`}>View scan</WsLink></p>}
         </div>
       ))}</div>}
-      <ResourceSection type="person_documents" title="IDs & vital records" filter={{ person_id: d.id }} defaults={{ status: 'current' }}
+      <ResourceSection type="person_documents" title="IDs & vital records" filter={{ person_id: d.id }} defaults={{ status: 'current', scope_id: d.scope_id }}
         description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Keep only the last 4 characters of a number; link the scan from the Vault." />
       <LinkedDocuments subjectType="person" subjectId={d.id} scopeId={d.scope_id} docs={d.vault} />
     </div>
@@ -169,7 +169,7 @@ function Health({ d }: { d: Detail }) {
           </Card>
         </div>
       )}
-      <ResourceSection type="person_medical" title="Medical & emergency info" filter={{ person_id: d.id }} description="What a first responder or caregiver would need. Visible only to members with identity access." />
+      <ResourceSection type="person_medical" title="Medical & emergency info" filter={{ person_id: d.id }} defaults={{ scope_id: d.scope_id }} description="What a first responder or caregiver would need. Visible only to members with identity access." />
       <Card title="Health coverage" subtitle="Health, disability and long-term-care policies covering this person, including through work" pad={false}>
         {policies.length ? <PolicyTable rows={policies} /> : <p className="px-5 py-4 text-sm text-muted">None linked. Add employer plans on the job's Benefits tab, or policies on Insurance.</p>}
       </Card>
@@ -259,9 +259,9 @@ function EstateTab({ d }: { d: Detail }) {
             : <p className="px-5 py-4 text-sm text-muted">None.</p>}
         </Card>
       </div>
-      <ResourceSection type="estate_documents" title="Estate documents" filter={{ person_id: d.id }} defaults={{ status: 'executed' }}
+      <ResourceSection type="estate_documents" title="Estate documents" filter={{ person_id: d.id }} defaults={{ status: 'executed', scope_id: d.scope_id }}
         description="Will, powers of attorney, healthcare directive and proxy, letters of instruction. Note where each original is kept." />
-      <ResourceSection type="authority_roles" title="People named for them" filter={{ subject_type: 'person', subject_id: d.id }} />
+      <ResourceSection type="authority_roles" title="People named for them" filter={{ subject_type: 'person', subject_id: d.id }} defaults={{ scope_id: d.scope_id }} />
     </div>
   );
 }
@@ -270,7 +270,7 @@ function SocialTab({ d, ss }: { d: Detail; ss: Ss }) {
   if (!ss.has_record) return (
     <div className="space-y-6">
       <Notice>No Social Security earnings record yet. Download the statement at ssa.gov/myaccount and enter the earnings history (or the estimated benefit at full retirement age) below; Retirement and Forecasting use it too.</Notice>
-      <ResourceSection type="ss_profiles" title="Social Security record" filter={{ person_id: d.id }} defaults={{ source: 'ssa_statement' }} />
+      <ResourceSection type="ss_profiles" title="Social Security record" filter={{ person_id: d.id }} defaults={{ source: 'ssa_statement', scope_id: d.scope_id }} />
     </div>
   );
   const years = (ss.years ?? []).filter((y) => y.source !== 'none');
@@ -367,7 +367,7 @@ function CollegeTab({ d, c }: { d: Detail; c: College }) {
         {c.accounts.length ? <ul className="divide-y divide-line">{c.accounts.map((a) => <li key={a.id} className="flex justify-between px-5 py-2.5"><span><WsLink to={`accounts/${a.id}`}>{a.name}</WsLink><span className="ml-2 text-xs text-muted">{humanize(a.kind)}</span></span><Money value={a.value} /></li>)}</ul>
           : <p className="px-5 py-4 text-sm text-muted">No 529 or custodial account linked. Open the account and set its beneficiary person to {d.name}.</p>}
       </Card>
-      <ResourceSection type="education_records" title="Education history" filter={{ person_id: d.id }} description="Schools, programs and graduation years, with annual tuition for private K-12." />
+      <ResourceSection type="education_records" title="Education history" filter={{ person_id: d.id }} defaults={{ scope_id: d.scope_id }} description="Schools, programs and graduation years, with annual tuition for private K-12." />
     </div>
   );
 }

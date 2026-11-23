@@ -9,7 +9,8 @@ import { date, humanize, money, relative } from '../lib/format';
 interface HomeData {
   as_of: string; net_worth: string; total_assets: string; total_liabilities: string; liquid_assets: string;
   categories: { section: string; category: string; value: string }[]; unvalued: number; issues: { code: string; message: string }[];
-  tax: { year: number; status: string; balance_due: string | null; refund: string | null; total_tax: string | null; run_id: string; as_of: string } | null;
+  tax: { year: number; status: string; balance_due: string | null; refund: string | null; total_tax: string | null; run_id: string; as_of: string;
+    net: string | null; federal_net: string | null; state_net: string | null; state: string | null } | null;
   due: ActionItem[]; review_open: number;
   recent: { type: string; id: string; label: string; at: string }[];
   sources: { id: string; label: string; provider: string; status: string; last_success_at: string | null; stale: boolean }[];
@@ -19,6 +20,7 @@ interface HomeData {
 export default function Home() {
   const { path, me } = useWorkspace();
   const q = useWsQuery<HomeData>(['home'], 'home');
+  const side = (v: string | null) => (v == null ? '—' : Number(v) < 0 ? `${money(-Number(v))} due` : `${money(v)} refund`);
   return (
     <div>
       <PageHeader eyebrow="Overview" title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${me.user.name ? `, ${me.user.name.split(' ')[0]}` : ''}`}
@@ -31,9 +33,12 @@ export default function Home() {
               <Stat label="Liquid assets" value={money(d.liquid_assets)} hint="Cash and daily-liquid investments" />
               <Stat label="Liabilities" value={money(d.total_liabilities)} hint="Mortgages, loans and lines" />
               <Stat label={d.tax ? `${d.tax.year} tax position` : 'Tax position'}
-                value={d.tax ? (Number(d.tax.balance_due ?? 0) > 0 ? money(d.tax.balance_due) : money(d.tax.refund ?? 0)) : '—'}
-                tone={d.tax && Number(d.tax.balance_due ?? 0) > 0 ? 'negative' : 'positive'}
-                hint={d.tax ? <>{Number(d.tax.balance_due ?? 0) > 0 ? 'Projected balance due' : 'Projected refund'} · <StatusBadge status={d.tax.status} /></> : <Link className="link" to={path('tax')}>Run a tax forecast</Link>} />
+                value={d.tax ? money(Math.abs(Number(d.tax.net ?? 0))) : '—'}
+                tone={d.tax ? (Number(d.tax.net ?? 0) < 0 ? 'negative' : 'positive') : undefined}
+                hint={d.tax ? <>
+                  <Link className="link" to={path('earnings')}>{Number(d.tax.net ?? 0) < 0 ? 'Projected balance due' : 'Projected refund'}</Link> · <StatusBadge status={d.tax.status} />
+                  <span className="mt-1 block">Federal {side(d.tax.federal_net)}{d.tax.state && <> · {d.tax.state} {side(d.tax.state_net)}</>}</span>
+                </> : <Link className="link" to={path('tax')}>Run a tax forecast</Link>} />
             </div>
             {(d.unvalued > 0 || d.issues.length > 0) && (
               <Notice tone="warning">

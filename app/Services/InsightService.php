@@ -23,11 +23,15 @@ final class InsightService
         $due = (new ActionItemService($ctx))->items(false, null, null, $nw);
         $taxReserve = null;
         if ($ctx->canAny('tax')) {
-            $run = $ctx->constrain(DB::table('tax_runs'), 'tax', 'read', 'tax_year')->where('tax_year', now()->year)->whereNotIn('status', ['pending', 'failed'])->orderByDesc('created_at')->first();
+            $run = $ctx->constrain(DB::table('tax_runs'), 'tax', 'read', 'tax_year')->where('tax_year', now()->year)->where('kind', '!=', 'strategy')
+                ->whereIn('status', ['estimate', 'calculated', 'reconciled', 'cpa_reviewed'])->orderByDesc('created_at')->first();
             if ($run) {
                 $s = json_decode((string) $run->summary, true) ?: [];
+                // Net position (refund positive) per jurisdiction, the same math as Earnings & tax.
+                $net = fn (?array $b) => $b === null ? null : Dec::round(Dec::sub(Dec::norm($b['refund'] ?? '0'), Dec::norm($b['balance_due'] ?? '0')), 2);
                 $taxReserve = ['year' => (int) $run->tax_year, 'status' => $run->status, 'balance_due' => $s['combined']['balance_due'] ?? null,
-                    'refund' => $s['combined']['refund'] ?? null, 'total_tax' => $s['combined']['total_tax'] ?? null, 'run_id' => $run->id, 'as_of' => substr((string) $run->created_at, 0, 10)];
+                    'refund' => $s['combined']['refund'] ?? null, 'total_tax' => $s['combined']['total_tax'] ?? null, 'run_id' => $run->id, 'as_of' => substr((string) $run->created_at, 0, 10),
+                    'net' => $net($s['combined'] ?? []), 'federal_net' => $net($s['federal'] ?? null), 'state_net' => $net($s['nj'] ?? null), 'state' => isset($s['nj']) ? 'NJ' : null];
             }
         }
         $review = (new ResourceService($ctx))->query(Registry::get('review_items'))->where('status', 'open')->count();

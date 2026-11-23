@@ -152,13 +152,25 @@ final class NetWorthService
 
     public function accountValue(string $accountId, string $asOf): array
     {
-        $h = DB::table('holdings')->where('account_id', $accountId)->where('as_of', '<=', $asOf)->whereNull('archived_at')->max('as_of');
-        $b = DB::table('balance_snapshots')->where('account_id', $accountId)->where('as_of', '<=', $asOf)->whereNull('archived_at')->orderByDesc('as_of')->first();
+        // Each source role belongs to one connection; another connection's figures must not override it.
+        $acct = DB::table('accounts')->where('id', $accountId)->first(['id', 'connection_id', 'source_roles']);
+        $roles = $acct ? \App\Services\Integrations\SyncService::effectiveRoles($acct) : [];
+        $snaps = DB::table('balance_snapshots')->where('account_id', $accountId)->where('as_of', '<=', $asOf)->whereNull('archived_at');
+        $held = DB::table('holdings')->where('account_id', $accountId)->where('as_of', '<=', $asOf)->whereNull('archived_at');
+        $owner = $roles['balance'] ?? null;
+        if ($owner && ((clone $snaps)->where('source_ref', $owner)->exists() || (clone $held)->where('source_ref', $owner)->exists())) {
+            $snaps->where(fn ($q) => $q->where('source_ref', $owner)->orWhere('source', 'manual'));
+        }
+        if (($roles['holdings'] ?? null) && (clone $held)->where('source_ref', $roles['holdings'])->exists()) {
+            $held->where(fn ($q) => $q->where('source_ref', $roles['holdings'])->orWhere('source', 'manual'));
+        }
+        $h = (clone $held)->max('as_of');
+        $b = $snaps->orderByDesc('as_of')->first();
         // Same-day positions from a different source than the balance may be partial (e.g. no cash line); trust the reported balance then.
         $sameDayOtherSource = $h && $b && $h === $b->as_of && $b->source_ref !== null
-            && ! DB::table('holdings')->where('account_id', $accountId)->where('as_of', $h)->whereNull('archived_at')->where('source_ref', $b->source_ref)->exists();
+            && ! (clone $held)->where('as_of', $h)->where('source_ref', $b->source_ref)->exists();
         if ($h && (! $b || $h >= $b->as_of) && ! $sameDayOtherSource) {
-            $rows = DB::table('holdings')->where('account_id', $accountId)->where('as_of', $h)->whereNull('archived_at')->get();
+            $rows = (clone $held)->where('as_of', $h)->get();
             if ($rows->contains(fn ($r) => $r->market_value === null && $r->price === null)) {
                 return [null, 'holdings (unpriced)', $h];
             }

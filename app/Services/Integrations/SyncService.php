@@ -414,7 +414,12 @@ final class SyncService
         foreach (self::ROLES as $role) {
             if (isset($explicit[$role]) && isset($vals[$explicit[$role]])) {
                 $out[$role] = $explicit[$role];
-            } elseif ($role === 'balance' || $primary === null || ! isset($vals[$primary]) || $has($primary, $role, true)) {
+            } elseif ($role === 'balance') {
+                // An account's value should come from the same source as its positions, so the two agree.
+                $out[$role] = ($primary !== null && isset($vals[$primary]) && ! $has($primary, 'holdings', false))
+                    ? (collect(array_keys($vals))->first(fn ($cid) => $has($cid, 'holdings', false)) ?? $primary)
+                    : $primary;
+            } elseif ($primary === null || ! isset($vals[$primary]) || $has($primary, $role, true)) {
                 $out[$role] = $primary;
             } else {
                 $alt = collect(array_keys($vals))->first(fn ($cid) => $cid !== $primary && $has($cid, $role, false));

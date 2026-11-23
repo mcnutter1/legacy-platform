@@ -139,6 +139,24 @@ class AccountsAndIncomeTest extends TestCase
         $p->cash($conn, $acct, $today, '-1000.00', '403712.21', true);
         $this->assertSame('403712.21', Dec::round($nw->accountValue($acct->id, $today)[0], 2));
         $this->assertSame(1, DB::table('holdings')->where('account_id', $acct->id)->where('as_of', $today)->whereNull('archived_at')->where('instrument_id', '!=', $inst)->count());
+
+        // A second source's newer balance must not override the source that owns the balance role.
+        $mk = fn (string $provider) => tap((string) Str::ulid(), fn ($id) => DB::table('source_connections')->insert(['id' => $id, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'provider' => $provider, 'label' => 'Example '.$provider, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]));
+        $snow = $mk('snowball');
+        $mon = $mk('monarch');
+        DB::table('holdings')->where('account_id', $acct->id)->update(['source_ref' => $snow]);
+        DB::table('balance_snapshots')->where('account_id', $acct->id)->update(['source_ref' => $snow]);
+        foreach ([$snow => ['holdings' => 2], $mon => ['transactions' => 5]] as $cid => $vals) {
+            DB::table('external_links')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'connection_id' => $cid, 'provider' => 'x', 'entity_type' => 'account', 'entity_id' => $acct->id,
+                'external_id' => $cid, 'last_values' => json_encode($vals), 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        }
+        DB::table('accounts')->where('id', $acct->id)->update(['connection_id' => $snow]);
+        $later = now()->addDay()->toDateString();
+        DB::table('balance_snapshots')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'account_id' => $acct->id, 'as_of' => $later,
+            'balance' => '636.92', 'currency' => 'USD', 'source' => 'monarch', 'source_ref' => $mon, 'value_state' => 'actual', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $this->assertSame('403712.21', Dec::round($nw->accountValue($acct->id, $later)[0], 2));
+        DB::table('accounts')->where('id', $acct->id)->update(['source_roles' => json_encode(['balance' => $mon])]);
+        $this->assertSame('636.92', Dec::round($nw->accountValue($acct->id, $later)[0], 2), 'choosing the other source for balance is honored');
     }
 
     public function test_snowball_monthly_dividends_fill_gaps_in_transactions_without_double_counting(): void

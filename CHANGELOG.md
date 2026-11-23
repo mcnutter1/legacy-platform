@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Implemented
+- Snowball account values include uninvested cash and margin (Snowball's position list omits them; its portfolio
+  value includes them) as a `CASH` holding. An account's value now follows the source that supplies its positions
+  unless another source is chosen for the balance, and another source's newer balance no longer overrides it.
+  Verified against Snowball for every linked account on 2026-11-22.
 - Planning › Forecasting (modeled on Monarch's Forecasting): setup flow (household, take-home income, accounts,
   paycheck contributions, retirement age); net-worth chart through the end of plan with draggable life-event markers,
   goal annotations, hover readout and double-click to add; stats (net worth end of year, investable at retirement,

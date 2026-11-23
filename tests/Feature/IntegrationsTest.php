@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\JobService;
 use App\Jobs\RunnerClient;
 use App\Models\AccessGrant;
+use App\Support\Dec;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -482,11 +483,14 @@ class IntegrationsTest extends TestCase
         $this->assertSame($mon, $brokerage->connection_id);
 
         $src = $this->signIn($u)->getJson($this->wsUrl($ws, "accounts/{$brokerage->id}/sources"))->assertOk()->json('data');
-        $this->assertSame(['balance' => $mon, 'holdings' => $snow, 'transactions' => $mon], $src['roles'], 'Snowball fills in the positions Monarch lacks');
+        $this->assertSame(['balance' => $snow, 'holdings' => $snow, 'transactions' => $mon], $src['roles'], 'Snowball fills in the positions Monarch lacks, and the value follows the positions');
         $this->assertSame(2, DB::table('holdings')->where('account_id', $brokerage->id)->whereNull('archived_at')->where('source_ref', $snow)->count());
-        $this->assertSame(0, DB::table('balance_snapshots')->where('account_id', $brokerage->id)->where('source_ref', $snow)->count(), 'balance stays with the primary');
-        [$value, $method] = app(\App\Services\NetWorthService::class)->accountValue($brokerage->id, now()->toDateString());
-        $this->assertSame(['100000', 'balance snapshot'], [rtrim(rtrim($value, '0'), '.'), $method], 'same-day positions from another source do not override the reported balance');
+        $nw = app(\App\Services\NetWorthService::class);
+        $held = Dec::add(...DB::table('holdings')->where('account_id', $brokerage->id)->whereNull('archived_at')->where('source_ref', $snow)->pluck('market_value')->map(fn ($v) => Dec::norm($v))->all());
+        $this->assertSame(Dec::round($held, 2), Dec::round($nw->accountValue($brokerage->id, now()->toDateString())[0], 2), "Monarch's balance does not override the positions' source");
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "accounts/{$brokerage->id}/source-role"), ['role' => 'balance', 'connection_id' => $mon])->assertOk();
+        [$value, $method] = $nw->accountValue($brokerage->id, now()->toDateString());
+        $this->assertSame(['100000', 'balance snapshot'], [rtrim(rtrim($value, '0'), '.'), $method], 'choosing Monarch for the balance is honored');
 
         // Choosing Monarch for holdings stops Snowball writing them; returning to automatic restores it.
         $this->signIn($u)->send('POST', $this->wsUrl($ws, "accounts/{$brokerage->id}/source-role"), ['role' => 'holdings', 'connection_id' => $mon])->assertOk()

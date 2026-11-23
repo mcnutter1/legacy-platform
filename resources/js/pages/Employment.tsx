@@ -7,20 +7,22 @@ import { ResourceForm, useMetaFor } from '../components/resource';
 import { PendingPaychecks } from '../components/payroll';
 import { date, humanize, money, num } from '../lib/format';
 
+export interface Tranche { id: string; vest_date: string; units: string; strike_price: string | null; condition: string; status: string; done_units: string; bucket: 'vested' | 'unvested' | 'contingent' }
 export interface GrantSummary {
   id: string; employment_id: string | null; person_id: string; company: string; symbol: string | null; type: string; status: string; grant_date: string; expiration_date: string | null;
-  units: string; strike_price: string | null; vested_units: string; unvested_units: string; exercised_units: string; settled_units: string; held_units: string;
-  price: number | null; price_source: string | null; vested_value: string | null; unvested_value: string | null; next_vest: { date: string; units: string; value: string | null } | null;
+  units: string; strike_price: string | null; vested_units: string; unvested_units: string; contingent_units: string; exercised_units: string; settled_units: string; held_units: string;
+  price: number | null; price_source: string | null; vested_value: string | null; unvested_value: string | null; contingent_value: string | null; vested_exercise_cost: string;
+  next_vest: { date: string; units: string; value: string | null } | null; tranches: Tranche[];
 }
 export interface JobSummary {
   id: string; person_id: string; person: string | null; employer_name: string; kind: string; title: string | null; level: string | null; start_on: string | null; end_on: string | null;
   current: boolean; tenure_years: number | null; base_salary: string | null; bonus_target_pct: string | null; pay_frequency: string | null; work_state: string | null;
   retirement_deferral_pct: string | null; employer_match_pct: string | null; edit_version: number;
   pay: { last_pay_date: string | null; paychecks_this_year: number; ytd_gross: string; ytd_net: string; last_net: string | null };
-  equity: { grants: number; vested_value: string; unvested_value: string; next_vest: { date: string; units: string; value: string | null } | null };
+  equity: { grants: number; vested_value: string; unvested_value: string; contingent_value: string; next_vest: { date: string; units: string; value: string | null } | null };
   benefit_count: number; policy_count: number | null;
 }
-interface Overview { employments: JobSummary[]; unlinked_grants: GrantSummary[]; totals: { current: number; base_salary: string; ytd_gross: string; equity_vested: string; equity_unvested: string } }
+interface Overview { employments: JobSummary[]; unlinked_grants: GrantSummary[]; totals: { current: number; base_salary: string; ytd_gross: string; equity_vested: string; equity_unvested: string; equity_contingent: string } }
 
 export const tenure = (j: Pick<JobSummary, 'start_on' | 'end_on' | 'tenure_years' | 'current'>) =>
   j.start_on ? `${j.current ? 'Since' : ''} ${date(j.start_on)}${j.current ? '' : ` – ${date(j.end_on)}`}${j.tenure_years != null ? ` · ${j.tenure_years < 1 ? `${Math.round(j.tenure_years * 12)} mo` : `${num(j.tenure_years, 1)} yrs`}` : ''}`.trim() : 'Dates not set';
@@ -45,7 +47,7 @@ export default function Employment() {
               <Stat label="Current jobs" value={String(d.totals.current)} hint={past.length ? `${past.length} past` : undefined} />
               <Stat label="Base salary" value={money(d.totals.base_salary, { compact: true })} hint="Current jobs combined" />
               <Stat label="Paid this year" value={money(d.totals.ytd_gross, { compact: true })} hint="Gross, from approved paychecks" />
-              <Stat label="Equity" value={money(equity, { compact: true })} hint={`${money(d.totals.equity_vested, { compact: true })} vested · ${money(d.totals.equity_unvested, { compact: true })} unvested`} />
+              <Stat label="Equity" value={money(equity, { compact: true })} hint={`${money(d.totals.equity_vested, { compact: true })} vested · ${money(d.totals.equity_unvested, { compact: true })} unvested${Number(d.totals.equity_contingent) > 0 ? ` · ${money(d.totals.equity_contingent, { compact: true })} performance` : ''}`} />
             </div>
             <PendingPaychecks />
             {d.employments.length === 0 && <Empty title="No jobs yet" action={<button className="btn-primary" onClick={() => setAdding(true)}>Add a job</button>}>Add each job to track pay, W-2s, benefits and equity in one place.</Empty>}

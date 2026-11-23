@@ -121,12 +121,13 @@ final class NetWorthService
         $equity = [];
         if ($ctx->canAny('compensation')) {
             foreach ($ctx->constrain(DB::table('equity_grants')->whereNull('archived_at')->whereIn('status', ['active', 'fully_vested']), 'compensation', 'read')->get() as $g) {
-                $vested = DB::table('equity_tranches')->where('grant_id', $g->id)->where('vest_date', '<=', $asOf)->where('status', '!=', 'forfeited')->whereNull('archived_at')->sum('units');
+                $tr = DB::table('equity_tranches')->where('grant_id', $g->id)->whereNull('archived_at')->orderBy('vest_date')->get();
                 $px = DB::table('company_valuations')->where('workspace_id', $ctx->workspace->id)->where('company_name', $g->company_name)->where('as_of', '<=', $asOf)->orderByDesc('as_of')->first();
-                $spread = $px ? max(0, (float) $px->price_per_share - (float) ($g->strike_price ?? 0)) : null;
-                $equity[] = ['grant_id' => $g->id, 'company' => $g->company_name, 'type' => $g->grant_type, 'vested_units' => Dec::norm($vested, 10),
-                    'price' => $px ? Dec::norm($px->price_per_share, 8) : null, 'price_as_of' => $px?->as_of,
-                    'intrinsic_value' => $spread === null ? null : Dec::round(bcmul((string) $spread, Dec::norm($vested, 10), 6), 2)];
+                [$price, $source] = $px ? [(float) $px->price_per_share, $px->as_of] : EquityService::sharePrice($ctx, $g);
+                $v = EquityService::grantValue($g, $tr, $price, $asOf);
+                $equity[] = ['grant_id' => $g->id, 'company' => $g->company_name, 'type' => $g->grant_type, 'vested_units' => $v['vested_units'],
+                    'price' => $price === null ? null : Dec::norm(number_format($price, 8, '.', ''), 8), 'price_as_of' => $px?->as_of, 'price_source' => $px ? null : $source,
+                    'intrinsic_value' => $v['vested_value']];
             }
         }
 

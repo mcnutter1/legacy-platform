@@ -34,7 +34,8 @@ final class EmploymentService
             'totals' => ['current' => count(array_filter($rows, fn ($r) => $r['current'])), 'base_salary' => Dec::round(array_reduce(array_filter($rows, fn ($r) => $r['current']), fn ($c, $r) => Dec::add($c, $r['base_salary'] ?? '0'), '0'), 2),
                 'ytd_gross' => Dec::round(array_reduce($rows, fn ($c, $r) => Dec::add($c, $r['pay']['ytd_gross'] ?? '0'), '0'), 2),
                 'equity_vested' => Dec::round(array_reduce($rows, fn ($c, $r) => Dec::add($c, $r['equity']['vested_value']), '0'), 2),
-                'equity_unvested' => Dec::round(array_reduce($rows, fn ($c, $r) => Dec::add($c, $r['equity']['unvested_value']), '0'), 2)]];
+                'equity_unvested' => Dec::round(array_reduce($rows, fn ($c, $r) => Dec::add($c, $r['equity']['unvested_value']), '0'), 2),
+                'equity_contingent' => Dec::round(array_reduce($rows, fn ($c, $r) => Dec::add($c, $r['equity']['contingent_value']), '0'), 2)]];
     }
 
     public function detail(string $id): array
@@ -63,6 +64,13 @@ final class EmploymentService
                 'employer_cost' => $b->employer_cost, 'cost_frequency' => $b->cost_frequency, 'amount' => $b->amount, 'amount_text' => $b->amount_text])->values()->all();
         $out['policies'] = $this->policies($e);
         $out['grants'] = $grants->where('employment_id', $e->id)->values()->all();
+        $companies = array_values(array_unique(array_merge([$e->employer_name], array_column($out['grants'], 'company'))));
+        $out['exit_models'] = collect($companies)->map(fn ($c) => EquityService::exitModel($this->ctx, $c))->filter()->map(fn ($m) => [
+            'id' => $m->id, 'company_name' => $m->company_name, 'invested_capital' => $m->invested_capital, 'entry_share_price' => $m->entry_share_price, 'net_debt' => $m->net_debt,
+            'arr' => $m->arr, 'arr_as_of' => $m->arr_as_of, 'arr_plan' => json_decode((string) $m->arr_plan, true) ?: [], 'revenue_multiple' => $m->revenue_multiple,
+            'company_value' => $m->company_value, 'performance_hurdle_moic' => $m->performance_hurdle_moic, 'below_hurdle_vesting' => $m->below_hurdle_vesting,
+            'expected_exit_on' => $m->expected_exit_on, 'notes' => $m->notes, 'edit_version' => $m->edit_version,
+            'value' => EquityService::exitValue($m), 'share_price' => EquityService::exitPrice($m)])->values()->all();
         $out['pay_profile'] = $out['current'] ? (new PayProfile($this->ctx))->for($e->person_id) : null;
 
         return $out;
@@ -127,6 +135,7 @@ final class EmploymentService
                 'last_net' => $snaps->first()?->net !== null ? Dec::norm($snaps->first()->net) : null],
             'equity' => ['grants' => $mine->count(), 'vested_value' => Dec::round($mine->reduce(fn ($c, $g) => Dec::add($c, $g['vested_value'] ?? '0'), '0'), 2),
                 'unvested_value' => Dec::round($mine->reduce(fn ($c, $g) => Dec::add($c, $g['unvested_value'] ?? '0'), '0'), 2),
+                'contingent_value' => Dec::round($mine->reduce(fn ($c, $g) => Dec::add($c, $g['contingent_value'] ?? '0'), '0'), 2),
                 'next_vest' => $mine->pluck('next_vest')->filter()->sortBy('date')->first()],
             'benefit_count' => DB::table('employment_benefits')->where('employment_id', $e->id)->whereNull('archived_at')->count(),
             'policy_count' => $this->ctx->canAny('insurance') ? $this->ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->where('employment_id', $e->id)->whereNull('archived_at')->count() : null];
@@ -138,32 +147,21 @@ final class EmploymentService
         $today = now()->toDateString();
 
         return $this->ctx->constrain(DB::table('equity_grants'), 'compensation', 'read')->whereNull('archived_at')->orderByDesc('grant_date')->get()->map(function ($g) use ($today) {
-            $tr = DB::table('equity_tranches')->where('grant_id', $g->id)->whereNull('archived_at')->where('status', '!=', 'forfeited')->orderBy('vest_date')->get();
-            $vested = $tr->where('vest_date', '<=', $today)->reduce(fn ($c, $t) => Dec::add($c, Dec::norm($t->units, 10)), '0');
-            $done = $tr->reduce(fn ($c, $t) => Dec::add($c, Dec::norm($t->units_exercised ?? '0', 10)), '0');
-            $settled = $tr->reduce(fn ($c, $t) => Dec::add($c, Dec::norm($t->units_settled ?? '0', 10)), '0');
-            $unvested = $tr->where('vest_date', '>', $today)->reduce(fn ($c, $t) => Dec::add($c, Dec::norm($t->units, 10)), '0');
-            if ($tr->isEmpty()) {
-                $unvested = '0';
-                $vested = Dec::norm($g->units, 10);
-            }
+            $tr = DB::table('equity_tranches')->where('grant_id', $g->id)->whereNull('archived_at')->orderBy('vest_date')->get();
             [$price, $source] = EquityService::sharePrice($this->ctx, $g);
+            $v = EquityService::grantValue($g, $tr, $price, $today, EquityService::performanceShare(EquityService::exitModel($this->ctx, $g->company_name)));
             $isOption = in_array($g->grant_type, ['iso', 'nso', 'sar'], true);
-            $per = $price === null ? null : ($isOption ? max(0.0, $price - (float) ($g->strike_price ?? 0)) : $price);
-            $per = $per === null ? null : Dec::norm(number_format($per, 8, '.', ''), 8);
             // Exercised options and settled shares are held in an account now, so they no longer count here.
-            $held = Dec::sub($vested, $isOption ? $done : $settled);
-            if (Dec::cmp($held, '0') < 0) {
-                $held = '0';
-            }
-            $next = $tr->first(fn ($t) => $t->vest_date > $today);
+            $held = Dec::sub($v['vested_units'], $isOption ? $v['exercised_units'] : $v['settled_units']);
+            $live = in_array($g->status, ['active', 'fully_vested'], true);
 
             return ['id' => $g->id, 'employment_id' => $g->employment_id, 'person_id' => $g->person_id, 'company' => $g->company_name, 'symbol' => $g->symbol, 'type' => $g->grant_type,
                 'status' => $g->status, 'grant_date' => $g->grant_date, 'expiration_date' => $g->expiration_date, 'units' => Dec::norm($g->units, 10), 'strike_price' => $g->strike_price,
-                'vested_units' => $vested, 'unvested_units' => $unvested, 'exercised_units' => $done, 'settled_units' => $settled, 'held_units' => $held, 'price' => $price, 'price_source' => $source,
-                'vested_value' => $per === null || ! in_array($g->status, ['active', 'fully_vested'], true) ? null : Dec::round(Dec::mul($held, $per), 2),
-                'unvested_value' => $per === null || $g->status !== 'active' ? null : Dec::round(Dec::mul($unvested, $per), 2),
-                'next_vest' => $next ? ['date' => $next->vest_date, 'units' => Dec::norm($next->units, 10), 'value' => $per === null ? null : Dec::round(Dec::mul(Dec::norm($next->units, 10), $per), 2)] : null];
+                'vested_units' => $v['vested_units'], 'unvested_units' => $v['unvested_units'], 'contingent_units' => $v['contingent_units'], 'exercised_units' => $v['exercised_units'],
+                'settled_units' => $v['settled_units'], 'held_units' => Dec::cmp($held, '0') < 0 ? '0' : $held, 'price' => $price, 'price_source' => $source,
+                'vested_value' => $live ? $v['vested_value'] : null, 'unvested_value' => $g->status === 'active' ? $v['unvested_value'] : null,
+                'contingent_value' => $g->status === 'active' ? $v['contingent_value'] : null, 'vested_exercise_cost' => $v['vested_exercise_cost'],
+                'next_vest' => $v['next_vest'], 'tranches' => $v['tranches']];
         });
     }
 

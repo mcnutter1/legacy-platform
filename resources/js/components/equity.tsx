@@ -1,9 +1,160 @@
-import { useState } from 'react';
-import { useCommand, useJob } from '../api/hooks';
+import { useMemo, useState } from 'react';
+import { useCommand, useJob, useSaveResource } from '../api/hooks';
 import type { Job } from '../api/types';
-import { Card, Money } from './ui';
+import { Card, FormError, Money } from './ui';
 import { JobStatus } from './security';
-import { humanize, num } from '../lib/format';
+import { ChartFrame, StackedBarChart, color } from './charts';
+import { Segmented } from './trendChart';
+import { date, humanize, money, num, pct } from '../lib/format';
+import type { GrantSummary } from '../pages/Employment';
+
+export interface ExitModel {
+  id: string; company_name: string; invested_capital: string | null; entry_share_price: string | null; net_debt: string | null; arr: string | null; arr_as_of: string | null;
+  arr_plan: { date: string; arr: number }[]; revenue_multiple: string | null; company_value: string | null; performance_hurdle_moic: string | null; below_hurdle_vesting: string | null;
+  expected_exit_on: string | null; notes: string | null; edit_version: number; value: string | null; share_price: string | null;
+}
+
+const OPTION = new Set(['iso', 'nso', 'sar']);
+
+/** Per-share value at exit: entry price × (company value − net debt) ÷ invested capital. */
+export function exitSharePrice(m: Pick<ExitModel, 'invested_capital' | 'entry_share_price' | 'net_debt'>, companyValue: number) {
+  const invested = Number(m.invested_capital ?? 0);
+  if (!invested || m.entry_share_price == null) return { price: 0, moic: 0 };
+  const moic = (companyValue - Number(m.net_debt ?? 0)) / invested;
+  return { price: Number(m.entry_share_price) * moic, moic };
+}
+
+/**
+ * What the grants are worth on a date at a given share price: time-based tranches vested by then, those still to
+ * vest, and performance tranches (all of them at or above the MOIC hurdle, otherwise the below-hurdle share).
+ */
+export function exitValueOn(grants: GrantSummary[], price: number, moic: number, on: string, hurdle: number | null, belowHurdle: number | null) {
+  const out = { vestedUnits: 0, unvestedUnits: 0, perfUnits: 0, vestedGross: 0, vestedCost: 0, vestedNet: 0, unvestedNet: 0, perfNet: 0 };
+  const perfShare = hurdle == null || moic >= hurdle ? 1 : belowHurdle ?? 1;
+  for (const g of grants.filter((x) => x.status === 'active' || x.status === 'fully_vested')) {
+    const option = OPTION.has(g.type);
+    for (const t of g.tranches) {
+      if (t.status === 'forfeited') continue;
+      const strike = option ? Number(t.strike_price ?? g.strike_price ?? 0) : 0;
+      const units = Number(t.units) - (t.bucket === 'vested' ? Number(t.done_units) : 0);
+      const spread = Math.max(0, price - strike);
+      if (t.condition !== 'time' && t.status !== 'vested') {
+        out.perfUnits += units * perfShare;
+        out.perfNet += units * perfShare * spread;
+      } else if (t.status === 'vested' || t.vest_date <= on) {
+        out.vestedUnits += units;
+        out.vestedGross += units * price;
+        out.vestedCost += units * strike;
+        out.vestedNet += units * spread;
+      } else {
+        out.unvestedUnits += units;
+        out.unvestedNet += units * spread;
+      }
+    }
+  }
+  return { ...out, total: out.vestedNet + out.unvestedNet + out.perfNet, perfShare };
+}
+
+const B = 1e9;
+
+/** Exit-value calculator: pick a company value (or ARR × multiple), see share price, MOIC and what each kind of grant nets. */
+export function ExitModelPanel({ model, grants }: { model: ExitModel; grants: GrantSummary[] }) {
+  const save = useSaveResource('equity_exit_models');
+  const base = Number(model.value ?? 0);
+  const [mode, setMode] = useState<'value' | 'arr'>(model.company_value ? 'value' : 'arr');
+  const [value, setValue] = useState(base || 3 * B);
+  const [arr, setArr] = useState(Number(model.arr ?? 0));
+  const [multiple, setMultiple] = useState(Number(model.revenue_multiple ?? 10));
+  const [debt, setDebt] = useState(Number(model.net_debt ?? 0));
+  const companyValue = mode === 'value' ? value : arr * multiple;
+  const m = { ...model, net_debt: String(debt) };
+  const { price, moic } = exitSharePrice(m, companyValue);
+  const hurdle = model.performance_hurdle_moic != null ? Number(model.performance_hurdle_moic) : null;
+  const below = model.below_hurdle_vesting != null ? Number(model.below_hurdle_vesting) : null;
+  const today = new Date().toISOString().slice(0, 10);
+  const now = exitValueOn(grants, price, moic, today, hurdle, below);
+  const timeline = useMemo(() => {
+    const last = grants.flatMap((g) => g.tranches.filter((t) => t.condition === 'time').map((t) => t.vest_date)).sort().at(-1) ?? today;
+    const dates: string[] = [];
+    const d = new Date(`${today}T12:00:00`);
+    while (dates.length < 24) {
+      const iso = d.toISOString().slice(0, 10);
+      dates.push(iso);
+      if (iso > last) break;
+      d.setMonth(d.getMonth() + 3);
+    }
+    return dates.map((on) => ({ on, ...exitValueOn(grants, price, moic, on, hurdle, below) }));
+  }, [grants, price, moic, hurdle, below, today]);
+  const steps = [2, 2.5, 3, 3.5, 4, 5].map((x) => x * B);
+  return (
+    <Card title={`If ${model.company_name} exited`} subtitle={`Entry ${money(model.entry_share_price, { cents: false })}/share on ${money(model.invested_capital, { compact: true })} invested; value per share = entry × MOIC`}
+      actions={<Segmented value={mode} onChange={setMode} options={[['value', 'Company value'], ['arr', 'ARR × multiple']]} label="Value by" />}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <div className="space-y-4 lg:col-span-2">
+          {mode === 'value' ? (
+            <label className="field"><span>Company value: {money(value, { compact: true })}</span>
+              <input type="range" min={1 * B} max={8 * B} step={0.05 * B} value={value} onChange={(e) => setValue(Number(e.target.value))} className="accent-pine" /></label>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="field"><span>ARR ($M)</span><input inputMode="decimal" value={arr / 1e6} onChange={(e) => setArr(Number(e.target.value) * 1e6 || 0)} /></label>
+              <label className="field"><span>Revenue multiple</span><input inputMode="decimal" value={multiple} onChange={(e) => setMultiple(Number(e.target.value) || 0)} /></label>
+            </div>
+          )}
+          <label className="field"><span>Net debt ($M), subtracted from company value</span><input inputMode="decimal" value={debt / 1e6} onChange={(e) => setDebt(Number(e.target.value) * 1e6 || 0)} /></label>
+          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-sunken/60 p-3 text-sm">
+            <div><dt className="text-xs text-muted">Company value</dt><dd className="num font-semibold">{money(companyValue, { compact: true })}</dd></div>
+            <div><dt className="text-xs text-muted">MOIC</dt><dd className="num font-semibold">{num(moic, 2)}×</dd></div>
+            <div><dt className="text-xs text-muted">Value per share</dt><dd className="num font-semibold">{money(price)}</dd></div>
+            <div><dt className="text-xs text-muted">Performance vesting</dt><dd className="num font-semibold">{hurdle != null ? `${pct(now.perfShare, 0)} ${moic >= hurdle ? `(≥ ${num(hurdle, 1)}×)` : `(below ${num(hurdle, 1)}×)`}` : '100%'}</dd></div>
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary btn-sm" disabled={save.isPending} onClick={() => save.mutate({ id: model.id, version: model.edit_version,
+              data: mode === 'value' ? { company_value: String(Math.round(value)), net_debt: String(Math.round(debt)) } : { company_value: null, arr: String(Math.round(arr)), revenue_multiple: String(multiple), net_debt: String(Math.round(debt)) } })}>
+              Use this as the current estimate</button>
+            <FormError error={save.error} />
+          </div>
+          <p className="text-xs text-muted">The saved estimate prices these grants everywhere (this page, Net worth's equity note, Forecasting) until a 409A or other company valuation is entered.</p>
+        </div>
+        <div className="lg:col-span-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[['Vested, net of strike', now.vestedNet, `${num(now.vestedUnits, 0)} options · ${money(now.vestedCost, { compact: true })} to exercise`],
+              ['Unvested (time)', now.unvestedNet, `${num(now.unvestedUnits, 0)} options`],
+              ['Performance', now.perfNet, `${num(now.perfUnits, 0)} options`],
+              ['Total if sold today', now.total, 'Before tax']].map(([l, v, h]) => (
+              <div key={String(l)} className="rounded-lg border border-line p-3"><p className="text-xs text-muted">{l}</p><p className="num font-serif text-xl">{money(Number(v), { compact: true })}</p><p className="text-xs text-muted">{h}</p></div>
+            ))}
+          </div>
+          <div className="mt-4">
+            <ChartFrame title="Net value by date at this company value" summary={`Total ${money(now.total)} today`}
+              chart={<StackedBarChart labels={timeline.map((t) => new Date(`${t.on}T12:00:00`).toLocaleString('en-US', { month: 'short', year: '2-digit' }))} series={[
+                { label: 'Vested', values: timeline.map((t) => t.vestedNet), color: color(0) },
+                { label: 'Unvested', values: timeline.map((t) => t.unvestedNet), color: color(2) },
+                { label: 'Performance', values: timeline.map((t) => t.perfNet), color: color(1) }]} />}
+              table={<table className="data-table"><thead><tr><th>Date</th><th className="text-right">Vested options</th><th className="text-right">Unvested</th><th className="text-right">Vested net</th><th className="text-right">Unvested net</th><th className="text-right">Performance net</th><th className="text-right">Total</th></tr></thead>
+                <tbody>{timeline.map((t) => <tr key={t.on}><td>{date(t.on)}</td><td className="num text-right">{num(t.vestedUnits, 0)}</td><td className="num text-right">{num(t.unvestedUnits, 0)}</td>
+                  <td className="text-right"><Money value={t.vestedNet} /></td><td className="text-right"><Money value={t.unvestedNet} /></td><td className="text-right"><Money value={t.perfNet} /></td><td className="text-right font-medium"><Money value={t.total} /></td></tr>)}</tbody></table>} />
+            <ul className="mt-2 flex flex-wrap gap-4 text-xs text-ink-soft">{['Vested', 'Unvested', 'Performance'].map((l, i) => <li key={l} className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: color([0, 2, 1][i]!) }} />{l}</li>)}</ul>
+          </div>
+        </div>
+      </div>
+      <div className="mt-6">
+        <p className="text-sm font-medium">Sensitivity: total net value today by company value</p>
+        <div className="table-wrap mt-2"><table className="data-table">
+          <thead><tr><th>Company value</th>{steps.map((s) => <th key={s} className="text-right">{money(s, { compact: true })}</th>)}</tr></thead>
+          <tbody>
+            {(['vestedNet', 'unvestedNet', 'perfNet', 'total'] as const).map((k) => (
+              <tr key={k} className={k === 'total' ? 'font-semibold' : ''}><td>{{ vestedNet: 'Vested', unvestedNet: 'Unvested', perfNet: 'Performance', total: 'Total' }[k]}</td>
+                {steps.map((s) => { const p = exitSharePrice(m, s); return <td key={s} className="text-right"><Money value={exitValueOn(grants, p.price, p.moic, today, hurdle, below)[k]} /></td>; })}</tr>
+            ))}
+            <tr className="text-xs text-muted"><td>Per share</td>{steps.map((s) => <td key={s} className="num text-right">{money(exitSharePrice(m, s).price)}</td>)}</tr>
+          </tbody>
+        </table></div>
+        <p className="mt-2 text-xs text-muted">Before tax. Option value is the spread over each tranche's own strike (earlier tranches can carry a higher pre-repricing strike).
+          {hurdle != null && below != null && ` Performance options vest in full at a ${num(hurdle, 1)}× MOIC or better, ${pct(below, 0)} below it.`}{model.notes ? ` ${model.notes}` : ''}</p>
+      </div>
+    </Card>
+  );
+}
 
 interface Model { grants: { grant_id: string; company: string; type: string; state: Record<string, string>; scenarios: Record<string, string | null>[]; expiring_within_90_days: boolean }[] }
 

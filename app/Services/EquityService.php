@@ -29,12 +29,129 @@ final class EquityService
         if ($v) {
             return [(float) $v->price_per_share, "{$v->kind} valuation {$v->as_of}"];
         }
+        $m = self::exitModel($ctx, $g->company_name);
+        if ($m && ($px = self::exitPrice($m)) !== null) {
+            return [(float) $px, 'exit model at '.self::compactMoney(self::exitValue($m) ?? '0').' company value'];
+        }
         $fmv = DB::table('equity_events')->where('grant_id', $g->id)->whereNotNull('fmv')->whereNull('archived_at')->orderByDesc('event_date')->first(['fmv', 'event_date']);
         if ($fmv) {
             return [(float) $fmv->fmv, 'last event '.$fmv->event_date];
         }
 
         return $g->fmv_at_grant !== null ? [(float) $g->fmv_at_grant, 'value at grant'] : [null, null];
+    }
+
+    public static function exitModel(AccessContext $ctx, string $company): ?object
+    {
+        return $ctx->constrain(DB::table('equity_exit_models'), 'compensation', 'read')->whereNull('archived_at')->where('company_name', $company)->orderByDesc('updated_at')->first();
+    }
+
+    /** Company value for an exit model: the stated value, else ARR × revenue multiple. */
+    public static function exitValue(object $m): ?string
+    {
+        if ($m->company_value !== null && Dec::cmp(Dec::norm($m->company_value), '0') > 0) {
+            return Dec::norm($m->company_value);
+        }
+        if ($m->arr !== null && $m->revenue_multiple !== null) {
+            return Dec::mul(Dec::norm($m->arr), Dec::norm($m->revenue_multiple, 8));
+        }
+
+        return null;
+    }
+
+    /** Per-share value at exit: entry price × MOIC, where MOIC = (company value − net debt) ÷ invested capital. */
+    public static function exitPrice(object $m, ?string $companyValue = null): ?string
+    {
+        $value = $companyValue ?? self::exitValue($m);
+        if ($value === null || $m->invested_capital === null || Dec::isZero(Dec::norm($m->invested_capital)) || $m->entry_share_price === null) {
+            return null;
+        }
+        $equity = Dec::sub($value, Dec::norm($m->net_debt ?? '0'));
+        $moic = Dec::div($equity, Dec::norm($m->invested_capital), 10);
+
+        return Dec::round(Dec::mul(Dec::norm($m->entry_share_price, 8), $moic, 10), 4);
+    }
+
+    /** Share of performance tranches expected to vest at the model's value: all at or above the MOIC hurdle, else the below-hurdle share. */
+    public static function performanceShare(?object $m): string
+    {
+        if (! $m || $m->performance_hurdle_moic === null || $m->below_hurdle_vesting === null || ($value = self::exitValue($m)) === null || Dec::isZero(Dec::norm($m->invested_capital ?? '0'))) {
+            return '1';
+        }
+        $moic = Dec::div(Dec::sub($value, Dec::norm($m->net_debt ?? '0')), Dec::norm($m->invested_capital), 10);
+
+        return Dec::cmp($moic, Dec::norm($m->performance_hurdle_moic, 8)) >= 0 ? '1' : Dec::norm($m->below_hurdle_vesting, 8);
+    }
+
+    private static function compactMoney(string $v): string
+    {
+        $f = (float) $v;
+
+        return $f >= 1e9 ? '$'.round($f / 1e9, 2).'B' : ($f >= 1e6 ? '$'.round($f / 1e6, 1).'M' : '$'.number_format($f));
+    }
+
+    /**
+     * Units and value of one grant on a date. Time-based tranches are vested or unvested by date; performance, liquidity
+     * and double-trigger tranches are contingent until marked vested. Options are valued at the spread over each
+     * tranche's own strike (repricings), and exercised options and settled shares no longer count as held.
+     */
+    public static function grantValue(object $g, $tranches, ?float $price, string $asOf, string $contingentShare = '1'): array
+    {
+        $isOption = in_array($g->grant_type, ['iso', 'nso', 'sar'], true);
+        $px = $price === null ? null : Dec::norm(number_format($price, 8, '.', ''), 8);
+        $out = ['vested_units' => '0', 'unvested_units' => '0', 'contingent_units' => '0', 'exercised_units' => '0', 'settled_units' => '0',
+            'vested_value' => $px === null ? null : '0', 'unvested_value' => $px === null ? null : '0', 'contingent_value' => $px === null ? null : '0',
+            'vested_exercise_cost' => '0', 'next_vest' => null, 'tranches' => []];
+        $each = function (string $units, ?string $strike) use ($isOption, $px): ?string {
+            if ($px === null) {
+                return null;
+            }
+            $per = $isOption ? Dec::sub($px, $strike ?? '0') : $px;
+
+            return Dec::cmp($per, '0') > 0 ? Dec::mul($units, $per) : '0';
+        };
+        if (count($tranches) === 0) {
+            $out['vested_units'] = Dec::norm($g->units, 10);
+            $out['vested_value'] = $each($out['vested_units'], $g->strike_price !== null ? Dec::norm($g->strike_price, 8) : null);
+
+            return $out;
+        }
+        foreach ($tranches as $t) {
+            if ($t->status === 'forfeited') {
+                continue;
+            }
+            $units = Dec::norm($t->units, 10);
+            $strike = $t->strike_price ?? $g->strike_price;
+            $strike = $strike !== null ? Dec::norm($strike, 8) : null;
+            $done = Dec::norm(($isOption ? $t->units_exercised : $t->units_settled) ?? '0', 10);
+            $out['exercised_units'] = Dec::add($out['exercised_units'], Dec::norm($t->units_exercised ?? '0', 10));
+            $out['settled_units'] = Dec::add($out['settled_units'], Dec::norm($t->units_settled ?? '0', 10));
+            $contingent = ($t->condition ?? 'time') !== 'time' && $t->status !== 'vested';
+            $vested = ! $contingent && ($t->status === 'vested' || $t->vest_date <= $asOf);
+            $bucket = $contingent ? 'contingent' : ($vested ? 'vested' : 'unvested');
+            $count = $vested ? Dec::sub($units, $done) : ($contingent ? Dec::mul($units, $contingentShare, 10) : $units);
+            if (Dec::cmp($count, '0') < 0) {
+                $count = '0';
+            }
+            $out[$bucket.'_units'] = Dec::add($out[$bucket.'_units'], $units);
+            $val = $each($count, $strike);
+            if ($val !== null) {
+                $out[$bucket.'_value'] = Dec::add($out[$bucket.'_value'], $val);
+            }
+            if ($vested && $isOption && $strike !== null) {
+                $out['vested_exercise_cost'] = Dec::add($out['vested_exercise_cost'], Dec::mul($count, $strike));
+            }
+            if ($bucket === 'unvested' && $out['next_vest'] === null) {
+                $out['next_vest'] = ['date' => $t->vest_date, 'units' => $units, 'value' => $val === null ? null : Dec::round($val, 2)];
+            }
+            $out['tranches'][] = ['id' => $t->id, 'vest_date' => $t->vest_date, 'units' => $units, 'strike_price' => $strike, 'condition' => $t->condition ?? 'time',
+                'status' => $t->status, 'done_units' => $done, 'bucket' => $bucket];
+        }
+        foreach (['vested_value', 'unvested_value', 'contingent_value', 'vested_exercise_cost'] as $k) {
+            $out[$k] = $out[$k] === null ? null : Dec::round($out[$k], 2);
+        }
+
+        return $out;
     }
 
     /** Generate time-based tranches from vesting terms {cliff_months, total_months, frequency_months}. Replaces scheduled tranches only. */

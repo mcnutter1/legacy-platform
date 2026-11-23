@@ -9387,6 +9387,10 @@
                         "type": "string",
                         "description": "Decimal string (quantity)",
                         "readOnly": true
+                    },
+                    "strike_price": {
+                        "type": "string",
+                        "description": "Decimal string (price)"
                     }
                 },
                 "required": [
@@ -9572,6 +9576,88 @@
                     "price_per_share"
                 ],
                 "description": "Company valuations (compensation)"
+            },
+            "EquityExitModels": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "company_name": {
+                        "type": "string"
+                    },
+                    "invested_capital": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "entry_share_price": {
+                        "type": "string",
+                        "description": "Decimal string (price)"
+                    },
+                    "net_debt": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "arr": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "arr_as_of": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "arr_plan": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "revenue_multiple": {
+                        "type": "string",
+                        "description": "Decimal string (quantity)"
+                    },
+                    "company_value": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "performance_hurdle_moic": {
+                        "type": "string",
+                        "description": "Decimal string (quantity)"
+                    },
+                    "below_hurdle_vesting": {
+                        "type": "string",
+                        "description": "Decimal string"
+                    },
+                    "expected_exit_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "company_name",
+                    "invested_capital",
+                    "entry_share_price"
+                ],
+                "description": "Exit value models (compensation)"
             },
             "TaxUnits": {
                 "type": "object",
@@ -19878,6 +19964,7 @@
                 "grant_id",
                 "vest_date",
                 "units",
+                "strike_price",
                 "condition",
                 "status",
                 "units_exercised"
@@ -19975,6 +20062,18 @@
                     "type": "q",
                     "required": false,
                     "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "strike_price",
+                    "type": "p",
+                    "required": false,
+                    "readonly": false,
                     "values": null,
                     "ref": null,
                     "poly_type_field": null,
@@ -20328,6 +20427,185 @@
                 {
                     "name": "source",
                     "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "equity_exit_models": {
+            "type": "equity_exit_models",
+            "label": "Exit value models",
+            "domain": "compensation",
+            "title": "company_name",
+            "list": [
+                "company_name",
+                "invested_capital",
+                "entry_share_price",
+                "company_value",
+                "arr",
+                "revenue_multiple",
+                "net_debt"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": null,
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "company_name",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "invested_capital",
+                    "type": "m",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "entry_share_price",
+                    "type": "p",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "net_debt",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "arr",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "arr_as_of",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "arr_plan",
+                    "type": "j",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "revenue_multiple",
+                    "type": "q",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "company_value",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "performance_hurdle_moic",
+                    "type": "q",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "below_hurdle_vesting",
+                    "type": "pct",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "expected_exit_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
                     "required": false,
                     "readonly": false,
                     "values": null,

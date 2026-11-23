@@ -969,6 +969,7 @@ export interface EquityTranches {
   status?: 'scheduled' | 'vested' | 'forfeited' | null;
   units_exercised?: Decimal | null;
   units_settled?: Decimal | null;
+  strike_price?: Decimal | null;
 }
 
 export interface EquityEvents {
@@ -1015,6 +1016,30 @@ export interface CompanyValuations {
   fully_diluted_shares?: Decimal | null;
   cap_table?: unknown | null;
   source?: string | null;
+}
+
+export interface EquityExitModels {
+  id: Ulid;
+  type: 'equity_exit_models';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  company_name: string;
+  invested_capital: Decimal;
+  entry_share_price: Decimal;
+  net_debt?: Decimal | null;
+  arr?: Decimal | null;
+  arr_as_of?: ISODate | null;
+  arr_plan?: unknown | null;
+  revenue_multiple?: Decimal | null;
+  company_value?: Decimal | null;
+  performance_hurdle_moic?: Decimal | null;
+  below_hurdle_vesting?: Decimal | null;
+  expected_exit_on?: ISODate | null;
+  notes?: string | null;
 }
 
 export interface TaxUnits {
@@ -1903,6 +1928,7 @@ export interface ResourceTypes {
   equity_tranches: EquityTranches;
   equity_events: EquityEvents;
   company_valuations: CompanyValuations;
+  equity_exit_models: EquityExitModels;
   tax_units: TaxUnits;
   tax_unit_dependents: TaxUnitDependents;
   tax_residencies: TaxResidencies;

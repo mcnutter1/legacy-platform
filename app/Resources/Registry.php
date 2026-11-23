@@ -433,8 +433,8 @@ final class Registry
             ],
             'equity_tranches' => [
                 'domain' => 'compensation', 'label' => 'Vesting tranches', 'order' => ['vest_date', 'asc'], 'parent' => 'grant_id',
-                'fields' => ['grant_id' => 'ref:equity_grants!', 'vest_date' => 'd!', 'units' => 'q!', 'condition' => 'e:time|performance|liquidity|double_trigger', 'status' => 'e:scheduled|vested|forfeited', 'units_exercised' => '~q', 'units_settled' => '~q'],
-                'list' => ['grant_id', 'vest_date', 'units', 'condition', 'status', 'units_exercised'],
+                'fields' => ['grant_id' => 'ref:equity_grants!', 'vest_date' => 'd!', 'units' => 'q!', 'condition' => 'e:time|performance|liquidity|double_trigger', 'status' => 'e:scheduled|vested|forfeited', 'units_exercised' => '~q', 'units_settled' => '~q', 'strike_price' => 'p'],
+                'list' => ['grant_id', 'vest_date', 'units', 'strike_price', 'condition', 'status', 'units_exercised'],
             ],
             'equity_events' => [
                 'domain' => 'compensation', 'label' => 'Equity events', 'order' => ['event_date', 'desc'], 'parent' => 'grant_id',
@@ -450,6 +450,14 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Company valuations', 'title' => 'company_name', 'order' => ['as_of', 'desc'],
                 'fields' => ['company_name' => 's!', 'as_of' => 'd!', 'kind' => 'e:409a|preferred|tender|public|secondary|board!', 'price_per_share' => 'p!', 'fully_diluted_shares' => 'q', 'cap_table' => 'j', 'source' => 's'],
                 'list' => ['company_name', 'as_of', 'kind', 'price_per_share'],
+            ],
+            'equity_exit_models' => [
+                'domain' => 'compensation', 'label' => 'Exit value models', 'title' => 'company_name',
+                'fields' => [
+                    'company_name' => 's!', 'invested_capital' => 'm!', 'entry_share_price' => 'p!', 'net_debt' => 'm', 'arr' => 'm', 'arr_as_of' => 'd', 'arr_plan' => 'j',
+                    'revenue_multiple' => 'q', 'company_value' => 'm', 'performance_hurdle_moic' => 'q', 'below_hurdle_vesting' => 'pct', 'expected_exit_on' => 'd', 'notes' => 't',
+                ],
+                'list' => ['company_name', 'invested_capital', 'entry_share_price', 'company_value', 'arr', 'revenue_multiple', 'net_debt'],
             ],
 
             // ---------------- Tax ----------------

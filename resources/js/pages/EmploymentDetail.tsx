@@ -7,7 +7,7 @@ import { ResourceForm, ResourceSection, useMetaFor } from '../components/resourc
 import { ChartFrame, StackedBarChart, color } from '../components/charts';
 import { TrendChart } from '../components/trendChart';
 import { PaystubUpload, PendingPaychecks } from '../components/payroll';
-import { EquityScenarios } from '../components/equity';
+import { EquityScenarios, ExitModelPanel, type ExitModel } from '../components/equity';
 import { date, humanize, money, num, pct } from '../lib/format';
 import { tenure, type GrantSummary, type JobSummary } from './Employment';
 
@@ -18,7 +18,7 @@ interface W2 { id: string; tax_year: number; form: string; payer: string | null;
 interface Benefit { id: string; kind: string; name: string; provider: string | null; coverage_level: string | null; employee_cost: string | null; employer_cost: string | null; cost_frequency: string; amount: string | null; amount_text: string | null }
 interface Policy { id: string; name: string; kind: string; carrier: string | null; status: string; face_amount: string | null; premium: string | null; premium_frequency: string; term_end: string | null; edit_version: number; ends_with_job: boolean }
 interface Detail extends JobSummary {
-  roles: Role[]; pay_by_year: PayYear[]; w2s: { visible: boolean; linked: W2[]; suggested: W2[] }; benefits: Benefit[]; policies: Policy[]; grants: GrantSummary[];
+  roles: Role[]; pay_by_year: PayYear[]; w2s: { visible: boolean; linked: W2[]; suggested: W2[] }; benefits: Benefit[]; policies: Policy[]; grants: GrantSummary[]; exit_models: ExitModel[];
   pay_profile: { base: number; bonus: number; equity: number; gross: number; take_home: number; pretax_401k: number; roth_401k: number; employer_match: number; frequency: string | null; basis: string[] } | null;
 }
 
@@ -247,24 +247,27 @@ function BenefitsTab({ d }: { d: Detail }) {
 function EquityTab({ d }: { d: Detail }) {
   const { path } = useWorkspace();
   const nav = useNavigate();
-  const vested = Number(d.equity.vested_value), unvested = Number(d.equity.unvested_value);
+  const vested = Number(d.equity.vested_value), unvested = Number(d.equity.unvested_value), contingent = Number(d.equity.contingent_value);
   return (
     <div className="space-y-6">
       {d.grants.length > 0 && (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label="Vested, not yet sold" value={money(vested, { compact: true })} hint="Unsettled RSUs and unexercised options (spread)" />
-            <Stat label="Unvested" value={money(unvested, { compact: true })} hint="At today's price" />
+            <Stat label="Unvested" value={money(unvested, { compact: true })} hint={contingent > 0 ? `+ ${money(contingent, { compact: true })} performance-based (at exit)` : "At today's price"} />
             <Stat label="Next vest" value={d.equity.next_vest ? date(d.equity.next_vest.date) : '—'} hint={d.equity.next_vest ? `${num(d.equity.next_vest.units, 0)} units${d.equity.next_vest.value ? ` · ${money(d.equity.next_vest.value, { compact: true })}` : ''}` : undefined} />
             <Stat label="Grants" value={String(d.grants.length)} hint={`${d.grants.filter((g) => g.status === 'active').length} active`} />
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{d.grants.map((g) => <GrantCard key={g.id} g={g} />)}</div>
+          {d.exit_models.map((m) => <ExitModelPanel key={m.id} model={m} grants={d.grants.filter((g) => g.company === m.company_name)} />)}
         </>
       )}
       <ResourceSection type="equity_grants" title="Grants" filter={{ employment_id: d.id }} defaults={{ person_id: d.person_id, company_name: d.employer_name, status: 'active' }}
         onOpen={(r) => nav(path(`employment/grants/${r.id}`))} description="Open a grant for its vesting schedule and events (vest, exercise, sale). RSUs flow into Forecasting as stock vesting; options and private shares as an equity exit." />
       {d.grants.length > 0 && <EquityScenarios grantIds={d.grants.map((g) => g.id)} />}
       <ResourceSection type="company_valuations" filter={{ company_name: d.employer_name }} description="409A, preferred, tender and public prices used to value private grants." />
+      <ResourceSection type="equity_exit_models" title="Exit value model" filter={{ company_name: d.employer_name }} defaults={{ performance_hurdle_moic: '3' }}
+        description="For private-equity-owned companies: invested capital and entry price per share turn a company value (or ARR × multiple) into a value per share. Used when there's no 409A." />
     </div>
   );
 }
@@ -280,10 +283,10 @@ function GrantCard({ g }: { g: GrantSummary }) {
         <StatusBadge status={g.status} />
       </div>
       <div className="mt-3 h-2 rounded-full bg-sunken" role="img" aria-label={`${pct(vestedPct, 0)} vested`}><div className="h-2 rounded-full bg-pine" style={{ width: `${vestedPct * 100}%` }} /></div>
-      <p className="mt-1 text-xs text-muted">{num(g.vested_units, 0)} of {num(g.units, 0)} vested ({pct(vestedPct, 0)}){Number(g.exercised_units) > 0 ? ` · ${num(g.exercised_units, 0)} exercised` : ''}{Number(g.settled_units) > 0 ? ` · ${num(g.settled_units, 0)} settled` : ''}</p>
+      <p className="mt-1 text-xs text-muted">{num(g.vested_units, 0)} of {num(g.units, 0)} vested ({pct(vestedPct, 0)}){Number(g.contingent_units) > 0 ? ` · ${num(g.contingent_units, 0)} performance-based` : ''}{Number(g.exercised_units) > 0 ? ` · ${num(g.exercised_units, 0)} exercised` : ''}{Number(g.settled_units) > 0 ? ` · ${num(g.settled_units, 0)} settled` : ''}</p>
       <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
         <div><dt className="text-xs text-muted">Vested value</dt><dd className="num font-semibold">{g.vested_value != null ? money(g.vested_value, { compact: true }) : '—'}</dd></div>
-        <div><dt className="text-xs text-muted">Unvested</dt><dd className="num font-semibold">{g.unvested_value != null ? money(g.unvested_value, { compact: true }) : '—'}</dd></div>
+        <div><dt className="text-xs text-muted">{Number(g.contingent_units) > 0 ? 'At exit (performance)' : 'Unvested'}</dt><dd className="num font-semibold">{Number(g.contingent_units) > 0 ? (g.contingent_value != null ? money(g.contingent_value, { compact: true }) : '—') : g.unvested_value != null ? money(g.unvested_value, { compact: true }) : '—'}</dd></div>
         <div><dt className="text-xs text-muted">Next vest</dt><dd className="num font-semibold">{g.next_vest ? date(g.next_vest.date) : '—'}</dd></div>
       </dl>
       <p className="mt-2 text-xs text-muted">{g.price != null ? `${money(g.price, { cents: true })}/share · ${g.price_source}` : 'No price yet: add a company valuation'}{g.strike_price ? ` · strike ${money(g.strike_price, { cents: true })}` : ''}</p>

@@ -839,7 +839,7 @@ final class Registry
                 'list' => ['document_id', 'schema', 'engine', 'status', 'created_at'],
             ],
             'review_items' => [
-                'domain' => 'dynamic', 'label' => 'Review inbox', 'title' => 'title', 'readonly' => true, 'order' => ['created_at', 'desc'],
+                'domain' => 'dynamic', 'label' => 'Decisions to review', 'title' => 'title', 'readonly' => true, 'order' => ['created_at', 'desc'],
                 'fields' => ['domain' => '~s', 'kind' => '~s', 'subject_type' => '~s', 'subject_id' => '~s', 'title' => '~s', 'reason' => '~t', 'evidence' => '~j', 'severity' => '~s', 'status' => '~s', 'due_on' => '~d', 'resolution' => '~j', 'resolved_at' => '~dt'],
                 'list' => ['title', 'kind', 'severity', 'status', 'due_on', 'created_at'],
                 'filters' => ['status', 'kind', 'domain'],

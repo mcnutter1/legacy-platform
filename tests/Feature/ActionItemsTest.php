@@ -40,4 +40,33 @@ class ActionItemsTest extends TestCase
         $this->assertCount(0, $mine, 'renewing the passport resolves the item');
         $this->assertNotEmpty($this->getJson($this->wsUrl($ws, 'home'))->assertOk()->json('data.due'));
     }
+
+    public function test_review_decisions_are_action_items_and_items_notify_once_per_stage(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $person = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Traveler'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/person_documents'), ['scope_id' => $joint->id, 'person_id' => $person, 'kind' => 'passport',
+            'expires_on' => now()->addDays(5)->toDateString(), 'status' => 'current'])->assertCreated();
+        $review = (string) \Illuminate\Support\Str::ulid();
+        \Illuminate\Support\Facades\DB::table('review_items')->insert(['id' => $review, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'domain' => 'tax', 'kind' => 'proposal',
+            'title' => 'Example proposal', 'reason' => 'Proposed via an example app.', 'evidence' => json_encode(['details' => ['x' => 1]]), 'severity' => 'high', 'status' => 'open',
+            'dedup_key' => 'example', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+
+        $items = collect($this->getJson($this->wsUrl($ws, 'action-items'))->assertOk()->json('data'))->keyBy('key');
+        $this->assertSame(['review', 'now', 'proposal'], [$items["review:{$review}"]['kind'], $items["review:{$review}"]['urgency'], $items["review:{$review}"]['review']['kind']]);
+
+        app(\App\Services\Notifications\AlertService::class)->run($ws->id);
+        $sent = \Illuminate\Support\Facades\DB::table('notifications')->where('membership_id', $m->id)->get();
+        $this->assertSame(['id_renewal', 'review'], $sent->pluck('kind')->sort()->values()->all());
+        $this->assertStringContainsString("/w/{$ws->id}/actions?item=review%3A{$review}", (string) $sent->firstWhere('kind', 'review')->link);
+        app(\App\Services\Notifications\AlertService::class)->run($ws->id);
+        $this->assertSame(2, \Illuminate\Support\Facades\DB::table('notifications')->where('membership_id', $m->id)->count(), 'no repeat for the same stage');
+
+        $this->send('POST', $this->wsUrl($ws, "review/{$review}/resolve"), ['status' => 'resolved', 'note' => 'Looks right'])->assertOk();
+        $this->assertNotContains("review:{$review}", array_column($this->getJson($this->wsUrl($ws, 'action-items'))->json('data'), 'key'));
+        $done = $this->getJson($this->wsUrl($ws, 'r/review_items?filter[status]=resolved,dismissed'))->assertOk()->json('data');
+        $this->assertSame([$review], array_column($done, 'id'));
+    }
 }

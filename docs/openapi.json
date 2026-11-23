@@ -13362,7 +13362,7 @@
                     }
                 },
                 "required": [],
-                "description": "Review inbox (dynamic)"
+                "description": "Decisions to review (dynamic)"
             },
             "ReportManifests": {
                 "type": "object",
@@ -28524,7 +28524,7 @@
         },
         "review_items": {
             "type": "review_items",
-            "label": "Review inbox",
+            "label": "Decisions to review",
             "domain": "dynamic",
             "title": "title",
             "list": [

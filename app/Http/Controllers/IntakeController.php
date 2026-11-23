@@ -52,7 +52,7 @@ class IntakeController extends Controller
         } catch (ApiError $e) {
             return back()->withErrors(['file' => $e->getMessage()]);
         }
-        $reviewUrl = url('/w/'.$ctx->workspace->id.'/review');
+        $reviewUrl = url('/w/'.$ctx->workspace->id.'/actions');
         if ($link->purpose === 'paystub_copy') {
             // Values were already provided by the assistant; the file is the paper copy, not something to extract.
             $extractionId = (string) ((json_decode((string) $link->context, true) ?: [])['extraction_id'] ?? '');

@@ -99,7 +99,8 @@ final class ResourceService
         $filterable = array_unique(array_merge($def['filters'] ?? [], array_filter([$def['parent'] ?? null]), $this->enumAndRefFields($def), ['scope_id', 'status']));
         foreach ((array) ($params['filter'] ?? []) as $field => $value) {
             if (in_array($field, $filterable, true) && (isset($def['fields'][$field]) || $field === 'scope_id') && is_scalar($value)) {
-                $q->where($table.'.'.$field, $value);
+                // "a,b" matches any of the listed values.
+                str_contains((string) $value, ',') ? $q->whereIn($table.'.'.$field, array_slice(explode(',', (string) $value), 0, 20)) : $q->where($table.'.'.$field, $value);
             }
         }
         if (! empty($params['q']) && ! empty($def['search'])) {

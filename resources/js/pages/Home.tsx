@@ -50,7 +50,7 @@ export default function Home() {
               </Card>
               <Card title="Action items" subtitle={`${d.due.filter((x) => x.urgency === 'now').length} due now · ${d.due.filter((x) => x.urgency === 'soon').length} coming up`}
                 actions={<Link className="btn-ghost btn-sm" to={path('actions')}>See all</Link>}>
-                {d.due.length === 0 ? <p className="text-sm text-muted">Nothing due, expiring or missing. Review inbox: {d.review_open} open.</p> : (
+                {d.due.length === 0 ? <p className="text-sm text-muted">Nothing due, expiring, waiting on a decision or missing.</p> : (
                   <div className="space-y-4">
                     {(['now', 'soon', 'info'] as const).map((u) => {
                       const rows = d.due.filter((x) => x.urgency === u);
@@ -58,7 +58,6 @@ export default function Home() {
                         <ActionList items={rows} limit={u === 'now' ? 8 : 4} />
                         {rows.length > (u === 'now' ? 8 : 4) && <Link className="link text-xs" to={path('actions')}>+{rows.length - (u === 'now' ? 8 : 4)} more</Link>}</div> : null;
                     })}
-                    <p className="text-xs text-muted"><Link className="link" to={path('review')}>Review inbox ({d.review_open})</Link></p>
                   </div>
                 )}
               </Card>

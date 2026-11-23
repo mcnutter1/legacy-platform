@@ -14,6 +14,13 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Review inbox merged into Action items: open review decisions (extracted values to approve, carryforward
+  proposals, estate issues, assistant proposals) are action items with approve/confirm/resolve/dismiss in the dialog,
+  and a Resolved tab keeps the history; `/review` redirects. Former alert-only rules (equity grant expiry, 83(b)
+  deadlines, stale data sources, RMDs, property tax installments, stale property values) are now action items too.
+- Action items notify: `legacy:tick alerts` now runs hourly and, per member, sends an in-app notification and email
+  (per notification preferences, quiet hours and digest) when an item becomes due now, once per item and due date,
+  linking to `/w/{workspace}/actions?item=…`; snoozed items are skipped. The old fixed alert rules are replaced.
 - Document cards show a preview of the file (first page of a PDF, or the image), with a larger one in the document
   dialog. Previews are built after the virus scan (`document.thumbnail` runner using pypdfium2 for PDFs, GD for images),
   stored encrypted with the file's own key, and served from `GET vault/documents/{id}/thumbnail` under the download rule.

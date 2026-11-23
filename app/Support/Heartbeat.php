@@ -15,7 +15,7 @@ final class Heartbeat
         'tick:outbox' => ['Outbox dispatch', 'Every minute', 'Delivers queued events to notification channels.'],
         'tick:notify' => ['Notification delivery', 'Every 2 minutes', 'Sends pending email notifications.'],
         'tick:property_taxes' => ['Property tax portals', 'Daily 06:00 ET', 'Refreshes bills, balances and payments from linked municipal tax portals.'],
-        'tick:alerts' => ['Due-date alerts', 'Daily 06:15 ET', 'Raises reminders for upcoming tax payments, renewals and deadlines.'],
+        'tick:alerts' => ['Action-item notifications', 'Hourly at :15', 'Emails and in-app notifications for new and now-due action items (renewals, payments, reviews).'],
         'tick:prune' => ['Housekeeping', 'Daily 03:40', 'Removes expired keys, tokens, sessions and finished jobs older than 30 days.'],
     ];
 

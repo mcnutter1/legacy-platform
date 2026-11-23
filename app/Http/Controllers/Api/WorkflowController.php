@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Reports, export grants, review inbox, jobs and notifications. */
+/** Reports, export grants, review decisions (shown in Action items), jobs and notifications. */
 class WorkflowController extends ApiController
 {
     public function createReport(Request $r, ReportService $svc): JsonResponse

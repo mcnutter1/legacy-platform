@@ -9,7 +9,7 @@ import { ErrorState, Loading } from '../components/ui';
 import { useWsQuery } from '../api/hooks';
 
 const NAV: { group: string; items: { to: string; label: string; icon: string }[] }[] = [
-  { group: '', items: [{ to: 'home', label: 'Home', icon: '◎' }, { to: 'actions', label: 'Action items', icon: '⚑' }, { to: 'review', label: 'Review inbox', icon: '☐' }] },
+  { group: '', items: [{ to: 'home', label: 'Home', icon: '◎' }, { to: 'actions', label: 'Action items', icon: '⚑' }] },
   { group: 'Wealth', items: [
     { to: 'net-worth', label: 'Net worth', icon: '◇' }, { to: 'accounts', label: 'Accounts', icon: '▤' }, { to: 'portfolio', label: 'Investments', icon: '◔' },
     { to: 'real-estate', label: 'Real estate', icon: '⌂' }, { to: 'assets', label: 'Assets', icon: '◆' }, { to: 'debts', label: 'Debts', icon: '⊖' },

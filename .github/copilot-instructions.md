@@ -25,5 +25,7 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
   Other card lists can use `CardGrid` + `ViewToggle`/`useView` from `components/resource.tsx`.
 - Anything with a due date, expiry or missing required info should surface as an action item: add a source in
   `ActionItemService::items()` (key `kind:id`, the record to update) and a quick action in `components/actionItems.tsx`.
+  Items that need a person's decision are `review_items` (they show as action items). Due-now items are emailed by
+  `AlertService` — don't add separate alert rules.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.
 - Tests: PHP feature tests use `Tests\TestCase` helpers (`makeUser`, `makeWorkspace`, `signIn`, `send`, `wsUrl`).

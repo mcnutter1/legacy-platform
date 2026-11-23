@@ -6,11 +6,13 @@ import { useWorkspace } from '../app/workspace';
 import { Dialog, FormError, Money } from './ui';
 import { DocumentField } from './upload';
 import { date, humanize } from '../lib/format';
+import { recordPath } from '../lib/paths';
 
 export interface ActionItem {
   key: string; kind: string; title: string; detail: string | null; due_on: string | null; days_left: number | null; urgency: 'now' | 'soon' | 'info';
   subject: { type: string; id: string | null; label: string }; record: { type: string; id: string; version: number | null; scope_id: string | null };
-  amount: string | null; snoozed_until: string | null; context?: Record<string, string | null>;
+  amount: string | null; snoozed_until: string | null; context?: Record<string, string | null>; link?: string;
+  review?: { kind: string; domain: string; severity: string; reason: string | null; evidence: Record<string, unknown> | null; created_at: string };
 }
 
 export function useActionItems(params: { subject_type?: string; subject_id?: string; snoozed?: boolean } = {}) {
@@ -20,7 +22,8 @@ export function useActionItems(params: { subject_type?: string; subject_id?: str
 
 const SUBJECT_PATH: Record<string, (id: string) => string> = {
   person: (id) => `family/people/${id}`, entity: (id) => `family/entities/${id}`, asset: (id) => `assets/${id}`, property: (id) => `real-estate/${id}`,
-  policy: () => 'insurance', tax: (id) => `tax/units/${id}`, governance: () => 'governance',
+  policy: () => 'insurance', tax: (id) => `tax/units/${id}`, governance: () => 'governance', grant: (id) => `employment/grants/${id}`, account: (id) => `accounts/${id}`,
+  source: () => 'integrations',
 };
 
 const addDays = (iso: string | null | undefined, days: number) => {
@@ -109,8 +112,14 @@ export function ActionDialog({ item, onClose }: { item: ActionItem; onClose: () 
 }
 
 function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void }) {
-  const rec = useResource(item.record.type, item.kind === 'missing_value' ? undefined : item.record.id);
+  const direct = item.kind === 'missing_value' || item.kind === 'review' || !!item.link;
+  const rec = useResource(item.record.type, direct ? undefined : item.record.id);
   const { path } = useWorkspace();
+  if (item.kind === 'review') return <ReviewAction item={item} onDone={onDone} />;
+  if (item.link) {
+    return <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-ink-soft">{item.detail ?? 'Open it to take care of this.'}</p>
+      <Link className="btn-primary btn-sm" to={path(item.link)} onClick={onDone}>Open</Link></div>;
+  }
   if (item.kind === 'missing_value') {
     const to = item.subject.type === 'asset' ? `assets/${item.subject.id}?tab=valuations` : `real-estate/${item.subject.id}?tab=valuations`;
     return <p className="text-sm">Record a Zillow/Redfin figure, an appraisal or your own estimate on the Valuations tab. <Link className="btn-primary btn-sm ml-2" to={path(to)} onClick={onDone}>Open valuations</Link></p>;
@@ -129,6 +138,35 @@ function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void })
     case 'estate_review': return <EstateReviewed r={r} onDone={onDone} />;
     default: return null;
   }
+}
+
+/** Decisions raised by extraction, tax, estate runs and MCP proposals: approve in place, confirm, resolve or dismiss. */
+function ReviewAction({ item, onDone }: { item: ActionItem; onDone: () => void }) {
+  const { path } = useWorkspace();
+  const resolve = useCommand<{ status: string; note?: string }>(`review/${item.record.id}/resolve`);
+  const [note, setNote] = useState('');
+  const r = item.review;
+  const target = item.subject.type && item.subject.id ? recordPath(item.subject.type, item.subject.id) : null;
+  const extraction = r?.kind === 'extraction_review';
+  const go = (status: string) => resolve.mutate({ status, note: note || undefined }, { onSuccess: onDone });
+  return (
+    <div className="space-y-4">
+      {r?.reason && <p className="text-sm text-ink-soft">{r.reason}</p>}
+      <p className="text-xs text-muted">{[r ? humanize(r.domain) : null, r ? humanize(r.kind) : null, r ? `raised ${date(r.created_at)}` : null].filter(Boolean).join(' · ')}</p>
+      {r?.evidence && Object.keys(r.evidence).length > 0 && (
+        <details className="text-xs"><summary className="cursor-pointer text-pine">Evidence</summary><pre className="mt-1 max-h-48 overflow-auto rounded bg-sunken p-2">{JSON.stringify(r.evidence, null, 2)}</pre></details>
+      )}
+      <label className="field"><span>Note (optional)</span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={extraction ? 'Why discard this draft?' : 'Why resolve or dismiss?'} /></label>
+      <FormError error={resolve.error} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className="btn-ghost" disabled={resolve.isPending} onClick={() => go('dismissed')}>{extraction ? 'Discard draft' : 'Dismiss'}</button>
+        {extraction ? (target && <Link className="btn-primary" to={path(target)} onClick={onDone}>Review &amp; approve</Link>) : <>
+          {target && <Link className="btn-secondary" to={path(target)} onClick={onDone}>Open</Link>}
+          <button type="button" className="btn-primary" disabled={resolve.isPending} onClick={() => go('resolved')}>{r?.kind === 'carryforward_proposal' ? 'Confirm' : 'Resolve'}</button>
+        </>}
+      </div>
+    </div>
+  );
 }
 
 function useUpdate(type: string, r: AnyRecord, onDone: () => void) {

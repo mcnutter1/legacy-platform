@@ -91,6 +91,64 @@ final class ActionItemService
         foreach ((new ResourceService($ctx))->query(Registry::get('tasks'))->whereNull('archived_at')->whereIn('status', ['open', 'in_progress'])->whereNotNull('due_on')->where('due_on', '<=', $horizon)->limit(50)->get() as $t) {
             $add("task:{$t->id}", 'task', $t->title, $t->due_on, ['type' => $t->related_type ?: 'task', 'id' => $t->related_id, 'label' => $t->title], $rec('tasks', $t), ['detail' => $t->description ? mb_substr($t->description, 0, 120) : null]);
         }
+        // Decisions raised by extraction, tax, estate runs and MCP proposals (formerly the review inbox).
+        foreach ((new ResourceService($ctx))->query(Registry::get('review_items'))->where('status', 'open')->orderBy('created_at')->limit(200)->get() as $r) {
+            $evidence = is_string($r->evidence) ? json_decode($r->evidence, true) : (array) $r->evidence;
+            $add("review:{$r->id}", 'review', $r->title, $r->due_on ? substr((string) $r->due_on, 0, 10) : null, ['type' => $r->subject_type ?: 'review', 'id' => $r->subject_id, 'label' => $r->title],
+                $rec('review_items', $r), ['detail' => $r->reason ? mb_substr($r->reason, 0, 160) : null,
+                    'review' => ['kind' => $r->kind, 'domain' => $r->domain, 'severity' => $r->severity, 'reason' => $r->reason, 'evidence' => $evidence ?: null, 'created_at' => (string) $r->created_at],
+                    'urgency_override' => $r->due_on ? null : ($r->severity === 'high' ? 'now' : 'soon')]);
+        }
+        if ($ctx->canAny('compensation')) {
+            foreach ($ctx->constrain(DB::table('equity_grants'), 'compensation')->whereNull('archived_at')->whereIn('status', ['active', 'fully_vested'])->whereNotNull('expiration_date')
+                ->whereBetween('expiration_date', [$today->toDateString(), $today->copy()->addDays(90)->toDateString()])->get() as $g) {
+                $add("grant_expiry:{$g->id}", 'grant_expiring', "Equity grant expires: {$g->company_name}", $g->expiration_date, ['type' => 'grant', 'id' => $g->id, 'label' => $g->company_name],
+                    $rec('equity_grants', $g), ['detail' => 'Exercise or let it lapse before expiry', 'link' => "employment/grants/{$g->id}", 'urgency_override' => 'now']);
+            }
+            foreach ($ctx->constrain(DB::table('equity_grants'), 'compensation')->whereNull('archived_at')->where('election_83b_filed', false)->whereNotNull('election_83b_deadline')
+                ->whereBetween('election_83b_deadline', [$today->toDateString(), $horizon])->get() as $g) {
+                $add("election_83b:{$g->id}", 'election_83b', "83(b) election deadline: {$g->company_name}", $g->election_83b_deadline, ['type' => 'grant', 'id' => $g->id, 'label' => $g->company_name],
+                    $rec('equity_grants', $g), ['detail' => 'File with the IRS within 30 days of the grant; mark it filed on the grant', 'link' => "employment/grants/{$g->id}", 'urgency_override' => 'now']);
+            }
+        }
+        if ($ctx->canAny('ledger')) {
+            foreach ($ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')->whereNotNull('last_success_at')->get() as $c) {
+                if (now()->diffInHours($c->last_success_at, true) > ($c->freshness_hours ?: 168)) {
+                    $add("stale_source:{$c->id}", 'stale_source', "Data source is stale: {$c->label}", null, ['type' => 'source', 'id' => $c->id, 'label' => $c->label], $rec('source_connections', $c),
+                        ['detail' => 'Last successful sync '.Carbon::parse($c->last_success_at)->toFormattedDateString(), 'link' => 'integrations']);
+                }
+            }
+            if (now()->month >= 10 && $ctx->canAny('household')) {
+                foreach ($ctx->constrain(DB::table('accounts'), 'ledger', 'read', null, 'accounts')->join('persons as p', 'p.id', '=', 'accounts.owner_person_id')
+                    ->whereIn('accounts.kind', ['ira', '401k', '403b', '457b', 'sep_ira'])->whereNull('accounts.archived_at')->whereNotNull('p.birth_date')
+                    ->get(['accounts.id', 'accounts.name', 'accounts.scope_id', 'accounts.edit_version', 'p.birth_date']) as $a) {
+                    $by = (int) substr($a->birth_date, 0, 4);
+                    if (now()->year - $by >= ($by <= 1959 ? 73 : 75)) {
+                        $add("rmd:{$a->id}:".now()->year, 'rmd', "Required minimum distribution: {$a->name}", now()->year.'-12-31', ['type' => 'account', 'id' => $a->id, 'label' => $a->name],
+                            $rec('accounts', $a), ['link' => "accounts/{$a->id}"]);
+                    }
+                }
+            }
+        }
+        if ($ctx->canAny('real_estate')) {
+            foreach ($ctx->constrain(DB::table('property_tax_installments'), 'real_estate')->whereNull('archived_at')->whereIn('status', ['projected', 'billed'])
+                ->whereBetween('due_on', [$today->copy()->subDays(120)->toDateString(), $today->copy()->addDays(30)->toDateString()])->get() as $i) {
+                $late = $i->due_on < $today->copy()->subDays(10)->toDateString();
+                if ($late && ($i->status !== 'billed' || $i->source !== 'tax_portal')) {
+                    continue;
+                }
+                $add("property_tax:{$i->id}", 'property_tax', ($late ? 'Property tax past due' : 'Property tax due')." (Q{$i->quarter} {$i->tax_year})", $i->due_on,
+                    ['type' => 'property', 'id' => $i->property_id, 'label' => 'Property tax'], $rec('property_tax_installments', $i),
+                    ['amount' => $i->amount ? Dec::norm($i->amount) : null, 'detail' => $late ? 'Accruing interest after the 10-day grace period' : '10-day grace period before interest', 'link' => "real-estate/{$i->property_id}?tab=taxes"]);
+            }
+            foreach ($ctx->constrain(DB::table('properties'), 'real_estate')->whereNull('archived_at')->where('status', 'owned')->get(['id', 'name', 'scope_id', 'edit_version']) as $p) {
+                $last = DB::table('valuations')->where('workspace_id', $ctx->workspace->id)->where('subject_type', 'property')->where('subject_id', $p->id)->where('status', 'accepted')->whereNull('archived_at')->max('as_of');
+                if ($last && $last < $today->copy()->subYear()->toDateString()) {
+                    $add("stale_value:{$p->id}", 'missing_value', "Update the value: {$p->name}", null, ['type' => 'property', 'id' => $p->id, 'label' => $p->name],
+                        $rec('properties', $p), ['detail' => 'Last accepted valuation '.Carbon::parse($last)->toFormattedDateString()]);
+                }
+            }
+        }
         $nw = $netWorth ?? ($ctx->canAny('assets') || $ctx->canAny('real_estate') ? app(NetWorthService::class)->compute($ctx) : ['unvalued' => []]);
         foreach ($nw['unvalued'] as $u) {
             if (in_array($u['type'], ['asset', 'property'], true)) {
@@ -125,7 +183,7 @@ final class ActionItemService
     /** Hide an item for this member until a date; it comes back then if still unresolved. */
     public function snooze(string $key, string $until, ?string $note = null): array
     {
-        if (! preg_match('/^[a-z_]+:[A-Za-z0-9:]{26,60}$/', $key)) {
+        if (! preg_match('/^[a-z0-9_]+:[A-Za-z0-9:]{26,60}$/', $key)) {
             throw new ApiError('validation_failed', 'Unknown action item.', 422);
         }
         if (! collect($this->items(true))->contains('key', $key)) {

@@ -15,7 +15,7 @@ authenticator → choose the workspace and permissions. Disconnect any time in L
 | `tax.read` | Tax estimates and run status |
 | `docs.search` | Document titles and *reviewed* fields only (never raw text) |
 | `payroll.intake.write` | Submit paystubs for your review |
-| `records.propose` | Propose changes that land in the Review inbox |
+| `records.propose` | Propose changes that land in Action items |
 | `alerts.read` | Reminders and due dates |
 
 ## Tools
@@ -26,7 +26,7 @@ authenticator → choose the workspace and permissions. Disconnect any time in L
 ### Paystubs from an assistant
 When the assistant can read a paystub the user shared, `submit_paystub_values` sends the pay date, period and each line's
 current/YTD amounts. Legacy runs the same arithmetic checks as extraction (net vs. gross − deductions, YTD progression,
-duplicate pay date) and creates a draft (`engine = assistant`) in the Review inbox at `/w/{workspace}/extractions/{id}`.
+duplicate pay date) and creates a draft (`engine = assistant`) in Action items at `/w/{workspace}/extractions/{id}`.
 A paper copy is optional: send it as `file_base64`, or the user attaches it later via the returned 24-hour link or on
 the draft page. The file is virus-scanned and stored as evidence; it is not re-extracted. Nothing changes payroll until
 the user approves the values in the app.

@@ -60,7 +60,7 @@ final class McpServer
                     'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string']], 'required' => ['employment_id', 'idempotency_key'], 'additionalProperties' => false]],
             ['name' => 'submit_paystub_values', 'scope' => 'payroll.intake.write', 'title' => 'Submit paystub values', 'readOnly' => false,
                 'description' => 'Submit the values you read from a paystub the user shared: pay date, pay period, and for each line the this-period (current) and year-to-date (ytd) amounts. '
-                    .'Copy amounts exactly as printed (deductions as positive numbers) and omit lines that are not on the stub. Creates a draft in the user\'s Review inbox with arithmetic checks; '
+                    .'Copy amounts exactly as printed (deductions as positive numbers) and omit lines that are not on the stub. Creates a draft in the user\'s Action items with arithmetic checks; '
                     .'nothing changes payroll until they approve it in the app. Include the paystub file as file_base64 + filename to keep a paper copy, otherwise an optional upload link for the copy is returned.',
                 'inputSchema' => ['type' => 'object', 'properties' => [
                     'employment_id' => ['type' => 'string', 'description' => 'From list_employments.'],
@@ -81,7 +81,7 @@ final class McpServer
                 'description' => 'Status of a paystub intake draft and its review link.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['draft_id' => ['type' => 'string']], 'required' => ['draft_id'], 'additionalProperties' => false]],
             ['name' => 'propose_record_change', 'scope' => 'records.propose', 'title' => 'Propose a change', 'readOnly' => false,
-                'description' => 'Create a proposal in the review inbox. Nothing changes until a family member approves it in the app.',
+                'description' => 'Create a proposal in Action items. Nothing changes until a family member approves it in the app.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['domain' => ['type' => 'string', 'enum' => OAuthService::SCOPES['records.propose']['domains']], 'title' => ['type' => 'string', 'maxLength' => 200],
                     'details' => ['type' => 'object'], 'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string']], 'required' => ['domain', 'title', 'details'], 'additionalProperties' => false]],
         ];
@@ -259,7 +259,7 @@ final class McpServer
             DB::table('upload_links')->insert(['token_hash' => hash('sha256', $key), 'workspace_id' => $this->ctx->workspace->id, 'membership_id' => $this->ctx->membership->id,
                 'purpose' => 'paystub_mcp_key', 'draft_id' => $stored['document_id'], 'expires_at' => now()->addDay(), 'used_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
-            return ['draft_id' => $stored['document_id'], 'status' => 'processing', 'review_url' => url('/review'),
+            return ['draft_id' => $stored['document_id'], 'status' => 'processing', 'review_url' => url('/w/'.$this->ctx->workspace->id.'/actions'),
                 'note' => 'Extraction runs after a malware scan. Confirm the values in McNutt Legacy before they update payroll or tax estimates.'];
         }
         $token = Str::random(40);
@@ -411,7 +411,7 @@ final class McpServer
         $snap = $ex && $ex->target_type === 'payroll_snapshot' ? DB::table('payroll_snapshots')->find($ex->target_id) : null;
 
         return ['draft_id' => $doc->id, 'document_status' => $doc->status, 'extraction_status' => $ex?->status, 'payroll_status' => $snap?->status,
-            'review_url' => url('/review'), 'note' => $snap ? 'Approved; a fresh tax forecast was queued.' : 'Awaiting your confirmation in the app.'];
+            'review_url' => url('/w/'.$this->ctx->workspace->id.'/actions'), 'note' => $snap ? 'Approved; a fresh tax forecast was queued.' : 'Awaiting your confirmation in the app.'];
     }
 
     private function propose(array $a): array
@@ -428,7 +428,7 @@ final class McpServer
             'evidence' => json_encode(['details' => $a['details'], 'client' => $this->ctx->clientId]), 'severity' => 'normal', 'status' => 'open',
             'created_by' => $this->ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
 
-        return ['proposal_id' => $id, 'status' => 'pending_review', 'review_url' => url('/review')];
+        return ['proposal_id' => $id, 'status' => 'pending_review', 'review_url' => url('/w/'.$this->ctx->workspace->id.'/actions?item=review:'.$id)];
     }
 
     public function resources(?string $cursor): array

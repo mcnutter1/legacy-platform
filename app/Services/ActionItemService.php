@@ -47,7 +47,9 @@ final class ActionItemService
                 }
                 $label = $d->label ?: ucfirst(str_replace('_', ' ', $d->kind));
                 $expired = $d->expires_on < $today->toDateString();
-                $add("id:{$d->id}", 'id_renewal', ($expired ? 'Expired: ' : 'Renew: ')."{$people[$d->person_id]}'s {$label}", $d->expires_on,
+                $first = strtok((string) $people[$d->person_id], ' ');
+                $what = stripos($label, (string) $first) !== false ? $label : "{$people[$d->person_id]}'s {$label}";
+                $add("id:{$d->id}", 'id_renewal', ($expired ? 'Expired: ' : 'Renew: ').$what, $d->expires_on,
                     ['type' => 'person', 'id' => $d->person_id, 'label' => $people[$d->person_id]], $rec('person_documents', $d),
                     ['detail' => $d->status === 'renewing' ? 'Renewal in progress' : ($expired ? null : "Renewal window is {$window} days"),
                         'urgency_override' => $d->status === 'renewing' ? 'soon' : null]);

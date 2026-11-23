@@ -7,7 +7,7 @@ import { PreOpen } from '../components/futures';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
-import { Movers, intradayHistory, liveDay, quoteTime, useLiveQuotes, type LiveQuote, type MarketHistory } from '../components/movers';
+import { Movers, accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type LiveQuote, type MarketHistory } from '../components/movers';
 import { ResourceSection } from '../components/resource';
 import { date, humanize, money, num, pct } from '../lib/format';
 
@@ -27,7 +27,7 @@ interface PortfolioData {
   methodology: string;
   scope?: { all: boolean; person_ids: string[] | null; assumed_accounts: number };
 }
-interface Overview { series: { dates: string[] }; groups: { key: string; accounts: { id: string; name: string; spark: (number | null)[] }[] }[] }
+type Overview = AccountsOverview;
 type Holding = Position & { lines: Position[] };
 
 const p100 = (v: string | undefined | null) => (v == null ? null : Number(v) / 100);
@@ -174,28 +174,6 @@ const RANGES: [Range, string][] = [['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3
 /** Weekly points shown from the standard (1 year) overview. */
 const WEEKS: Partial<Record<Range, number>> = { '3m': 14, '6m': 27, '1y': 53 };
 
-/** Account balances on the overview's date grid, combined for the accounts that hold these positions. */
-function accountHistory(d: PortfolioData, ov: Overview) {
-  const ids = new Set(d.positions.map((p) => p.account_id));
-  const shareOf = Object.fromEntries(d.positions.map((p) => [p.account_id, Number(p.share ?? 1)]));
-  const accts = ov.groups.flatMap((g) => g.accounts).filter((a) => ids.has(a.id)).map((a) => ({ ...a, spark: a.spark.map((v) => (v == null ? null : v * (shareOf[a.id] ?? 1))) }));
-  let carried = 0, start = ov.series.dates.length - 1;
-  const filled = accts.map((a) => {
-    const first = a.spark.findIndex((v) => v != null);
-    if (first >= 0) start = Math.min(start, first);
-    if (first > 0) carried++;
-    return a.spark.map((v, i) => (v ?? (first >= 0 && i < first ? a.spark[first]! : v)));
-  });
-  const values = ov.series.dates.map((_, i) => filled.reduce<number | null>((s, sp) => (sp[i] == null ? s : (s ?? 0) + sp[i]!), null));
-  const held: Record<string, number> = {};
-  for (const p of d.positions) held[p.account_id] = (held[p.account_id] ?? 0) + Number(p.value);
-  const differ = accts.map((a) => ({ name: a.name, balance: a.spark[a.spark.length - 1] ?? null, held: held[a.id] ?? 0 }))
-    .filter((x) => x.balance != null && Math.abs(x.balance - x.held) > 1);
-  // Before the earliest recorded balance there's nothing to show.
-  const from = Math.max(0, start);
-  return { times: ov.series.dates.slice(from).map((x) => new Date(`${x}T12:00:00`).getTime()), values: values.slice(from), carried, accounts: accts.length, differ };
-}
-
 /** The same accounts as the positions, so the latest point equals the portfolio value. */
 function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
   const [range, setRange] = useState<Range>('1y');
@@ -204,7 +182,7 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
   const ovr = useWsQuery<Overview>(['accounts-overview', range], 'accounts/overview', { query: { range }, enabled: longer });
   const mh = useWsQuery<MarketHistory>(['market-history', range], 'market/history', { query: { range }, enabled: intraday, retry: false, refetchInterval: range === '1d' ? 120_000 : false });
   const source = longer ? ovr.data ?? null : ov;
-  const hist = useMemo(() => (source ? accountHistory(d, source) : null), [source, d]);
+  const hist = useMemo(() => (source ? accountHistory(d.positions, source) : null), [source, d]);
   const live = useMemo(() => (intraday && mh.data ? intradayHistory(d.positions, mh.data) : null), [intraday, mh.data, d]);
   if (intraday ? mh.isLoading : !hist) return <p className="text-sm text-muted">Loading history…</p>;
   let times: number[] = [], values: (number | null)[] = [];

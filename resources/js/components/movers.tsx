@@ -24,6 +24,29 @@ export function quoteTime(q: LiveQuotes | undefined): string | null {
 
 export interface Mover { symbol: string; name: string; change_pct: number; gain: number; value: number; spark: number[] }
 export interface MarketHistory { enabled: boolean; series: Record<string, { times: number[]; closes: number[]; previous_close: number | null }> }
+export interface AccountsOverview { series: { dates: string[] }; groups: { key: string; accounts: { id: string; name: string; spark: (number | null)[] }[] }[] }
+
+/** Account balances on the overview's date grid, combined for the accounts that hold these positions. */
+export function accountHistory(positions: { account_id: string; share?: string; value: string }[], ov: AccountsOverview) {
+  const ids = new Set(positions.map((p) => p.account_id));
+  const shareOf = Object.fromEntries(positions.map((p) => [p.account_id, Number(p.share ?? 1)]));
+  const accts = ov.groups.flatMap((g) => g.accounts).filter((a) => ids.has(a.id)).map((a) => ({ ...a, spark: a.spark.map((v) => (v == null ? null : v * (shareOf[a.id] ?? 1))) }));
+  let carried = 0, start = ov.series.dates.length - 1;
+  const filled = accts.map((a) => {
+    const first = a.spark.findIndex((v) => v != null);
+    if (first >= 0) start = Math.min(start, first);
+    if (first > 0) carried++;
+    return a.spark.map((v, i) => (v ?? (first >= 0 && i < first ? a.spark[first]! : v)));
+  });
+  const values = ov.series.dates.map((_, i) => filled.reduce<number | null>((s, sp) => (sp[i] == null ? s : (s ?? 0) + sp[i]!), null));
+  const held: Record<string, number> = {};
+  for (const p of positions) held[p.account_id] = (held[p.account_id] ?? 0) + Number(p.value);
+  const differ = accts.map((a) => ({ name: a.name, balance: a.spark[a.spark.length - 1] ?? null, held: held[a.id] ?? 0 }))
+    .filter((x) => x.balance != null && Math.abs(x.balance - x.held) > 1);
+  // Before the earliest recorded balance there's nothing to show.
+  const from = Math.max(0, start);
+  return { times: ov.series.dates.slice(from).map((x) => new Date(`${x}T12:00:00`).getTime()), values: values.slice(from), carried, accounts: accts.length, differ };
+}
 
 /** Current share counts priced along today's (or the last 5 days') delayed bars; everything without intraday prices is held flat. */
 export function intradayHistory(positions: QuotedPosition[], h: MarketHistory) {

@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
@@ -7,7 +7,7 @@ import { color } from '../components/charts';
 import { TrendChart } from '../components/trendChart';
 import { ActionList, type ActionItem } from '../components/actionItems';
 import { PreOpen, type ImpactPosition } from '../components/futures';
-import { intradayHistory, liveDay, quoteTime, useLiveQuotes, type MarketHistory, type QuotedPosition } from '../components/movers';
+import { accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type MarketHistory, type QuotedPosition } from '../components/movers';
 import { date, money, pct, relative } from '../lib/format';
 
 interface HomeData {
@@ -20,7 +20,7 @@ interface HomeData {
   methodology: string; prompts: { code: string; message: string }[];
 }
 interface HistoryPoint { date: string; net_worth: string; assets: string; liabilities: string; liquid: string; categories: Record<string, string> }
-type Position = QuotedPosition & ImpactPosition;
+type Position = QuotedPosition & ImpactPosition & { account_id: string; share?: string };
 interface News { enabled: boolean; movers: { symbol: string; name: string | null; change_pct: number; gain: number; headlines: Headline[] }[]; market: Headline[]; source?: string }
 interface Headline { title: string; publisher: string | null; url: string | null; published_at: string | null }
 
@@ -87,6 +87,8 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
   const { path } = useWorkspace();
   const live = useLiveQuotes();
   const q = live.data;
+  const ov = useWsQuery<AccountsOverview>(['accounts-overview', '1m'], 'accounts/overview', { query: { range: '1m' }, staleTime: 300_000 });
+  const month = useMemo(() => (ov.data ? accountHistory(positions, ov.data) : null), [ov.data, positions]);
   if (live.isLoading) return <Card title="Investments today"><p className="text-sm text-muted">Loading live quotes…</p></Card>;
   if (!q?.enabled || !Object.keys(q.quotes).length) return null;
   const day = liveDay(positions, q.quotes);
@@ -115,6 +117,18 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
           </ul>
         </div>
       </div>
+      {month && month.values.filter((v) => v != null).length > 1 && (() => {
+        const vals = month.values;
+        const first = vals.find((v) => v != null) ?? 0, last = vals[vals.length - 1] ?? 0;
+        return (
+          <div className="mt-5 border-t border-line pt-4">
+            <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><span className="font-medium">Last 30 days</span>
+              <span className={`num text-xs ${tone(last - first)}`}>{signedMoney(last - first)} ({first ? signedPct((last - first) / Math.abs(first), 1) : '—'}) · includes deposits and withdrawals</span></p>
+            <div className="mt-2"><TrendChart title="Investment accounts, last 30 days" summary={money(last)} legend={false} height={170} times={month.times}
+              lines={[{ label: 'Investment accounts', values: vals, color: last >= first ? '#2f7d5b' : '#b4532a' }]} /></div>
+          </div>
+        );
+      })()}
     </Card>
   );
 }

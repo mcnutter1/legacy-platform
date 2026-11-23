@@ -114,6 +114,33 @@ class AccountsAndIncomeTest extends TestCase
         $this->assertSame(['document', '1200.00'], [$page['dividends']['forecast']['source'], $page['dividends']['forecast']['used']]);
     }
 
+    public function test_snowball_cash_is_counted_in_the_account_value(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $ctx = new AccessContext($u, $ws, $m);
+        $acct = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example IRA', 'kind' => 'ira', 'tax_bucket' => 'pretax'])->json('data.id'));
+        $conn = (object) ['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'provider' => 'snowball'];
+        $today = now()->toDateString();
+        $inst = (string) Str::ulid();
+        DB::table('instruments')->insert(['id' => $inst, 'workspace_id' => $ws->id, 'symbol' => 'VTI', 'name' => 'Example Fund', 'kind' => 'etf', 'currency' => 'USD', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        DB::table('holdings')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'account_id' => $acct->id, 'instrument_id' => $inst, 'as_of' => $today,
+            'quantity' => '100', 'price' => '4047.1221', 'market_value' => '404712.21', 'currency' => 'USD', 'source' => 'snowball', 'source_ref' => $conn->id, 'value_state' => 'actual',
+            'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        DB::table('balance_snapshots')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'account_id' => $acct->id, 'as_of' => $today,
+            'balance' => '404712.21', 'currency' => 'USD', 'source' => 'snowball', 'source_ref' => $conn->id, 'value_state' => 'actual', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $p = new \App\Services\Integrations\PortfolioInsights($ctx);
+        $p->cash($conn, $acct, $today, '32262.30', '436974.51', true);
+        $nw = app(\App\Services\NetWorthService::class);
+        $this->assertSame('436974.51', Dec::round($nw->accountValue($acct->id, $today)[0], 2), 'positions plus uninvested cash match the portfolio value');
+        $this->assertSame('436974.51', Dec::round(Dec::norm(DB::table('balance_snapshots')->where('account_id', $acct->id)->value('balance')), 2));
+        // Re-running replaces rather than adds; a margin debit is negative cash.
+        $p->cash($conn, $acct, $today, '-1000.00', '403712.21', true);
+        $this->assertSame('403712.21', Dec::round($nw->accountValue($acct->id, $today)[0], 2));
+        $this->assertSame(1, DB::table('holdings')->where('account_id', $acct->id)->where('as_of', $today)->whereNull('archived_at')->where('instrument_id', '!=', $inst)->count());
+    }
+
     public function test_snowball_monthly_dividends_fill_gaps_in_transactions_without_double_counting(): void
     {
         $this->travelTo(Carbon::create(2026, 9, 30));

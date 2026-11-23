@@ -106,6 +106,37 @@ final class PortfolioInsights
             DB::table('portfolio_metrics')->insert($vals + ['id' => (string) Str::ulid(), 'workspace_id' => $a->workspace_id, 'scope_id' => $a->scope_id, 'account_id' => $a->id,
                 'as_of' => $today, 'created_by' => $this->ctx->user->id, 'created_at' => now(), 'edit_version' => 1]);
         }
+        $this->cash($c, $a, $today, $vals['cash'], $vals['market_value'], $balances);
+    }
+
+    /**
+     * Snowball's position list leaves out uninvested cash (and margin debit), but its portfolio value includes it.
+     * Record it as a cash position beside today's holdings, and keep today's balance at the portfolio value.
+     */
+    public function cash(object $c, object $a, string $today, ?string $cash, ?string $total, bool $balances): void
+    {
+        $hasPositions = DB::table('holdings')->where('account_id', $a->id)->where('as_of', $today)->where('source_ref', $c->id)->whereNull('archived_at')->exists();
+        if ($hasPositions && $cash !== null) {
+            $inst = DB::table('instruments')->where('workspace_id', $a->workspace_id)->where('symbol', 'CASH')->where('kind', 'cash')->first();
+            $instId = $inst->id ?? (string) Str::ulid();
+            if (! $inst) {
+                DB::table('instruments')->insert(['id' => $instId, 'workspace_id' => $a->workspace_id, 'symbol' => 'CASH', 'name' => 'Cash', 'kind' => 'cash', 'asset_class' => 'cash',
+                    'currency' => 'USD', 'last_price' => '1', 'last_price_on' => $today, 'price_source' => $c->provider, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+            }
+            $row = DB::table('holdings')->where('account_id', $a->id)->where('as_of', $today)->where('instrument_id', $instId)->first();
+            $vals = ['quantity' => Dec::norm($cash, 10), 'price' => '1', 'market_value' => Dec::norm($cash), 'cost_basis' => Dec::norm($cash), 'currency' => 'USD', 'price_as_of' => $today,
+                'source' => $c->provider, 'source_ref' => $c->id, 'value_state' => 'actual', 'archived_at' => Dec::cmp($cash, '0') === 0 ? now() : null, 'updated_at' => now()];
+            if ($row) {
+                DB::table('holdings')->where('id', $row->id)->update($vals + ['edit_version' => $row->edit_version + 1]);
+            } elseif (Dec::cmp($cash, '0') !== 0) {
+                DB::table('holdings')->insert($vals + ['id' => (string) Str::ulid(), 'workspace_id' => $a->workspace_id, 'scope_id' => $a->scope_id, 'account_id' => $a->id,
+                    'instrument_id' => $instId, 'as_of' => $today, 'created_by' => $this->ctx->user->id, 'created_at' => now(), 'edit_version' => 1]);
+            }
+        }
+        if ($balances && $total !== null) {
+            DB::table('balance_snapshots')->where('account_id', $a->id)->where('as_of', $today)->where('source_ref', $c->id)->whereNull('archived_at')
+                ->update(['balance' => Dec::norm($total), 'updated_at' => now()]);
+        }
     }
 
     /** A dated balance where the account has none for that day. */

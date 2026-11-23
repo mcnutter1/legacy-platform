@@ -3,6 +3,13 @@
 ## Unreleased — forecasting
 
 ### Implemented
+- Investments shows "Futures before the open" only while CME equity index futures trade and the U.S. cash market is
+  closed (Sun 6 pm – Fri 5 pm ET, excluding 9:30–4 and the 5–6 pm break): S&P 500, Nasdaq-100, Dow and Russell 2000
+  futures (delayed Yahoo Finance quotes, cached 60 s, `MARKET_FUTURES_ENABLED`) and an estimated opening move for the
+  selected portfolio, mapping each holding to the index that best tracks it. Orientation only; not verified.
+- Net worth and Investments can be scoped to the family or any set of people. Items with a recorded owner count by
+  their ownership fraction; items without one are split evenly among the adults selected (flagged, with a
+  "Who owns what" dialog to record owners). Selecting everyone equals the family view.
 - Retirement uses current pay: a shared pay profile (`PayProfile`) annualizes this year's regular pay from paycheck
   year-to-date (pay frequency read from the pay period), takes this year's bonus and RSU income, projects take-home,
   and sets 401(k)/Roth 401(k) deferrals at this year's pace within the §402(g) limit plus catch-ups. It pre-fills the

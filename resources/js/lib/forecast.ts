@@ -21,9 +21,14 @@ export interface SeedGrant {
 export interface RetirementPlanEvent { kind: string; amount: number; year?: number | null; age?: number | null; person?: string | null; label?: string | null; tax?: 'ordinary' | 'qualified' | 'none' | null; repeat_years?: number | null; today_dollars?: boolean | null }
 export interface SeedRetirement {
   scenario_id: string; name: string; updated_at: string;
-  people: { id: string; retire_age?: number; death_age?: number; ss_claim_age?: number; ss_pia?: number; no_social_security?: boolean; pension?: { annual: number; start_age?: number; cola?: number; survivor_pct?: number } | null }[];
+  people: { id: string; retire_age?: number; death_age?: number; ss_claim_age?: number; ss_pia?: number; no_social_security?: boolean; salary?: number; pension?: { annual: number; start_age?: number; cola?: number; survivor_pct?: number } | null }[];
   events: RetirementPlanEvent[];
-  assumptions: { inflation?: number; essential_spending?: number; discretionary_spending?: number; healthcare_pre65?: number; healthcare_65?: number; survivor_multiplier?: number };
+  assumptions: {
+    inflation?: number; essential_spending?: number; discretionary_spending?: number; healthcare_pre65?: number; healthcare_65?: number; survivor_multiplier?: number; salary_growth?: number;
+    accounts?: Record<string, { annual_contribution?: number; employer_match?: number }>;
+    streams?: { label: string; amount: number; start_year: number; end_year: number; tax?: string; growth?: number }[];
+    spending_phases?: { from_year: number; multiplier: number }[]; wizard?: { outlook?: string };
+  };
   probability_success: number | null;
 }
 export interface Seed {
@@ -34,6 +39,7 @@ export interface Seed {
   social_security: Record<string, { pia: number; fra_months: number; claim_options: { age: number; monthly: number }[]; method: string }>;
   goals: { id: string; title: string; kind: string; target_amount: string | null; target_date: string }[];
   equity?: SeedGrant[]; retirement?: SeedRetirement | null;
+  pay?: Record<string, { base: number; bonus: number; equity: number; gross: number; take_home: number; pretax_401k: number; roth_401k: number; employer_match: number; as_of: string | null; basis: string[] }>;
 }
 
 export interface Growth { mode: 'inflation' | 'increase' | 'decrease' | 'fixed'; rate?: number }
@@ -95,6 +101,8 @@ export interface ForecastConfig {
   retirement_sync?: { scenario_id: string; updated_at: string } | null;
   /** Re-apply the retirement plan whenever it changes (default on). */
   follow_retirement?: boolean;
+  /** Growth by account type from the plan's market outlook; an account's own rate wins. */
+  class_growth?: Partial<Record<Cls, number>>;
   dismissed?: string[];
 }
 
@@ -273,7 +281,51 @@ export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig
     }
   });
   c.retirement_sync = { scenario_id: plan.scenario_id, updated_at: plan.updated_at };
+  applyPlanEconomics(s, c);
   return c;
+}
+
+const OUTLOOK_GROWTH: Record<string, Partial<Record<Cls, number>>> = {
+  conservative: { cash: 0.025, taxable: 0.05, tax_deferred: 0.05, roth: 0.05, hsa: 0.05, education: 0.05, real_estate: 0.045 },
+  optimistic: { cash: 0.03, taxable: 0.075, tax_deferred: 0.075, roth: 0.075, hsa: 0.075, education: 0.075, real_estate: 0.065 },
+};
+
+/** Pay, raises, payroll savings, other income, market outlook and retirement spending phases from the plan (mutates `c`). */
+function applyPlanEconomics(s: Seed, c: ForecastConfig): void {
+  const plan = s.retirement!;
+  const a = (plan.assumptions ?? {}) as SeedRetirement['assumptions'];
+  const growth: Growth | undefined = a.salary_growth != null ? { mode: 'increase', rate: Number(a.salary_growth) } : undefined;
+  c.income = c.income.map((src) => {
+    const p = plan.people.find((x) => src.id === `pay:${x.id}`);
+    const seedSrc = s.income.find((x) => x.key === src.id);
+    const pay = p ? s.pay?.[p.id] : undefined;
+    // A pay figure entered in the plan scales take-home by the same proportion as gross pay.
+    const amount = p?.salary != null && seedSrc && pay && pay.base + pay.bonus > 0 ? Math.round(seedSrc.amount * (p.salary + pay.bonus) / (pay.base + pay.bonus)) : src.amount;
+    return p ? { ...src, amount, growth: growth ?? src.growth } : src;
+  });
+  for (const [id, o] of Object.entries(a.accounts ?? {})) {
+    if (!s.accounts.some((x) => x.id === id) || (o.annual_contribution == null && o.employer_match == null)) continue;
+    const seedAcct = s.accounts.find((x) => x.id === id)!;
+    c.accounts = { ...c.accounts, [id]: { ...c.accounts[id], contribution: (o.annual_contribution ?? seedAcct.payroll_contribution) + (o.employer_match ?? 0) } };
+  }
+  (a.streams ?? []).forEach((x, i) => {
+    if (!x.amount) return;
+    c.events.push({ id: `ret-stream-${i}-${uid()}`, source: 'retirement', type: 'income', name: x.label, when: { year: x.start_year }, recurring: true, every: 1, end_year: x.end_year,
+      amount: Math.round(x.amount * (1 - (TAX_BY_KIND[(x.tax ?? 'ordinary') as keyof typeof TAX_BY_KIND] ?? 0.3))), growth: x.growth ? { mode: 'inflation' } : { mode: 'fixed' }, owner: null, ends_at_retirement: false });
+  });
+  const outlook = a.wizard?.outlook;
+  c.class_growth = outlook && OUTLOOK_GROWTH[outlook] ? { ...OUTLOOK_GROWTH[outlook] } : undefined;
+  const phases = [...(a.spending_phases ?? [])].sort((x, y) => x.from_year - y.from_year);
+  if (phases.length) {
+    const first = phases[0]!.multiplier;
+    c.events = c.events.map((e) => (e.type === 'retire' && plan.people.some((p) => p.id === e.owner) ? { ...e, expense_pct: Math.round(first * 100), extra_expenses: 0 } : e));
+    let prev = first;
+    for (const ph of phases.slice(1)) {
+      if (!prev) break;
+      c.events.push({ id: `ret-phase-${ph.from_year}-${uid()}`, source: 'retirement', type: 'spending_change', name: 'Spending slows down', when: { year: ph.from_year }, pct: Math.round((ph.multiplier / prev) * 1000) / 10, one_time: 0, end_year: null });
+      prev = ph.multiplier;
+    }
+  }
 }
 
 /** Vesting income for RSU-type grants and an exit for options or private shares, from the equity records. */
@@ -481,7 +533,7 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
     basis: number | null; depTaken: number; depYearly: number; since: number;
     costPct?: { tax: number; ins: number; maint: number; pmi: number }; loan?: Debt; rent?: { monthly: number; vacancy: number; costs: number; growth?: Growth; start: number };
   };
-  const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, kind: p.kind, value: p.balance, rate: c.property[p.id]?.growth ?? DEFAULT_GROWTH[p.class], sold: false,
+  const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, kind: p.kind, value: p.balance, rate: c.property[p.id]?.growth ?? c.class_growth?.[p.class] ?? DEFAULT_GROWTH[p.class], sold: false,
     included: c.property[p.id]?.include ?? false, basis: p.basis ?? null, depTaken: p.depreciation_taken ?? 0, depYearly: p.depreciation_yearly ?? 0, since: Y0 }));
   const amortized = (loan: number, rate: number, years: number) => { const r = rate / 12, n = years * 12; return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n; };
   let shortfallDebt = 0;
@@ -747,7 +799,7 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
       if (a.set.contribution && working(a.owner) && !onBreak(a.owner)) r.contributions = a.set.contribution * infl * frac;
       a.bal += r.contributions;
       for (const d of deposits) if (d.id === a.id) { a.bal += d.amt; r.deposits += d.amt; }
-      const mean = rateAt(a.set.growth ?? DEFAULT_GROWTH[a.cls === 'extra' ? 'cash' : a.cls], a.set.schedule, y);
+      const mean = rateAt(a.set.growth ?? (a.cls === 'extra' ? undefined : c.class_growth?.[a.cls]) ?? DEFAULT_GROWTH[a.cls === 'extra' ? 'cash' : a.cls], a.set.schedule, y);
       const rate = market.returns ? market.returns(y, a.cls, mean) : mean;
       r.growth = (a.bal - (r.contributions + r.deposits) / 2) * (Math.pow(1 + rate, frac) - 1);
       a.bal = Math.max(0, a.bal + r.growth);

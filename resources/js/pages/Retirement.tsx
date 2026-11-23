@@ -30,10 +30,40 @@ export default function Retirement() {
               {!d.setup_needed && <button className="btn-primary" onClick={() => setWizard(0)}>Update plan</button>}
             </>} />
           {d.setup_needed ? <GetStarted onStart={() => setWizard(0)} d={d} /> : <PlanView d={d} openWizard={setWizard} />}
+          <PayNow d={d} />
           <RetirementWizard data={d} open={wizard !== null} startStep={wizard ?? 0} onClose={() => setWizard(null)} onSaved={() => void q.refetch()} />
         </div>
       )}
     </Query>
+  );
+}
+
+function PayNow({ d }: { d: Dashboard }) {
+  const earners = d.household.filter((h) => h.pay && h.pay.gross > 0);
+  if (!earners.length) return null;
+  return (
+    <Card title="Pay today" subtitle="From approved paychecks; the plan and every forecast that follows it use these unless you enter different pay in the plan">
+      <div className="table-wrap">
+        <table className="data-table text-sm">
+          <thead><tr><th>Person</th><th className="text-right">Base</th><th className="text-right">Bonus</th><th className="text-right">Stock vesting</th><th className="text-right">Total</th>
+            <th className="text-right">Take-home</th><th className="text-right">401(k)</th><th className="text-right">Employer match</th></tr></thead>
+          <tbody>{earners.map((h) => {
+            const p = h.pay!;
+            const override = d.people.find((x) => x.id === h.id && Math.round(x.salary) !== Math.round(p.base));
+            return (
+              <tr key={h.id}>
+                <td>{h.name}<span className="block text-xs text-muted">{p.employers.join(', ')}{p.as_of ? ` · through ${p.as_of}` : ''}</span></td>
+                <td className="text-right"><Money value={p.base} />{override && <span className="block text-xs text-muted">Plan uses {money(override.salary)}</span>}</td>
+                <td className="text-right"><Money value={p.bonus} /></td><td className="text-right"><Money value={p.equity} /></td><td className="text-right font-semibold"><Money value={p.gross} /></td>
+                <td className="text-right"><Money value={p.take_home} /></td><td className="text-right"><Money value={p.pretax_401k + p.roth_401k} /></td><td className="text-right"><Money value={p.employer_match} /></td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      <ul className="mt-2 space-y-0.5 text-xs text-muted">{earners.map((h) => <li key={h.id}>{h.name.split(' ')[0]}: {h.pay!.basis.join('; ')}.</li>)}</ul>
+      {d.household.some((h) => (h.age ?? 0) >= 18 && !(h.pay && h.pay.gross > 0)) && <p className="mt-1 text-xs text-muted">No paychecks on file for {d.household.filter((h) => (h.age ?? 0) >= 18 && !(h.pay && h.pay.gross > 0)).map((h) => h.name.split(' ')[0]).join(', ')}; enter pay in the plan if they work.</p>}
+    </Card>
   );
 }
 

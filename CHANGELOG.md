@@ -3,6 +3,14 @@
 ## Unreleased — forecasting
 
 ### Implemented
+- Retirement uses current pay: a shared pay profile (`PayProfile`) annualizes this year's regular pay from paycheck
+  year-to-date (pay frequency read from the pay period), takes this year's bonus and RSU income, projects take-home,
+  and sets 401(k)/Roth 401(k) deferrals at this year's pace within the §402(g) limit plus catch-ups. It pre-fills the
+  retirement setup, shows on Retirement ("Pay today"), drives plan runs and Forecasting take-home and contributions;
+  pay that matches payroll isn't saved, so the plan keeps following paychecks.
+- Forecasts take more from the plan: pay entered in the plan (take-home scaled to it), raises, account
+  contributions and employer match, other income streams (after a flat tax), the market outlook as growth by account
+  type, and retirement spending phases (retirement % and slow-downs) in place of the default retirement extras.
 - Forecasts build on the retirement plan: new and existing scenarios follow it by default and re-sync automatically
   when it changes (ages, Social Security, pensions, spending, survivor spending, healthcare before and after 65, life
   events); "Follow my retirement plan" can be turned off per scenario. Forecasting prompts to set up the plan first.

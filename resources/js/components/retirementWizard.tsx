@@ -3,7 +3,7 @@ import { api, ws } from '../api/client';
 import { useCommand } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, FormError, Money, Notice } from './ui';
-import { ClaimTable, EVENT_KINDS, SsSummary, type Dashboard, type PlanEvent, type SsEstimate } from './retirement';
+import { ClaimTable, EVENT_KINDS, SsSummary, type Dashboard, type PayInfo, type PlanEvent, type SsEstimate } from './retirement';
 import { money } from '../lib/format';
 import { parseEarnings } from '../lib/ssa';
 
@@ -18,7 +18,7 @@ const OUTLOOK: Record<string, { label: string; hint: string; classes: Record<str
 };
 
 interface WPerson {
-  id: string; name: string; include: boolean; birth_date: string; original_birth_date: string | null; edit_version: number; retire_age: string; death_age: string; ss_claim_age: number; salary: string;
+  id: string; name: string; include: boolean; birth_date: string; original_birth_date: string | null; edit_version: number; retire_age: string; death_age: string; ss_claim_age: number; salary: string; pay?: PayInfo;
   ss_mode: 'earnings' | 'statement' | 'none'; earnings: Record<string, number>; paste: string; statement_pia: string; future_earnings: string; profile_id?: string; profile_version?: number;
   w2: Record<string, number>; pension: { annual: string; start_age: string; cola: string; survivor_pct: string };
 }
@@ -43,7 +43,8 @@ function initial(d: Dashboard): WState {
     const hasEarnings = prof && Object.keys(prof.earnings ?? {}).length > 0;
     return {
       id: h.id, name: h.name, include: planned ? planned.includes(h.id) : true, birth_date: h.birth_date ?? '', original_birth_date: h.birth_date, edit_version: h.edit_version,
-      retire_age: s(p?.retire_age ?? 65), death_age: s(p?.death_age ?? h.life_expectancy_age ?? 95), ss_claim_age: p?.ss_claim_age ?? 67, salary: p ? s(Math.round(p.salary)) : '',
+      retire_age: s(p?.retire_age ?? 65), death_age: s(p?.death_age ?? h.life_expectancy_age ?? 95), ss_claim_age: p?.ss_claim_age ?? 67,
+      salary: p?.salary ? s(Math.round(p.salary)) : h.pay?.base ? s(Math.round(h.pay.base)) : '', pay: h.pay,
       ss_mode: p?.no_social_security ? 'none' : hasEarnings ? 'earnings' : prof?.statement_pia || p?.ss_pia_override ? 'statement' : 'earnings',
       earnings: (prof?.earnings as Record<string, number>) ?? {}, paste: '', statement_pia: s(prof?.statement_pia ?? p?.ss_pia_override), future_earnings: s(prof?.future_earnings),
       profile_id: prof?.id, profile_version: prof?.edit_version, w2: h.w2_earnings ?? {},
@@ -58,7 +59,7 @@ function initial(d: Dashboard): WState {
   const accts = (a.accounts ?? {}) as Record<string, { annual_contribution?: number; employer_match?: number }>;
   for (const acc of d.accounts) {
     contributions[acc.id] = s(accts[acc.id]?.annual_contribution ?? (acc.payroll_contribution || ''));
-    matches[acc.id] = s(accts[acc.id]?.employer_match ?? '');
+    matches[acc.id] = s(accts[acc.id]?.employer_match ?? (acc.payroll_match || ''));
   }
   const returns = (a.returns ?? {}) as { classes?: Record<string, { mean: number }> };
   const outlook = (wz.outlook as string) ?? (returns.classes ? 'custom' : 'balanced');
@@ -122,7 +123,9 @@ export function RetirementWizard({ data, open, onClose, startStep = 0, onSaved }
       participants: included.map((p) => p.id),
       people: included.map((p) => ({
         id: p.id, ...(p.birth_date && p.birth_date !== p.original_birth_date ? { birth_date: p.birth_date, edit_version: p.edit_version } : {}),
-        retire_age: Number(p.retire_age), death_age: Number(p.death_age), ss_claim_age: p.ss_claim_age, salary: n(p.salary), no_social_security: p.ss_mode === 'none',
+        retire_age: Number(p.retire_age), death_age: Number(p.death_age), ss_claim_age: p.ss_claim_age,
+        // Matching payroll is not saved, so the plan keeps following paychecks as they change.
+        salary: p.pay?.base && n(p.salary) === Math.round(p.pay.base) ? null : n(p.salary), no_social_security: p.ss_mode === 'none',
         ...(p.ss_mode === 'none' ? {} : { ss: { earnings: p.ss_mode === 'earnings' ? p.earnings : {}, statement_pia: p.ss_mode === 'statement' ? n(p.statement_pia) : null,
           future_earnings: n(p.future_earnings), source: p.ss_mode === 'statement' || Object.keys(p.earnings).length ? 'ssa_statement' : 'manual', profile_id: p.profile_id, profile_version: p.profile_version } }),
         ...(n(p.pension.annual) ? { pension: { annual: n(p.pension.annual), start_age: Number(p.pension.start_age || 65), cola: Number(p.pension.cola || 0), survivor_pct: Number(p.pension.survivor_pct || 0) } } : {}),
@@ -191,8 +194,15 @@ function PeopleStep({ w, setP }: { w: WState; setP: (id: string, p: Partial<WPer
                 {p.birth_date && <small className="text-xs text-muted">in {Number(p.birth_date.slice(0, 4)) + Number(p.retire_age || 0)}</small>}</label>
               <label className="field"><span>Plan to age</span><input inputMode="numeric" value={p.death_age} onChange={(e) => setP(p.id, { death_age: e.target.value })} />
                 <small className="text-xs text-muted">92-95 is typical</small></label>
-              <label className="field"><span>Current pay / year</span><input inputMode="decimal" value={p.salary} onChange={(e) => setP(p.id, { salary: e.target.value })} placeholder="0 if not working" />
-                <small className="text-xs text-muted">From payroll; grows 3%/yr</small></label>
+              <label className="field"><span>Base pay / year</span><input inputMode="decimal" value={p.salary} onChange={(e) => setP(p.id, { salary: e.target.value })} placeholder="0 if not working" />
+                <small className="text-xs text-muted">{p.pay?.base ? `From payroll${p.pay.employers.length ? ` (${p.pay.employers.join(', ')})` : ''}; grows 3%/yr` : 'No paychecks on file; enter it'}</small></label>
+              {p.pay && p.pay.gross > 0 && (
+                <p className="col-span-full rounded-lg bg-sunken px-3 py-2 text-xs text-ink-soft">
+                  Current pay from paychecks{p.pay.as_of ? ` through ${p.pay.as_of}` : ''}: base {money(p.pay.base)}{p.pay.bonus ? ` + bonus ${money(p.pay.bonus)}` : ''}{p.pay.equity ? ` + stock vesting ${money(p.pay.equity)}` : ''} = <strong>{money(p.pay.gross)}</strong> a year;
+                  take-home about {money(p.pay.take_home)}{p.pay.pretax_401k + p.pay.roth_401k ? `; 401(k) ${money(p.pay.pretax_401k + p.pay.roth_401k)}${p.pay.employer_match ? ` + ${money(p.pay.employer_match)} match` : ''}` : ''}.
+                  <span className="block text-muted">{p.pay.basis.join('; ')}.</span>
+                </p>
+              )}
             </div>
           )}
         </fieldset>

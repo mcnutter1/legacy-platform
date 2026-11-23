@@ -36,15 +36,14 @@ final class ForecastSeed
         $adults = array_column(array_filter($people, fn ($p) => $p['adult']), 'id');
 
         $income = [];
+        $pay = [];
         foreach ($adults as $pid) {
-            [$net, $how] = $this->takeHome($pid);
-            if ($net <= 0) {
-                [$salary, $bonus] = $b->pay($pid);
-                // No paychecks on file: assume about 70% of gross pay reaches the bank.
-                [$net, $how] = $salary + $bonus > 0 ? [($salary + $bonus) * 0.7, 'estimated at 70% of salary; edit to your real take-home'] : [0.0, null];
-            }
-            if ($net > 0) {
-                $income[] = ['key' => "pay:{$pid}", 'name' => collect($people)->firstWhere('id', $pid)['name'].' take-home pay', 'owner' => $pid, 'amount' => round($net), 'basis' => $how];
+            $pp = $b->payProfile()->for($pid);
+            $pay[$pid] = ['base' => $pp['base'], 'bonus' => $pp['bonus'], 'equity' => $pp['equity'], 'gross' => $pp['gross'], 'take_home' => $pp['take_home'],
+                'pretax_401k' => $pp['pretax_401k'], 'roth_401k' => $pp['roth_401k'], 'employer_match' => $pp['employer_match'], 'as_of' => $pp['as_of'], 'basis' => $pp['basis']];
+            if ($pp['take_home'] > 0) {
+                $income[] = ['key' => "pay:{$pid}", 'name' => collect($people)->firstWhere('id', $pid)['name'].' take-home pay', 'owner' => $pid, 'amount' => round($pp['take_home']),
+                    'gross' => round($pp['base'] + $pp['bonus']), 'basis' => implode('; ', $pp['basis'])];
             }
         }
         $spending = $this->ctx->canAny('ledger') ? $b->spendingBaseline(12) : null;
@@ -63,7 +62,7 @@ final class ForecastSeed
                 if ($a->owner_person_id && in_array($a->kind, ['401k', '403b', '457b', 'roth_401k', 'hsa'], true) && ! isset($used[$a->owner_person_id.$a->kind])) {
                     $used[$a->owner_person_id.$a->kind] = true;
                     $d = $b->payrollDeferrals($a->owner_person_id);
-                    $contrib = $a->kind === 'roth_401k' ? $d['roth'] : ($a->kind === 'hsa' ? 0.0 : $d['pretax']);
+                    $contrib = $a->kind === 'roth_401k' ? $d['roth'] : ($a->kind === 'hsa' ? 0.0 : $d['pretax'] + $d['match']);
                 }
                 $minorOwner = $a->owner_person_id && ! in_array($a->owner_person_id, $adults, true);
                 $accounts[] = ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'class' => $class, 'owner' => $a->owner_person_id, 'balance' => round((float) $val, 2),
@@ -131,7 +130,7 @@ final class ForecastSeed
             'expenses' => $spending ? ['annual' => round($spending['annualized']), 'monthly' => $spending['monthly_average'], 'months' => $spending['complete_months'],
                 'by_category' => array_slice($spending['by_category'], 0, 12)] : null,
             'accounts' => $accounts, 'debts' => $debts, 'property' => $property, 'social_security' => (object) $ss, 'goals' => $goals,
-            'equity' => $this->equity(), 'retirement' => $this->retirementPlan(),
+            'equity' => $this->equity(), 'retirement' => $this->retirementPlan(), 'pay' => (object) $pay,
         ];
     }
 
@@ -200,37 +199,5 @@ final class ForecastSeed
             'people' => json_decode((string) $sc->people, true) ?: [], 'events' => json_decode((string) $sc->events, true) ?: [],
             'assumptions' => json_decode((string) $sc->assumptions, true) ?: (object) [],
             'probability_success' => $mc ? (json_decode((string) $mc, true)['probability_success'] ?? null) : null];
-    }
-
-    /** Annual take-home pay: median recent net paycheck x pay periods (a bonus check does not set the rate). */
-    private function takeHome(string $personId): array
-    {
-        if (! $this->ctx->canAny('compensation')) {
-            return [0.0, null];
-        }
-        $snaps = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('person_id', $personId)->where('status', 'approved')
-            ->whereNull('archived_at')->where('pay_date', '>=', now()->subYear()->toDateString())->orderByDesc('pay_date')->limit(8)->get(['net', 'employment_id']);
-        $nets = $snaps->pluck('net')->filter(fn ($v) => $v !== null)->map(fn ($v) => (float) $v)->sort()->values();
-        if ($nets->isEmpty()) {
-            return [0.0, null];
-        }
-        $mid = intdiv($nets->count(), 2);
-        $median = $nets->count() % 2 ? $nets[$mid] : ($nets[$mid - 1] + $nets[$mid]) / 2;
-        $periods = self::PERIODS[DB::table('employments')->where('id', $snaps->first()->employment_id)->value('pay_frequency') ?? 'biweekly'] ?? 26;
-        $latest = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('person_id', $personId)->where('status', 'approved')
-            ->whereNull('archived_at')->orderByDesc('pay_date')->first();
-        $ytd = json_decode((string) ($latest->ytd ?? ''), true) ?: [];
-        if ($latest && substr((string) $latest->pay_date, 0, 4) === now()->format('Y') && (float) ($ytd['gross'] ?? 0) > 0 && (float) $latest->gross > 0) {
-            // This year's gross (bonuses included) projected to December at the latest check's pay, times its take-home share.
-            $remaining = max(0, (int) floor((strtotime(now()->format('Y').'-12-31') - strtotime((string) $latest->pay_date)) / (365 / $periods * 86400)));
-            $cur = json_decode((string) $latest->current, true) ?: [];
-            $regular = (float) $latest->gross - (float) ($cur['bonus'] ?? 0) - (float) ($cur['rsu_income'] ?? 0);
-            $annualGross = (float) $ytd['gross'] + $regular * $remaining;
-            $ratio = (float) $latest->net / (float) $latest->gross;
-
-            return [$annualGross * $ratio, 'this year\'s gross pay incl. bonuses ('.number_format($annualGross).') × '.round($ratio * 100).'% take-home share of the latest paycheck'];
-        }
-
-        return [$median * $periods, "median of {$nets->count()} recent paychecks × {$periods}"];
     }
 }

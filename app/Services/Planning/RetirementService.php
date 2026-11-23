@@ -202,10 +202,12 @@ final class RetirementService
                 }
             }
         }
+        $pay = new PayProfile($this->ctx);
+
         return $this->ctx->constrain(DB::table('persons'), 'household', 'read')->whereNull('archived_at')->whereNull('death_date')->orderBy('birth_date')->get()
             ->map(fn ($p) => ['id' => $p->id, 'name' => $p->display_name, 'birth_date' => $p->birth_date, 'edit_version' => (int) $p->edit_version,
                 'age' => $p->birth_date ? \Illuminate\Support\Carbon::parse($p->birth_date)->age : null, 'life_expectancy_age' => $p->life_expectancy_age,
-                'scope_id' => $p->scope_id, 'w2_earnings' => (object) ($w2[$p->id] ?? [])])
+                'scope_id' => $p->scope_id, 'w2_earnings' => (object) ($w2[$p->id] ?? []), 'pay' => $pay->for($p->id)])
             ->values()->all();
     }
 
@@ -224,15 +226,18 @@ final class RetirementService
             ->orderBy('name')->get() as $a) {
             [$val] = $nw->accountValue($a->id, now()->toDateString());
             $default = 0.0;
+            $match = 0.0;
             if ($a->owner_person_id && in_array($a->kind, ['401k', '403b', '457b', 'roth_401k'], true)) {
                 $key = $a->owner_person_id.($a->kind === 'roth_401k' ? ':roth' : ':pretax');
                 if (! isset($used[$key])) {
                     $used[$key] = true;
-                    $default = $b->payrollDeferrals($a->owner_person_id)[$a->kind === 'roth_401k' ? 'roth' : 'pretax'];
+                    $d = $b->payrollDeferrals($a->owner_person_id);
+                    $default = $d[$a->kind === 'roth_401k' ? 'roth' : 'pretax'];
+                    $match = $a->kind === 'roth_401k' ? 0.0 : $d['match'];
                 }
             }
             $out[] = ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'bucket' => PlanInputBuilder::bucketFor($a), 'owner_person_id' => $a->owner_person_id,
-                'balance' => $val !== null ? round((float) $val, 2) : null, 'payroll_contribution' => $default];
+                'balance' => $val !== null ? round((float) $val, 2) : null, 'payroll_contribution' => $default, 'payroll_match' => $match];
         }
 
         return $out;

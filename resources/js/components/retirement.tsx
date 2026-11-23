@@ -11,7 +11,8 @@ export interface SsEstimate {
   claim_options: ClaimOption[]; years: { year: number; earnings: number; source: string; capped: boolean; index_factor: number; indexed: number; counted: boolean }[];
   assumptions: string[]; sources: string[]; colas: { year: number; cola: number | null }[];
 }
-export interface HouseholdPerson { id: string; name: string; birth_date: string | null; age: number | null; edit_version: number; life_expectancy_age: number | null; scope_id: string; w2_earnings: Record<string, number> }
+export interface PayInfo { base: number; bonus: number; equity: number; gross: number; take_home: number; pretax_401k: number; roth_401k: number; employer_match: number; frequency: string | null; as_of: string | null; employers: string[]; basis: string[] }
+export interface HouseholdPerson { id: string; name: string; birth_date: string | null; age: number | null; edit_version: number; life_expectancy_age: number | null; scope_id: string; w2_earnings: Record<string, number>; pay?: PayInfo }
 export interface Pension { annual: number; start_age: number; cola: number; survivor_pct: number }
 export interface PlanPerson extends HouseholdPerson {
   retire_age: number; retire_year: number | null; death_age: number; ss_claim_age: number; ss_pia_override: number | null; no_social_security: boolean;
@@ -41,7 +42,7 @@ export interface Spending {
   from: string; to: string; complete_months: number; monthly_average: number; annualized: number; by_category: { category: string; monthly: number }[];
   by_month: Record<string, number>; excluded_one_offs: { amount: number }[]; excluded_categories: Record<string, number>; source: string; exclusions: string;
 }
-export interface Account { id: string; name: string; kind: string; bucket: string; owner_person_id: string | null; balance: number | null; payroll_contribution: number }
+export interface Account { id: string; name: string; kind: string; bucket: string; owner_person_id: string | null; balance: number | null; payroll_contribution: number; payroll_match?: number }
 export interface PlanEvent { kind: string; label?: string; amount: number; year?: number; age?: number; person?: string; repeat_years?: number; tax?: string; today_dollars?: boolean }
 export interface Dashboard {
   today: string; setup_needed: boolean; household: HouseholdPerson[]; spending: Spending | null; accounts: Account[]; scenarios: { id: string; name: string; is_baseline: boolean }[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultConfig, effectiveConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
+import { applyRetirementPlan, defaultConfig, effectiveConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
 import { estateAt, readiness, tentativeTax, type EstateFacts } from '../lib/estate';
 
 const seed: Seed = {
@@ -92,5 +92,27 @@ describe('estate outlook', () => {
     expect(eff.events.filter((e) => e.type === 'healthcare')).toHaveLength(1);
     expect(effectiveConfig(s, eff)).toBe(eff);
     expect(effectiveConfig(s, { ...c, follow_retirement: false })).toEqual({ ...c, follow_retirement: false });
+  });
+
+  it('carries the plan\u2019s pay, raises, savings, other income, outlook and spending phases into the forecast', () => {
+    const s: Seed = { ...seed, income: [{ key: 'pay:a', name: 'Pay', owner: 'a', amount: 70000, basis: null }],
+      pay: { a: { base: 80000, bonus: 20000, equity: 0, gross: 100000, take_home: 70000, pretax_401k: 10000, roth_401k: 0, employer_match: 0, as_of: null, basis: [] } },
+      retirement: { scenario_id: 'sc', name: 'Baseline', updated_at: '2030-01-02', probability_success: null,
+        people: [{ id: 'a', retire_age: 60, salary: 130000 }], events: [],
+        assumptions: { salary_growth: 0.04, accounts: { ira: { annual_contribution: 7000, employer_match: 3000 } },
+          streams: [{ label: 'Consulting', amount: 20000, start_year: 2041, end_year: 2045, tax: 'ordinary', growth: 0.03 }],
+          wizard: { outlook: 'conservative' }, spending_phases: [{ from_year: 2040, multiplier: 0.8 }, { from_year: 2055, multiplier: 0.72 }] } } };
+    const c = effectiveConfig(s, defaultConfig(s));
+    // 130k + 20k bonus is 1.5x the 100k gross on file, so take-home scales 70k -> 105k.
+    expect(c.income[0]).toMatchObject({ amount: 105000, growth: { mode: 'increase', rate: 0.04 } });
+    expect(c.accounts.ira!.contribution).toBe(10000);
+    expect(c.events.find((e) => e.type === 'income')).toMatchObject({ name: 'Consulting', amount: 14000, end_year: 2045 });
+    expect(c.class_growth?.taxable).toBe(0.05);
+    expect(c.events.find((e) => e.type === 'retire' && e.owner === 'a')).toMatchObject({ expense_pct: 80, extra_expenses: 0 });
+    expect(c.events.find((e) => e.type === 'spending_change')).toMatchObject({ pct: 90, when: { year: 2055 } });
+    // Re-sync doesn't compound the scaling or duplicate events.
+    const again = applyRetirementPlan(s, c);
+    expect(again.income[0]!.amount).toBe(105000);
+    expect(again.events.filter((e) => e.type === 'spending_change')).toHaveLength(1);
   });
 });

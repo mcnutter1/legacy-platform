@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 /** Builds the projection input from a plan + scenario, current records and explicit scenario assumptions. */
 final class PlanInputBuilder
 {
+    private ?PayProfile $payProfile = null;
+
     private const BUCKET = [
         'checking' => 'cash', 'savings' => 'cash', 'money_market' => 'cash', 'cd' => 'cash', 'treasury' => 'cash',
         'ira' => 'pretax', '401k' => 'pretax', '403b' => 'pretax', '457b' => 'pretax', 'sep_ira' => 'pretax', 'solo_401k' => 'pretax',
@@ -82,20 +84,23 @@ final class PlanInputBuilder
                 $basis = DB::table('lots')->where('account_id', $acc->id)->whereNull('archived_at')->sum(DB::raw('cost_basis * remaining_quantity / quantity'));
                 $ov = (array) (($a['accounts'][$acc->id] ?? []) ?: []);
                 $contribution = $ov['annual_contribution'] ?? null;
+                $match = $ov['employer_match'] ?? null;
                 if ($contribution === null && $acc->owner_person_id && in_array($acc->kind, ['401k', '403b', '457b', 'roth_401k'], true)) {
                     $key = $acc->owner_person_id.($acc->kind === 'roth_401k' ? ':roth' : ':pretax');
                     if (! isset($payrollUsed[$key])) {
                         $payrollUsed[$key] = true;
-                        $contribution = $this->payrollDeferrals($acc->owner_person_id)[$acc->kind === 'roth_401k' ? 'roth' : 'pretax'];
+                        $d = $this->payrollDeferrals($acc->owner_person_id);
+                        $contribution = $d[$acc->kind === 'roth_401k' ? 'roth' : 'pretax'];
+                        $match ??= $acc->kind === 'roth_401k' ? 0.0 : $d['match'];
                         if ($contribution > 0) {
-                            $issues[] = ['code' => 'contribution_from_payroll', 'message' => "{$acc->name}: contributions of ".number_format($contribution).' a year from the latest paycheck (employer match not included unless entered).'];
+                            $issues[] = ['code' => 'contribution_from_payroll', 'message' => "{$acc->name}: contributions of ".number_format($contribution).' a year at this year\'s paycheck pace'.($match ? ', plus '.number_format($match).' employer match.' : ' (employer match not included unless entered).')];
                         }
                     }
                 }
                 $accounts[] = ['id' => $acc->id, 'name' => $acc->name, 'bucket' => $ov['bucket'] ?? $bucket, 'owner' => $acc->owner_person_id,
                     'balance' => (float) $val, 'basis' => $bucket === 'taxable' ? (float) ($ov['basis'] ?? ($basis ?: $val)) : null,
                     'allocation' => $ov['allocation'] ?? $this->allocation($acc->id, $bucket), 'annual_contribution' => (float) ($contribution ?? 0),
-                    'employer_match' => (float) ($ov['employer_match'] ?? 0), 'contribution_end_year' => $ov['contribution_end_year'] ?? null,
+                    'employer_match' => (float) ($match ?? 0), 'contribution_end_year' => $ov['contribution_end_year'] ?? null,
                     'liquidity_year' => $ov['liquidity_year'] ?? null];
             }
         }
@@ -167,56 +172,25 @@ final class PlanInputBuilder
             $prof->statement_pia !== null ? (float) $prof->statement_pia : null) + ['profile_id' => $prof->id];
     }
 
-    /** [salary, bonus] from current employments; base salary, else the latest paycheck's regular pay annualized. */
+    /** [salary, bonus] from current pay (see PayProfile). */
     public function pay(string $personId): array
     {
-        if (! $this->ctx->canAny('compensation')) {
-            return [0.0, 0.0];
-        }
-        $today = now()->toDateString();
-        $emp = $this->ctx->constrain(DB::table('employments'), 'compensation', 'read')->where('person_id', $personId)->whereNull('archived_at')
-            ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $today))->get();
+        $p = $this->payProfile()->for($personId);
 
-        return [(float) $emp->sum(fn ($e) => (float) ($e->base_salary ?? 0) ?: $this->payrollAnnualBase($e)),
-            (float) $emp->sum(fn ($e) => (float) ($e->base_salary ?? 0) * (float) ($e->bonus_target_pct ?? 0))];
+        return [$p['base'], $p['bonus']];
     }
 
-    /** Annual 401(k)-type deferrals at the latest approved paycheck's rate. */
+    /** Annual 401(k)-type deferrals at this year's pace. */
     public function payrollDeferrals(string $personId): array
     {
-        if (! $this->ctx->canAny('compensation')) {
-            return ['pretax' => 0.0, 'roth' => 0.0];
-        }
-        $snap = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('person_id', $personId)->where('status', 'approved')
-            ->whereNull('archived_at')->orderByDesc('pay_date')->first();
-        if (! $snap) {
-            return ['pretax' => 0.0, 'roth' => 0.0];
-        }
-        $cur = json_decode((string) $snap->current, true) ?: [];
-        $freq = DB::table('employments')->where('id', $snap->employment_id)->value('pay_frequency');
-        $periods = ['weekly' => 52, 'biweekly' => 26, 'semimonthly' => 24, 'monthly' => 12, 'annual' => 1][$freq ?? 'biweekly'] ?? 26;
+        $p = $this->payProfile()->for($personId);
 
-        return ['pretax' => round((float) ($cur['pretax_401k'] ?? 0) * $periods, 2), 'roth' => round((float) ($cur['roth_401k'] ?? 0) * $periods, 2)];
+        return ['pretax' => $p['pretax_401k'], 'roth' => $p['roth_401k'], 'match' => $p['employer_match']];
     }
 
-    /** Regular annual pay when the employment has no base salary: the median recent paycheck (so a bonus check doesn't set the rate), annualized. */
-    public function payrollAnnualBase(object $emp): float
+    public function payProfile(): PayProfile
     {
-        $snaps = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('employment_id', $emp->id)->where('status', 'approved')
-            ->whereNull('archived_at')->orderByDesc('pay_date')->limit(8)->get();
-        if ($snaps->isEmpty()) {
-            return 0.0;
-        }
-        $regular = $snaps->map(function ($s) {
-            $cur = json_decode((string) $s->current, true) ?: [];
-
-            return max(0.0, (float) ($cur['gross'] ?? $s->gross ?? 0) - (float) ($cur['bonus'] ?? 0) - (float) ($cur['rsu_income'] ?? 0));
-        })->sort()->values();
-        $mid = intdiv($regular->count(), 2);
-        $median = $regular->count() % 2 ? $regular[$mid] : ($regular[$mid - 1] + $regular[$mid]) / 2;
-        $periods = ['weekly' => 52, 'biweekly' => 26, 'semimonthly' => 24, 'monthly' => 12, 'annual' => 1][$emp->pay_frequency ?? 'biweekly'] ?? 26;
-
-        return round($median * $periods, 2);
+        return $this->payProfile ??= new PayProfile($this->ctx);
     }
 
     /** Scenario events may be dated by a person's age, repeat for several years and be stated in today's dollars; the engine takes nominal amounts by calendar year. */

@@ -25,16 +25,34 @@ final class AccountsOverviewService
         $raw = DB::table('balance_snapshots')->whereIn('account_id', $ids)->whereNull('archived_at')->where('as_of', '>=', $since)->where('as_of', '<=', $today)
             ->orderBy('as_of')->orderBy('updated_at')->get(['account_id', 'as_of', 'balance', 'source', 'source_ref'])->groupBy('account_id');
         $nw = app(NetWorthService::class);
+        $metrics = DB::table('portfolio_metrics')->whereIn('account_id', $ids)->whereNull('archived_at')->orderByDesc('as_of')->get()->unique('account_id')->keyBy('account_id');
         foreach ($accts as $a) {
             // Once the source that owns the balance starts reporting, other sources' figures no longer count (same rule as net worth).
             $owner = \App\Services\Integrations\SyncService::effectiveRoles($a)['balance'] ?? null;
             $rows = $raw[$a->id] ?? collect();
-            $ownerFrom = $owner ? $rows->where('source_ref', $owner)->min('as_of') : null;
+            // The tracker's period start values (1 month, YTD, 1 year ago) extend the owner's own history backwards.
+            $anchors = [];
+            $m = $metrics[$a->id] ?? null;
+            if ($owner && $m && $m->connection_id === $owner) {
+                foreach ((json_decode((string) $m->returns, true) ?: []) as $r) {
+                    $d = substr((string) ($r['start_date'] ?? ''), 0, 10);
+                    if ($d !== '' && $d >= $since && isset($r['start_value']) && is_numeric($r['start_value'])) {
+                        $anchors[$d] = Dec::norm((string) $r['start_value']);
+                    }
+                }
+            }
+            $ownerFrom = collect([$owner ? $rows->where('source_ref', $owner)->min('as_of') : null, $anchors ? min(array_keys($anchors)) : null])->filter()->min();
             foreach ($rows as $s) {
                 if ($ownerFrom && $s->source_ref !== $owner && $s->source !== 'manual' && $s->as_of >= $ownerFrom) {
                     continue;
                 }
                 $series[$a->id][substr((string) $s->as_of, 0, 10)] = [Dec::norm($s->balance), $s->source];
+            }
+            foreach ($anchors as $d => $v) {
+                $series[$a->id][$d] ??= [$v, 'tracker history'];
+            }
+            if (isset($series[$a->id])) {
+                ksort($series[$a->id]);
             }
             [$val, $method, $vdate] = $nw->accountValue($a->id, $today);
             if ($val !== null) {
@@ -48,7 +66,6 @@ final class AccountsOverviewService
                 ksort($series[$a->id]);
             }
         }
-        $metrics = DB::table('portfolio_metrics')->whereIn('account_id', $ids)->whereNull('archived_at')->orderByDesc('as_of')->get()->unique('account_id')->keyBy('account_id');
         $positions = DB::table('holdings')->whereIn('account_id', $ids)->whereNull('archived_at')->where('as_of', '>=', date('Y-m-d', strtotime($today.' -10 days')))
             ->selectRaw('account_id, count(distinct instrument_id) as n')->groupBy('account_id')->pluck('n', 'account_id');
         $periods = ['1d' => date('Y-m-d', strtotime($today.' -1 day')), '1m' => date('Y-m-d', strtotime($today.' -1 month')), '3m' => date('Y-m-d', strtotime($today.' -3 months')),

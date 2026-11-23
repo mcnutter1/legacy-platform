@@ -164,7 +164,11 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
       return a.spark.map((v, i) => (v ?? (first >= 0 && i < first ? a.spark[first]! : v)));
     });
     const values = ov.series.dates.map((_, i) => filled.reduce<number | null>((s, sp) => (sp[i] == null ? s : (s ?? 0) + sp[i]!), null));
-    return { dates: ov.series.dates, values, carried, accounts: accts.length };
+    const held: Record<string, number> = {};
+    for (const p of d.positions) held[p.account_id] = (held[p.account_id] ?? 0) + Number(p.value);
+    const differ = accts.map((a) => ({ name: a.name, balance: a.spark[a.spark.length - 1] ?? null, held: held[a.id] ?? 0 }))
+      .filter((x) => x.balance != null && Math.abs(x.balance - x.held) > 1);
+    return { dates: ov.series.dates, values, carried, accounts: accts.length, differ };
   }, [ov, d.positions]);
   if (!data) return <p className="text-sm text-muted">Loading history…</p>;
   const n = data.dates.length;
@@ -182,8 +186,9 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
       <ChartFrame title="Portfolio value, weekly" summary={`${money(lastV ?? 0)} now`}
         chart={<LineChart labels={dates.map((x) => new Date(x).toLocaleString('en-US', { month: 'short', day: 'numeric' }))} series={[{ label: 'Portfolio value', values, color: color(0) }]} />}
         table={<table className="data-table"><tbody>{dates.map((l, i) => <tr key={l}><td className="num">{date(l)}</td><td className="text-right"><Money value={values[i]} /></td></tr>)}</tbody></table>} />
-      <p className="mt-2 text-xs text-muted">Week-end values of the {data.accounts} accounts that hold these positions; the last point is today's portfolio value ({money(d.total_value)}). Includes deposits and withdrawals, so it isn't a return.
-        {data.carried > 0 && ` ${data.carried} account${data.carried === 1 ? ' has' : 's have'} no earlier history and ${data.carried === 1 ? 'is' : 'are'} held at ${data.carried === 1 ? 'its' : 'their'} first value.`}</p>
+      <p className="mt-2 text-xs text-muted">Week-end values of the {data.accounts} accounts that hold these positions. Includes deposits and withdrawals, so it isn't a return.
+        {data.carried > 0 && ` ${data.carried} account${data.carried === 1 ? ' has' : 's have'} no earlier history and ${data.carried === 1 ? 'is' : 'are'} held at ${data.carried === 1 ? 'its' : 'their'} first value.`}
+        {data.differ.length > 0 && ` The chart uses each account's balance as on Accounts and Net worth; ${data.differ.map((x) => `${x.name} shows ${money(x.balance)} there vs ${money(x.held)} in positions`).join('; ')} (its balance comes from another source; change it on the account's Sources).`}</p>
     </div>
   );
 }

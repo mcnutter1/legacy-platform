@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useArchiveResource, useSaveResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
+import type { AnyRecord } from '../api/types';
 import { Card, FormError, StatusBadge } from './ui';
-import { RecordPicker } from './resource';
+import { RecordPicker, RefLabel, ResourceSection } from './resource';
 import { Dropzone, ImageEditor, isEditableImage, useVaultUpload } from './upload';
 import { date, humanize } from '../lib/format';
 
@@ -30,6 +31,55 @@ export function Readiness({ score, className = '' }: { score: number; className?
       <div className="flex justify-between text-xs"><span className="text-ink-soft">Readiness</span><span className="num font-medium">{score}%</span></div>
       <div className="mt-1 h-1.5 rounded-full bg-sunken" role="img" aria-label={`Readiness ${score}%`}><div className={`h-1.5 rounded-full ${tone}`} style={{ width: `${score}%` }} /></div>
     </div>
+  );
+}
+
+// Mirrors PeopleService::RENEW_DAYS (days before expiry to start renewing).
+const RENEW_DAYS: Record<string, number> = { passport: 270, passport_card: 270, global_entry: 180, tsa_precheck: 180, nexus: 180, green_card: 180, visa: 180,
+  professional_license: 90, firearm_license: 90, drivers_license: 60, real_id: 60, state_id: 60 };
+
+/** Expiry status of an ID record, as the family overview computes it. */
+export function idExpiry(r: AnyRecord) {
+  const expires = r.expires_on ? String(r.expires_on) : null;
+  const renew = Number(r.renew_reminder_days ?? RENEW_DAYS[String(r.kind)] ?? 60);
+  const left = expires ? Math.round((new Date(`${expires}T12:00:00`).getTime() - Date.now()) / 86400000) : null;
+  const status = ['lost', 'replaced'].includes(String(r.status)) ? 'inactive' : left === null ? 'none' : left < 0 ? 'expired' : left <= renew ? 'expiring' : 'ok';
+  const renewFrom = expires ? new Date(new Date(`${expires}T12:00:00`).getTime() - renew * 86400000).toISOString().slice(0, 10) : null;
+  return { status, left, renewFrom, travelWarning: ['passport', 'passport_card'].includes(String(r.kind)) && left !== null && left >= 0 && left < 183 };
+}
+
+function IdRecordCard({ r, showPerson }: { r: AnyRecord; showPerson: boolean }) {
+  const e = idExpiry(r);
+  const kind = humanize(String(r.kind));
+  const label = String(r.label || kind);
+  const last4 = (r._redacted ?? []).includes('number_last4') ? '•••' : r.number_last4 ? `••••${String(r.number_last4)}` : null;
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0"><p className="eyebrow">{showPerson ? <RefLabel type="persons" id={String(r.person_id)} /> : label.toLowerCase() === kind.toLowerCase() ? (r.expires_on ? 'Expires' : 'On file') : kind}</p>
+          <p className="mt-1 truncate font-medium">{label}</p></div>
+        <DueChip date={r.expires_on ? String(r.expires_on) : null} status={e.status} />
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+        <div><dt className="text-xs text-muted">Issued by</dt><dd className="truncate">{String(r.issuing_authority ?? '—')}</dd></div>
+        <div><dt className="text-xs text-muted">Expires</dt><dd>{r.expires_on ? date(String(r.expires_on)) : 'Never'}</dd></div>
+        <div><dt className="text-xs text-muted">Number</dt><dd>{last4 ?? '—'}</dd></div>
+        <div><dt className="text-xs text-muted">Original kept</dt><dd className="truncate">{String(r.original_location ?? '—')}</dd></div>
+      </dl>
+      {e.travelWarning && <p className="mt-2 text-xs text-warning">Under 6 months left: many countries won't admit you on this passport.</p>}
+      {e.status === 'expiring' && <p className="mt-2 text-xs text-warning">Renewal window opened {date(e.renewFrom)}.</p>}
+      <p className="mt-3 flex items-center justify-between text-xs text-muted"><span>{r.document_id ? '▣ Scan on file' : 'No scan attached'}</span>
+        {['lost', 'replaced', 'renewing'].includes(String(r.status)) && <span>{humanize(String(r.status))}</span>}</p>
+    </>
+  );
+}
+
+/** IDs & vital records as cards (or a table) for one person, or everyone when no person is given. Click a card to view or edit; Add creates one. */
+export function IdDocumentsSection({ personId, scopeId, title = 'IDs & vital records' }: { personId?: string; scopeId?: string; title?: string }) {
+  return (
+    <ResourceSection type="person_documents" title={title} noun="ID or vital record" filter={personId ? { person_id: personId } : {}} defaults={{ status: 'current', ...(scopeId ? { scope_id: scopeId } : {}) }}
+      columns={personId ? ['kind', 'label', 'issuing_authority', 'expires_on', 'status'] : undefined} card={(r) => <IdRecordCard r={r} showPerson={!personId} />}
+      description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Only the last 4 characters of a number are kept; attach the scan when adding." />
   );
 }
 

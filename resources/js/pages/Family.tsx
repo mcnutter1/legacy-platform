@@ -4,7 +4,7 @@ import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
-import { Avatar, DueChip, Readiness } from '../components/people';
+import { Avatar, DueChip, IdDocumentsSection, Readiness } from '../components/people';
 import { AddRelativeDialog, FamilyMap, RelationshipList, type Edge } from '../components/familyMap';
 import { Advisors, Households } from '../components/familyDirectory';
 import { OwnershipEditor } from '../components/ownerScope';
@@ -70,7 +70,7 @@ export default function Family() {
               <Tabs value={records} onChange={setRecords} tabs={[{ id: 'relationships', label: 'Relationships' }, { id: 'ids', label: 'IDs & records' }, { id: 'people', label: 'People' },
                 { id: 'entities', label: 'Entities' }, { id: 'roles', label: 'Entity roles' }, { id: 'filings', label: 'Filings' }, { id: 'ownership', label: 'Ownership interests' }]} />
               {records === 'relationships' && <ResourceSection type="relationships" />}
-              {records === 'ids' && <ResourceSection type="person_documents" description="Passports, licenses, cards and certificates for everyone. Only the last four characters of a number are kept." />}
+              {records === 'ids' && <IdDocumentsSection />}
               {records === 'people' && <ResourceSection type="persons" onOpen={(r) => nav(path(`family/people/${r.id}`))} description="People can exist without a login. Link a login under Access when someone joins." />}
               {records === 'entities' && <ResourceSection type="legal_entities" onOpen={(r) => nav(path(`family/entities/${r.id}`))} />}
               {records === 'roles' && <ResourceSection type="control_roles" description="Managers, officers, trustees and signatories." />}

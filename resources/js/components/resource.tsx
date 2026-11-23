@@ -7,6 +7,7 @@ import { date, humanize, money, num } from '../lib/format';
 import { Dialog, Empty, ErrorState, FormError, Loading, StatusBadge } from './ui';
 import { recordSources, SourceIcons } from './sources';
 import { DocumentField } from './upload';
+import { Segmented } from './trendChart';
 import { useQuery } from '@tanstack/react-query';
 
 const MONEY = new Set(['m']);
@@ -243,10 +244,34 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
   );
 }
 
-/** List + create/edit dialogs for any registry resource, optionally filtered by a parent. */
-export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact }: {
+/** Title plus the first few list columns, for resources without a custom card. */
+function DefaultCard({ meta, record }: { meta: ResourceMeta; record: AnyRecord }) {
+  const fields = meta.list.map((c) => meta.fields.find((f) => f.name === c)).filter((f): f is FieldMeta => !!f);
+  const [head, ...rest] = fields;
+  return (
+    <>
+      <p className="font-medium">{record._title ?? (head ? <CellValue field={head} record={record} /> : record.id)}</p>
+      <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">{rest.slice(0, 6).map((f) => (
+        <div key={f.name} className="min-w-0"><dt className="text-xs text-muted">{humanize(f.name.replace(/_id$/, ''))}</dt><dd className="truncate"><CellValue field={f} record={record} /></dd></div>
+      ))}</dl>
+    </>
+  );
+}
+
+type View = 'cards' | 'table';
+
+function useView(type: string, fallback: View): [View, (v: View) => void] {
+  const key = `legacy.view.${type}`;
+  const [view, setView] = useState<View>(() => { const s = localStorage.getItem(key); return s === 'cards' || s === 'table' ? s : fallback; });
+  return [view, (v) => { localStorage.setItem(key, v); setView(v); }];
+}
+
+/** List + create/edit dialogs for any registry resource, optionally filtered by a parent. Switches between cards and a table; click a card or row to view or edit. */
+export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact, card, view: initialView, noun: nounProp }: {
   type: string; filter?: Record<string, string>; defaults?: Record<string, unknown>; hidden?: string[]; title?: string; description?: ReactNode;
   columns?: string[]; emptyText?: ReactNode; extraActions?: ReactNode; onOpen?: (r: AnyRecord) => void; compact?: boolean;
+  /** Card body for one record (no links or buttons inside: the whole card opens the record). */
+  card?: (r: AnyRecord) => ReactNode; view?: View; noun?: string;
 }) {
   const metaQ = useMeta();
   const meta = metaQ.data?.resources[type];
@@ -255,8 +280,11 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
   const list = useResourceList(type, { filter, cursor, q: q || undefined, limit: compact ? 10 : 50 }, !!meta);
   const [editing, setEditing] = useState<AnyRecord | 'new' | null>(null);
   const archive = useArchiveResource(type);
+  const [view, setView] = useView(type, initialView ?? (card ? 'cards' : 'table'));
   if (!meta) return metaQ.isLoading ? <Loading /> : null;
   const rows = list.data?.data ?? [];
+  const open = (r: AnyRecord) => (onOpen ? onOpen(r) : setEditing(r));
+  const noun = nounProp ?? meta.label.replace(/s$/, '').toLowerCase();
   return (
     <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
@@ -264,18 +292,32 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
           <h2 className="text-lg">{title ?? meta.label}</h2>
           {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {meta.searchable && !compact && <input className="input max-w-48" placeholder="Search" aria-label={`Search ${meta.label}`} value={q} onChange={(e) => { setQ(e.target.value); setCursor(null); }} />}
+          {!compact && <Segmented label={`${meta.label} view`} value={view} onChange={setView} options={[['cards', 'Cards'], ['table', 'Table']]} />}
           {extraActions}
           {meta.creatable && <button className="btn-primary btn-sm" onClick={() => setEditing('new')}>Add</button>}
         </div>
       </div>
       <div className="card-pad">
         {list.isLoading ? <Loading /> : list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : rows.length === 0 ? (
-          <Empty title={`No ${meta.label.toLowerCase()} yet`}>{emptyText ?? (meta.creatable ? 'Add the first record to get started.' : 'Records appear here when they are created by the application.')}</Empty>
+          <Empty title={`No ${meta.label.toLowerCase()} yet`} action={meta.creatable ? <button className="btn-primary" onClick={() => setEditing('new')}>Add {noun}</button> : undefined}>
+            {emptyText ?? (meta.creatable ? 'Add the first record to get started.' : 'Records appear here when they are created by the application.')}</Empty>
         ) : (
           <>
-            <ResourceTable meta={meta} rows={rows} columns={columns} onSelect={(r) => (onOpen ? onOpen(r) : setEditing(r))} />
+            {view === 'cards' && !compact ? (
+              <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {rows.map((r) => (
+                  <li key={r.id}><button type="button" onClick={() => open(r)} aria-label={`Open ${r._title ?? noun}`}
+                    className="block h-full w-full rounded-xl border border-line bg-surface p-5 text-left transition hover:border-pine/50 hover:shadow-sm focus:border-pine focus:outline-none">
+                    {card ? card(r) : <DefaultCard meta={meta} record={r} />}
+                  </button></li>
+                ))}
+                {meta.creatable && <li><button type="button" onClick={() => setEditing('new')}
+                  className="flex h-full min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line-strong text-sm text-muted transition hover:border-pine/60 hover:text-pine">
+                  <span aria-hidden className="text-2xl">+</span>Add {noun}</button></li>}
+              </ul>
+            ) : <ResourceTable meta={meta} rows={rows} columns={columns} onSelect={open} />}
             {(list.data?.next_cursor || cursor) && (
               <div className="mt-4 flex justify-end gap-2">
                 {cursor && <button className="btn-secondary btn-sm" onClick={() => setCursor(list.data?.prev_cursor ?? null)}>Previous</button>}
@@ -285,7 +327,7 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
           </>
         )}
       </div>
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? `Add ${meta.label.replace(/s$/, '').toLowerCase()}` : (editing?._title ?? meta.label)} wide>
+      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? `Add ${noun}` : (editing?._title ?? (editing?.kind ? humanize(String(editing.kind)) : meta.label))} wide>
         {editing && (
           meta.readonly ? <RecordDetails meta={meta} record={editing as AnyRecord} /> : (
             <>

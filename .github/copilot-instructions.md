@@ -17,5 +17,8 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
   ownership checkbox dropdown) in `PageHeader` `actions`, with `useOwners()` state sent as `owners=id,id` (empty = family).
   Other multi-select filters reuse the `.dropdown` / `.dropdown-trigger` / `.dropdown-panel` / `.dropdown-option` classes.
 - Value-over-time charts use `TrendChart` (`components/trendChart.tsx`) with a `Segmented` range toggle above it.
+- Record lists use `ResourceSection`: it has a Cards | Table toggle (remembered per type), clickable cards/rows that open
+  the view/edit dialog, and an Add tile. Pass `card={(r) => ...}` for a custom card body (no links or buttons inside) and
+  `noun` for the Add label; wrap a resource's standard section in one component (e.g. `IdDocumentsSection`) and reuse it.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.
 - Tests: PHP feature tests use `Tests\TestCase` helpers (`makeUser`, `makeWorkspace`, `signIn`, `send`, `wsUrl`).

@@ -6,7 +6,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { RefLabel, ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { BarChart, ChartFrame, StackedBarChart, color } from '../components/charts';
-import { Avatar, DueChip, LinkedDocuments, Readiness, type VaultDoc } from '../components/people';
+import { Avatar, DueChip, IdDocumentsSection, LinkedDocuments, Readiness, type VaultDoc } from '../components/people';
 import { AddRelativeDialog, type Edge } from '../components/familyMap';
 import { projectCollege } from '../lib/college';
 import { date, humanize, money, num, pct } from '../lib/format';
@@ -137,22 +137,7 @@ function Overview({ d, rec, onTab }: { d: Detail; rec: AnyRecord | undefined; on
 function Documents({ d }: { d: Detail }) {
   return (
     <div className="space-y-6">
-      {d.documents.length > 0 && <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{d.documents.map((x) => (
-        <div key={x.id} className="card card-pad">
-          <div className="flex items-start justify-between gap-2"><div><p className="eyebrow">{x.label.toLowerCase() === humanize(x.kind).toLowerCase() ? (x.expires_on ? 'Expires' : 'On file') : humanize(x.kind)}</p><p className="mt-1 font-medium">{x.label}</p></div><DueChip date={x.expires_on} status={x.expiry} /></div>
-          <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-            <div><dt className="text-xs text-muted">Issued by</dt><dd>{x.issuing_authority ?? '—'}</dd></div>
-            <div><dt className="text-xs text-muted">Expires</dt><dd>{x.expires_on ? date(x.expires_on) : 'Never'}</dd></div>
-            <div><dt className="text-xs text-muted">Issued</dt><dd>{x.issued_on ? date(x.issued_on) : '—'}</dd></div>
-            <div><dt className="text-xs text-muted">Original kept</dt><dd className="truncate">{x.original_location ?? '—'}</dd></div>
-          </dl>
-          {x.travel_warning && <p className="mt-2 text-xs text-warning">Under 6 months left: many countries won't admit you on this passport.</p>}
-          {x.expiry === 'expiring' && <p className="mt-2 text-xs text-warning">Renewal window opened {date(x.renew_from)}.</p>}
-          {x.document_id && <p className="mt-2 text-xs"><WsLink to={`vault/${x.document_id}`}>View scan</WsLink></p>}
-        </div>
-      ))}</div>}
-      <ResourceSection type="person_documents" title="IDs & vital records" filter={{ person_id: d.id }} defaults={{ status: 'current', scope_id: d.scope_id }}
-        description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Keep only the last 4 characters of a number; link the scan from the Vault." />
+      <IdDocumentsSection personId={d.id} scopeId={d.scope_id} />
       <LinkedDocuments subjectType="person" subjectId={d.id} scopeId={d.scope_id} docs={d.vault} />
     </div>
   );

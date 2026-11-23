@@ -14,6 +14,9 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Record lists switch between Cards and Table (choice remembered per record type); clicking a card or row opens it to
+  view or edit, and an Add tile sits at the end of the cards. IDs & vital records are one card list (expiry chip,
+  renewal and passport-travel warnings, last 4, scan on file) shared by a person's IDs tab and Family › All records.
 - Documents on assets, properties and jobs: a Documents tab lists everything for the record (`GET vault/linked`) —
   files linked directly plus those attached to related records (recorded deeds, ownership and valuation evidence, the
   insurance policy covering it, ID scans and estate documents for people, W-2s and employer policies for jobs). Drop

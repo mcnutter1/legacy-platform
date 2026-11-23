@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chanceOfSuccess, defaultConfig, moveEvent, rateAt, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
+import { applyRetirementPlan, chanceOfSuccess, claimFactor, defaultConfig, eventAnchor, moveEvent, newEvent, rateAt, simulate, suggestions, type ForecastConfig, type ForecastEvent, type Seed } from '../lib/forecast';
 
 const seed = (over: Partial<Seed> = {}): Seed => ({
   today: '2030-01-01', year: 2030,
@@ -77,5 +77,93 @@ describe('forecast engine', () => {
     expect(a.probability).toBe(b.probability);
     expect(a.probability).toBeGreaterThanOrEqual(0);
     expect(a.bands.length).toBe(simulate(s, c).rows.length);
+  });
+
+  const flat = (s: Seed, events: ForecastEvent[]) => {
+    const c = zeroGrowth(defaultConfig(s));
+    c.events = [...c.events.filter((e) => e.type === 'end_of_plan' || e.type === 'retire'), ...events];
+    c.property = Object.fromEntries(s.property.map((p) => [p.id, { include: true, growth: 0 }]));
+    return c;
+  };
+  const line = (items: { label: string; amount: number }[], start: string) => items.find((i) => i.label.startsWith(start))?.amount;
+
+  it('taxes a rental sale with depreciation recapture and excludes gain on a home', () => {
+    const s = seed({ property: [
+      { id: 'rent', name: 'Example Rental', kind: 'rental_ltr', class: 'real_estate', balance: 500000, basis: 300000, depreciation_taken: 50000, depreciation_yearly: 10000 },
+      { id: 'home', name: 'Example Home', kind: 'primary', class: 'real_estate', balance: 600000, basis: 300000 },
+    ] });
+    const sell = (id: string): ForecastEvent => ({ ...newEvent(s, 'sell_property', 2032), property_id: id } as ForecastEvent);
+    const r = simulate(s, flat(s, [sell('rent'), sell('home')]));
+    const y = r.rows.find((x) => x.year === 2032)!;
+    expect(line(y.income, 'Sale of Example Rental')).toBeCloseTo(470000, 2);
+    // 470k - (300k - 70k depreciation) = 240k gain: 70k recaptured at 25%, 170k at 15%.
+    expect(line(y.expenses, 'Capital-gains tax on Example Rental')).toBeCloseTo(70000 * 0.25 + 170000 * 0.15, 2);
+    // 564k - 300k = 264k gain, $250k excluded for one owner.
+    expect(line(y.expenses, 'Capital-gains tax on Example Home')).toBeCloseTo(14000 * 0.15, 2);
+    expect(y.property).toHaveLength(0);
+  });
+
+  it('turns equity into cash: RSU vesting until retirement and an option exit', () => {
+    const s = seed({ equity: [{ id: 'g1', person_id: 'a', company: 'Example Co', symbol: 'EXCO', type: 'rsu', strike: null, price: 50, price_source: 'test', expiration_date: null, vested_unexercised: 0,
+      tranches: [{ date: '2031-03-01', units: 100, condition: 'time' }, { date: '2046-03-01', units: 100, condition: 'time' }] }] });
+    const c = flat(s, []);
+    c.events.push({ id: 'v', type: 'equity_vesting', grant_id: 'g1', owner: 'a', price: 50, price_growth: 0, tax_rate: 0.4, stops_at_retirement: true },
+      { id: 'x', type: 'equity_exit', grant_id: null, owner: 'a', company: 'Example Startup', when: { year: 2033 }, shares: 1000, price: 20, strike: 5, price_growth: 0, tax_rate: 0.2 });
+    const r = simulate(s, c);
+    expect(r.rows.find((x) => x.year === 2031)!.income.find((i) => i.label.includes('vesting'))!.amount).toBeCloseTo(3000, 2);
+    expect(r.rows.find((x) => x.year === 2046)!.income.some((i) => i.label.includes('vesting'))).toBe(false);
+    expect(r.rows.find((x) => x.year === 2033)!.income.find((i) => i.label.includes('exit'))!.amount).toBeCloseTo(12000, 2);
+  });
+
+  it('takes ages, benefits and events from the retirement plan and replaces them on re-sync', () => {
+    const s = seed({ retirement: { scenario_id: 'sc', name: 'Baseline', updated_at: '2030-01-01 00:00:00', probability_success: 0.8,
+      people: [{ id: 'a', retire_age: 60, death_age: 95, ss_claim_age: 70, ss_pia: 2000, pension: { annual: 20000, start_age: 65, cola: 0, survivor_pct: 0.5 } }],
+      events: [{ kind: 'inheritance', amount: 100000, year: 2035, tax: 'qualified' }, { kind: 'education', amount: 30000, year: 2036, repeat_years: 4 }],
+      assumptions: { inflation: 0, healthcare_pre65: 12000 } } });
+    expect(claimFactor(67 * 12, 70)).toBeCloseTo(1.24, 6);
+    expect(claimFactor(67 * 12, 62)).toBeCloseTo(0.7, 6);
+    const c = applyRetirementPlan(s, defaultConfig(s));
+    const ev = (t: string) => c.events.filter((e) => e.type === t);
+    expect((ev('retire')[0] as { age: number }).age).toBe(60);
+    expect((ev('end_of_plan')[0] as { age: number }).age).toBe(95);
+    expect((ev('social_security')[0] as { monthly: number }).monthly).toBe(2480);
+    expect(ev('pension')).toHaveLength(1);
+    expect(ev('healthcare')).toHaveLength(1);
+    expect((ev('windfall')[0] as { tax_rate: number }).tax_rate).toBe(0.15);
+    expect((ev('expense')[0] as { end_year: number }).end_year).toBe(2039);
+    expect(suggestions(s, c).some((x) => x.key.startsWith('retirement:'))).toBe(false);
+    const again = applyRetirementPlan(s, c);
+    expect(again.events.filter((e) => e.source === 'retirement')).toHaveLength(4);
+    // Health insurance from retirement at 60 to Medicare at 65; the pension starts at 65.
+    const r = simulate(s, { ...c, inflation: 0 });
+    expect(eventAnchor(s, ev('healthcare')[0]!, c.events)).toBe(2040);
+    expect(r.rows.find((x) => x.year === 2044)!.expenses.some((i) => i.label.startsWith('Health insurance'))).toBe(true);
+    expect(r.rows.find((x) => x.year === 2045)!.expenses.some((i) => i.label.startsWith('Health insurance'))).toBe(false);
+    expect(line(r.rows.find((x) => x.year === 2045)!.income, 'Pension')).toBeCloseTo(16000, 2);
+  });
+
+  it('suggests college for each child and pays it from their 529 even when the 529 is left out', () => {
+    const s = seed({
+      people: [{ id: 'a', name: 'Example One', birth_date: '1980-06-01', age: 49, adult: true, life_expectancy_age: null }, { id: 'k', name: 'Example Kid', birth_date: '2020-02-01', age: 9, adult: false, life_expectancy_age: null }],
+      accounts: [{ id: '529', name: 'Example 529', kind: '529', class: 'education', owner: 'k', balance: 50000, payroll_contribution: 0, default_include: false, note: null }],
+    });
+    const c = zeroGrowth(defaultConfig(s));
+    const idea = suggestions(s, c).find((x) => x.key === 'college:k')!;
+    const next = idea.apply(c);
+    const college = next.events.find((e) => e.type === 'college')!;
+    expect(eventAnchor(s, college, next.events)).toBe(2038);
+    const r = simulate(s, { ...next, events: next.events.map((e) => (e.type === 'college' ? { ...e, growth: { mode: 'fixed' as const } } : e)) });
+    // 2038 is fully covered by the 529 ($35k of $50k); 2039 uses the last $15k.
+    expect(r.rows.find((x) => x.year === 2038)!.expenses.some((i) => i.label.startsWith('College'))).toBe(false);
+    expect(r.rows.find((x) => x.year === 2039)!.expenses.find((i) => i.label.startsWith('College'))!.amount).toBeCloseTo(20000, 2);
+  });
+
+  it('replaces a car with a trade-in and breaks net worth down by type', () => {
+    const s = seed();
+    const car = { ...newEvent(s, 'buy_car', 2031), finance: false, replace_every: 5, depreciation: 0.2 } as ForecastEvent;
+    const r = simulate(s, flat(s, [car]));
+    expect(r.rows.find((x) => x.year === 2036)!.events).toContain('Car replaced');
+    expect(r.rows.find((x) => x.year === 2036)!.expenses.find((i) => i.label.startsWith('Car: replacement after trade-in'))!.amount).toBeCloseTo(45000 - 45000 * 0.8 ** 5, 0);
+    for (const row of r.rows.slice(0, 10)) expect(Object.values(row.by_class).reduce((t, v) => t + (v ?? 0), 0)).toBeCloseTo(row.net_worth, 4);
   });
 });

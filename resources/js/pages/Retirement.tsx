@@ -5,6 +5,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { CashFlowChart, ClaimTable, DollarToggle, SavingsChart, Section, SsSummary, Timeline, realize, type Dashboard, type PlanPerson, type Row } from '../components/retirement';
 import { BUCKET_LABEL, RetirementWizard } from '../components/retirementWizard';
+import { ForecastSummary } from '../components/forecastSummary';
 import { money, pct, relative } from '../lib/format';
 
 export default function Retirement() {
@@ -112,6 +113,8 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
           </div>
         </>
       )}
+
+      <ForecastSummary scenarioId={d.scenario?.id} />
 
       <Section title="Social Security" aside={<button className="btn-ghost btn-sm" onClick={() => openWizard(1)}>Update earnings or claiming age</button>}>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -48,4 +48,39 @@ class ForecastingTest extends TestCase
             ['If-Match' => '"'.$id['edit_version'].'"'])->assertOk();
         $this->assertSame(0.025, json_decode((string) DB::table('forecast_scenarios')->value('config'), true)['inflation']);
     }
+
+    public function test_seed_carries_property_basis_equity_and_the_retirement_plan(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $adult = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Parent', 'birth_date' => '1985-03-01'])->json('data.id');
+        $prop = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Rental', 'kind' => 'rental_ltr', 'acquired_on' => '2020-06-15',
+            'purchase_price' => '400000', 'closing_costs' => '8000', 'land_value' => '100000', 'building_value' => '300000', 'placed_in_service_on' => '2020-06-15', 'recovery_years' => '27.5'])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/property_improvements'), ['scope_id' => $joint->id, 'property_id' => $prop, 'description' => 'Example roof', 'placed_in_service_on' => '2022-04-01',
+            'cost' => '20000', 'recovery_years' => '27.5', 'method' => 'SL-MM', 'kind' => 'building'])->assertCreated();
+        $grant = $this->send('POST', $this->wsUrl($ws, 'r/equity_grants'), ['scope_id' => $joint->id, 'person_id' => $adult, 'company_name' => 'Example Co', 'grant_type' => 'rsu',
+            'grant_date' => '2025-01-01', 'units' => '400'])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/company_valuations'), ['scope_id' => $joint->id, 'company_name' => 'Example Co', 'as_of' => '2026-06-30', 'kind' => '409a', 'price_per_share' => '12.5'])->assertCreated();
+        foreach (['2026-01-01' => 'vested', now()->addYear()->toDateString() => 'scheduled'] as $on => $st) {
+            DB::table('equity_tranches')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'grant_id' => $grant, 'vest_date' => $on, 'units' => '100',
+                'condition' => 'time', 'status' => $st, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        }
+        $plan = (string) Str::ulid();
+        DB::table('plans')->insert(['id' => $plan, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'name' => 'Retirement plan', 'kind' => 'individual', 'participant_person_ids' => json_encode([$adult]),
+            'start_year' => now()->year, 'horizon_year' => now()->year + 50, 'status' => 'draft', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        DB::table('plan_scenarios')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'plan_id' => $plan, 'name' => 'Baseline', 'is_baseline' => true,
+            'assumptions' => json_encode(['inflation' => 0.025]), 'events' => json_encode([['kind' => 'inheritance', 'amount' => 100000, 'year' => now()->year + 5]]),
+            'people' => json_encode([['id' => $adult, 'retire_age' => 58, 'death_age' => 95, 'ss_claim_age' => 70]]), 'status' => 'draft', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+
+        $s = $this->getJson($this->wsUrl($ws, 'planning/forecast/seed'))->assertOk()->json('data');
+        $p = collect($s['property'])->firstWhere('id', $prop);
+        $this->assertEquals(428000, $p['basis'], 'purchase price + closing costs + improvements');
+        $this->assertGreaterThan(0, $p['depreciation_taken']);
+        $this->assertGreaterThan(10000, $p['depreciation_yearly']);
+        $this->assertSame([12.5, '409a valuation 2026-06-30'], [(float) $s['equity'][0]['price'], $s['equity'][0]['price_source']]);
+        $this->assertCount(1, $s['equity'][0]['tranches'], 'only vesting still to come');
+        $this->assertSame(58, $s['retirement']['people'][0]['retire_age']);
+        $this->assertSame('inheritance', $s['retirement']['events'][0]['kind']);
+    }
 }

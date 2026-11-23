@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Dialog, Money } from './ui';
-import { CLASS_LABEL, DEFAULT_GROWTH, DEFAULT_ORDER, EVENT_META, defaultConfig, eventYear, newEvent, type AccountSettings, type DebtSettings, type EventType, type ForecastConfig,
+import { CLASS_LABEL, DEFAULT_GROWTH, DEFAULT_ORDER, EVENT_GROUPS, EVENT_META, PRESETS, eventYear, initialConfig, newEvent, presetEvent, type AccountSettings, type DebtSettings, type EventType, type ForecastConfig,
   type ForecastEvent, type Growth, type IncomeSource, type Seed, type When, type WithdrawCls } from '../lib/forecast';
 import { money } from '../lib/format';
 
@@ -50,6 +50,7 @@ const PersonSel = ({ seed, people, value, onChange }: { seed: Seed; people: stri
 /** Add or edit a life event. */
 export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: { seed: Seed; config: ForecastConfig; event: ForecastEvent; onSave: (e: ForecastEvent) => void; onDelete?: () => void; onClose: () => void }) {
   const [e, setE] = useState<ForecastEvent>(event);
+  const [picked, setPicked] = useState<string | null>(null);
   const set = (patch: Partial<ForecastEvent>) => setE((x) => ({ ...x, ...patch }) as ForecastEvent);
   const ppl = config.participants;
   const meta = EVENT_META[e.type];
@@ -58,10 +59,25 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
     <Dialog open onClose={onClose} title={`${isNew ? 'Add' : 'Edit'} event: ${meta.label}`} wide>
       <form className="space-y-4 px-6 py-4" onSubmit={(ev) => { ev.preventDefault(); onSave(e); }}>
         {isNew && (
-          <div className="flex flex-wrap gap-2">{(Object.keys(EVENT_META) as EventType[]).filter((t) => !['end_of_plan'].includes(t)).map((t) => (
-            <button key={t} type="button" className={`rounded-full border px-3 py-1 text-xs ${t === e.type ? 'border-pine bg-pine text-white' : 'border-line'}`}
-              onClick={() => setE({ ...newEvent(seed, t, eventYear(seed, (e as { when?: When }).when), ppl[0]), id: e.id })}>{EVENT_META[t].icon} {EVENT_META[t].label}</button>
-          ))}</div>
+          <div className="space-y-2 rounded-xl bg-sunken p-3">
+            {EVENT_GROUPS.map((g) => {
+              const types = (Object.keys(EVENT_META) as EventType[]).filter((t) => EVENT_META[t].group === g && t !== 'end_of_plan');
+              const presets = PRESETS.filter((p) => p.group === g);
+              return (
+                <div key={g} className="flex flex-wrap items-center gap-1.5">
+                  <span className="w-32 shrink-0 text-xs font-medium text-ink-soft">{g}</span>
+                  {types.map((t) => (
+                    <button key={t} type="button" className={`rounded-full border px-2.5 py-0.5 text-xs ${t === e.type && !picked ? 'border-pine bg-pine text-white' : 'border-line bg-surface'}`}
+                      onClick={() => { setPicked(null); setE({ ...newEvent(seed, t, eventYear(seed, (e as { when?: When }).when), ppl[0]), id: e.id }); }}>{EVENT_META[t].icon} {EVENT_META[t].label}</button>
+                  ))}
+                  {presets.map((p) => (
+                    <button key={p.key} type="button" className={`rounded-full border border-dashed px-2.5 py-0.5 text-xs ${picked === p.key ? 'border-pine bg-pine text-white' : 'border-line bg-surface'}`}
+                      onClick={() => { setPicked(p.key); setE({ ...presetEvent(seed, p.key, eventYear(seed, (e as { when?: When }).when), ppl[0]), id: e.id }); }}>{p.label}</button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
         )}
         <p className="text-xs text-muted">{meta.hint}. Amounts are in today's dollars and grow with inflation to the year they happen.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -95,9 +111,11 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
           </div>}
         </div>}
         {e.type === 'windfall' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
-          <div className="grid grid-cols-2 gap-3"><Field label="Amount"><NumIn value={e.amount} onChange={(v) => set({ amount: v ?? 0 })} /></Field>
-            <Field label="Tax on it" hint="0% for an inheritance; ~40% for a bonus"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0 })} /></Field></div></div>}
-        {e.type === 'buy_home' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><Field label="Amount"><NumIn value={e.amount} onChange={(v) => set({ amount: v ?? 0 })} /></Field>
+            <Field label="Tax on it" hint="0% for an inheritance; ~40% for a bonus"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0 })} /></Field>
+            <Field label="Goes into"><select value={e.account_id ?? ''} onChange={(x) => set({ account_id: x.target.value || null })}><option value="">Cash flow (Extra Savings or splits)</option>
+              {seed.accounts.filter((a) => config.accounts[a.id]?.include ?? a.default_include).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field></div></div>}
+        {(e.type === 'buy_home' || e.type === 'buy_rental') && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label="Home price"><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
             <Field label="How"><select value={e.finance ? 'finance' : 'cash'} onChange={(x) => set({ finance: x.target.value === 'finance' })}><option value="finance">Finance</option><option value="cash">Pay cash</option></select></Field>
@@ -111,18 +129,31 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
             <Field label="Appreciation"><Pct value={e.appreciation} onChange={(v) => set({ appreciation: v ?? 0.03 })} /></Field>
           </div>
           {e.finance && <p className="text-xs text-muted">Monthly principal and interest: {money(mortgagePayment(e.price * (1 - e.down_pct / 100), e.rate, e.term))} (today's dollars at purchase).</p>}
+          {e.type === 'buy_rental' && <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Field label="Monthly rent"><NumIn value={e.rent_monthly} onChange={(v) => set({ rent_monthly: v ?? 0 })} /></Field>
+            <Field label="Vacancy"><NumIn value={e.vacancy_pct} onChange={(v) => set({ vacancy_pct: v ?? 0 })} suffix="%" /></Field>
+            <Field label="Management & repairs" hint="% of rent"><NumIn value={e.rent_costs_pct} onChange={(v) => set({ rent_costs_pct: v ?? 0 })} suffix="%" /></Field>
+            <GrowthIn value={e.rent_growth} onChange={(rent_growth) => set({ rent_growth })} />
+          </div>}
         </div>}
         {e.type === 'have_kid' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
           <div className="grid grid-cols-3 gap-3"><Field label="Yearly costs"><NumIn value={e.yearly} onChange={(v) => set({ yearly: v ?? 0 })} /></Field>
             <Field label="Years of costs"><NumIn value={e.years} onChange={(v) => set({ years: v ?? 13 })} /></Field>
             <Field label="Upfront costs"><NumIn value={e.upfront} onChange={(v) => set({ upfront: v ?? 0 })} /></Field></div>
           <GrowthIn value={e.growth} onChange={(growth) => set({ growth })} /></div>}
-        {e.type === 'college' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
-          <div className="grid grid-cols-3 gap-3"><Field label="Yearly cost"><NumIn value={e.yearly} onChange={(v) => set({ yearly: v ?? 0 })} /></Field>
+        {e.type === 'college' && <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="For"><select value={e.child_id ?? ''} onChange={(x) => { const kid = x.target.value || null; set({ child_id: kid, when: kid ? { owner: kid, age: 18 } : { year: eventYear(seed, e.when) } }); }}>
+              <option value="">Someone else / not set</option>{seed.people.filter((p) => !p.adult && p.birth_date).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.age})</option>)}</select></Field>
+          </div>
+          <WhenIn seed={seed} people={e.child_id ? [e.child_id, ...ppl] : ppl} value={e.when} onChange={(when) => set({ when })} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><Field label="Yearly cost" hint="Public in-state ~$30k; private ~$85k"><NumIn value={e.yearly} onChange={(v) => set({ yearly: v ?? 0 })} /></Field>
             <Field label="Years"><NumIn value={e.years} onChange={(v) => set({ years: v ?? 4 })} /></Field>
+            <Field label="Scholarships & aid"><NumIn value={e.aid_pct} onChange={(v) => set({ aid_pct: v ?? 0 })} suffix="%" /></Field>
             <Field label="Pay from first"><select value={e.account_id ?? ''} onChange={(x) => set({ account_id: x.target.value || null })}><option value="">Household cash flow</option>
-              {seed.accounts.filter((a) => a.class === 'education').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field></div>
-          <GrowthIn value={e.growth} onChange={(growth) => set({ growth })} /></div>}
+              {seed.accounts.filter((a) => a.class === 'education' || a.kind === '529').map((a) => <option key={a.id} value={a.id}>{a.name} ({money(a.balance)})</option>)}</select></Field></div>
+          <GrowthIn value={e.growth} onChange={(growth) => set({ growth })} />
+          <p className="text-xs text-muted">Tuition has risen faster than general inflation; 5% a year is a common assumption.</p></div>}
         {e.type === 'new_job' && <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3"><PersonSel seed={seed} people={ppl} value={e.owner} onChange={(owner) => set({ owner })} /></div>
           <WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
@@ -138,12 +169,81 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
             <Field label="Spending during the break"><NumIn value={e.expense_pct} onChange={(v) => set({ expense_pct: v ?? 100 })} suffix="%" /></Field></div>
           <p className="text-xs text-muted">Paycheck contributions pause during the break.</p></div>}
         {e.type === 'sell_property' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label="Property"><select value={e.property_id} onChange={(x) => set({ property_id: x.target.value })}>
-              {[...seed.property.filter((p) => p.class === 'real_estate'), ...config.events.filter((x) => x.type === 'buy_home').map((x) => ({ id: x.id, name: x.name || 'New home' }))].map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-            <Field label="Selling costs"><NumIn value={e.selling_cost_pct} onChange={(v) => set({ selling_cost_pct: v ?? 6 })} suffix="%" /></Field>
-            <Field label="Yearly spending change after" hint="Negative when downsizing"><NumIn value={e.expense_change} onChange={(v) => set({ expense_change: v ?? 0 })} /></Field></div>
+              {[...seed.property.filter((p) => p.class === 'real_estate').map((p) => ({ id: p.id, name: `${p.name} (${money(p.balance, { compact: true })})` })),
+                ...config.events.filter((x) => x.type === 'buy_home' || x.type === 'buy_rental').map((x) => ({ id: x.id, name: x.name || EVENT_META[x.type].label }))].map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            <Field label="Selling costs" hint="Agent, transfer tax, closing"><NumIn value={e.selling_cost_pct} onChange={(v) => set({ selling_cost_pct: v ?? 6 })} suffix="%" /></Field>
+            <Field label="Buy a replacement for" hint="Cash purchase; 0 for none (downsizing or renting)"><NumIn value={e.replace_price ?? 0} onChange={(v) => set({ replace_price: v ?? 0 })} /></Field>
+            <Field label="Yearly spending change after" hint="Negative when costs go down"><NumIn value={e.expense_change} onChange={(v) => set({ expense_change: v ?? 0 })} /></Field>
+            <Field label="Yearly income change after" hint="Negative for lost rent"><NumIn value={e.income_change ?? 0} onChange={(v) => set({ income_change: v ?? 0 })} /></Field>
+          </div>
+          <fieldset className="rounded-lg border border-line p-3"><legend className="px-1 text-sm font-medium">Capital-gains tax</legend>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={e.tax !== false} onChange={(x) => set({ tax: x.target.checked })} /> Estimate tax on the gain</label>
+            {e.tax !== false && <div className="mt-2 grid grid-cols-2 gap-3">
+              <Field label="Capital-gains rate" hint="Federal 15-20% plus state"><Pct value={e.gains_rate ?? 0.15} onChange={(v) => set({ gains_rate: v ?? 0.15 })} /></Field>
+              <Field label="Depreciation recapture rate" hint="Rentals: 25% federal"><Pct value={e.recapture_rate ?? 0.25} onChange={(v) => set({ recapture_rate: v ?? 0.25 })} /></Field></div>}
+            <p className="mt-1 text-xs text-muted">{saleNote(seed, e.property_id)}</p>
+          </fieldset>
           <p className="text-xs text-muted">Proceeds are the projected value less selling costs and any mortgage on it; taxes and insurance paid through the mortgage stop.</p></div>}
+        {e.type === 'pension' && <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <PersonSel seed={seed} people={ppl} value={e.owner} onChange={(owner) => set({ owner })} />
+          <Field label="Starts at age"><NumIn value={e.start_age} onChange={(v) => set({ start_age: v ?? 65 })} /></Field>
+          <Field label="Yearly amount (today's $)"><NumIn value={e.annual} onChange={(v) => set({ annual: v ?? 0 })} /></Field>
+          <Field label="Cost-of-living raise" hint="0% if fixed"><Pct value={e.cola} onChange={(v) => set({ cola: v ?? 0 })} /></Field>
+          <Field label="Survivor keeps"><NumIn value={e.survivor_pct} onChange={(v) => set({ survivor_pct: v ?? 0 })} suffix="%" /></Field>
+          <Field label="Tax on it"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0 })} /></Field></div>}
+        {e.type === 'healthcare' && <div className="space-y-3"><div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <PersonSel seed={seed} people={ppl} value={e.owner} onChange={(owner) => set({ owner })} />
+          <Field label="Starts"><select value={e.from_retirement ? 'retire' : 'year'} onChange={(x) => set({ from_retirement: x.target.value === 'retire', when: { year: seed.year } })}><option value="retire">When they retire</option><option value="year">In a year</option></select></Field>
+          {!e.from_retirement && <Field label="Year"><NumIn value={eventYear(seed, e.when)} onChange={(v) => set({ when: { year: v ?? seed.year } })} /></Field>}
+          <Field label="Until age" hint="Medicare starts at 65"><NumIn value={e.until_age} onChange={(v) => set({ until_age: v ?? 65 })} /></Field>
+          <Field label="Yearly premiums and costs" hint="Today's dollars"><NumIn value={e.yearly} onChange={(v) => set({ yearly: v ?? 0 })} /></Field></div>
+          <GrowthIn value={e.growth} onChange={(growth) => set({ growth })} /></div>}
+        {e.type === 'long_term_care' && <div className="space-y-3"><div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <PersonSel seed={seed} people={ppl} value={e.owner} onChange={(owner) => set({ owner })} />
+          <Field label="Starting at age"><NumIn value={e.age} onChange={(v) => set({ age: v ?? 85 })} /></Field>
+          <Field label="Years" hint="About 3 on average"><NumIn value={e.years} onChange={(v) => set({ years: v ?? 3 })} /></Field>
+          <Field label="Yearly cost" hint="Assisted living ~$70k; nursing home ~$110k"><NumIn value={e.yearly} onChange={(v) => set({ yearly: v ?? 0 })} /></Field></div>
+          <GrowthIn value={e.growth} onChange={(growth) => set({ growth })} /></div>}
+        {e.type === 'buy_car' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Field label="Price"><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
+            <Field label="How"><select value={e.finance ? 'finance' : 'cash'} onChange={(x) => set({ finance: x.target.value === 'finance' })}><option value="finance">Finance</option><option value="cash">Pay cash</option></select></Field>
+            {e.finance && <><Field label="Down payment"><NumIn value={e.down_pct} onChange={(v) => set({ down_pct: v ?? 20 })} suffix="%" /></Field>
+              <Field label="Loan rate"><Pct value={e.rate} onChange={(v) => set({ rate: v ?? 0.065 })} /></Field>
+              <Field label="Term (years)"><NumIn value={e.term} onChange={(v) => set({ term: v ?? 5 })} /></Field></>}
+            <Field label="Replace every (years)" hint="0 for once; the old car is traded in"><NumIn value={e.replace_every} onChange={(v) => set({ replace_every: v ?? 0 })} /></Field>
+            <Field label="Loses value per year"><Pct value={e.depreciation} onChange={(v) => set({ depreciation: v ?? 0.15 })} /></Field></div></div>}
+        {e.type === 'renovation' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Property"><select value={e.property_id ?? ''} onChange={(x) => set({ property_id: x.target.value || null })}><option value="">Not tied to a property</option>
+              {seed.property.filter((p) => p.class === 'real_estate').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            <Field label="Cost"><NumIn value={e.cost} onChange={(v) => set({ cost: v ?? 0 })} /></Field>
+            <Field label="Added to the home's value" hint="Kitchens and baths recoup ~60-70%"><NumIn value={e.value_add_pct} onChange={(v) => set({ value_add_pct: v ?? 0 })} suffix="%" /></Field></div>
+          <p className="text-xs text-muted">The cost also raises the home's basis, lowering capital-gains tax if you sell.</p></div>}
+        {e.type === 'pay_off_debt' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
+          <Field label="Debt"><select value={e.debt_id} onChange={(x) => set({ debt_id: x.target.value })}>{seed.debts.map((d) => <option key={d.id} value={d.id}>{d.name} ({money(d.balance)})</option>)}</select></Field>
+          <p className="text-xs text-muted">The remaining balance that year comes out of cash flow and savings; payments stop afterwards.</p></div>}
+        {e.type === 'spending_change' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Living expenses become" hint="% of what they would have been"><NumIn value={e.pct} onChange={(v) => set({ pct: v ?? 100 })} suffix="%" /></Field>
+            <Field label="One-time cost" hint="Moving, setup"><NumIn value={e.one_time} onChange={(v) => set({ one_time: v ?? 0 })} /></Field>
+            <Field label="Through year (optional)"><NumIn value={e.end_year ?? undefined} onChange={(v) => set({ end_year: v ?? null })} /></Field></div></div>}
+        {e.type === 'equity_vesting' && <EquityVestingFields seed={seed} e={e} set={set} />}
+        {e.type === 'equity_exit' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Field label="Grant"><select value={e.grant_id ?? ''} onChange={(x) => {
+              const g = seed.equity?.find((z) => z.id === x.target.value);
+              set(g ? { grant_id: g.id, company: g.company, owner: g.person_id, price: g.price ?? e.price, strike: g.strike ?? 0, shares: Math.round(g.vested_unexercised + g.tranches.reduce((t, z) => t + z.units, 0)) } : { grant_id: null });
+            }}><option value="">Not linked (enter below)</option>{(seed.equity ?? []).map((g) => <option key={g.id} value={g.id}>{g.company} {g.type.toUpperCase()}</option>)}</select></Field>
+            <Field label="Company"><input value={e.company} onChange={(x) => set({ company: x.target.value })} /></Field>
+            <Field label="Shares or options"><NumIn value={e.shares} onChange={(v) => set({ shares: v ?? 0 })} /></Field>
+            <Field label="Price per share today"><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
+            <Field label="Price growth to the exit" hint="Yearly"><Pct value={e.price_growth} onChange={(v) => set({ price_growth: v ?? 0 })} /></Field>
+            <Field label="Strike / cost per share"><NumIn value={e.strike} onChange={(v) => set({ strike: v ?? 0 })} /></Field>
+            <Field label="Tax on the gain" hint="ISO/shares held 1yr+: ~20%; NSO: ~37%"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0.2 })} /></Field></div>
+          <p className="text-xs text-muted">After-tax value at the exit: {money(e.shares * Math.max(0, e.price * Math.pow(1 + e.price_growth, Math.max(0, eventYear(seed, e.when) - seed.year)) - e.strike) * (1 - e.tax_rate))} (future dollars).</p></div>}
         <div className="flex items-center justify-between border-t border-line pt-4">
           {onDelete && !['end_of_plan'].includes(e.type) ? <button type="button" className="btn-ghost text-negative" onClick={onDelete}>Remove event</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary">Save</button></div>
@@ -173,6 +273,38 @@ function SsFields({ seed, e, set, people }: { seed: Seed; e: Extract<ForecastEve
 function mortgagePayment(loan: number, rate: number, years: number) {
   const r = rate / 12, n = years * 12;
   return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n;
+}
+
+function saleNote(seed: Seed, propertyId: string): string {
+  const p = seed.property.find((x) => x.id === propertyId);
+  if (!p) return 'Basis is the purchase price of the home bought in this forecast.';
+  if (p.basis == null) return `No purchase price on file for ${p.name}; add it under Real estate to estimate the tax.`;
+  const parts = [`Basis ${money(p.basis)} (purchase, closing costs and improvements)`];
+  if (p.depreciation_taken) parts.push(`${money(p.depreciation_taken)} depreciation taken so far${p.depreciation_yearly ? `, ${money(p.depreciation_yearly)} more each year` : ''}`);
+  if (p.kind === 'primary') parts.push('$250k of gain per owner is excluded for a home you live in');
+  return `${parts.join('; ')}.`;
+}
+
+function EquityVestingFields({ seed, e, set }: { seed: Seed; e: Extract<ForecastEvent, { type: 'equity_vesting' }>; set: (p: Partial<ForecastEvent>) => void }) {
+  const grants = (seed.equity ?? []).filter((g) => !['iso', 'nso', 'sar'].includes(g.type));
+  const g = grants.find((x) => x.id === e.grant_id);
+  const byYear = new Map<number, number>();
+  for (const t of g?.tranches ?? []) if (!t.condition || t.condition === 'time') byYear.set(Number(t.date.slice(0, 4)), (byYear.get(Number(t.date.slice(0, 4))) ?? 0) + t.units);
+  if (!grants.length) return <p className="text-sm text-ink-soft">No RSU grants with future vesting on file. Add grants under Earnings › Equity, or use an Equity exit or Income event.</p>;
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Field label="Grant"><select value={e.grant_id} onChange={(x) => { const n = grants.find((z) => z.id === x.target.value); set({ grant_id: x.target.value, owner: n?.person_id ?? e.owner, price: n?.price ?? e.price }); }}>
+          {grants.map((z) => <option key={z.id} value={z.id}>{z.company} {z.type.toUpperCase()}</option>)}</select></Field>
+        <Field label="Share price" hint={g?.price_source ?? undefined}><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
+        <Field label="Price growth" hint="Yearly"><Pct value={e.price_growth} onChange={(v) => set({ price_growth: v ?? 0 })} /></Field>
+        <Field label="Tax withheld and owed" hint="Ordinary income: ~22-37% federal + FICA + state"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0.4 })} /></Field>
+        <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" checked={e.stops_at_retirement} onChange={(x) => set({ stops_at_retirement: x.target.checked })} /> Unvested shares are forfeited at retirement</label>
+      </div>
+      {byYear.size > 0 && <table className="data-table text-xs"><thead><tr><th>Year</th><th className="text-right">Shares</th><th className="text-right">After tax</th></tr></thead>
+        <tbody>{[...byYear].map(([y, u]) => <tr key={y}><td>{y}</td><td className="text-right">{Math.round(u).toLocaleString()}</td><td className="text-right">{money(u * e.price * Math.pow(1 + e.price_growth, y - seed.year) * (1 - e.tax_rate))}</td></tr>)}</tbody></table>}
+    </div>
+  );
 }
 
 /** Settings for one account, debt or property. */
@@ -254,7 +386,7 @@ export function AssumptionsDialog({ seed, config, onSave, onClose }: { seed: See
   const move = (i: number, d: number) => { const o = [...c.withdrawal_order]; const [x] = o.splice(i, 1); o.splice(i + d, 0, x!); set({ withdrawal_order: o }); };
   const toggleParticipant = (pid: string, on: boolean) => {
     if (!on) return set({ participants: c.participants.filter((x) => x !== pid) });
-    const fresh = defaultConfig(seed).events.filter((e) => 'owner' in e && (e as { owner: string }).owner === pid && !c.events.some((x) => x.type === e.type && 'owner' in x && (x as { owner: string }).owner === pid));
+    const fresh = initialConfig(seed).events.filter((e) => 'owner' in e && (e as { owner: string }).owner === pid && !c.events.some((x) => x.type === e.type && 'owner' in x && (x as { owner: string }).owner === pid));
     set({ participants: [...c.participants, pid], events: [...c.events, ...fresh] });
   };
   return (
@@ -322,7 +454,7 @@ export function AssumptionsDialog({ seed, config, onSave, onClose }: { seed: See
 /** First-run setup, mirroring Monarch's flow with Legacy's records pre-filled. */
 export function SetupWizard({ seed, onDone }: { seed: Seed; onDone: (c: ForecastConfig) => void }) {
   const [step, setStep] = useState(0);
-  const [c, setC] = useState<ForecastConfig>(() => defaultConfig(seed));
+  const [c, setC] = useState<ForecastConfig>(() => initialConfig(seed));
   const set = (patch: Partial<ForecastConfig>) => setC((x) => ({ ...x, ...patch }));
   const adults = seed.people.filter((p) => p.adult);
   const steps = ['Household', 'Take-home income', 'Accounts', 'Paycheck contributions', 'Retirement age', 'Ready'];

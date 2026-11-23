@@ -35,7 +35,7 @@ automated test yet · **P** = partial / gated as unsupported · **—** = not st
 | 3 | Stress scenarios | V | `test_planning.py` |
 | 3 | Social Security PIA from earnings (AWI indexing, bend points, COLAs, credits), claiming, spousal, survivor, earnings test | V | `RetirementPlanningTest`, `test_planning.py` |
 | 3 | Retirement overview: guided setup, projection through end of life, milestones, retire-age options, sustainable spending, burn rate, today's-dollar view | V (engine/API) / I (UI) | `RetirementPlanningTest`, `test_planning.py` |
-| 3 | Forecasting: live seed, scenarios, yearly projection (withdrawal order, taxes, penalties, RMDs, debts, events, inflation), glide paths, seeded Monte Carlo | V (engine) / I (UI) | `resources/js/test/forecast.test.ts`, `ForecastingTest` |
+| 3 | Forecasting: live seed, scenarios, yearly projection (withdrawal order, taxes, penalties, RMDs, debts, events, inflation), glide paths, seeded Monte Carlo; property sales with basis/recapture/exclusion, equity vesting and exits, retirement-plan sync, college per child | V (engine) / I (UI) | `resources/js/test/forecast.test.ts`, `ForecastingTest` |
 | 3 | Debt amortization (actual dates, rounding), payoff strategies, refi | V | `runners/tests/test_engines.py` |
 | 4 Legal, estate, insurance | Estate distribution: title/beneficiary first, trusts, federal + NJ inheritance, liquidity, first-death fixtures | V | `runners/tests/test_engines.py` (estate) |
 | 4 | Insurance gaps/overlaps/umbrella underlying, loss scenario, quote compare | I | `InsuranceService` |

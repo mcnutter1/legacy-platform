@@ -90,7 +90,12 @@ final class ForecastSeed
                 [$val] = $nw->valuation('property', $p->id, $today);
                 $val ??= $p->purchase_price;
                 if ($val !== null) {
-                    $property[] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'class' => 'real_estate', 'balance' => round((float) $val, 2)];
+                    $improved = (float) DB::table('property_improvements')->where('property_id', $p->id)->whereNull('archived_at')->whereNull('disposed_on')->sum('cost');
+                    $dep = \App\Services\RealEstate\Depreciation::forYear($p, (int) now()->year);
+                    $taken = array_sum(array_map(fn ($c) => (float) $c['accumulated'], $dep['components']));
+                    $property[] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'class' => 'real_estate', 'balance' => round((float) $val, 2),
+                        'basis' => $p->purchase_price !== null ? round((float) $p->purchase_price + (float) ($p->closing_costs ?? 0) + $improved, 2) : null,
+                        'acquired_on' => $p->acquired_on, 'depreciation_taken' => round($taken, 2), 'depreciation_yearly' => round((float) $dep['total'], 2)];
                 }
             }
         }
@@ -126,7 +131,75 @@ final class ForecastSeed
             'expenses' => $spending ? ['annual' => round($spending['annualized']), 'monthly' => $spending['monthly_average'], 'months' => $spending['complete_months'],
                 'by_category' => array_slice($spending['by_category'], 0, 12)] : null,
             'accounts' => $accounts, 'debts' => $debts, 'property' => $property, 'social_security' => (object) $ss, 'goals' => $goals,
+            'equity' => $this->equity(), 'retirement' => $this->retirementPlan(),
         ];
+    }
+
+    /**
+     * Equity grants with what is still to come: unvested tranches and vested-but-unexercised options, priced from the
+     * market (public symbols), the latest company valuation (private) or the grant's FMV.
+     */
+    private function equity(): array
+    {
+        if (! $this->ctx->canAny('compensation')) {
+            return [];
+        }
+        $today = now()->toDateString();
+        $out = [];
+        foreach ($this->ctx->constrain(DB::table('equity_grants'), 'compensation', 'read')->whereNull('archived_at')->whereIn('status', ['active', 'fully_vested'])->orderBy('grant_date')->get() as $g) {
+            $tr = DB::table('equity_tranches')->where('grant_id', $g->id)->whereNull('archived_at')->where('status', '!=', 'forfeited')->orderBy('vest_date')->get();
+            $future = $tr->where('vest_date', '>', $today)->map(fn ($t) => ['date' => $t->vest_date, 'units' => (float) $t->units, 'condition' => $t->condition])->values()->all();
+            $isOption = in_array($g->grant_type, ['iso', 'nso', 'sar'], true);
+            $vestedOpen = $isOption ? max(0.0, $tr->where('vest_date', '<=', $today)->sum(fn ($t) => (float) $t->units - (float) $t->units_exercised)) : 0.0;
+            if (! $future && $vestedOpen <= 0) {
+                continue;
+            }
+            [$price, $source] = $this->sharePrice($g);
+            $out[] = ['id' => $g->id, 'person_id' => $g->person_id, 'company' => $g->company_name, 'symbol' => $g->symbol, 'type' => $g->grant_type,
+                'strike' => $g->strike_price !== null ? (float) $g->strike_price : null, 'price' => $price, 'price_source' => $source,
+                'expiration_date' => $g->expiration_date, 'vested_unexercised' => round($vestedOpen, 4), 'tranches' => $future];
+        }
+
+        return $out;
+    }
+
+    /** @return array{0: float|null, 1: string|null} */
+    private function sharePrice(object $g): array
+    {
+        if ($g->symbol) {
+            $last = DB::table('instruments')->where('workspace_id', $g->workspace_id)->where('symbol', $g->symbol)->whereNotNull('last_price')->orderByDesc('last_price_on')->first(['last_price', 'last_price_on']);
+            if ($last) {
+                return [(float) $last->last_price, 'market price '.$last->last_price_on];
+            }
+        }
+        $v = $this->ctx->constrain(DB::table('company_valuations'), 'compensation', 'read')->whereNull('archived_at')->where('company_name', $g->company_name)->orderByDesc('as_of')->first();
+        if ($v) {
+            return [(float) $v->price_per_share, "{$v->kind} valuation {$v->as_of}"];
+        }
+        $fmv = DB::table('equity_events')->where('grant_id', $g->id)->whereNotNull('fmv')->whereNull('archived_at')->orderByDesc('event_date')->first(['fmv', 'event_date']);
+        if ($fmv) {
+            return [(float) $fmv->fmv, 'last event '.$fmv->event_date];
+        }
+
+        return $g->fmv_at_grant !== null ? [(float) $g->fmv_at_grant, 'value at grant'] : [null, null];
+    }
+
+    /** The baseline retirement plan, so a forecast can start from (and re-sync to) the same ages, benefits and events. */
+    private function retirementPlan(): ?array
+    {
+        if (! $this->ctx->canAny('planning')) {
+            return null;
+        }
+        $sc = $this->ctx->constrain(DB::table('plan_scenarios'), 'planning', 'read')->whereNull('archived_at')->orderByDesc('is_baseline')->orderByDesc('updated_at')->first();
+        if (! $sc) {
+            return null;
+        }
+        $mc = DB::table('plan_runs')->where('scenario_id', $sc->id)->where('kind', 'montecarlo')->where('status', 'completed')->orderByDesc('created_at')->value('summary');
+
+        return ['scenario_id' => $sc->id, 'name' => $sc->name, 'updated_at' => (string) $sc->updated_at,
+            'people' => json_decode((string) $sc->people, true) ?: [], 'events' => json_decode((string) $sc->events, true) ?: [],
+            'assumptions' => json_decode((string) $sc->assumptions, true) ?: (object) [],
+            'probability_success' => $mc ? (json_decode((string) $mc, true)['probability_success'] ?? null) : null];
     }
 
     /** Annual take-home pay: median recent net paycheck x pay periods (a bonus check does not set the rate). */

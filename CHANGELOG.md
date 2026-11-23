@@ -20,6 +20,28 @@
   distributions; survivor Social Security and spending; partial first year from today; children's accounts excluded.
 - Engine runs in the browser (`resources/js/lib/forecast.ts`) so the chart updates while dragging; planning
   estimates in floats. Scenarios store choices only (`forecast_scenarios`), so balances and pay stay live.
+- Forecasting, second pass: 21 event types in seven groups plus presets (inheritance, business sale, bonus,
+  wedding, care for a parent, gifts, big trips, charity, kids leave home, move, downsize, part-time work): pension
+  (COLA, survivor share), health insurance until Medicare, long-term care, buy a rental (rent, vacancy, management),
+  renovation (adds value and basis), buy a car (loan, depreciation, trade-in every N years), pay off a debt,
+  spending change, stock vesting and equity exit; windfalls can go straight into an account.
+- Home and rental sales now estimate capital-gains tax from the property's basis (purchase, closing costs,
+  improvements), with depreciation taken (Legacy's depreciation schedule) recaptured at 25% and the $250k/owner
+  exclusion on a primary home; a sale can buy a replacement home and change income and spending afterwards.
+- College is tied to a child (starts at 18, tuition growing 5%/yr, aid %), paid from the 529 even when the 529 is
+  left out of net worth.
+- Wired to Retirement: the seed carries the baseline retirement scenario; a forecast starts from (and re-syncs to)
+  its retirement and planning ages, Social Security claiming age and PIA (SSA claiming factors), pensions, spending,
+  pre-65 healthcare and life events; Retirement shows the primary forecast.
+- Wired to Equity: future RSU tranches become after-tax vesting income that stops at retirement; options, private
+  shares and liquidity tranches become a draggable exit; prices from the market, the latest company valuation, the
+  last equity event or the grant. The Equity page explains and links this.
+- "From your records" suggestions (retirement plan changes, equity, college per child, health insurance before 65).
+- Charts: smooth net-worth area with negative shading, stacked by account type view, retirement shading, ages under
+  the years, debt payoff flags, overlapping markers stacked into lanes, hover "+" to add an event and a richer
+  tooltip; Cash flow tab gains income-vs-spending bars by kind with savings draws shown.
+- Implemented and unit-tested (`forecast.test.ts`, `ForecastingTest`); tax rates in Forecasting are flat
+  assumptions, not the tax engine.
 
 ## Unreleased — dividend imports
 

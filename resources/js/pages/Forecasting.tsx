@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
 import { useArchiveResource, useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice, PageHeader, Query, Stat, Tabs } from '../components/ui';
-import { ForecastChart } from '../components/forecastChart';
+import { CashFlowBars, ForecastChart } from '../components/forecastCharts';
 import { AccountDialog, AssumptionsDialog, EventDialog, SetupWizard } from '../components/forecastDialogs';
-import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, eventAnchor, moveEvent, newEvent, simulate, stats, type Chance, type ForecastConfig, type ForecastEvent,
+import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, eventAnchor, initialConfig, moveEvent, newEvent, simulate, stats, suggestions, type Chance, type ForecastConfig, type ForecastEvent,
   type Result, type Row, type Seed } from '../lib/forecast';
 import { money, pct } from '../lib/format';
 
@@ -93,6 +94,9 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
   const cfgKey = JSON.stringify(cfg);
   const mc = chance?.key === cfgKey ? chance.data : null;
   const [showBand, setShowBand] = useState(true);
+  const [chartMode, setChartMode] = useState<'net_worth' | 'by_type'>('net_worth');
+  const ideas = suggestions(seed, cfg);
+  const { path } = useWorkspace();
   const [editing, setEditing] = useState<ForecastEvent | null>(null);
   const [acct, setAcct] = useState<string | null>(null);
   const [assumptions, setAssumptions] = useState(false);
@@ -111,7 +115,7 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
           <label className="field"><span className="sr-only">Scenario</span>
             <select value={String(current.id)} onChange={(e) => setCurrent(e.target.value)}>{scenarios.map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}{x.is_primary ? ' (primary)' : ''}</option>)}</select></label>
           <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the copy', `${current.name} (copy)`); if (n) void create(n, cfg, false); }}>Duplicate</button>
-          <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the new scenario', 'New scenario'); if (n) void create(n, defaultConfig(seed), false); }}>New</button>
+          <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the new scenario', 'New scenario'); if (n) void create(n, initialConfig(seed), false); }}>New</button>
           {!current.is_primary && <button className="btn-ghost btn-sm" onClick={() => { if (confirm(`Delete "${current.name}"?`)) remove(String(current.id)); }}>Delete</button>}
           <button className="btn-secondary btn-sm" onClick={() => setAssumptions(true)}>Assumptions</button>
           <button className="btn-primary btn-sm" onClick={() => setEditing(newEvent(seed, 'expense', seed.year + 1, live.participants[0]))}>Add event</button>
@@ -131,12 +135,30 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
       </div>
       {st.firstShortfall && <Notice tone="danger">From {st.firstShortfall} income and savings no longer cover spending; the gap is shown as an unfunded shortfall that reduces net worth. Retire later, spend less, or add income.</Notice>}
       {result.issues.length > 0 && <Notice tone="warning"><ul className="list-disc pl-5">{result.issues.map((x) => <li key={x}>{x}</li>)}</ul></Notice>}
+      {ideas.length > 0 && (
+        <Card title="From your records" subtitle="Things Legacy knows about that this scenario doesn't include yet">
+          <ul className="divide-y divide-line">{ideas.map((x) => (
+            <li key={x.key} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+              <span><span className="font-medium">{x.title}</span><span className="block text-xs text-muted">{x.detail}</span></span>
+              <span className="flex gap-2">
+                <button className="btn-secondary btn-sm" onClick={() => persist(x.apply(cfg), true)}>{x.key.startsWith('retirement:') ? 'Apply' : 'Add'}</button>
+                <button className="btn-ghost btn-sm" onClick={() => persist({ ...cfg, dismissed: [...(cfg.dismissed ?? []), x.key] }, true)}>Dismiss</button>
+              </span>
+            </li>
+          ))}</ul>
+        </Card>
+      )}
       <Card title="Net worth" actions={<div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label="Chart view">
+          {([['net_worth', 'Net worth'], ['by_type', 'By account type']] as const).map(([k, l]) => (
+            <button key={k} className={`rounded-md px-2.5 py-1 text-xs ${chartMode === k ? 'bg-pine text-white' : 'text-ink-soft'}`} aria-pressed={chartMode === k} onClick={() => setChartMode(k)}>{l}</button>
+          ))}
+        </div>
         <select aria-label="Show values in" value={live.display} onChange={(e) => persist({ ...cfg, display: e.target.value as 'today' | 'future' }, true)}><option value="today">Today's dollars</option><option value="future">Future dollars</option></select>
         <select aria-label="Compare with" value={compareId} onChange={(e) => setCompareId(e.target.value)}><option value="">Compare with…</option>{scenarios.filter((x) => x.id !== current.id).map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select>
         {mc && <label className="flex items-center gap-1"><input type="checkbox" checked={showBand} onChange={(e) => setShowBand(e.target.checked)} /> Range</label>}
       </div>}>
-        <ForecastChart seed={seed} config={live} result={result} compare={compare && compareRes ? { name: compare.name, result: compareRes } : null} band={mc && showBand ? mc.bands : null}
+        <ForecastChart seed={seed} config={live} result={result} compare={compare && compareRes ? { name: compare.name, result: compareRes } : null} band={mc && showBand ? mc.bands : null} mode={chartMode}
           onMove={(e, year, done) => {
             const next = { ...cfg, events: cfg.events.map((x) => (x.id === e.id ? moveEvent(seed, e, year) : x)) };
             if (done) { setDraft(null); persist(next, true); } else setDraft(next);
@@ -146,21 +168,30 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
       </Card>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'accounts', label: 'Accounts' }, { id: 'cashflow', label: 'Cash flow' }, { id: 'events', label: 'Events', count: cfg.events.length }]} />
       {tab === 'accounts' && <AccountsTab seed={seed} cfg={live} result={result} v={v} open={setAcct} persist={persist} />}
-      {tab === 'cashflow' && <CashFlowTab result={result} v={v} people={ppl} />}
+      {tab === 'cashflow' && <CashFlowTab result={result} v={v} people={ppl} real={real} />}
       {tab === 'events' && (
         <Card pad={false}>
-          <ul className="divide-y divide-line">{[...cfg.events].sort((a, b) => eventAnchor(seed, a) - eventAnchor(seed, b)).map((e) => {
+          <ul className="divide-y divide-line">{[...cfg.events].sort((a, b) => eventAnchor(seed, a, cfg.events) - eventAnchor(seed, b, cfg.events)).map((e) => {
             const m = EVENT_META[e.type];
-            const owner = 'owner' in e ? seed.people.find((p) => p.id === (e as { owner: string }).owner)?.name : null;
+            const owner = 'owner' in e && e.owner ? seed.people.find((p) => p.id === e.owner)?.name : null;
             return (
               <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                 <span className="flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ background: e.color ?? m.color }}>{m.icon}</span>
-                  <span><span className="font-medium">{e.name || m.label}</span>{owner && <span className="text-muted"> · {owner}</span>}<span className="block text-xs text-muted">{eventAnchor(seed, e)} · {describe(e)}</span></span></span>
+                  <span><span className="font-medium">{e.name || m.label}</span>{owner && <span className="text-muted"> · {owner}</span>}
+                    {e.source === 'retirement' && <span className="badge ml-2 bg-sunken text-ink-soft">Retirement plan</span>}{e.source?.startsWith('equity:') && <span className="badge ml-2 bg-sunken text-ink-soft">Equity</span>}
+                    <span className="block text-xs text-muted">{eventAnchor(seed, e, cfg.events)} · {describe(e, seed)}</span></span></span>
                 <span className="flex gap-2"><button className="btn-ghost btn-sm" onClick={() => setEditing(e)}>Edit</button></span>
               </li>
             );
           })}</ul>
         </Card>
+      )}
+      {seed.retirement && (
+        <p className="text-xs text-muted">
+          {live.retirement_sync ? <>Retirement ages, Social Security and plan events come from <Link className="link" to={path('planning')}>your retirement plan</Link>{live.retirement_sync.updated_at === seed.retirement.updated_at ? ' and are up to date' : ' (it has changed since)'}.</>
+            : <>You also have a <Link className="link" to={path('planning')}>retirement plan</Link>; apply it above to use the same ages and events.</>}
+          {seed.retirement.probability_success != null && <> Its tax-aware Monte Carlo puts the chance of success at {pct(seed.retirement.probability_success, 0)}.</>}
+        </p>
       )}
       <p className="text-xs text-muted">Forecasts are directional estimates from today's records and the assumptions shown; small changes compound over decades. Not investment, tax or legal advice. Balances, pay, spending and debts refresh from your records automatically; your choices are saved with the scenario.</p>
       {editing && <EventDialog seed={seed} config={cfg} event={editing} onSave={saveEvent} onClose={() => setEditing(null)}
@@ -171,19 +202,28 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
   );
 }
 
-function describe(e: ForecastEvent): string {
+function describe(e: ForecastEvent, seed: Seed): string {
   switch (e.type) {
     case 'retire': return `Age ${e.age}; spending ${e.expense_pct}% + ${money(e.extra_expenses)}/yr; ${e.income_reduction}% of pay stops`;
     case 'social_security': return `${money(e.monthly)}/month from ${e.start_age}`;
     case 'end_of_plan': return `Age ${e.age}`;
     case 'income': case 'expense': return `${money(e.amount)}${e.recurring ? ` every ${e.every ?? 1} yr${e.end_year ? ` through ${e.end_year}` : ''}` : ' once'}`;
-    case 'windfall': return money(e.amount);
-    case 'buy_home': return `${money(e.price)} ${e.finance ? `with ${e.down_pct}% down, ${(e.rate * 100).toFixed(2)}% for ${e.term} yrs` : 'cash'}`;
+    case 'windfall': return `${money(e.amount)}${e.tax_rate ? ` less ${Math.round(e.tax_rate * 100)}% tax` : ''}`;
+    case 'buy_home': case 'buy_rental': return `${money(e.price)} ${e.finance ? `with ${e.down_pct}% down, ${(e.rate * 100).toFixed(2)}% for ${e.term} yrs` : 'cash'}${e.type === 'buy_rental' ? `; rent ${money(e.rent_monthly)}/mo` : ''}`;
     case 'have_kid': return `${money(e.yearly)}/yr for ${e.years} yrs + ${money(e.upfront)} upfront`;
     case 'new_job': return `${money(e.take_home)}/yr take-home`;
     case 'career_break': return `${e.income_reduction}% of pay stops`;
-    case 'sell_property': return `${e.selling_cost_pct}% selling costs`;
-    case 'college': return `${money(e.yearly)}/yr for ${e.years} yrs`;
+    case 'sell_property': return `${seed.property.find((p) => p.id === e.property_id)?.name ?? 'Property'}; ${e.selling_cost_pct}% selling costs${e.tax !== false ? ', after capital-gains tax' : ''}${e.replace_price ? `; buys a ${money(e.replace_price, { compact: true })} replacement` : ''}`;
+    case 'college': return `${money(e.yearly)}/yr for ${e.years} yrs${e.aid_pct ? ` less ${e.aid_pct}% aid` : ''}`;
+    case 'pension': return `${money(e.annual)}/yr from ${e.start_age}${e.cola ? ` +${(e.cola * 100).toFixed(1)}%/yr` : ''}; survivor ${e.survivor_pct}%`;
+    case 'healthcare': return `${money(e.yearly)}/yr ${e.from_retirement ? 'from retirement' : ''} until ${e.until_age}`;
+    case 'long_term_care': return `${money(e.yearly)}/yr for ${e.years} yrs from age ${e.age}`;
+    case 'buy_car': return `${money(e.price)}${e.replace_every ? `, replaced every ${e.replace_every} yrs` : ''}`;
+    case 'renovation': return `${money(e.cost)}; ${e.value_add_pct}% added to value`;
+    case 'pay_off_debt': return `Pays off ${seed.debts.find((d) => d.id === e.debt_id)?.name ?? 'a debt'}`;
+    case 'spending_change': return `Living expenses ${e.pct}%${e.one_time ? ` + ${money(e.one_time)} once` : ''}`;
+    case 'equity_vesting': return `At ${money(e.price)}/share less ${Math.round(e.tax_rate * 100)}% tax`;
+    case 'equity_exit': return `${Math.round(e.shares).toLocaleString()} at ${money(e.price)}${e.strike ? ` (strike ${money(e.strike)})` : ''} less ${Math.round(e.tax_rate * 100)}% tax`;
   }
 }
 
@@ -243,10 +283,11 @@ function AccountsTab({ seed, cfg, result, v, open, persist }: { seed: Seed; cfg:
   );
 }
 
-function CashFlowTab({ result, v, people }: { result: Result; v: (r: Row | undefined, x: number) => number; people: { id: string; name: string }[] }) {
+function CashFlowTab({ result, v, people, real }: { result: Result; v: (r: Row | undefined, x: number) => number; people: { id: string; name: string }[]; real: boolean }) {
   const [openYear, setOpenYear] = useState<number | null>(null);
   return (
     <Card pad={false}>
+      <div className="px-5 pt-4"><CashFlowBars result={result} real={real} /></div>
       <div className="table-wrap max-h-[36rem] overflow-y-auto">
         <table className="data-table text-sm">
           <thead className="sticky top-0 bg-surface"><tr><th>Year</th><th>Ages</th><th className="text-right">Income</th><th className="text-right">Living & events</th><th className="text-right">Debt payments</th>

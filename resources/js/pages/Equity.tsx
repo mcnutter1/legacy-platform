@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCommand, useJob } from '../api/hooks';
 import type { Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
@@ -22,6 +22,14 @@ export default function Equity() {
     <div className="space-y-6">
       <PageHeader eyebrow="Earnings" title="Equity compensation" description="Grants, tranches and events with share conservation: exercised options and issued shares never both count. Vest income is matched to payroll before it is treated as realized." />
       <ResourceSection type="equity_grants" onOpen={(r) => nav(path(`equity/${r.id}`))} />
+      <Card title="In your forecast" subtitle="Equity is often the biggest windfall a family plans around">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
+          <li>RSUs with future vesting appear in Forecasting as <strong>Stock vesting</strong>: each year's shares at today's price (or your growth assumption), after tax, until the owner retires.</li>
+          <li>Options, private shares and liquidity-triggered tranches appear as an <strong>Equity exit</strong> you can drag to the year of an IPO, acquisition or tender.</li>
+          <li>No grants yet? Add an Equity exit by hand with a company, share count and price to see what a liquidity event would do.</li>
+        </ul>
+        <Link className="btn-secondary btn-sm mt-3" to={path('forecasting')}>Open Forecasting</Link>
+      </Card>
       <Card title="Scenario values" subtitle="Value ranges by price, with estimated tax at assumed marginal rates">
         <div className="flex flex-wrap items-end gap-3">
           <label className="field"><span>Share prices (comma-separated)</span><input value={prices} onChange={(e) => setPrices(e.target.value)} /></label>

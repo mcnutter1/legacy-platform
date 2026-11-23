@@ -10,7 +10,22 @@ export type WithdrawCls = 'extra' | 'checking' | 'cash' | 'taxable' | 'tax_defer
 export interface SeedPerson { id: string; name: string; birth_date: string | null; age: number | null; adult: boolean; life_expectancy_age: number | null }
 export interface SeedAccount { id: string; name: string; kind: string; class: Cls; owner: string | null; balance: number; payroll_contribution: number; default_include: boolean; note: string | null }
 export interface SeedDebt { id: string; name: string; kind: string; balance: number; rate: number; monthly_payment: number; escrow_monthly: number; collateral_id: string | null; default_include: boolean; note: string | null }
-export interface SeedProperty { id: string; name: string; kind: string; class: 'real_estate' | 'vehicle'; balance: number }
+export interface SeedProperty {
+  id: string; name: string; kind: string; class: 'real_estate' | 'vehicle'; balance: number;
+  basis?: number | null; acquired_on?: string | null; depreciation_taken?: number; depreciation_yearly?: number;
+}
+export interface SeedGrant {
+  id: string; person_id: string; company: string; symbol: string | null; type: string; strike: number | null; price: number | null; price_source: string | null;
+  expiration_date: string | null; vested_unexercised: number; tranches: { date: string; units: number; condition: string }[];
+}
+export interface RetirementPlanEvent { kind: string; amount: number; year?: number | null; age?: number | null; person?: string | null; label?: string | null; tax?: 'ordinary' | 'qualified' | 'none' | null; repeat_years?: number | null; today_dollars?: boolean | null }
+export interface SeedRetirement {
+  scenario_id: string; name: string; updated_at: string;
+  people: { id: string; retire_age?: number; death_age?: number; ss_claim_age?: number; ss_pia?: number; no_social_security?: boolean; pension?: { annual: number; start_age?: number; cola?: number; survivor_pct?: number } | null }[];
+  events: RetirementPlanEvent[];
+  assumptions: { inflation?: number; essential_spending?: number; discretionary_spending?: number; healthcare_pre65?: number; healthcare_65?: number };
+  probability_success: number | null;
+}
 export interface Seed {
   today: string; year: number; scope_id?: string | null; people: SeedPerson[];
   income: { key: string; name: string; owner: string; amount: number; basis: string | null }[];
@@ -18,6 +33,7 @@ export interface Seed {
   accounts: SeedAccount[]; debts: SeedDebt[]; property: SeedProperty[];
   social_security: Record<string, { pia: number; fra_months: number; claim_options: { age: number; monthly: number }[]; method: string }>;
   goals: { id: string; title: string; kind: string; target_amount: string | null; target_date: string }[];
+  equity?: SeedGrant[]; retirement?: SeedRetirement | null;
 }
 
 export interface Growth { mode: 'inflation' | 'increase' | 'decrease' | 'fixed'; rate?: number }
@@ -30,19 +46,31 @@ export interface AccountSettings {
 export interface DebtSettings { include?: boolean; rate?: number; monthly_payment?: number; in_living_expenses?: boolean }
 export interface PropertySettings { include?: boolean; growth?: number }
 
-interface EventBase { id: string; name?: string; color?: string }
+/** `source` marks events created from other records (retirement plan, equity grants) so a re-sync can replace them. */
+interface EventBase { id: string; name?: string; color?: string; source?: string }
+type HomeFields = { when: When; price: number; finance: boolean; down_pct: number; term: number; rate: number; pmi_pct: number; tax_pct: number; insurance_pct: number; maintenance_pct: number; appreciation: number; growth?: Growth };
 export type ForecastEvent = EventBase & (
   | { type: 'retire'; owner: string; age: number; expense_pct: number; extra_expenses: number; income_reduction: number; growth?: Growth }
   | { type: 'social_security'; owner: string; start_age: number; monthly: number; growth?: Growth }
   | { type: 'end_of_plan'; owner: string; age: number }
   | { type: 'income' | 'expense'; when: When; amount: number; recurring: boolean; every?: number; end_year?: number | null; growth?: Growth; owner?: string | null; ends_at_retirement?: boolean }
-  | { type: 'windfall'; when: When; amount: number; tax_rate?: number }
-  | { type: 'buy_home'; when: When; price: number; finance: boolean; down_pct: number; term: number; rate: number; pmi_pct: number; tax_pct: number; insurance_pct: number; maintenance_pct: number; appreciation: number; growth?: Growth }
+  | { type: 'windfall'; when: When; amount: number; tax_rate?: number; account_id?: string | null }
+  | ({ type: 'buy_home' } & HomeFields)
+  | ({ type: 'buy_rental'; rent_monthly: number; vacancy_pct: number; rent_costs_pct: number; rent_growth?: Growth } & HomeFields)
   | { type: 'have_kid'; when: When; yearly: number; years: number; upfront: number; growth?: Growth }
   | { type: 'new_job'; owner: string; when: When; take_home: number; signing_bonus: number; reduction: number; growth?: Growth }
   | { type: 'career_break'; owner: string; start: When; end: When; expense_pct: number; income_reduction: number }
-  | { type: 'sell_property'; property_id: string; when: When; selling_cost_pct: number; expense_change: number }
-  | { type: 'college'; when: When; yearly: number; years: number; account_id?: string | null; growth?: Growth }
+  | { type: 'sell_property'; property_id: string; when: When; selling_cost_pct: number; expense_change: number; income_change?: number; tax?: boolean; gains_rate?: number; recapture_rate?: number; replace_price?: number }
+  | { type: 'college'; when: When; yearly: number; years: number; account_id?: string | null; growth?: Growth; child_id?: string | null; aid_pct?: number }
+  | { type: 'pension'; owner: string; start_age: number; annual: number; cola: number; survivor_pct: number; tax_rate: number }
+  | { type: 'healthcare'; owner: string; from_retirement: boolean; when?: When; until_age: number; yearly: number; growth?: Growth }
+  | { type: 'long_term_care'; owner: string; age: number; years: number; yearly: number; growth?: Growth }
+  | { type: 'buy_car'; when: When; price: number; finance: boolean; down_pct: number; rate: number; term: number; replace_every: number; depreciation: number }
+  | { type: 'renovation'; when: When; cost: number; property_id: string | null; value_add_pct: number }
+  | { type: 'pay_off_debt'; debt_id: string; when: When }
+  | { type: 'spending_change'; when: When; pct: number; one_time: number; end_year?: number | null }
+  | { type: 'equity_vesting'; grant_id: string; owner: string | null; price: number; price_growth: number; tax_rate: number; stops_at_retirement: boolean }
+  | { type: 'equity_exit'; grant_id: string | null; owner: string | null; company: string; when: When; shares: number; price: number; strike: number; price_growth: number; tax_rate: number }
 );
 export type EventType = ForecastEvent['type'];
 
@@ -63,6 +91,9 @@ export interface ForecastConfig {
   property: Record<string, PropertySettings>;
   events: ForecastEvent[];
   success_target: number;
+  /** Retirement plan this scenario last took ages, benefits and events from. */
+  retirement_sync?: { scenario_id: string; updated_at: string } | null;
+  dismissed?: string[];
 }
 
 export const DEFAULT_GROWTH: Record<Cls, number> = { checking: 0, cash: 0.03, taxable: 0.07, tax_deferred: 0.07, roth: 0.07, hsa: 0.07, education: 0.07, real_estate: 0.03, vehicle: -0.15 };
@@ -77,20 +108,49 @@ const TAX: Partial<Record<Cls, number>> = { taxable: 0.15, tax_deferred: 0.20, r
 const ULT: Record<number, number> = { 72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1, 80: 20.2, 81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0,
   86: 15.2, 87: 14.4, 88: 13.7, 89: 12.9, 90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9, 96: 8.4, 97: 7.8, 98: 7.3, 99: 6.8, 100: 6.4 };
 
-export const EVENT_META: Record<EventType, { label: string; icon: string; color: string; hint: string }> = {
-  retire: { label: 'Retire', icon: '☀', color: '#a8823a', hint: 'Stop working: income stops, spending changes' },
-  social_security: { label: 'Social Security', icon: '$', color: '#2f5a7a', hint: 'Benefits start' },
-  end_of_plan: { label: 'End of plan', icon: '◦', color: '#6b6f6a', hint: 'Planning age' },
-  income: { label: 'Income', icon: '+', color: '#1f3a33', hint: 'Side income, pension, rental, RSU vesting' },
-  expense: { label: 'Expense', icon: '−', color: '#9b3b2e', hint: 'Car, vacation, renovation, wedding' },
-  windfall: { label: 'Windfall', icon: '★', color: '#5b6b3a', hint: 'Inheritance, buyout, bonus' },
-  buy_home: { label: 'Buy a home', icon: '⌂', color: '#7a4f2f', hint: 'Down payment, mortgage, taxes, upkeep' },
-  have_kid: { label: 'Have a kid', icon: '♥', color: '#8a3b5a', hint: 'Upfront and yearly child costs' },
-  new_job: { label: 'New job', icon: '⇄', color: '#3a6b6b', hint: 'New take-home pay and bonus' },
-  career_break: { label: 'Career break', icon: '‖', color: '#6b5a8a', hint: 'Sabbatical or part-time' },
-  sell_property: { label: 'Sell a property', icon: '⇲', color: '#7a6a2f', hint: 'Downsize or sell a rental' },
-  college: { label: 'College', icon: '🎓', color: '#2f4a7a', hint: 'Tuition, from the 529 first' },
+export const EVENT_META: Record<EventType, { label: string; icon: string; color: string; hint: string; group: EventGroup }> = {
+  retire: { label: 'Retire', icon: '☀', color: '#a8823a', hint: 'Stop working: income stops, spending changes', group: 'Retirement' },
+  social_security: { label: 'Social Security', icon: '$', color: '#2f5a7a', hint: 'Benefits start', group: 'Retirement' },
+  pension: { label: 'Pension', icon: '◎', color: '#3d5f7f', hint: 'Lifetime income with cost-of-living raises and a survivor share', group: 'Retirement' },
+  end_of_plan: { label: 'End of plan', icon: '◦', color: '#6b6f6a', hint: 'Planning age', group: 'Retirement' },
+  income: { label: 'Income', icon: '+', color: '#1f3a33', hint: 'Side income, consulting, alimony, a one-time payment', group: 'Work & income' },
+  new_job: { label: 'New job', icon: '⇄', color: '#3a6b6b', hint: 'New take-home pay and bonus', group: 'Work & income' },
+  career_break: { label: 'Career break', icon: '‖', color: '#6b5a8a', hint: 'Sabbatical or part-time', group: 'Work & income' },
+  windfall: { label: 'Windfall', icon: '★', color: '#5b6b3a', hint: 'Inheritance, business sale, bonus, legal settlement', group: 'Windfalls & equity' },
+  equity_vesting: { label: 'Stock vesting', icon: '▲', color: '#4a6b2f', hint: 'RSUs turn into cash as they vest (after tax)', group: 'Windfalls & equity' },
+  equity_exit: { label: 'Equity exit', icon: '◆', color: '#6b7a2f', hint: 'IPO, acquisition or tender: options and shares become cash', group: 'Windfalls & equity' },
+  buy_home: { label: 'Buy a home', icon: '⌂', color: '#7a4f2f', hint: 'Down payment, mortgage, taxes, upkeep', group: 'Home & property' },
+  buy_rental: { label: 'Buy a rental', icon: '⌂', color: '#8a5f2f', hint: 'Mortgage and upkeep, offset by rent', group: 'Home & property' },
+  sell_property: { label: 'Sell a property', icon: '⇲', color: '#7a6a2f', hint: 'Downsize or sell a rental: proceeds after costs, loan and capital-gains tax', group: 'Home & property' },
+  renovation: { label: 'Renovation', icon: '⚒', color: '#7a5a3f', hint: 'Cost now, part of it added to the home’s value', group: 'Home & property' },
+  buy_car: { label: 'Buy a car', icon: '⛟', color: '#5a5f6b', hint: 'Price, loan, depreciation and replacing it every few years', group: 'Home & property' },
+  have_kid: { label: 'Have a kid', icon: '♥', color: '#8a3b5a', hint: 'Upfront and yearly child costs', group: 'Family' },
+  college: { label: 'College', icon: '✎', color: '#2f4a7a', hint: 'Tuition from the 529 first, rising faster than inflation', group: 'Family' },
+  healthcare: { label: 'Health insurance', icon: '✚', color: '#2f7a6b', hint: 'Coverage between retiring and Medicare at 65', group: 'Health' },
+  long_term_care: { label: 'Long-term care', icon: '⚕', color: '#5f2f7a', hint: 'Assisted living or home care late in life', group: 'Health' },
+  expense: { label: 'Expense', icon: '−', color: '#9b3b2e', hint: 'Wedding, vacation, gifts, anything one-time or recurring', group: 'Spending' },
+  spending_change: { label: 'Spending change', icon: '↕', color: '#9b6b2e', hint: 'Move, kids leave home, lifestyle change', group: 'Spending' },
+  pay_off_debt: { label: 'Pay off a debt', icon: '✓', color: '#2f6b4a', hint: 'Lump-sum payoff from savings', group: 'Spending' },
 };
+export type EventGroup = 'Retirement' | 'Work & income' | 'Windfalls & equity' | 'Home & property' | 'Family' | 'Health' | 'Spending';
+export const EVENT_GROUPS: EventGroup[] = ['Retirement', 'Work & income', 'Windfalls & equity', 'Home & property', 'Family', 'Health', 'Spending'];
+
+/** Named starting points for common events; they are ordinary events afterwards. */
+export const PRESETS: { key: string; label: string; group: EventGroup; type: EventType; patch: Record<string, unknown> }[] = [
+  { key: 'inheritance', label: 'Inheritance', group: 'Windfalls & equity', type: 'windfall', patch: { name: 'Inheritance', amount: 250000, tax_rate: 0 } },
+  { key: 'business_sale', label: 'Sell a business', group: 'Windfalls & equity', type: 'windfall', patch: { name: 'Business sale', amount: 1000000, tax_rate: 0.2 } },
+  { key: 'bonus', label: 'Bonus', group: 'Windfalls & equity', type: 'windfall', patch: { name: 'Bonus', amount: 50000, tax_rate: 0.4 } },
+  { key: 'wedding', label: 'Wedding', group: 'Family', type: 'expense', patch: { name: 'Wedding', amount: 35000 } },
+  { key: 'elder_care', label: 'Care for a parent', group: 'Family', type: 'expense', patch: { name: 'Care for a parent', amount: 24000, recurring: true, every: 1 } },
+  { key: 'gift_kids', label: 'Yearly gifts to family', group: 'Family', type: 'expense', patch: { name: 'Gifts to family', amount: 19000, recurring: true, every: 1 } },
+  { key: 'vacation', label: 'Big trip every few years', group: 'Spending', type: 'expense', patch: { name: 'Big trip', amount: 15000, recurring: true, every: 3 } },
+  { key: 'charity', label: 'Charitable giving', group: 'Spending', type: 'expense', patch: { name: 'Charitable giving', amount: 10000, recurring: true, every: 1 } },
+  { key: 'empty_nest', label: 'Kids leave home', group: 'Family', type: 'spending_change', patch: { name: 'Kids leave home', pct: 85, one_time: 0 } },
+  { key: 'relocate', label: 'Move to a new city', group: 'Home & property', type: 'spending_change', patch: { name: 'Move', pct: 90, one_time: 15000 } },
+  { key: 'downsize', label: 'Downsize', group: 'Home & property', type: 'sell_property', patch: { name: 'Downsize', replace_price: 450000, expense_change: -6000 } },
+  { key: 'part_time', label: 'Part-time work', group: 'Work & income', type: 'career_break', patch: { name: 'Part-time', income_reduction: 50, expense_pct: 100 } },
+  { key: 'rental_income', label: 'Rental or side income', group: 'Work & income', type: 'income', patch: { name: 'Side income', amount: 12000, recurring: true, every: 1 } },
+];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const birthYear = (s: Seed, pid: string | null | undefined) => { const p = s.people.find((x) => x.id === pid); return p?.birth_date ? Number(p.birth_date.slice(0, 4)) : null; };
@@ -115,8 +175,149 @@ export function defaultConfig(s: Seed): ForecastConfig {
     accounts: Object.fromEntries(s.accounts.map((a) => [a.id, { include: a.default_include, contribution: a.payroll_contribution || undefined }])),
     debts: Object.fromEntries(s.debts.map((d) => [d.id, { include: d.default_include }])),
     property: Object.fromEntries(s.property.map((p) => [p.id, { include: p.class === 'real_estate' && (p.kind !== 'primary' || s.debts.some((d) => d.collateral_id === p.id && d.default_include)) }])),
-    events, success_target: 0,
+    events: [...events, ...equityEvents(s, [])], success_target: 0,
   };
+}
+
+/** Default scenario, starting from the retirement plan's ages, benefits and events when there is one. */
+export function initialConfig(s: Seed): ForecastConfig {
+  const c = defaultConfig(s);
+  return s.retirement ? applyRetirementPlan(s, c) : c;
+}
+
+/** Social Security claiming adjustment (SSA): -5/9% per month for 36 months early, -5/12% beyond; +2/3% per month delayed to 70. */
+export function claimFactor(fraMonths: number, claimAge: number): number {
+  const m = Math.round(claimAge * 12) - fraMonths;
+  if (m >= 0) return 1 + Math.min(m, 70 * 12 - fraMonths) * (2 / 3) / 100;
+  const early = -m;
+  return 1 - Math.min(36, early) * (5 / 9) / 100 - Math.max(0, early - 36) * (5 / 12) / 100;
+}
+
+const TAX_BY_KIND = { ordinary: 0.3, qualified: 0.15, none: 0 } as const;
+
+/**
+ * Take ages, Social Security, pensions, spending, healthcare and life events from the retirement plan. Events it created
+ * before are replaced; everything else in the scenario is kept.
+ */
+export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig {
+  const plan = s.retirement;
+  if (!plan) return c0;
+  const c: ForecastConfig = { ...c0, events: c0.events.filter((e) => e.source !== 'retirement'), participants: [...c0.participants] };
+  const a = plan.assumptions ?? {};
+  if (a.inflation != null) c.inflation = Number(a.inflation);
+  const spend = Number(a.essential_spending ?? 0) + Number(a.discretionary_spending ?? 0);
+  if (spend > 0) c.expenses = { ...c.expenses, use_actual: false, amount: Math.round(spend) };
+  const upsert = <T extends ForecastEvent>(match: (e: ForecastEvent) => boolean, make: (prev: T | undefined) => T | null) => {
+    const prev = c.events.find(match) as T | undefined;
+    const next = make(prev);
+    c.events = next ? (prev ? c.events.map((e) => (e === prev ? next : e)) : [...c.events, next]) : c.events.filter((e) => e !== prev);
+  };
+  for (const p of plan.people) {
+    const person = s.people.find((x) => x.id === p.id);
+    if (!person?.birth_date) continue;
+    if (!c.participants.includes(p.id)) c.participants.push(p.id);
+    if (p.retire_age != null) upsert<Extract<ForecastEvent, { type: 'retire' }>>((e) => e.type === 'retire' && e.owner === p.id,
+      (prev) => ({ ...(prev ?? { id: uid(), type: 'retire', owner: p.id, expense_pct: 100, extra_expenses: 6500, income_reduction: 100 }), age: p.retire_age! }));
+    if (p.death_age != null) upsert<Extract<ForecastEvent, { type: 'end_of_plan' }>>((e) => e.type === 'end_of_plan' && e.owner === p.id,
+      (prev) => ({ ...(prev ?? { id: uid(), type: 'end_of_plan', owner: p.id }), age: p.death_age! }));
+    upsert<Extract<ForecastEvent, { type: 'social_security' }>>((e) => e.type === 'social_security' && e.owner === p.id, (prev) => {
+      if (p.no_social_security) return null;
+      const est = s.social_security[p.id];
+      const age = p.ss_claim_age ?? prev?.start_age ?? 67;
+      const fra = est?.fra_months ?? 67 * 12;
+      const monthly = p.ss_pia != null ? p.ss_pia * claimFactor(fra, age) : est?.claim_options.find((o) => o.age === Math.round(age))?.monthly ?? prev?.monthly ?? 2000;
+      return { ...(prev ?? { id: uid(), type: 'social_security', owner: p.id }), start_age: age, monthly: Math.round(monthly) };
+    });
+    if (p.pension?.annual) {
+      c.events.push({ id: uid(), source: 'retirement', type: 'pension', owner: p.id, name: `Pension (${person.name.split(' ')[0]})`, start_age: p.pension.start_age ?? p.retire_age ?? 65,
+        annual: p.pension.annual, cola: p.pension.cola ?? 0, survivor_pct: (p.pension.survivor_pct ?? 0.5) * 100, tax_rate: 0.2 });
+    }
+    const pre65 = Number(a.healthcare_pre65 ?? 0);
+    if (pre65 > 0 && (p.retire_age ?? 65) < 65) {
+      c.events.push({ id: uid(), source: 'retirement', type: 'healthcare', owner: p.id, name: `Health insurance before Medicare (${person.name.split(' ')[0]})`,
+        from_retirement: true, until_age: 65, yearly: pre65, growth: { mode: 'increase', rate: 0.05 } });
+    }
+  }
+  plan.events.forEach((pe, i) => {
+    const owner = pe.person && s.people.some((x) => x.id === pe.person) ? pe.person : null;
+    const when: When = pe.year != null ? { year: pe.year } : owner && pe.age != null ? { owner, age: pe.age } : { year: s.year };
+    const y = eventYear(s, when);
+    const amount = pe.today_dollars === false ? pe.amount / Math.pow(1 + c.inflation, Math.max(0, y - s.year)) : pe.amount;
+    const tax = TAX_BY_KIND[pe.tax ?? 'none'] ?? 0;
+    const base = { id: `ret-${i}-${uid()}`, source: 'retirement', name: pe.label || undefined };
+    switch (pe.kind) {
+      case 'windfall': case 'inheritance': case 'property_sale':
+        c.events.push({ ...base, type: 'windfall', when, amount: Math.round(amount), tax_rate: tax, name: pe.label || (pe.kind === 'inheritance' ? 'Inheritance' : pe.kind === 'property_sale' ? 'Property sale' : 'Windfall') });
+        break;
+      case 'equity_exit':
+        c.events.push({ ...base, type: 'equity_exit', grant_id: null, owner, company: pe.label || 'Equity', when, shares: 1, price: Math.round(amount), strike: 0, price_growth: 0, tax_rate: tax || 0.2 });
+        break;
+      default: {
+        const years = Math.max(1, pe.repeat_years ?? 1);
+        c.events.push({ ...base, type: 'expense', when, amount: Math.round(amount), recurring: years > 1, every: 1, end_year: years > 1 ? y + years - 1 : null, growth: { mode: 'inflation' },
+          name: pe.label || ({ education: 'Education', gift: 'Gift', income_loss: 'Income loss', expense: 'Expense' } as Record<string, string>)[pe.kind] || 'Expense' });
+      }
+    }
+  });
+  c.retirement_sync = { scenario_id: plan.scenario_id, updated_at: plan.updated_at };
+  return c;
+}
+
+/** Vesting income for RSU-type grants and an exit for options or private shares, from the equity records. */
+export function equityEvents(s: Seed, existing: ForecastEvent[]): ForecastEvent[] {
+  const out: ForecastEvent[] = [];
+  for (const g of s.equity ?? []) {
+    if (!g.price) continue;
+    const has = (t: EventType) => existing.some((e) => e.type === t && (e as { grant_id?: string | null }).grant_id === g.id);
+    const option = ['iso', 'nso', 'sar'].includes(g.type);
+    const timeVesting = g.tranches.filter((t) => t.condition === 'time' || !t.condition);
+    if (!option && timeVesting.length && !has('equity_vesting')) {
+      out.push({ id: uid(), source: `equity:${g.id}`, type: 'equity_vesting', name: `${g.company} ${g.type.toUpperCase()} vesting`, grant_id: g.id, owner: g.person_id,
+        price: g.price, price_growth: 0, tax_rate: 0.4, stops_at_retirement: true });
+    }
+    const liquidity = g.tranches.filter((t) => t.condition && t.condition !== 'time').reduce((t, x) => t + x.units, 0);
+    if ((option || !g.symbol || liquidity > 0) && !has('equity_exit')) {
+      const shares = g.vested_unexercised + (option ? g.tranches.reduce((t, x) => t + x.units, 0) : liquidity);
+      const y = Math.max(s.year + 1, ...g.tranches.map((t) => Number(t.date.slice(0, 4))));
+      if (shares > 0) {
+        out.push({ id: uid(), source: `equity:${g.id}`, type: 'equity_exit', name: `${g.company} exit`, grant_id: g.id, owner: g.person_id, company: g.company, when: { year: y },
+          shares: Math.round(shares), price: g.price, strike: option ? g.strike ?? 0 : 0, price_growth: 0, tax_rate: g.type === 'iso' ? 0.2 : 0.37 });
+      }
+    }
+  }
+  return out;
+}
+
+export interface Suggestion { key: string; title: string; detail: string; apply: (c: ForecastConfig) => ForecastConfig }
+/** Things in the records the scenario does not reflect yet. */
+export function suggestions(s: Seed, c: ForecastConfig): Suggestion[] {
+  const out: Suggestion[] = [];
+  const add = (e: ForecastEvent) => (x: ForecastConfig) => ({ ...x, events: [...x.events, e] });
+  if (s.retirement && c.retirement_sync?.updated_at !== s.retirement.updated_at) {
+    out.push({ key: `retirement:${s.retirement.updated_at}`, title: c.retirement_sync ? 'Your retirement plan changed' : `Use your retirement plan (${s.retirement.name})`,
+      detail: 'Retirement ages, planning ages, Social Security, pensions, spending, healthcare and life events from Planning \u203a Retirement.',
+      apply: (x) => applyRetirementPlan(s, x) });
+  }
+  for (const e of equityEvents(s, c.events)) {
+    out.push({ key: `${e.type}:${(e as { grant_id: string }).grant_id}`, title: e.name ?? EVENT_META[e.type].label,
+      detail: e.type === 'equity_vesting' ? 'Future vesting from your equity grants, after tax, until the owner retires.' : 'Options or private shares that only pay out at an exit; set the year and price.',
+      apply: add(e) });
+  }
+  for (const kid of s.people.filter((p) => !p.adult && p.birth_date && (p.age ?? 0) < 18)) {
+    if (c.events.some((e) => e.type === 'college' && e.child_id === kid.id)) continue;
+    const by = Number(kid.birth_date!.slice(0, 4));
+    out.push({ key: `college:${kid.id}`, title: `College for ${kid.name.split(' ')[0]}`, detail: `Four years starting ${by + 18}, paid from a 529 first.`,
+      apply: add({ ...newEvent(s, 'college', by + 18), child_id: kid.id, when: { owner: kid.id, age: 18 }, name: `College (${kid.name.split(' ')[0]})` } as ForecastEvent) });
+  }
+  for (const pid of c.participants) {
+    const r = c.events.find((e) => e.type === 'retire' && e.owner === pid) as Extract<ForecastEvent, { type: 'retire' }> | undefined;
+    if (r && r.age < 65 && !c.events.some((e) => e.type === 'healthcare' && e.owner === pid)) {
+      const name = s.people.find((p) => p.id === pid)?.name.split(' ')[0] ?? '';
+      out.push({ key: `healthcare:${pid}`, title: `Health insurance for ${name} until Medicare`, detail: `Retiring at ${r.age} leaves ${65 - r.age} years before Medicare; marketplace coverage is often $12k+ a year per person.`,
+        apply: add({ ...newEvent(s, 'healthcare', s.year, pid), name: `Health insurance (${name})` }) });
+    }
+  }
+  return out.filter((x) => !(c.dismissed ?? []).includes(x.key));
 }
 
 export function eventYear(s: Seed, w: When | undefined, owner?: string | null): number {
@@ -126,24 +327,40 @@ export function eventYear(s: Seed, w: When | undefined, owner?: string | null): 
   return by != null && w.age != null ? by + w.age : s.year;
 }
 
-/** Year an event is drawn at on the chart. */
-export function eventAnchor(s: Seed, e: ForecastEvent): number {
+/** Year an event is drawn at on the chart; `events` places health insurance that starts at retirement. */
+export function eventAnchor(s: Seed, e: ForecastEvent, events: ForecastEvent[] = []): number {
+  const by = (o: string | null | undefined) => birthYear(s, o) ?? s.year;
   switch (e.type) {
-    case 'retire': case 'end_of_plan': return (birthYear(s, e.owner) ?? s.year) + e.age;
-    case 'social_security': return (birthYear(s, e.owner) ?? s.year) + Math.ceil(e.start_age);
+    case 'retire': case 'end_of_plan': case 'long_term_care': return by(e.owner) + e.age;
+    case 'social_security': case 'pension': return by(e.owner) + Math.ceil(e.start_age);
     case 'career_break': return eventYear(s, e.start, e.owner);
     case 'new_job': return eventYear(s, e.when, e.owner);
+    case 'healthcare': {
+      if (!e.from_retirement) return eventYear(s, e.when, e.owner);
+      const r = events.find((x) => x.type === 'retire' && x.owner === e.owner) as Extract<ForecastEvent, { type: 'retire' }> | undefined;
+      return by(e.owner) + (r?.age ?? 65);
+    }
+    case 'equity_vesting': {
+      const g = s.equity?.find((x) => x.id === e.grant_id);
+      return g?.tranches.length ? Number(g.tranches[0]!.date.slice(0, 4)) : s.year;
+    }
     default: return eventYear(s, e.when);
   }
 }
+
+/** Whether an event can be dragged on the chart (some are placed by other records). */
+export const movable = (e: ForecastEvent) => e.type !== 'equity_vesting' && !(e.type === 'healthcare' && e.from_retirement);
 
 /** Move an event to a year (dragging): keeps age-based events age-based. */
 export function moveEvent(s: Seed, e: ForecastEvent, year: number): ForecastEvent {
   const by = (o?: string | null) => birthYear(s, o) ?? s.year;
   switch (e.type) {
-    case 'retire': case 'end_of_plan': return { ...e, age: year - by(e.owner) };
+    case 'retire': case 'end_of_plan': case 'long_term_care': return { ...e, age: year - by(e.owner) };
     case 'social_security': return { ...e, start_age: Math.min(70, Math.max(62, year - by(e.owner))) };
+    case 'pension': return { ...e, start_age: Math.max(40, year - by(e.owner)) };
     case 'career_break': { const len = eventYear(s, e.end, e.owner) - eventYear(s, e.start, e.owner); return { ...e, start: { year }, end: { year: year + len } }; }
+    case 'equity_vesting': return e;
+    case 'healthcare': return e.from_retirement ? e : { ...e, when: { year } };
     default: { const w = (e as { when: When }).when; return { ...e, when: w?.age != null && w.owner ? { owner: w.owner, age: year - by(w.owner) } : { year } } as ForecastEvent; }
   }
 }
@@ -152,30 +369,50 @@ export function newEvent(s: Seed, type: EventType, year: number, owner?: string)
   const o = owner ?? s.people.find((p) => p.adult)?.id ?? '';
   const base = { id: uid() };
   const by = birthYear(s, o) ?? year - 40;
+  const home = { when: { year }, price: 400000, finance: true, down_pct: 20, term: 30, rate: 0.065, pmi_pct: 1, tax_pct: 1, insurance_pct: 0.5, maintenance_pct: 1, appreciation: 0.03 };
+  const grant = s.equity?.find((g) => g.price);
   switch (type) {
     case 'retire': return { ...base, type, owner: o, age: year - by, expense_pct: 100, extra_expenses: 6500, income_reduction: 100 };
     case 'social_security': return { ...base, type, owner: o, start_age: Math.min(70, Math.max(62, year - by)), monthly: 2000 };
     case 'end_of_plan': return { ...base, type, owner: o, age: year - by };
     case 'income': case 'expense': return { ...base, type, when: { year }, amount: 10000, recurring: false, every: 1, end_year: null, growth: { mode: 'inflation' }, owner: null, ends_at_retirement: true };
-    case 'windfall': return { ...base, type, when: { year }, amount: 100000, tax_rate: 0 };
-    case 'buy_home': return { ...base, type, when: { year }, price: 400000, finance: true, down_pct: 20, term: 30, rate: 0.065, pmi_pct: 1, tax_pct: 1, insurance_pct: 0.5, maintenance_pct: 1, appreciation: 0.03 };
+    case 'windfall': return { ...base, type, when: { year }, amount: 100000, tax_rate: 0, account_id: null };
+    case 'buy_home': return { ...base, type, ...home };
+    case 'buy_rental': return { ...base, type, ...home, price: 350000, down_pct: 25, rate: 0.07, rent_monthly: 2600, vacancy_pct: 5, rent_costs_pct: 10 };
     case 'have_kid': return { ...base, type, when: { year }, yearly: 18000, years: 13, upfront: 4500 };
     case 'new_job': return { ...base, type, owner: o, when: { year }, take_home: 100000, signing_bonus: 0, reduction: 100 };
     case 'career_break': return { ...base, type, owner: o, start: { year }, end: { year: year + 1 }, expense_pct: 100, income_reduction: 100 };
-    case 'sell_property': return { ...base, type, property_id: s.property[0]?.id ?? '', when: { year }, selling_cost_pct: 6, expense_change: 0 };
-    case 'college': return { ...base, type, when: { year }, yearly: 35000, years: 4, account_id: s.accounts.find((a) => a.class === 'education')?.id ?? null };
+    case 'sell_property': return { ...base, type, property_id: s.property.find((p) => p.class === 'real_estate')?.id ?? '', when: { year }, selling_cost_pct: 6, expense_change: 0, income_change: 0, tax: true, gains_rate: 0.15, recapture_rate: 0.25, replace_price: 0 };
+    case 'college': return { ...base, type, when: { year }, yearly: 35000, years: 4, account_id: s.accounts.find((a) => a.class === 'education')?.id ?? null, growth: { mode: 'increase', rate: 0.05 }, aid_pct: 0, child_id: null };
+    case 'pension': return { ...base, type, owner: o, start_age: Math.max(55, Math.min(75, year - by)), annual: 24000, cola: 0, survivor_pct: 50, tax_rate: 0.2 };
+    case 'healthcare': return { ...base, type, owner: o, from_retirement: true, until_age: 65, yearly: 14000, growth: { mode: 'increase', rate: 0.05 } };
+    case 'long_term_care': return { ...base, type, owner: o, age: Math.max(80, year - by), years: 3, yearly: 90000, growth: { mode: 'increase', rate: 0.04 } };
+    case 'buy_car': return { ...base, type, when: { year }, price: 45000, finance: true, down_pct: 20, rate: 0.065, term: 5, replace_every: 8, depreciation: 0.15 };
+    case 'renovation': return { ...base, type, when: { year }, cost: 60000, property_id: s.property.find((p) => p.kind === 'primary')?.id ?? s.property.find((p) => p.class === 'real_estate')?.id ?? null, value_add_pct: 60 };
+    case 'pay_off_debt': return { ...base, type, debt_id: s.debts[0]?.id ?? '', when: { year } };
+    case 'spending_change': return { ...base, type, when: { year }, pct: 90, one_time: 0, end_year: null };
+    case 'equity_vesting': return { ...base, type, grant_id: grant?.id ?? '', owner: grant?.person_id ?? o, price: grant?.price ?? 0, price_growth: 0, tax_rate: 0.4, stops_at_retirement: true };
+    case 'equity_exit': return { ...base, type, grant_id: null, owner: o, company: 'Company', when: { year }, shares: 10000, price: 10, strike: 0, price_growth: 0, tax_rate: 0.2 };
   }
 }
 
+/** A new event from a preset. */
+export function presetEvent(s: Seed, key: string, year: number, owner?: string): ForecastEvent {
+  const p = PRESETS.find((x) => x.key === key)!;
+  return { ...newEvent(s, p.type, year, owner), ...p.patch } as ForecastEvent;
+}
+
 export interface AccountYear { id: string; name: string; cls: Cls | 'extra'; start: number; contributions: number; deposits: number; growth: number; withdrawals: number; taxes: number; penalties: number; rmd: number; end: number }
+export type LineKind = 'work' | 'retirement' | 'living' | 'housing' | 'family' | 'health' | 'tax' | 'other';
 export interface Row {
   year: number; ages: Record<string, number | null>; deflator: number; partial: number;
-  income: { label: string; amount: number }[]; expenses: { label: string; amount: number }[];
+  income: { label: string; amount: number; kind?: LineKind }[]; expenses: { label: string; amount: number; kind?: LineKind }[];
   income_total: number; expense_total: number; debt_payments: number; net: number;
   withdrawals: number; withdrawal_taxes: number; withdrawal_penalties: number; rmd: number; to_savings: number; shortfall: number;
   accounts: AccountYear[]; debts: { id: string; name: string; balance: number; paid: number; interest: number }[];
-  property: { id: string; name: string; value: number }[];
+  property: { id: string; name: string; value: number; cls: 'real_estate' | 'vehicle' }[];
   assets: number; liabilities: number; net_worth: number; investable: number; events: string[];
+  by_class: Partial<Record<Cls | 'extra' | 'debt', number>>;
 }
 export interface Result { rows: Row[]; start: number; end: number; retireYear: number | null; issues: string[] }
 export interface Market { returns?: (year: number, cls: Cls | 'extra', mean: number) => number; inflation?: (year: number) => number }
@@ -201,6 +438,7 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
   const people = s.people.filter((p) => c.participants.includes(p.id) && p.birth_date);
   const by = (pid: string | null | undefined) => birthYear(s, pid);
   const evs = c.events;
+  const anchor = (e: ForecastEvent) => eventAnchor(s, e, evs);
   const endOf = (pid: string) => { const e = evs.find((x) => x.type === 'end_of_plan' && x.owner === pid) as Extract<ForecastEvent, { type: 'end_of_plan' }> | undefined; return (by(pid) ?? Y0) + (e?.age ?? 90); };
   const retireOf = (pid: string) => evs.find((x) => x.type === 'retire' && x.owner === pid) as Extract<ForecastEvent, { type: 'retire' }> | undefined;
   const retireYearOf = (pid: string) => { const r = retireOf(pid); return r ? (by(pid) ?? Y0) + r.age : Infinity; };
@@ -208,7 +446,9 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
 
   // State
   type Acc = { id: string; name: string; cls: Cls | 'extra'; owner: string | null; bal: number; set: AccountSettings };
-  const accs: Acc[] = s.accounts.filter((a) => c.accounts[a.id]?.include ?? a.default_include).map((a) => ({ id: a.id, name: a.name, cls: a.class, owner: a.owner, bal: a.balance, set: c.accounts[a.id] ?? {} }));
+  // A 529 named by a college event is used for it even when left out of the forecast's net worth.
+  const forCollege = new Set(evs.flatMap((e) => (e.type === 'college' && e.account_id ? [e.account_id] : [])));
+  const accs: Acc[] = s.accounts.filter((a) => (c.accounts[a.id]?.include ?? a.default_include) || forCollege.has(a.id)).map((a) => ({ id: a.id, name: a.name, cls: a.class, owner: a.owner, bal: a.balance, set: c.accounts[a.id] ?? {} }));
   const extra: Acc = { id: 'extra', name: 'Extra Savings', cls: 'extra', owner: null, bal: 0, set: { growth: c.extra_savings_rate } };
   accs.push(extra);
   for (const a of accs) {
@@ -220,8 +460,14 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
     return { id: d.id, name: d.name, bal: d.balance, rate: st.rate ?? d.rate, pmt: st.monthly_payment ?? d.monthly_payment, escrow: d.escrow_monthly, collateral: d.collateral_id, inExp: st.in_living_expenses ?? false, paidOffYear: null };
   });
   for (const d of debts) if (d.pmt <= d.bal * d.rate / 12 && d.bal > 0) issues.push(`${d.name}: the payment does not cover interest, so the balance grows.`);
-  type Prop = { id: string; name: string; cls: 'real_estate' | 'vehicle'; value: number; rate: number; sold: boolean; included: boolean; costPct?: { tax: number; ins: number; maint: number; pmi: number }; loan?: Debt };
-  const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, value: p.balance, rate: c.property[p.id]?.growth ?? DEFAULT_GROWTH[p.class], sold: false, included: c.property[p.id]?.include ?? false }));
+  type Prop = {
+    id: string; name: string; cls: 'real_estate' | 'vehicle'; kind: string; value: number; rate: number; sold: boolean; included: boolean;
+    basis: number | null; depTaken: number; depYearly: number; since: number;
+    costPct?: { tax: number; ins: number; maint: number; pmi: number }; loan?: Debt; rent?: { monthly: number; vacancy: number; costs: number; growth?: Growth; start: number };
+  };
+  const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, kind: p.kind, value: p.balance, rate: c.property[p.id]?.growth ?? DEFAULT_GROWTH[p.class], sold: false,
+    included: c.property[p.id]?.include ?? false, basis: p.basis ?? null, depTaken: p.depreciation_taken ?? 0, depYearly: p.depreciation_yearly ?? 0, since: Y0 }));
+  const amortized = (loan: number, rate: number, years: number) => { const r = rate / 12, n = years * 12; return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n; };
   let shortfallDebt = 0;
   let expenseRelief = 0;
   const rows: Row[] = [];
@@ -251,7 +497,9 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
     const income: Row['income'] = [];
     const expenses: Row['expenses'] = [];
     const labels: string[] = [];
-    const add = (arr: Row['income'], label: string, amt: number, once = false) => { if (Math.abs(amt) > 0.005) arr.push({ label, amount: once ? amt : amt * frac }); };
+    const add = (arr: Row['income'], label: string, amt: number, once = false, kind: LineKind = 'other') => { if (Math.abs(amt) > 0.005) arr.push({ label, amount: once ? amt : amt * frac, kind }); };
+    const deposits: { id: string; amt: number }[] = [];
+    const first = (pid: string | null | undefined) => s.people.find((p) => p.id === pid)?.name.split(' ')[0] ?? '';
 
     // ---- income sources
     for (const src of c.income) {
@@ -264,11 +512,11 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
         if (br) amt *= 1 - br.income_reduction / 100;
         for (const j of evs) if (j.type === 'new_job' && j.owner === src.owner && y >= eventYear(s, j.when, j.owner)) amt *= 1 - j.reduction / 100;
       }
-      add(income, src.name, amt);
+      add(income, src.name, amt, false, 'work');
     }
     // ---- events: income side
     for (const e of evs) {
-      const ey = eventAnchor(s, e);
+      const ey = anchor(e);
       if (e.type === 'income' || e.type === 'expense') {
         const every = Math.max(1, e.every ?? 1);
         const on = e.recurring ? y >= ey && (y - ey) % every === 0 && (e.end_year == null || y <= e.end_year) : y === ey;
@@ -278,14 +526,15 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
         if (e.type === 'income') add(income, e.name || 'Income', amt, !e.recurring); else add(expenses, e.name || 'Expense', amt, !e.recurring);
         if (y === ey) labels.push(e.name || EVENT_META[e.type].label);
       } else if (e.type === 'windfall' && y === ey) {
-        add(income, e.name || 'Windfall', e.amount * f({ mode: 'fixed' }, ey) * (1 - (e.tax_rate ?? 0)), true);
+        const amt = e.amount * f({ mode: 'fixed' }, ey) * (1 - (e.tax_rate ?? 0));
+        if (e.account_id && accs.some((a) => a.id === e.account_id)) deposits.push({ id: e.account_id, amt }); else add(income, e.name || 'Windfall', amt, true);
         labels.push(e.name || 'Windfall');
       } else if (e.type === 'new_job' && y >= ey && alive[e.owner] && y < retireYearOf(e.owner)) {
         let amt = e.take_home * f(e.growth, ey);
         const br = onBreak(e.owner);
         if (br) amt *= 1 - br.income_reduction / 100;
-        add(income, e.name || 'New job', amt);
-        if (y === ey) { add(income, 'Signing bonus', e.signing_bonus * f({ mode: 'fixed' }, ey), true); labels.push(e.name || 'New job'); }
+        add(income, e.name || 'New job', amt, false, 'work');
+        if (y === ey) { add(income, 'Signing bonus', e.signing_bonus * f({ mode: 'fixed' }, ey), true, 'work'); labels.push(e.name || 'New job'); }
       } else if (e.type === 'social_security') {
         const pid = e.owner;
         const age = ages[pid] ?? 0;
@@ -294,74 +543,167 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
         for (const o of evs) {
           if (o.type === 'social_security' && o.owner !== pid && alive[pid] && people.some((p) => p.id === o.owner) && !alive[o.owner] && age >= Math.min(e.start_age, 67)) monthly = Math.max(monthly, o.monthly);
         }
-        if (monthly > 0) add(income, `Social Security (${people.find((p) => p.id === pid)?.name.split(' ')[0] ?? ''})`, monthly * 12 * f(e.growth) * (1 - c.ss_tax_rate));
+        if (monthly > 0) add(income, `Social Security (${first(pid)})`, monthly * 12 * f(e.growth) * (1 - c.ss_tax_rate), false, 'retirement');
         if (y === ey) labels.push(e.name || 'Social Security');
+      } else if (e.type === 'pension' && people.some((p) => p.id === e.owner) && y >= ey) {
+        const survivor = !alive[e.owner] && people.some((p) => p.id !== e.owner && alive[p.id]);
+        if (alive[e.owner] || survivor) {
+          const amt = e.annual * f(e.cola ? { mode: 'increase', rate: e.cola } : { mode: 'fixed' }, ey) * (survivor ? e.survivor_pct / 100 : 1) * (1 - e.tax_rate);
+          add(income, `${e.name || 'Pension'}${survivor ? ' (survivor)' : ''}`, amt, false, 'retirement');
+        }
+        if (y === ey) labels.push(e.name || 'Pension');
+      } else if (e.type === 'equity_vesting') {
+        const g = s.equity?.find((x) => x.id === e.grant_id);
+        if (!g || (e.owner && (!alive[e.owner] && people.some((p) => p.id === e.owner)))) continue;
+        if (e.stops_at_retirement && e.owner && y >= retireYearOf(e.owner)) continue;
+        const units = g.tranches.filter((t) => Number(t.date.slice(0, 4)) === y && (!t.condition || t.condition === 'time')).reduce((t, x) => t + x.units, 0);
+        if (units > 0) {
+          add(income, `${e.name || `${g.company} vesting`} (after tax)`, units * e.price * Math.pow(1 + e.price_growth, y - Y0) * (1 - e.tax_rate), true);
+          if (y === ey) labels.push(e.name || `${g.company} vesting`);
+        }
+      } else if (e.type === 'equity_exit' && y === ey) {
+        const price = e.price * Math.pow(1 + e.price_growth, ey - Y0);
+        add(income, `${e.name || `${e.company} exit`} (after tax)`, e.shares * Math.max(0, price - e.strike) * (1 - e.tax_rate), true);
+        labels.push(e.name || `${e.company} exit`);
       } else if (e.type === 'sell_property' && y === ey) {
         const p = props.find((x) => x.id === e.property_id && !x.sold);
         if (p) {
           const loans = debts.filter((d) => d.collateral === p.id && d.bal > 0);
           const owed = loans.reduce((t, d) => t + d.bal, 0);
           loans.forEach((d) => { d.bal = 0; d.paidOffYear = y; d.escrow = 0; });
-          add(income, `Sale of ${p.name} (net of costs and loan)`, p.value * (1 - e.selling_cost_pct / 100) - owed, true);
+          const gross = p.value * (1 - e.selling_cost_pct / 100);
+          add(income, `Sale of ${p.name} (after selling costs${owed > 0 ? ' and loan' : ''})`, gross - owed, true);
+          if (e.tax !== false) {
+            if (p.basis == null) issues.push(`${p.name}: no purchase price on file, so its sale is shown before capital-gains tax.`);
+            else {
+              // Depreciation taken on a rental is recaptured first (25%); a home you live in excludes $250k of gain per owner.
+              const dep = Math.min(p.basis, p.depTaken + p.depYearly * Math.max(0, y - p.since));
+              const gain = gross - (p.basis - dep);
+              if (gain > 0) {
+                const recapture = Math.min(gain, dep);
+                const exclusion = p.kind === 'primary' ? 250000 * Math.max(1, Math.min(2, people.filter((x) => alive[x.id]).length)) : 0;
+                add(expenses, `Capital-gains tax on ${p.name}`, recapture * (e.recapture_rate ?? 0.25) + Math.max(0, gain - recapture - exclusion) * (e.gains_rate ?? 0.15), true, 'tax');
+              }
+            }
+          }
           p.sold = true;
           labels.push(e.name || `Sell ${p.name}`);
+          if (e.replace_price) {
+            const price = e.replace_price * f({ mode: 'fixed' }, ey);
+            add(expenses, `${e.name || 'Replacement home'}: purchase`, price, true);
+            props.push({ id: `${e.id}:home`, name: `${e.name || 'Replacement'} home`, cls: 'real_estate', kind: 'primary', value: price, rate: 0.03, sold: false, included: p.included,
+              basis: price, depTaken: 0, depYearly: 0, since: y, costPct: { tax: 1, ins: 0.5, maint: 1, pmi: 0 } });
+          }
         }
       }
     }
     // ---- living expenses
     let base = (c.expenses.use_actual ? (s.expenses?.annual ?? 0) : c.expenses.amount) * f(c.expenses.growth);
-    const fired = evs.filter((e) => e.type === 'retire' && people.some((p) => p.id === e.owner) && y >= eventAnchor(s, e)) as Extract<ForecastEvent, { type: 'retire' }>[];
+    const fired = evs.filter((e) => e.type === 'retire' && people.some((p) => p.id === e.owner) && y >= anchor(e)) as Extract<ForecastEvent, { type: 'retire' }>[];
     if (fired.length) {
-      const last = fired.reduce((a, b) => (eventAnchor(s, b) >= eventAnchor(s, a) ? b : a));
+      const last = fired.reduce((a, b) => (anchor(b) >= anchor(a) ? b : a));
       base *= last.expense_pct / 100;
     }
     for (const p of people) { const br = onBreak(p.id); if (br) base *= br.expense_pct / 100; }
     if (people.length > 1 && people.some((p) => !alive[p.id])) base *= c.survivor_expense_pct / 100;
-    base = Math.max(0, base - expenseRelief * infl);
-    add(expenses, 'Living expenses', base);
-    for (const r of fired) if (r.extra_expenses) add(expenses, `Retirement extras (${people.find((p) => p.id === r.owner)?.name.split(' ')[0] ?? ''})`, r.extra_expenses * f(r.growth, eventAnchor(s, r)));
     for (const e of evs) {
-      const ey = eventAnchor(s, e);
+      if (e.type !== 'spending_change') continue;
+      const ey = anchor(e);
+      if (y >= ey && (e.end_year == null || y <= e.end_year)) base *= e.pct / 100;
+      if (y === ey) { if (e.one_time) add(expenses, `${e.name || 'Spending change'}: one-time cost`, e.one_time * f({ mode: 'fixed' }, ey), true); labels.push(e.name || 'Spending change'); }
+    }
+    base = Math.max(0, base - expenseRelief * infl);
+    add(expenses, 'Living expenses', base, false, 'living');
+    for (const r of fired) if (r.extra_expenses) add(expenses, `Retirement extras (${first(r.owner)})`, r.extra_expenses * f(r.growth, anchor(r)), false, 'living');
+    for (const e of evs) {
+      const ey = anchor(e);
       if (e.type === 'have_kid') {
-        if (y === ey) { add(expenses, `${e.name || 'Child'}: upfront`, e.upfront * f({ mode: 'fixed' }, ey), true); labels.push(e.name || 'Have a kid'); }
-        if (y >= ey && y < ey + e.years) add(expenses, e.name || 'Child costs', e.yearly * f(e.growth, ey));
+        if (y === ey) { add(expenses, `${e.name || 'Child'}: upfront`, e.upfront * f({ mode: 'fixed' }, ey), true, 'family'); labels.push(e.name || 'Have a kid'); }
+        if (y >= ey && y < ey + e.years) add(expenses, e.name || 'Child costs', e.yearly * f(e.growth, ey), false, 'family');
       } else if (e.type === 'college' && y >= ey && y < ey + e.years) {
-        let cost = e.yearly * f(e.growth, ey);
+        let cost = e.yearly * f(e.growth, ey) * (1 - (e.aid_pct ?? 0) / 100);
         const acct = accs.find((a) => a.id === e.account_id);
         if (acct && acct.bal > 0) { const take = Math.min(acct.bal, cost * frac); acct.bal -= take; cost -= take / frac; }
-        add(expenses, e.name || 'College', cost);
+        add(expenses, e.name || 'College', cost, false, 'family');
         if (y === ey) labels.push(e.name || 'College');
-      } else if (e.type === 'buy_home' && y >= ey) {
+      } else if ((e.type === 'buy_home' || e.type === 'buy_rental') && y >= ey) {
         let p = props.find((x) => x.id === e.id);
         if (y === ey) {
           const price = e.price * f({ mode: 'fixed' }, ey);
           const loan = e.finance ? price * (1 - e.down_pct / 100) : 0;
-          add(expenses, `${e.name || 'Home'}: ${e.finance ? 'down payment' : 'purchase'}`, price - loan, true);
-          p = { id: e.id, name: e.name || 'New home', cls: 'real_estate', value: price, rate: e.appreciation, sold: false, included: true, costPct: { tax: e.tax_pct, ins: e.insurance_pct, maint: e.maintenance_pct, pmi: e.down_pct < 20 ? e.pmi_pct : 0 } };
+          const rental = e.type === 'buy_rental';
+          add(expenses, `${e.name || (rental ? 'Rental' : 'Home')}: ${e.finance ? 'down payment' : 'purchase'}`, price - loan, true);
+          p = { id: e.id, name: e.name || (rental ? 'Rental property' : 'New home'), cls: 'real_estate', kind: rental ? 'rental_ltr' : 'primary', value: price, rate: e.appreciation, sold: false, included: true,
+            basis: price, depTaken: 0, depYearly: rental ? (price * 0.8) / 27.5 : 0, since: y,
+            costPct: { tax: e.tax_pct, ins: e.insurance_pct, maint: e.maintenance_pct, pmi: e.down_pct < 20 ? e.pmi_pct : 0 },
+            rent: rental ? { monthly: e.rent_monthly, vacancy: e.vacancy_pct, costs: e.rent_costs_pct, growth: e.rent_growth, start: ey } : undefined };
           if (loan > 0) {
-            const r = e.rate / 12, n = e.term * 12;
-            const d: Debt = { id: `${e.id}:loan`, name: `${p.name} mortgage`, bal: loan, rate: e.rate, pmt: r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n, escrow: 0, collateral: p.id, inExp: false, paidOffYear: null };
+            const d: Debt = { id: `${e.id}:loan`, name: `${p.name} mortgage`, bal: loan, rate: e.rate, pmt: amortized(loan, e.rate, e.term), escrow: 0, collateral: p.id, inExp: false, paidOffYear: null };
             debts.push(d);
             p.loan = d;
           }
           props.push(p);
-          labels.push(e.name || 'Buy a home');
+          labels.push(e.name || EVENT_META[e.type].label);
         }
         if (p && !p.sold && p.costPct) {
-          add(expenses, `${p.name}: tax, insurance, upkeep`, p.value * (p.costPct.tax + p.costPct.ins + p.costPct.maint) / 100);
-          if (p.costPct.pmi && p.loan && p.loan.bal > p.value * 0.8) add(expenses, `${p.name}: PMI`, p.loan.bal * p.costPct.pmi / 100);
+          add(expenses, `${p.name}: tax, insurance, upkeep`, p.value * (p.costPct.tax + p.costPct.ins + p.costPct.maint) / 100, false, 'housing');
+          if (p.costPct.pmi && p.loan && p.loan.bal > p.value * 0.8) add(expenses, `${p.name}: PMI`, p.loan.bal * p.costPct.pmi / 100, false, 'housing');
+          if (p.rent) add(income, `${p.name}: rent after vacancy and management`, p.rent.monthly * 12 * f(p.rent.growth, p.rent.start) * (1 - p.rent.vacancy / 100) * (1 - p.rent.costs / 100));
         }
-      } else if (e.type === 'sell_property' && y > ey && e.expense_change) {
-        add(expenses, `After selling: spending change`, e.expense_change * f({ mode: 'inflation' }, ey));
+      } else if (e.type === 'healthcare' && people.some((p) => p.id === e.owner) && alive[e.owner] && y >= ey && (ages[e.owner] ?? 0) < e.until_age) {
+        add(expenses, e.name || `Health insurance (${first(e.owner)})`, e.yearly * f(e.growth), false, 'health');
+        if (y === ey) labels.push(e.name || 'Health insurance');
+      } else if (e.type === 'long_term_care' && people.some((p) => p.id === e.owner) && alive[e.owner] && y >= ey && y < ey + e.years) {
+        add(expenses, e.name || `Long-term care (${first(e.owner)})`, e.yearly * f(e.growth), false, 'health');
+        if (y === ey) labels.push(e.name || 'Long-term care');
+      } else if (e.type === 'buy_car' && y >= ey && (e.replace_every > 0 ? (y - ey) % e.replace_every === 0 : y === ey)) {
+        const k = e.replace_every > 0 ? (y - ey) / e.replace_every : 0;
+        const prev = props.find((x) => x.id === `${e.id}:car:${k - 1}` && !x.sold);
+        let tradeIn = 0;
+        if (prev) {
+          const owed = debts.filter((d) => d.collateral === prev.id && d.bal > 0).reduce((t, d) => { const b = d.bal; d.bal = 0; d.paidOffYear = y; return t + b; }, 0);
+          tradeIn = prev.value - owed;
+          prev.sold = true;
+        }
+        const price = e.price * f({ mode: 'fixed' }, y);
+        const loan = e.finance ? price * (1 - e.down_pct / 100) : 0;
+        const cash = price - loan - tradeIn;
+        const name = e.name || 'Car';
+        if (cash >= 0) add(expenses, `${name}: ${k ? 'replacement' : 'purchase'}${tradeIn ? ' after trade-in' : ''}`, cash, true); else add(income, `${name}: trade-in above down payment`, -cash, true);
+        const car: Prop = { id: `${e.id}:car:${k}`, name, cls: 'vehicle', kind: 'vehicle', value: price, rate: -e.depreciation, sold: false, included: true, basis: price, depTaken: 0, depYearly: 0, since: y };
+        if (loan > 0) {
+          const d: Debt = { id: `${e.id}:car:${k}:loan`, name: `${name} loan`, bal: loan, rate: e.rate, pmt: amortized(loan, e.rate, e.term), escrow: 0, collateral: car.id, inExp: false, paidOffYear: null };
+          debts.push(d);
+          car.loan = d;
+        }
+        props.push(car);
+        labels.push(k ? `${name} replaced` : name);
+      } else if (e.type === 'renovation' && y === ey) {
+        const cost = e.cost * f({ mode: 'fixed' }, ey);
+        add(expenses, e.name || 'Renovation', cost, true);
+        const p = props.find((x) => x.id === e.property_id && !x.sold);
+        if (p) { p.value += cost * e.value_add_pct / 100; if (p.basis != null) p.basis += cost; }
+        labels.push(e.name || 'Renovation');
+      } else if (e.type === 'pay_off_debt' && y === ey) {
+        const d = debts.find((x) => x.id === e.debt_id && x.bal > 0);
+        if (d) {
+          add(expenses, `Pay off ${d.name}`, d.bal, true);
+          d.bal = 0; d.paidOffYear = y;
+          if (d.inExp) expenseRelief += d.pmt * 12 / infl;
+          labels.push(e.name || `Pay off ${d.name}`);
+        }
+      } else if (e.type === 'sell_property' && y > ey) {
+        if (e.expense_change) add(expenses, `After ${e.name || 'selling'}: spending change`, e.expense_change * f({ mode: 'inflation' }, ey));
+        if (e.income_change) add(income, `After ${e.name || 'selling'}: income change`, e.income_change * f({ mode: 'inflation' }, ey));
       } else if ((e.type === 'retire' || e.type === 'end_of_plan' || e.type === 'career_break') && y === ey && people.some((p) => p.id === e.owner)) {
-        labels.push(e.name || `${people.find((p) => p.id === e.owner)?.name.split(' ')[0]}: ${EVENT_META[e.type].label.toLowerCase()}`);
+        labels.push(e.name || `${first(e.owner)}: ${EVENT_META[e.type].label.toLowerCase()}`);
       }
     }
     // Escrow (property tax and insurance) continues while the property is held, even after the loan is paid off.
     for (const d of debts) {
       if (!d.escrow) continue;
       const p = props.find((x) => x.id === d.collateral);
-      if (!p?.sold) add(expenses, `${d.name}: taxes & insurance`, d.escrow * 12 * infl);
+      if (!p?.sold) add(expenses, `${d.name}: taxes & insurance`, d.escrow * 12 * infl, false, 'housing');
     }
     // ---- debts (monthly amortization)
     let debtPaid = 0;
@@ -388,9 +730,10 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
       ayear[a.id] = r;
       if (a.set.contribution && working(a.owner) && !onBreak(a.owner)) r.contributions = a.set.contribution * infl * frac;
       a.bal += r.contributions;
+      for (const d of deposits) if (d.id === a.id) { a.bal += d.amt; r.deposits += d.amt; }
       const mean = rateAt(a.set.growth ?? DEFAULT_GROWTH[a.cls === 'extra' ? 'cash' : a.cls], a.set.schedule, y);
       const rate = market.returns ? market.returns(y, a.cls, mean) : mean;
-      r.growth = (a.bal - r.contributions / 2) * (Math.pow(1 + rate, frac) - 1);
+      r.growth = (a.bal - (r.contributions + r.deposits) / 2) * (Math.pow(1 + rate, frac) - 1);
       a.bal = Math.max(0, a.bal + r.growth);
       if (a.cls === 'tax_deferred' && a.bal > 0) {
         const age = ageOf(a);
@@ -404,7 +747,7 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
         }
       }
     }
-    if (rmdNet > 0) add(income, 'Required minimum distributions (after tax)', rmdNet, true);
+    if (rmdNet > 0) add(income, 'Required minimum distributions (after tax)', rmdNet, true, 'retirement');
     // ---- property values
     for (const p of props) if (!p.sold && (y > Y0 || frac < 1)) p.value *= Math.pow(1 + (market.returns && p.cls === 'real_estate' ? market.returns(y, 'real_estate', p.rate) : p.rate), frac);
 
@@ -448,13 +791,16 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
     for (const a of accs) ayear[a.id]!.end = a.bal;
     const accountRows = accs.map((a) => ayear[a.id]!).filter((r) => r.id !== 'extra' || Math.abs(r.start) + Math.abs(r.end) > 0.5);
     const investable = accs.reduce((t, a) => t + a.bal, 0);
-    const propRows = props.filter((p) => !p.sold && p.included).map((p) => ({ id: p.id, name: p.name, value: p.value }));
+    const propRows = props.filter((p) => !p.sold && p.included).map((p) => ({ id: p.id, name: p.name, value: p.value, cls: p.cls }));
     const assets = investable + propRows.reduce((t, p) => t + p.value, 0);
     const liabilities = debts.reduce((t, d) => t + Math.max(0, d.bal), 0) + shortfallDebt;
+    const byClass: Partial<Record<Cls | 'extra' | 'debt', number>> = { debt: -liabilities };
+    for (const a of accs) byClass[a.cls] = (byClass[a.cls] ?? 0) + a.bal;
+    for (const p of propRows) byClass[p.cls] = (byClass[p.cls] ?? 0) + p.value;
     rows.push({
       year: y, ages, deflator: infl, partial: frac, income, expenses, income_total: incomeTotal, expense_total: expenseTotal, debt_payments: debtPaid,
       net: incomeTotal - expenseTotal - debtPaid, withdrawals: withdrawn, withdrawal_taxes: wTax, withdrawal_penalties: wPen, rmd: rmdGross, to_savings: toSavings, shortfall: short,
-      accounts: accountRows, debts: debtRows, property: propRows, assets, liabilities, net_worth: assets - liabilities, investable: investable - shortfallDebt, events: labels,
+      accounts: accountRows, debts: debtRows, property: propRows, assets, liabilities, net_worth: assets - liabilities, investable: investable - shortfallDebt, events: labels, by_class: byClass,
     });
   }
   return { rows, start: Y0, end, retireYear: retireYearAll, issues };

@@ -38,7 +38,11 @@ final class NetWorthService
         if ($ctx->canAny('ledger') || $ctx->canAny('portfolio')) {
             $accounts = $ctx->constrain(DB::table('accounts')->whereNull('archived_at')->where('status', '!=', 'closed')->where('visibility', 'visible'), 'ledger', 'read');
             $linkedLiabilityAccounts = DB::table('liabilities')->where('workspace_id', $ctx->workspace->id)->whereNotNull('account_id')->whereNull('archived_at')->pluck('account_id')->all();
+            $policyAccounts = InsuranceService::linkedAccounts($ctx);
             foreach ($accounts->get() as $a) {
+                if (in_array($a->id, $policyAccounts, true)) {
+                    continue;
+                }
                 [$val, $method, $vdate] = $this->accountValue($a->id, $asOf);
                 if ($a->is_liability || in_array($a->kind, ['credit_card', 'loan', 'mortgage', 'heloc'], true)) {
                     if (in_array($a->id, $linkedLiabilityAccounts, true)) {
@@ -87,12 +91,12 @@ final class NetWorthService
         // Insurance cash value (net surrender), never alongside death benefit.
         if ($ctx->canAny('insurance')) {
             foreach ($ctx->constrain(DB::table('insurance_policies')->whereNull('archived_at')->where('status', 'active')->whereIn('kind', InsuranceService::CASH_VALUE_KINDS), 'insurance', 'read')->get() as $pol) {
-                if ($pol->cash_value === null) {
+                $cv = app(InsuranceService::class)->cashValue($ctx, $pol, $asOf);
+                if ($cv === null) {
                     $add('Insurance cash value', $pol->name, 'policy', $pol->id, null, 'missing', null, false);
                     continue;
                 }
-                $net = Dec::sub(Dec::sub(Dec::norm($pol->cash_value), Dec::norm($pol->loan_balance ?? '0')), Dec::norm($pol->surrender_charge ?? '0'));
-                $add('Insurance cash value', $pol->name, 'policy', $pol->id, Dec::cmp($net, '0') > 0 ? $net : '0', 'net surrender value', $pol->cash_value_as_of, false);
+                $add('Insurance cash value', $pol->name, 'policy', $pol->id, $cv['value'], $cv['method'], $cv['as_of'], false);
             }
         }
         // Liabilities

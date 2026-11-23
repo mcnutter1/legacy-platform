@@ -7,7 +7,8 @@ import { ResourceForm, ResourceSection, useMetaFor } from '../components/resourc
 import { DocThumb, DocumentsSection } from '../components/documents';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { DueChip } from '../components/people';
-import { AddCoveredItemDialog, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, useCoverageCommands, type Policy, type PolicyLine } from '../components/insurance';
+import { AddCoveredItemDialog, CASH_VALUE_KINDS, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, useCoverageCommands, type Policy, type PolicyLine } from '../components/insurance';
+import { TrendChart } from '../components/trendChart';
 import { date, humanize, money } from '../lib/format';
 
 /** Coverage lines grouped by the item they insure, with policy-level fees and credits last. */
@@ -151,7 +152,7 @@ function Overview({ p, open }: { p: Policy; open: (tab: string) => void }) {
           ['Premium', p.premium ? <><Money value={p.premium} cents /> per {p.premium_frequency === 'annual' ? 'year' : humanize(p.premium_frequency)}</> : '—'],
           ...(p.deductible ? [['Deductible', <Money key="d" value={p.deductible} />] as [string, ReactNode]] : []),
           ...(life ? [['Death benefit', p.face_amount ? <Money key="f" value={p.face_amount} /> : '—'] as [string, ReactNode]] : []),
-          ...(p.cash_value ? [['Cash value', <><Money value={p.cash_value} />{p.cash_value_as_of ? ` as of ${date(p.cash_value_as_of)}` : ''}</>] as [string, ReactNode]] : []),
+          ...(p.cash ? [['Cash value', <><Money value={p.cash.cash_value} />{p.cash.as_of ? ` as of ${date(p.cash.as_of)}` : ''} <span className="text-xs text-muted">({p.cash.method})</span></>] as [string, ReactNode]] : []),
           ...(p.loan_balance && Number(p.loan_balance) ? [['Policy loan', <Money key="l" value={p.loan_balance} />] as [string, ReactNode]] : []),
           ...(p.carrier_rating ? [['Carrier rating', p.carrier_rating] as [string, ReactNode]] : []),
           ...(p.employment_id ? [['Through', <Link key="e" className="link" to={path(`employment/${p.employment_id}?tab=benefits`)}>{p.employer ?? 'Employer'}</Link>] as [string, ReactNode]] : p.employer_sponsored ? [['Through', 'Employer']] as [string, ReactNode][] : []),
@@ -203,6 +204,52 @@ function Overview({ p, open }: { p: Policy; open: (tab: string) => void }) {
   );
 }
 
+/** Permanent life: surrender/cash value history, entered by hand or read from a linked account (counted once in net worth). */
+function CashValue({ p }: { p: Policy }) {
+  const { path } = useWorkspace();
+  const accounts = useResourceList('accounts', { limit: 200 });
+  const save = useSaveResource('insurance_policies');
+  const [acct, setAcct] = useState(p.account_id ?? '');
+  const hist = p.cash_history ?? [];
+  const linked = (accounts.data?.data ?? []).find((a) => a.id === p.account_id);
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card title="Current value" className="lg:col-span-1">
+          {p.cash ? (
+            <div className="space-y-1">
+              <p className="num text-3xl font-semibold">{money(p.cash.value)}</p>
+              <p className="text-sm text-ink-soft">Net surrender value{p.cash.cash_value !== p.cash.value && <> · cash value {money(p.cash.cash_value)}</>}</p>
+              <p className="text-xs text-muted">{p.cash.as_of ? `As of ${date(p.cash.as_of)} · ` : ''}{p.cash.method}. The newest of your entries, the linked account and the policy's own figures is used.</p>
+            </div>
+          ) : <p className="text-sm text-muted">No cash value yet. Add a statement value below or link the account that reports it.</p>}
+        </Card>
+        <Card title="Linked account" subtitle="If an account (e.g. from Monarch) reports this policy's value" className="lg:col-span-2">
+          <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: p.id, version: p.edit_version, data: { account_id: acct || null } }); }}>
+            <label className="field min-w-64 flex-1"><span>Account</span>
+              <select value={acct} onChange={(e) => setAcct(e.target.value)}>
+                <option value="">Not linked — enter values by hand</option>
+                {(accounts.data?.data ?? []).map((a) => <option key={a.id} value={a.id}>{a._title ?? String(a.name)}</option>)}
+              </select></label>
+            <button className="btn-primary" disabled={save.isPending || acct === (p.account_id ?? '')}>Save</button>
+          </form>
+          <FormError error={save.error} />
+          <p className="mt-3 text-xs text-muted">{p.account_id
+            ? <>Its balance history feeds this policy, and net worth counts it once, here under insurance cash value, not again as an account. {linked && <Link className="link" to={path(`accounts/${linked.id}`)}>Open {String(linked.name)}</Link>}</>
+            : 'Linking an account keeps the value current from its syncs and removes it from the account totals in net worth so it isn’t counted twice.'}</p>
+        </Card>
+      </div>
+      {hist.length > 1 && (
+        <TrendChart title="Cash value over time" summary={money(hist[hist.length - 1]!.cash_value)}
+          times={hist.map((h) => new Date(`${h.date}T12:00:00`).getTime())}
+          lines={[{ label: 'Cash value', values: hist.map((h) => Number(h.cash_value)) }, ...(hist.some((h) => h.surrender_value != null) ? [{ label: 'Surrender value', values: hist.map((h) => (h.surrender_value == null ? null : Number(h.surrender_value))), dashed: true }] : [])]} />
+      )}
+      <ResourceSection type="policy_values" filter={{ policy_id: p.id }} view="table" title="Statement values" noun="value"
+        description="Cash value, surrender value (after surrender charges) and any policy loan from annual or quarterly statements." />
+    </div>
+  );
+}
+
 export default function PolicyDetail() {
   const { id = '' } = useParams();
   const { path } = useWorkspace();
@@ -217,6 +264,7 @@ export default function PolicyDetail() {
     <Query q={q}>
       {(p) => {
         const life = LIFE_KINDS.includes(p.kind);
+        const cashKind = CASH_VALUE_KINDS.includes(p.kind);
         const yr = annualPremium(p);
         const h = headline(p);
         return (
@@ -229,14 +277,16 @@ export default function PolicyDetail() {
               <Stat label={h?.label ?? (life ? 'Death benefit' : 'Limit')} value={h ? money(h.value, { compact: true }) : '—'} />
               <Stat label={life ? 'Level to' : 'Renews'} value={p.term_end ? date(p.term_end) : p.employment_id || p.employer_sponsored ? 'With the job' : '—'}
                 hint={p.term_end && p.status === 'active' ? <DueChip date={p.term_end} status={renewal(p)} /> : p.status !== 'active' ? <StatusBadge status={p.status} /> : undefined} />
+              {cashKind && <Stat label="Net surrender value" value={p.cash ? money(p.cash.value) : '—'} hint={p.cash ? `${p.cash.as_of ? `As of ${date(p.cash.as_of)} · ` : ''}${p.cash.method}` : 'Not recorded yet'} />}
               <Stat label="Documents" value={p.document_count} hint={p.open_claims ? `${p.open_claims} open claim${p.open_claims === 1 ? '' : 's'}` : undefined} />
             </div>
             {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
             {p.status !== 'active' && p.status !== 'quoted' && <Notice tone="warning">This policy is {humanize(p.status).toLowerCase()}; it no longer counts toward coverage.</Notice>}
-            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'coverages', label: 'Coverages', count: p.coverages.filter((c) => !c.placeholder).length },
+            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, ...(cashKind ? [{ id: 'cash', label: 'Cash value' }] : []), { id: 'coverages', label: 'Coverages', count: p.coverages.filter((c) => !c.placeholder).length },
               { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered' }, { id: 'documents', label: 'Documents', count: p.document_count },
               { id: 'premiums', label: 'Premiums' }, { id: 'claims', label: 'Claims', count: p.open_claims || undefined }]} />
             {tab === 'overview' && <Overview p={p} open={setTab} />}
+            {tab === 'cash' && cashKind && <CashValue p={p} />}
             {tab === 'coverages' && (
               <div className="space-y-6">
                 {!life && <Card title="Coverage schedule" subtitle="Every line with its limit, deductible and premium, grouped by the item it covers" pad={false}><CoverageSchedule p={p} /></Card>}

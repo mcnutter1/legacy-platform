@@ -8,6 +8,7 @@ import type { VaultDoc } from './documents';
 import { date, humanize } from '../lib/format';
 
 export const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
+export const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
 
 export const KIND_LABEL: Record<string, string> = { homeowners: 'Homeowners', flood: 'Flood', auto: 'Auto', boat: 'Boat', umbrella: 'Umbrella', cyber: 'Cyber', term_life: 'Term life',
   permanent_life: 'Permanent life', group_life: 'Group life (employer)', whole_life: 'Whole life', universal_life: 'Universal life', variable_life: 'Variable life',
@@ -36,6 +37,8 @@ export interface Policy {
   employment_id: string | null; employer: string | null; employment_end_on: string | null;
   insured: { person_id: string | null; name: string | null }[]; coverages: PolicyLine[]; premiums: { year: number; amount: string }[];
   document: VaultDoc | null; document_count: number; open_claims: number;
+  account_id: string | null; cash: { value: string; cash_value: string; as_of: string | null; source: string; method: string } | null;
+  cash_history: { date: string; cash_value: string; surrender_value: string | null; source: string }[] | null;
 }
 
 const PER_YEAR: Record<string, number> = { annual: 1, semiannual: 2, quarterly: 4, monthly: 12, single: 0 };

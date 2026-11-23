@@ -14,6 +14,47 @@ final class InsuranceService
 
     public const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
 
+    /**
+     * Net surrender value of a cash-value policy on a date: the newest of its recorded values, the linked account's balance
+     * (e.g. synced from Monarch) or the figures on the policy itself.
+     */
+    public function cashValue(AccessContext $ctx, object $p, string $asOf): ?array
+    {
+        $found = [];
+        $row = DB::table('policy_values')->where('policy_id', $p->id)->whereNull('archived_at')->where('as_of', '<=', $asOf)->orderByDesc('as_of')->first();
+        if ($row) {
+            $found[] = ['value' => $row->surrender_value !== null ? Dec::norm($row->surrender_value) : Dec::sub(Dec::norm($row->cash_value), Dec::norm($row->loan_balance ?? '0')),
+                'cash_value' => Dec::norm($row->cash_value), 'as_of' => substr((string) $row->as_of, 0, 10), 'source' => 'recorded',
+                'method' => $row->surrender_value !== null ? 'surrender value on file' : 'cash value less loan on file'];
+        }
+        if ($p->account_id && $ctx->canAny('ledger')) {
+            $acct = $ctx->constrain(DB::table('accounts'), 'ledger', 'read')->where('id', $p->account_id)->whereNull('archived_at')->first(['id', 'name']);
+            [$v, , $d] = $acct ? app(NetWorthService::class)->accountValue($acct->id, $asOf) : [null, null, null];
+            if ($v !== null) {
+                $found[] = ['value' => Dec::norm($v), 'cash_value' => Dec::norm($v), 'as_of' => $d ? substr((string) $d, 0, 10) : null, 'source' => 'account', 'method' => "linked account ({$acct->name})"];
+            }
+        }
+        if ($p->cash_value !== null && (! $p->cash_value_as_of || $p->cash_value_as_of <= $asOf)) {
+            $found[] = ['value' => Dec::sub(Dec::sub(Dec::norm($p->cash_value), Dec::norm($p->loan_balance ?? '0')), Dec::norm($p->surrender_charge ?? '0')),
+                'cash_value' => Dec::norm($p->cash_value), 'as_of' => $p->cash_value_as_of, 'source' => 'policy', 'method' => 'net surrender value'];
+        }
+        usort($found, fn ($a, $b) => strcmp((string) $b['as_of'], (string) $a['as_of']));
+        if (! $found) {
+            return null;
+        }
+        $best = $found[0];
+        $best['value'] = Dec::cmp($best['value'], '0') > 0 ? $best['value'] : '0';
+
+        return $best;
+    }
+
+    /** Accounts that report a policy's cash value; net worth counts them under the policy, not as accounts. */
+    public static function linkedAccounts(AccessContext $ctx): array
+    {
+        return $ctx->canAny('insurance') ? $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')
+            ->whereIn('kind', self::CASH_VALUE_KINDS)->whereNotNull('account_id')->pluck('account_id')->all() : [];
+    }
+
     public function analysis(AccessContext $ctx): array
     {
         $policies = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')->get();
@@ -81,7 +122,7 @@ final class InsuranceService
         $premiums = $policies->sum(fn ($p) => (float) ($p->premium ?? 0) * (['annual' => 1, 'semiannual' => 2, 'quarterly' => 4, 'monthly' => 12, 'single' => 0][$p->premium_frequency] ?? 1));
 
         return ['policies' => $policies->count(), 'annual_premiums' => Dec::norm(round($premiums, 2)), 'life_death_benefit' => Dec::norm($life->sum(fn ($p) => (float) ($p->face_amount ?? 0))),
-            'net_surrender_value' => Dec::norm(round($life->sum(fn ($p) => max(0, (float) ($p->cash_value ?? 0) - (float) ($p->loan_balance ?? 0) - (float) ($p->surrender_charge ?? 0))), 2)),
+            'net_surrender_value' => Dec::round($policies->whereIn('kind', self::CASH_VALUE_KINDS)->reduce(fn ($c, $p) => Dec::add($c, $this->cashValue($ctx, $p, now()->toDateString())['value'] ?? '0'), '0'), 2),
             'flags' => $flags, 'note' => 'Overlapping limits are never summed into an unconditional total.'];
     }
 
@@ -100,7 +141,7 @@ final class InsuranceService
         $docs = $this->policyDocs($ctx, $policies);
         $claims = DB::table('insurance_claims')->whereIn('policy_id', $ids)->whereNull('archived_at')->where('status', 'open')->selectRaw('policy_id, count(*) as n')->groupBy('policy_id')->pluck('n', 'policy_id');
 
-        return $policies->map(function ($p) use ($cov, $hist, $labels, $jobs, $docs, $claims) {
+        return $policies->map(function ($p) use ($cov, $hist, $labels, $jobs, $docs, $claims, $ctx, $only) {
             $insured = json_decode((string) $p->insured, true) ?: [];
             $job = $p->employment_id ? ($jobs[$p->employment_id] ?? null) : null;
 
@@ -112,6 +153,8 @@ final class InsuranceService
                 'edit_version' => $p->edit_version, 'scope_id' => $p->scope_id, 'agent' => $p->agent,
                 'loan_balance' => $p->loan_balance, 'cash_value_as_of' => $p->cash_value_as_of, 'carrier_rating' => $p->carrier_rating,
                 'document' => $docs[$p->id]['doc'] ?? null, 'document_count' => $docs[$p->id]['count'] ?? 0, 'open_claims' => (int) ($claims[$p->id] ?? 0),
+                'account_id' => $p->account_id, 'cash' => in_array($p->kind, self::CASH_VALUE_KINDS, true) ? $this->cashValue($ctx, $p, now()->toDateString()) : null,
+                'cash_history' => $only && in_array($p->kind, self::CASH_VALUE_KINDS, true) ? $this->cashHistory($ctx, $p) : null,
                 'insured' => array_values(array_map(fn ($i) => ['person_id' => $i['person_id'] ?? null, 'name' => $labels['person|'.($i['person_id'] ?? '')] ?? ($i['name'] ?? null)], array_filter($insured, 'is_array'))),
                 'coverages' => ($cov[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount,
                     'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis,
@@ -123,6 +166,23 @@ final class InsuranceService
     }
 
     private const PLACEHOLDER = 'Covered item';
+
+    /** Dated cash values from the policy's own records and its linked account's balance history. */
+    private function cashHistory(AccessContext $ctx, object $p): array
+    {
+        $pts = [];
+        foreach (DB::table('policy_values')->where('policy_id', $p->id)->whereNull('archived_at')->orderBy('as_of')->get() as $r) {
+            $pts[] = ['date' => substr((string) $r->as_of, 0, 10), 'cash_value' => Dec::norm($r->cash_value), 'surrender_value' => $r->surrender_value !== null ? Dec::norm($r->surrender_value) : null, 'source' => 'recorded'];
+        }
+        if ($p->account_id && $ctx->canAny('ledger') && $ctx->constrain(DB::table('accounts'), 'ledger', 'read')->where('id', $p->account_id)->exists()) {
+            foreach (DB::table('balance_snapshots')->where('account_id', $p->account_id)->whereNull('archived_at')->where('as_of', '>=', now()->subYears(5)->toDateString())->orderBy('as_of')->get(['as_of', 'balance']) as $s) {
+                $pts[] = ['date' => substr((string) $s->as_of, 0, 10), 'cash_value' => Dec::norm($s->balance), 'surrender_value' => null, 'source' => 'account'];
+            }
+        }
+        usort($pts, fn ($a, $b) => strcmp($a['date'], $b['date']));
+
+        return $pts;
+    }
 
     /** Per policy: its main document for the card preview (the policy's own, else the latest linked) and how many are attached. */
     private function policyDocs(AccessContext $ctx, $policies): array

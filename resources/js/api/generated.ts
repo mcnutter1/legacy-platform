@@ -1672,6 +1672,7 @@ export interface InsurancePolicies {
   extended_term_end?: ISODate | null;
   employer_sponsored?: boolean | null;
   employment_id?: Ulid | null;
+  account_id?: Ulid | null;
   notes?: string | null;
 }
 
@@ -1714,6 +1715,24 @@ export interface PolicyPremiums {
   policy_id: Ulid;
   period_year: number;
   amount: Decimal;
+  notes?: string | null;
+}
+
+export interface PolicyValues {
+  id: Ulid;
+  type: 'policy_values';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  policy_id: Ulid;
+  as_of: ISODate;
+  cash_value: Decimal;
+  surrender_value?: Decimal | null;
+  loan_balance?: Decimal | null;
+  death_benefit?: Decimal | null;
   notes?: string | null;
 }
 
@@ -2070,6 +2089,7 @@ export interface ResourceTypes {
   insurance_policies: InsurancePolicies;
   policy_coverages: PolicyCoverages;
   policy_premiums: PolicyPremiums;
+  policy_values: PolicyValues;
   insurance_claims: InsuranceClaims;
   insurance_shopping_cases: InsuranceShoppingCases;
   insurance_quotes: InsuranceQuotes;

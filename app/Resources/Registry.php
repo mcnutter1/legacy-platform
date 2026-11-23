@@ -706,7 +706,7 @@ final class Registry
                     'premium_frequency' => 'e:annual|semiannual|quarterly|monthly|single', 'deductible' => 'm', 'face_amount' => 'm', 'cash_value' => 'm',
                     'cash_value_as_of' => 'd', 'loan_balance' => 'm', 'surrender_charge' => 'm', 'cost_basis' => 'm', 'required_underlying_auto' => 'm',
                     'required_underlying_home' => 'm', 'carrier_rating' => 's', 'carrier_rating_source' => 's', 'retroactive_date' => 'd', 'tail_terms' => 's',
-                    'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents', 'extended_term_end' => 'd', 'employer_sponsored' => 'b', 'employment_id' => 'ref:employments', 'notes' => 't',
+                    'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents', 'extended_term_end' => 'd', 'employer_sponsored' => 'b', 'employment_id' => 'ref:employments', 'account_id' => 'ref:accounts', 'notes' => 't',
                 ],
                 'list' => ['name', 'kind', 'carrier', 'term_end', 'premium', 'face_amount', 'status'],
                 'poly' => ['owner_id' => 'owner_type'],
@@ -726,6 +726,11 @@ final class Registry
                 'domain' => 'insurance', 'label' => 'Premium history', 'order' => ['period_year', 'desc'], 'parent' => 'policy_id',
                 'fields' => ['policy_id' => 'ref:insurance_policies!', 'period_year' => 'y!', 'amount' => 'm!', 'notes' => 's'],
                 'list' => ['policy_id', 'period_year', 'amount', 'notes'],
+            ],
+            'policy_values' => [
+                'domain' => 'insurance', 'label' => 'Cash value history', 'order' => ['as_of', 'desc'], 'parent' => 'policy_id', 'date' => 'as_of',
+                'fields' => ['policy_id' => 'ref:insurance_policies!', 'as_of' => 'd!', 'cash_value' => 'm!', 'surrender_value' => 'm', 'loan_balance' => 'm', 'death_benefit' => 'm', 'notes' => 's'],
+                'list' => ['as_of', 'cash_value', 'surrender_value', 'loan_balance', 'death_benefit', 'notes'],
             ],
             'insurance_claims' => [
                 'domain' => 'insurance', 'label' => 'Claims', 'order' => ['loss_date', 'desc'], 'parent' => 'policy_id',

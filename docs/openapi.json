@@ -12437,6 +12437,10 @@
                         "type": "string",
                         "description": "ULID"
                     },
+                    "account_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
                     "notes": {
                         "type": "string"
                     }
@@ -12599,6 +12603,63 @@
                     "amount"
                 ],
                 "description": "Premium history (insurance)"
+            },
+            "PolicyValues": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "policy_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "cash_value": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "surrender_value": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "loan_balance": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "death_benefit": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "policy_id",
+                    "as_of",
+                    "cash_value"
+                ],
+                "description": "Cash value history (insurance)"
             },
             "InsuranceClaims": {
                 "type": "object",
@@ -27139,6 +27200,18 @@
                     "required_without": null
                 },
                 {
+                    "name": "account_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "accounts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
                     "name": "notes",
                     "type": "t",
                     "required": false,
@@ -27434,6 +27507,113 @@
                     "name": "amount",
                     "type": "m",
                     "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "policy_values": {
+            "type": "policy_values",
+            "label": "Cash value history",
+            "domain": "insurance",
+            "title": null,
+            "list": [
+                "as_of",
+                "cash_value",
+                "surrender_value",
+                "loan_balance",
+                "death_benefit",
+                "notes"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "policy_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": "as_of",
+            "variants": null,
+            "fields": [
+                {
+                    "name": "policy_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "insurance_policies",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "as_of",
+                    "type": "d",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "cash_value",
+                    "type": "m",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "surrender_value",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "loan_balance",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "death_benefit",
+                    "type": "m",
+                    "required": false,
                     "readonly": false,
                     "values": null,
                     "ref": null,

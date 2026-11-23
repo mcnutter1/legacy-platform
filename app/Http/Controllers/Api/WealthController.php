@@ -61,6 +61,18 @@ class WealthController extends ApiController
         return $this->ok($svc->snapshot());
     }
 
+    /** Every job with current pay, equity and benefit counts. */
+    public function employment(): JsonResponse
+    {
+        return $this->ok((new \App\Services\EmploymentService($this->ctx()))->overview());
+    }
+
+    /** One job: role history, pay by year, W-2s, benefits, employer-provided insurance and equity. */
+    public function employmentDetail(string $employment): JsonResponse
+    {
+        return $this->ok((new \App\Services\EmploymentService($this->ctx()))->detail($employment));
+    }
+
     /** Delayed quotes for the securities currently held (the client can't choose symbols). */
     public function quotes(PortfolioService $portfolio, \App\Services\MarketQuotes $svc): JsonResponse
     {

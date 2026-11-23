@@ -55,12 +55,18 @@ final class EstateOutlook
 
         $out['policies'] = [];
         if ($this->ctx->canAny('insurance')) {
-            foreach ($this->ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')
-                ->whereIn('kind', InsuranceService::LIFE_KINDS)->get() as $p) {
+            $policies = $this->ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')
+                ->whereIn('kind', InsuranceService::LIFE_KINDS)->get();
+            $jobs = \App\Services\EmploymentService::links($this->ctx, $policies->pluck('employment_id')->all());
+            foreach ($policies as $p) {
                 $insured = collect(json_decode((string) $p->insured, true) ?: [])->pluck('person_id')->filter()->values()->all();
+                // Employer coverage stops when the job does.
+                $jobEnd = $p->employment_id ? ($jobs[$p->employment_id]['end_on'] ?? null) : null;
                 $out['policies'][] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'face_amount' => $p->face_amount !== null ? (float) $p->face_amount : null,
                     'insured' => $insured, 'owner_type' => $p->owner_type, 'owner_id' => $p->owner_id, 'owner_is_trust' => $p->owner_type === 'entity' && $trusts->contains('id', $p->owner_id),
-                    'term_end' => $p->term_end, 'renewable_to' => $p->extended_term_end, 'employer_sponsored' => (bool) $p->employer_sponsored, 'has_beneficiary' => $hasBen('policy', $p->id)];
+                    'term_end' => $jobEnd && (! $p->term_end || $jobEnd < $p->term_end) ? $jobEnd : $p->term_end, 'renewable_to' => $p->extended_term_end,
+                    'employer_sponsored' => (bool) $p->employer_sponsored || (bool) $p->employment_id, 'employer' => $p->employment_id ? ($jobs[$p->employment_id]['employer'] ?? null) : null,
+                    'has_beneficiary' => $hasBen('policy', $p->id)];
             }
         }
         $out['accounts'] = $this->ctx->canAny('ledger') ? $this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('status', 'open')

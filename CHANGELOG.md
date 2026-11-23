@@ -11,6 +11,14 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Employment replaces Payroll and Equity: a list of jobs (current cards, past jobs, equity not tied to a job) and a page
+  per job with Overview (salary over time, pay today), Job history (`employment_roles`), Pay & paychecks (pay by year,
+  paystub upload, approval queue), W-2s (linked forms vs paycheck gross, with same-payer W-2s offered for linking),
+  Benefits & insurance (`employment_benefits`, employer policies) and Equity (grant cards with vested/unvested value,
+  next vest, scenarios, company valuations). `GET employment`, `GET employment/{id}`. Old `/payroll` and `/equity`
+  routes redirect; grant pages moved to `employment/grants/{id}`.
+- Insurance policies and W-2s can be linked to a job (`employment_id`). Linked policies count as employer-sponsored,
+  show "through {employer}" on Insurance, and in the Estate outlook their coverage ends when the job's end date passes.
 - Investments: today's change, position prices and a new "Movers" card (up most, down most, biggest dollar moves)
   use delayed quotes for held tickers (`GET market/quotes`, Yahoo Finance, every minute while the market is open),
   with an as-of time on the card; mutual funds without intraday prices are listed as not quoted.

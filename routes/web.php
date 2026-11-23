@@ -100,6 +100,8 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/net-worth/history', [WealthController::class, 'netWorthHistory']);
         Route::get('/market/futures', [WealthController::class, 'futures']);
         Route::get('/market/quotes', [WealthController::class, 'quotes']);
+        Route::get('/employment', [WealthController::class, 'employment']);
+        Route::get('/employment/{employment}', [WealthController::class, 'employmentDetail'])->where('employment', $ulid);
         Route::post('/ownership/assign', [WealthController::class, 'assignOwnership']);
         Route::get('/ownership/items', [WealthController::class, 'ownershipItems']);
         Route::get('/portfolio', [WealthController::class, 'portfolio']);

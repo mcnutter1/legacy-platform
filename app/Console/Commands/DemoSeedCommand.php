@@ -104,8 +104,14 @@ class DemoSeedCommand extends Command
 
         $emp = $mk('employments', ['person_id' => $alex->id, 'employer_name' => 'Example Technologies', 'title' => 'VP Engineering', 'kind' => 'w2', 'start_on' => '2019-01-07',
             'base_salary' => '265000', 'bonus_target_pct' => '0.20', 'pay_frequency' => 'biweekly', 'work_state' => 'NJ']);
-        $mk('employments', ['person_id' => $jordan->id, 'employer_name' => 'Example Health', 'title' => 'Director', 'kind' => 'w2', 'start_on' => '2016-03-01',
+        $emp2 = $mk('employments', ['person_id' => $jordan->id, 'employer_name' => 'Example Health', 'title' => 'Director', 'kind' => 'w2', 'start_on' => '2016-03-01',
             'base_salary' => '148000', 'pay_frequency' => 'semimonthly', 'work_state' => 'NJ']);
+        foreach ([['Senior Engineer', '2019-01-07', '185000', 'hire'], ['Engineering Manager', '2021-04-01', '220000', 'promotion'], ['VP Engineering', '2024-02-15', '265000', 'promotion']] as [$t, $on, $sal, $why]) {
+            $mk('employment_roles', ['employment_id' => $emp->id, 'title' => $t, 'effective_on' => $on, 'base_salary' => $sal, 'change_reason' => $why, 'bonus_target_pct' => '0.20']);
+        }
+        $mk('employment_benefits', ['employment_id' => $emp->id, 'kind' => 'health', 'name' => 'Example PPO', 'provider' => 'Example Health Plan', 'coverage_level' => 'family',
+            'employee_cost' => '310', 'employer_cost' => '1150', 'cost_frequency' => 'per_paycheck']);
+        $mk('employment_benefits', ['employment_id' => $emp->id, 'kind' => 'retirement_plan', 'name' => '401(k)', 'provider' => 'Example Recordkeeper', 'amount_text' => '100% match on first 4%']);
         $grant = $mk('equity_grants', ['person_id' => $alex->id, 'employment_id' => $emp->id, 'company_name' => 'Example Technologies', 'grant_type' => 'rsu', 'grant_date' => ($y - 2).'-03-01',
             'units' => '4800', 'vest_start_date' => ($y - 2).'-03-01', 'vesting' => ['cliff_months' => 12, 'total_months' => 48, 'frequency_months' => 3]]);
         app(\App\Services\EquityService::class)->generateTranches($ctx, $grant->id);
@@ -115,9 +121,9 @@ class DemoSeedCommand extends Command
         foreach ([$riley, $casey] as $kid) {
             $mk('tax_unit_dependents', ['tax_unit_id' => $unit->id, 'person_id' => $kid->id, 'qualifies_ctc' => true]);
         }
-        foreach ([[$alex, 'Example Technologies', ['box1' => '298500', 'box2' => '58200', 'box3' => '176100', 'box4' => '10918.20', 'box5' => '321500', 'box6' => '4661.75', 'box16' => '321500', 'box17' => '19850', 'box12' => ['D' => '23000']]],
-            [$jordan, 'Example Health', ['box1' => '139500', 'box2' => '17900', 'box3' => '148000', 'box4' => '9176', 'box5' => '148000', 'box6' => '2146', 'box16' => '148000', 'box17' => '6900', 'box12' => ['D' => '8500']]]] as [$p, $payer, $boxes]) {
-            $doc = $mk('tax_documents', ['tax_year' => $ty, 'form' => 'W-2', 'person_id' => $p->id, 'payer' => $payer, 'boxes' => $boxes]);
+        foreach ([[$alex, 'Example Technologies', $emp, ['box1' => '298500', 'box2' => '58200', 'box3' => '176100', 'box4' => '10918.20', 'box5' => '321500', 'box6' => '4661.75', 'box16' => '321500', 'box17' => '19850', 'box12' => ['D' => '23000']]],
+            [$jordan, 'Example Health', $emp2, ['box1' => '139500', 'box2' => '17900', 'box3' => '148000', 'box4' => '9176', 'box5' => '148000', 'box6' => '2146', 'box16' => '148000', 'box17' => '6900', 'box12' => ['D' => '8500']]]] as [$p, $payer, $job, $boxes]) {
+            $doc = $mk('tax_documents', ['tax_year' => $ty, 'form' => 'W-2', 'person_id' => $p->id, 'payer' => $payer, 'boxes' => $boxes, 'employment_id' => $job->id]);
             DB::table('tax_documents')->where('id', $doc->id)->update(['status' => 'approved']);
         }
         foreach ([['1099-INT', 'Example Bank', ['box1' => '1840']], ['1099-DIV', 'Example Brokerage', ['box1a' => '9620', 'box1b' => '8410', 'box2a' => '1250', 'box7' => '112']],
@@ -146,6 +152,8 @@ class DemoSeedCommand extends Command
             'face_amount' => '3000000', 'required_underlying_home' => '500000', 'required_underlying_auto' => '500000']);
         $mk('insurance_policies', ['name' => 'Alex term life', 'kind' => 'term_life', 'carrier' => 'Example Life', 'face_amount' => '2500000', 'premium' => '2100',
             'owner_type' => 'person', 'owner_id' => $alex->id, 'insured' => [['person_id' => $alex->id]], 'term_end' => ($y + 18).'-05-01']);
+        $mk('insurance_policies', ['name' => 'Example Technologies group life', 'kind' => 'group_life', 'carrier' => 'Example Group Life', 'face_amount' => '530000', 'premium' => '0',
+            'premium_frequency' => 'monthly', 'owner_type' => 'person', 'owner_id' => $alex->id, 'insured' => [['person_id' => $alex->id]], 'employer_sponsored' => true, 'employment_id' => $emp->id]);
 
         $trust = $mk('legal_entities', ['name' => 'Example Family Revocable Trust', 'kind' => 'trust', 'jurisdiction' => 'NJ', 'tax_classification' => 'grantor_trust', 'formed_on' => '2018-11-02']);
         $mk('trust_details', ['entity_id' => $trust->id, 'trust_type' => 'revocable_living', 'settlor_person_ids' => [$alex->id, $jordan->id], 'funding_status' => 'partial',

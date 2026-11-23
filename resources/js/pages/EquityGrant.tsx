@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useCommand, useResource, useResourceList } from '../api/hooks';
+import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { ResourceSection } from '../components/resource';
 import { date, humanize, money, num } from '../lib/format';
 
 export default function EquityGrant() {
+  const { path } = useWorkspace();
   const { id = '' } = useParams();
   const g = useResource('equity_grants', id);
   const tranches = useResourceList('equity_tranches', { filter: { grant_id: id }, limit: 200 });
@@ -22,7 +24,8 @@ export default function EquityGrant() {
     <Query q={g}>
       {(grant) => (
         <div className="space-y-6">
-          <PageHeader eyebrow={`${String(grant.grant_type).toUpperCase()} grant`} title={String(grant.company_name)} description={`Granted ${date(grant.grant_date as string)} · ${num(grant.units as string, 0)} units${grant.strike_price ? ` · strike ${money(grant.strike_price as string, { cents: true })}` : ''}`}
+          <PageHeader eyebrow={`${String(grant.grant_type).toUpperCase()} grant`} title={String(grant.company_name)}
+            description={<>Granted {date(grant.grant_date as string)} · {num(grant.units as string, 0)} units{grant.strike_price ? ` · strike ${money(grant.strike_price as string, { cents: true })}` : ''} · <Link className="link" to={path(grant.employment_id ? `employment/${grant.employment_id}?tab=equity` : 'employment')}>{grant.employment_id ? 'Back to the job' : 'Employment'}</Link></>}
             actions={<>
               <StatusBadge status={String(grant.status)} />
               <button className="btn-secondary btn-sm" onClick={() => gen.mutate({})}>{t.length ? 'Regenerate schedule' : 'Generate vesting schedule'}</button>

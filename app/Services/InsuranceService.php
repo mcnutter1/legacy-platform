@@ -93,14 +93,17 @@ final class InsuranceService
         $cov = DB::table('policy_coverages')->whereIn('policy_id', $ids)->whereNull('archived_at')->orderBy('created_at')->get()->groupBy('policy_id');
         $hist = DB::table('policy_premiums')->whereIn('policy_id', $ids)->whereNull('archived_at')->orderBy('period_year')->get()->groupBy('policy_id');
         $labels = $this->subjectLabels($ctx, $cov->flatten(1), $policies);
+        $jobs = EmploymentService::links($ctx, $policies->pluck('employment_id')->all());
 
-        return $policies->map(function ($p) use ($cov, $hist, $labels) {
+        return $policies->map(function ($p) use ($cov, $hist, $labels, $jobs) {
             $insured = json_decode((string) $p->insured, true) ?: [];
+            $job = $p->employment_id ? ($jobs[$p->employment_id] ?? null) : null;
 
             return [
                 'id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'carrier' => $p->carrier, 'policy_number_last4' => $p->policy_number_last4, 'status' => $p->status,
                 'term_start' => $p->term_start, 'term_end' => $p->term_end, 'extended_term_end' => $p->extended_term_end, 'premium' => $p->premium, 'premium_frequency' => $p->premium_frequency,
-                'face_amount' => $p->face_amount, 'cash_value' => $p->cash_value, 'deductible' => $p->deductible, 'employer_sponsored' => (bool) $p->employer_sponsored, 'notes' => $p->notes,
+                'face_amount' => $p->face_amount, 'cash_value' => $p->cash_value, 'deductible' => $p->deductible, 'employer_sponsored' => (bool) $p->employer_sponsored || (bool) $p->employment_id, 'notes' => $p->notes,
+                'employment_id' => $p->employment_id, 'employer' => $job['employer'] ?? null, 'employment_end_on' => $job['end_on'] ?? null,
                 'edit_version' => $p->edit_version,
                 'insured' => array_values(array_map(fn ($i) => ['person_id' => $i['person_id'] ?? null, 'name' => $labels['person|'.($i['person_id'] ?? '')] ?? ($i['name'] ?? null)], array_filter($insured, 'is_array'))),
                 'coverages' => ($cov[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount,

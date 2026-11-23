@@ -1203,6 +1203,66 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/employment": {
+            "get": {
+                "operationId": "get_workspaces_workspace_employment",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/employment/{employment}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_employment_employment",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "employment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/equity/grants/{grant}/events": {
             "post": {
                 "operationId": "post_workspaces_workspace_equity_grants_grant_events",
@@ -8830,6 +8890,180 @@
                 ],
                 "description": "Employment (compensation)"
             },
+            "EmploymentRoles": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "employment_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string"
+                    },
+                    "department": {
+                        "type": "string"
+                    },
+                    "effective_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "end_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "base_salary": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "bonus_target_pct": {
+                        "type": "string",
+                        "description": "Decimal string"
+                    },
+                    "change_reason": {
+                        "type": "string",
+                        "enum": [
+                            "hire",
+                            "promotion",
+                            "merit",
+                            "market",
+                            "transfer",
+                            "role_change",
+                            "other"
+                        ]
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "employment_id",
+                    "title",
+                    "effective_on"
+                ],
+                "description": "Job history (compensation)"
+            },
+            "EmploymentBenefits": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "employment_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "health",
+                            "dental",
+                            "vision",
+                            "hsa",
+                            "fsa",
+                            "dependent_care_fsa",
+                            "retirement_plan",
+                            "pension",
+                            "espp",
+                            "tuition",
+                            "commuter",
+                            "wellness",
+                            "childcare",
+                            "legal",
+                            "pto",
+                            "other"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "coverage_level": {
+                        "type": "string",
+                        "enum": [
+                            "employee",
+                            "employee_spouse",
+                            "employee_children",
+                            "family"
+                        ]
+                    },
+                    "employee_cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "employer_cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "cost_frequency": {
+                        "type": "string",
+                        "enum": [
+                            "per_paycheck",
+                            "monthly",
+                            "annual"
+                        ]
+                    },
+                    "amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "amount_text": {
+                        "type": "string"
+                    },
+                    "start_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "end_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "employment_id",
+                    "kind",
+                    "name"
+                ],
+                "description": "Benefits (compensation)"
+            },
             "PayrollSnapshots": {
                 "type": "object",
                 "properties": {
@@ -9599,6 +9833,10 @@
                     "source": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "employment_id": {
+                        "type": "string",
+                        "description": "ULID"
                     }
                 },
                 "required": [
@@ -11408,6 +11646,10 @@
                     },
                     "employer_sponsored": {
                         "type": "boolean"
+                    },
+                    "employment_id": {
+                        "type": "string",
+                        "description": "ULID"
                     },
                     "notes": {
                         "type": "string"
@@ -18699,6 +18941,361 @@
                 }
             ]
         },
+        "employment_roles": {
+            "type": "employment_roles",
+            "label": "Job history",
+            "domain": "compensation",
+            "title": "title",
+            "list": [
+                "effective_on",
+                "title",
+                "level",
+                "base_salary",
+                "bonus_target_pct",
+                "change_reason"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "employment_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "employment_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "employments",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "title",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "level",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "department",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "effective_on",
+                    "type": "d",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "end_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "base_salary",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "bonus_target_pct",
+                    "type": "pct",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "change_reason",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "hire",
+                        "promotion",
+                        "merit",
+                        "market",
+                        "transfer",
+                        "role_change",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "employment_benefits": {
+            "type": "employment_benefits",
+            "label": "Benefits",
+            "domain": "compensation",
+            "title": "name",
+            "list": [
+                "kind",
+                "name",
+                "provider",
+                "coverage_level",
+                "employee_cost",
+                "employer_cost",
+                "cost_frequency"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "employment_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "employment_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "employments",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "kind",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "health",
+                        "dental",
+                        "vision",
+                        "hsa",
+                        "fsa",
+                        "dependent_care_fsa",
+                        "retirement_plan",
+                        "pension",
+                        "espp",
+                        "tuition",
+                        "commuter",
+                        "wellness",
+                        "childcare",
+                        "legal",
+                        "pto",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "name",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "provider",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "coverage_level",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "employee",
+                        "employee_spouse",
+                        "employee_children",
+                        "family"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "employee_cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "employer_cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "cost_frequency",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "per_paycheck",
+                        "monthly",
+                        "annual"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "amount",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "amount_text",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "start_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "end_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
         "payroll_snapshots": {
             "type": "payroll_snapshots",
             "label": "Paychecks",
@@ -20258,6 +20855,18 @@
                     "readonly": true,
                     "values": null,
                     "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "employment_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "employments",
                     "poly_type_field": null,
                     "sensitive": null,
                     "derived_from": null,
@@ -24202,6 +24811,18 @@
                     "readonly": false,
                     "values": null,
                     "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "employment_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "employments",
                     "poly_type_field": null,
                     "sensitive": null,
                     "derived_from": null,

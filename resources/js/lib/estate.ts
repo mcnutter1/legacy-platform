@@ -10,7 +10,7 @@ export interface EstateFacts {
   exemption: { amount: number; year: number; source: string };
   people: { id: string; name: string; birth_date: string | null; role: 'adult' | 'child' | 'other'; married: boolean }[];
   trusts: { id: string; name: string; type: string | null; revocable: boolean; funding_status: string | null }[];
-  policies: { id: string; name: string; kind: string; face_amount: number | null; insured: string[]; owner_type: string | null; owner_id: string | null; owner_is_trust: boolean; term_end: string | null; renewable_to?: string | null; employer_sponsored: boolean; has_beneficiary: boolean }[];
+  policies: { id: string; name: string; kind: string; face_amount: number | null; insured: string[]; owner_type: string | null; owner_id: string | null; owner_is_trust: boolean; term_end: string | null; renewable_to?: string | null; employer_sponsored: boolean; employer?: string | null; has_beneficiary: boolean }[];
   accounts: { id: string; name: string; retirement: boolean; owner: string | null; has_beneficiary: boolean }[];
   in_trust: string[];
   documents: { kind: string; person_id: string | null; status: string; review_due_on: string | null; executed_on: string | null }[];
@@ -100,13 +100,14 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
     const group = p.employer_sponsored || p.kind === 'group_life';
     // Level term only; renewal past it (annually rising premiums to ~95) is not assumed to be kept.
     if (ends != null && at > ends) {
-      policies.push({ ...base, death_year: at, status: 'expired', detail: `Level term ends ${p.term_end!.slice(0, 4)}${p.renewable_to ? ` (renewable to ${p.renewable_to.slice(0, 4)} at much higher premiums, not counted)` : ''}` });
+      policies.push({ ...base, death_year: at, status: 'expired', detail: group ? `Coverage through ${p.employer ?? 'the employer'} ends ${p.term_end!.slice(0, 4)}`
+        : `Level term ends ${p.term_end!.slice(0, 4)}${p.renewable_to ? ` (renewable to ${p.renewable_to.slice(0, 4)} at much higher premiums, not counted)` : ''}` });
       continue;
     }
     if (group && who && at >= retireYear(who)) { policies.push({ ...base, death_year: at, status: 'group_ended', detail: `Employer coverage ends when ${first(who)} retires (${retireYear(who)})` }); continue; }
     (p.owner_is_trust ? insurance_outside : insurance_in).push({ label: p.name, amount: p.face_amount, probate: !p.has_beneficiary });
     policies.push({ ...base, death_year: at, status: p.owner_is_trust ? 'outside' : 'in_estate',
-      detail: `${ends ? `In force until ${p.term_end!.slice(0, 4)}` : group ? 'In force while employed' : 'Permanent'}; pays at ${who ? `${first(who)}’s` : 'the'} death in ${at}${p.owner_is_trust ? ' to the trust, outside the estate' : ''}` });
+      detail: `${group ? `Through ${p.employer ?? 'the employer'}${ends ? ` until ${p.term_end!.slice(0, 4)}` : ' while employed'}` : ends ? `In force until ${p.term_end!.slice(0, 4)}` : 'Permanent'}; pays at ${who ? `${first(who)}’s` : 'the'} death in ${at}${p.owner_is_trust ? ' to the trust, outside the estate' : ''}` });
   }
   if (insurance_in.length && !insurance_outside.length) notes.push('Life insurance you own counts in your taxable estate; an irrevocable life insurance trust (ILIT) keeps it out.');
 

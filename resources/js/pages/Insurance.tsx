@@ -12,6 +12,7 @@ interface Coverage { id: string; coverage: string; line_kind: string; limit_amou
 interface Policy {
   id: string; name: string; kind: string; carrier: string | null; policy_number_last4: string | null; status: string; term_start: string | null; term_end: string | null;
   extended_term_end: string | null; premium: string | null; premium_frequency: string; face_amount: string | null; cash_value: string | null; employer_sponsored: boolean; notes: string | null;
+  employment_id: string | null; employer: string | null; employment_end_on: string | null;
   insured: { person_id: string | null; name: string | null }[]; coverages: Coverage[]; premiums: { year: number; amount: string }[];
 }
 const LIFE = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
@@ -50,7 +51,8 @@ function PolicyCard({ p }: { p: Policy }) {
     <Card title={p.name}
       subtitle={<>{KIND_LABEL[p.kind] ?? humanize(p.kind)}{p.carrier ? ` · ${p.carrier}` : ''}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}
         {p.term_end ? ` · ${LIFE.includes(p.kind) ? 'level to' : 'renews'} ${date(p.term_end)}` : ''}{p.extended_term_end ? ` (extendable to ${date(p.extended_term_end)})` : ''}
-        {p.employer_sponsored ? ' · through employer' : ''}</>}
+        {p.employment_id ? <> · through <Link className="link" to={path(`employment/${p.employment_id}?tab=benefits`)}>{p.employer ?? 'employer'}</Link>{p.employment_end_on ? ` (job ended ${date(p.employment_end_on)})` : ', ends with the job'}</>
+          : p.employer_sponsored ? ' · through employer' : ''}</>}
       actions={<div className="text-right"><Money value={p.premium} cents className="font-semibold" /><span className="block text-xs text-muted">per {p.premium_frequency === 'annual' ? 'year' : humanize(p.premium_frequency)}</span></div>}>
       {!LIFE.includes(p.kind) && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">

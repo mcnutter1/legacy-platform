@@ -391,6 +391,23 @@ final class Registry
                 ],
                 'list' => ['person_id', 'employer_name', 'title', 'kind', 'start_on', 'end_on', 'base_salary'],
             ],
+            'employment_roles' => [
+                'domain' => 'compensation', 'label' => 'Job history', 'title' => 'title', 'order' => ['effective_on', 'desc'], 'parent' => 'employment_id',
+                'fields' => [
+                    'employment_id' => 'ref:employments!', 'title' => 's!', 'level' => 's', 'department' => 's', 'effective_on' => 'd!', 'end_on' => 'd',
+                    'base_salary' => 'm', 'bonus_target_pct' => 'pct', 'change_reason' => 'e:hire|promotion|merit|market|transfer|role_change|other', 'notes' => 't',
+                ],
+                'list' => ['effective_on', 'title', 'level', 'base_salary', 'bonus_target_pct', 'change_reason'],
+            ],
+            'employment_benefits' => [
+                'domain' => 'compensation', 'label' => 'Benefits', 'title' => 'name', 'parent' => 'employment_id',
+                'fields' => [
+                    'employment_id' => 'ref:employments!', 'kind' => 'e:health|dental|vision|hsa|fsa|dependent_care_fsa|retirement_plan|pension|espp|tuition|commuter|wellness|childcare|legal|pto|other!',
+                    'name' => 's!', 'provider' => 's', 'coverage_level' => 'e:employee|employee_spouse|employee_children|family', 'employee_cost' => 'm', 'employer_cost' => 'm',
+                    'cost_frequency' => 'e:per_paycheck|monthly|annual', 'amount' => 'm', 'amount_text' => 's', 'start_on' => 'd', 'end_on' => 'd', 'notes' => 't',
+                ],
+                'list' => ['kind', 'name', 'provider', 'coverage_level', 'employee_cost', 'employer_cost', 'cost_frequency'],
+            ],
             'payroll_snapshots' => [
                 'domain' => 'compensation', 'label' => 'Paychecks', 'order' => ['pay_date', 'desc'], 'parent' => 'employment_id',
                 'fields' => [
@@ -460,7 +477,7 @@ final class Registry
                 'fields' => [
                     'tax_year' => 'y!', 'form' => 'e:W-2|W-2c|1099-B|1099-DIV|1099-INT|1099-NEC|1099-MISC|1099-R|1099-K|1098|1098-E|1098-T|K-1-1065|K-1-1120S|K-1-1041|SSA-1099|1095-A|5498|5498-SA|1099-SA|3921|3922|NJ-1099|other!',
                     'person_id' => 'ref:persons', 'entity_id' => 'ref:legal_entities', 'payer' => 's', 'boxes' => 'j!', 'status' => '~s', 'corrected' => 'b',
-                    'supersedes_id' => 'ref:tax_documents', 'document_id' => 'ref:documents', 'source' => '~s',
+                    'supersedes_id' => 'ref:tax_documents', 'document_id' => 'ref:documents', 'source' => '~s', 'employment_id' => 'ref:employments',
                 ],
                 'list' => ['tax_year', 'form', 'person_id', 'payer', 'status', 'corrected'],
             ],
@@ -641,7 +658,7 @@ final class Registry
                     'premium_frequency' => 'e:annual|semiannual|quarterly|monthly|single', 'deductible' => 'm', 'face_amount' => 'm', 'cash_value' => 'm',
                     'cash_value_as_of' => 'd', 'loan_balance' => 'm', 'surrender_charge' => 'm', 'cost_basis' => 'm', 'required_underlying_auto' => 'm',
                     'required_underlying_home' => 'm', 'carrier_rating' => 's', 'carrier_rating_source' => 's', 'retroactive_date' => 'd', 'tail_terms' => 's',
-                    'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents', 'extended_term_end' => 'd', 'employer_sponsored' => 'b', 'notes' => 't',
+                    'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents', 'extended_term_end' => 'd', 'employer_sponsored' => 'b', 'employment_id' => 'ref:employments', 'notes' => 't',
                 ],
                 'list' => ['name', 'kind', 'carrier', 'term_end', 'premium', 'face_amount', 'status'],
                 'poly' => ['owner_id' => 'owner_type'],

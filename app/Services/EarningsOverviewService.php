@@ -95,7 +95,7 @@ final class EarningsOverviewService
                     'items' => array_map(fn ($i) => ['label' => $i['label'], 'amount' => Dec::round($i['amount'], 2)] + array_diff_key($i, ['label' => 1, 'amount' => 1]), $items)];
             }
         };
-        $add('wages', 'Wages', 'payroll', array_map(fn ($w) => ['label' => $w['employer'] ?: 'Employer', 'amount' => $d($w['gross'] ?? $w['box1'] ?? '0'),
+        $add('wages', 'Wages', 'employment', array_map(fn ($w) => ['label' => $w['employer'] ?: 'Employer', 'amount' => $d($w['gross'] ?? $w['box1'] ?? '0'),
             'taxable' => Dec::round($d($w['box1'] ?? '0'), 2), 'pretax' => array_map(fn ($v) => Dec::round($d($v), 2), (array) ($w['pretax'] ?? [])),
             'federal_withholding' => Dec::round($d($w['fed_wh'] ?? '0'), 2), 'nj_withholding' => Dec::round($d($w['nj_wh'] ?? '0'), 2),
             'projected' => (bool) array_filter($w['facts'] ?? [], fn ($f) => str_starts_with($f, 'payroll_snapshot:'))], $inc['wages'] ?? []));

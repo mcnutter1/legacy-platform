@@ -845,6 +845,51 @@ export interface Employments {
   currency?: string | null;
 }
 
+export interface EmploymentRoles {
+  id: Ulid;
+  type: 'employment_roles';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  employment_id: Ulid;
+  title: string;
+  level?: string | null;
+  department?: string | null;
+  effective_on: ISODate;
+  end_on?: ISODate | null;
+  base_salary?: Decimal | null;
+  bonus_target_pct?: Decimal | null;
+  change_reason?: 'hire' | 'promotion' | 'merit' | 'market' | 'transfer' | 'role_change' | 'other' | null;
+  notes?: string | null;
+}
+
+export interface EmploymentBenefits {
+  id: Ulid;
+  type: 'employment_benefits';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  employment_id: Ulid;
+  kind: 'health' | 'dental' | 'vision' | 'hsa' | 'fsa' | 'dependent_care_fsa' | 'retirement_plan' | 'pension' | 'espp' | 'tuition' | 'commuter' | 'wellness' | 'childcare' | 'legal' | 'pto' | 'other';
+  name: string;
+  provider?: string | null;
+  coverage_level?: 'employee' | 'employee_spouse' | 'employee_children' | 'family' | null;
+  employee_cost?: Decimal | null;
+  employer_cost?: Decimal | null;
+  cost_frequency?: 'per_paycheck' | 'monthly' | 'annual' | null;
+  amount?: Decimal | null;
+  amount_text?: string | null;
+  start_on?: ISODate | null;
+  end_on?: ISODate | null;
+  notes?: string | null;
+}
+
 export interface PayrollSnapshots {
   id: Ulid;
   type: 'payroll_snapshots';
@@ -1047,6 +1092,7 @@ export interface TaxDocuments {
   supersedes_id?: Ulid | null;
   document_id?: Ulid | null;
   source?: string | null;
+  employment_id?: Ulid | null;
 }
 
 export interface TaxInputs {
@@ -1523,6 +1569,7 @@ export interface InsurancePolicies {
   document_id?: Ulid | null;
   extended_term_end?: ISODate | null;
   employer_sponsored?: boolean | null;
+  employment_id?: Ulid | null;
   notes?: string | null;
 }
 
@@ -1849,6 +1896,8 @@ export interface ResourceTypes {
   assets: Assets;
   valuations: Valuations;
   employments: Employments;
+  employment_roles: EmploymentRoles;
+  employment_benefits: EmploymentBenefits;
   payroll_snapshots: PayrollSnapshots;
   equity_grants: EquityGrants;
   equity_tranches: EquityTranches;

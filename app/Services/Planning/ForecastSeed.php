@@ -153,34 +153,13 @@ final class ForecastSeed
             if (! $future && $vestedOpen <= 0) {
                 continue;
             }
-            [$price, $source] = $this->sharePrice($g);
+            [$price, $source] = \App\Services\EquityService::sharePrice($this->ctx, $g);
             $out[] = ['id' => $g->id, 'person_id' => $g->person_id, 'company' => $g->company_name, 'symbol' => $g->symbol, 'type' => $g->grant_type,
                 'strike' => $g->strike_price !== null ? (float) $g->strike_price : null, 'price' => $price, 'price_source' => $source,
                 'expiration_date' => $g->expiration_date, 'vested_unexercised' => round($vestedOpen, 4), 'tranches' => $future];
         }
 
         return $out;
-    }
-
-    /** @return array{0: float|null, 1: string|null} */
-    private function sharePrice(object $g): array
-    {
-        if ($g->symbol) {
-            $last = DB::table('instruments')->where('workspace_id', $g->workspace_id)->where('symbol', $g->symbol)->whereNotNull('last_price')->orderByDesc('last_price_on')->first(['last_price', 'last_price_on']);
-            if ($last) {
-                return [(float) $last->last_price, 'market price '.$last->last_price_on];
-            }
-        }
-        $v = $this->ctx->constrain(DB::table('company_valuations'), 'compensation', 'read')->whereNull('archived_at')->where('company_name', $g->company_name)->orderByDesc('as_of')->first();
-        if ($v) {
-            return [(float) $v->price_per_share, "{$v->kind} valuation {$v->as_of}"];
-        }
-        $fmv = DB::table('equity_events')->where('grant_id', $g->id)->whereNotNull('fmv')->whereNull('archived_at')->orderByDesc('event_date')->first(['fmv', 'event_date']);
-        if ($fmv) {
-            return [(float) $fmv->fmv, 'last event '.$fmv->event_date];
-        }
-
-        return $g->fmv_at_grant !== null ? [(float) $g->fmv_at_grant, 'value at grant'] : [null, null];
     }
 
     /** The baseline retirement plan, so a forecast can start from (and re-sync to) the same ages, benefits and events. */

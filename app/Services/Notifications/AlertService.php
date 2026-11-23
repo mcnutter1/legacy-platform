@@ -27,10 +27,10 @@ final class AlertService
                 $send('insurance', $p->scope_id, 'policy_renewal', "Policy renewal approaching ({$p->term_end})", '/insurance', "renew:{$p->id}:{$p->term_end}", $p->term_end);
             }
             foreach (DB::table('equity_grants')->where('workspace_id', $ws->id)->whereIn('status', ['active', 'fully_vested'])->whereBetween('expiration_date', [$today, $soon(90)])->whereNull('archived_at')->get() as $g) {
-                $send('compensation', $g->scope_id, 'grant_expiring', "Equity grant expires {$g->expiration_date}", '/equity', "grantexp:{$g->id}", $g->expiration_date, 'high');
+                $send('compensation', $g->scope_id, 'grant_expiring', "Equity grant expires {$g->expiration_date}", "/employment/grants/{$g->id}", "grantexp:{$g->id}", $g->expiration_date, 'high');
             }
             foreach (DB::table('equity_grants')->where('workspace_id', $ws->id)->where('election_83b_filed', false)->whereBetween('election_83b_deadline', [$today, $soon(10)])->get() as $g) {
-                $send('compensation', $g->scope_id, '83b_deadline', "83(b) election deadline {$g->election_83b_deadline}", '/equity', "83b:{$g->id}", $g->election_83b_deadline, 'high');
+                $send('compensation', $g->scope_id, '83b_deadline', "83(b) election deadline {$g->election_83b_deadline}", "/employment/grants/{$g->id}", "83b:{$g->id}", $g->election_83b_deadline, 'high');
             }
             foreach (DB::table('legal_obligations')->where('workspace_id', $ws->id)->where('status', 'open')->whereBetween('due_on', [$today, $soon(30)])->whereNull('archived_at')->get() as $o) {
                 $send('governance', $o->scope_id, 'filing_due', "Filing due {$o->due_on}: {$o->title}", '/governance', "oblig:{$o->id}:{$o->due_on}", $o->due_on);

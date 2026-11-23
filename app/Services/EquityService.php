@@ -12,6 +12,31 @@ use Illuminate\Support\Str;
 /** Equity compensation lifecycle: tranche generation, exercise/vest/settle events and share conservation. */
 final class EquityService
 {
+    /**
+     * Price per share for a grant: market price (public symbol), latest company valuation, last event FMV, or FMV at grant.
+     *
+     * @return array{0: float|null, 1: string|null}
+     */
+    public static function sharePrice(AccessContext $ctx, object $g): array
+    {
+        if ($g->symbol) {
+            $last = DB::table('instruments')->where('workspace_id', $g->workspace_id)->where('symbol', $g->symbol)->whereNotNull('last_price')->orderByDesc('last_price_on')->first(['last_price', 'last_price_on']);
+            if ($last) {
+                return [(float) $last->last_price, 'market price '.$last->last_price_on];
+            }
+        }
+        $v = $ctx->constrain(DB::table('company_valuations'), 'compensation', 'read')->whereNull('archived_at')->where('company_name', $g->company_name)->orderByDesc('as_of')->first();
+        if ($v) {
+            return [(float) $v->price_per_share, "{$v->kind} valuation {$v->as_of}"];
+        }
+        $fmv = DB::table('equity_events')->where('grant_id', $g->id)->whereNotNull('fmv')->whereNull('archived_at')->orderByDesc('event_date')->first(['fmv', 'event_date']);
+        if ($fmv) {
+            return [(float) $fmv->fmv, 'last event '.$fmv->event_date];
+        }
+
+        return $g->fmv_at_grant !== null ? [(float) $g->fmv_at_grant, 'value at grant'] : [null, null];
+    }
+
     /** Generate time-based tranches from vesting terms {cliff_months, total_months, frequency_months}. Replaces scheduled tranches only. */
     public function generateTranches(AccessContext $ctx, string $grantId): array
     {

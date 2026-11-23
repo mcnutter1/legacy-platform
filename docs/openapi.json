@@ -2472,6 +2472,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/insurance/policies/{policy}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_insurance_policies_policy",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "policy",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/insurance/policies/{policy}/covers": {
             "post": {
                 "operationId": "post_workspaces_workspace_insurance_policies_policy_covers",

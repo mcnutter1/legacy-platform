@@ -61,7 +61,8 @@ final class ActionItemService
                 if ($p->term_end && $p->term_end <= $horizon && ! $p->employer_sponsored) {
                     $add("policy:{$p->id}", 'policy_renewal', ($p->term_end < $today->toDateString() ? 'Renewal overdue: ' : 'Renew: ').$p->name, $p->term_end, $subject, $rec('insurance_policies', $p),
                         ['detail' => $p->carrier, 'amount' => $p->premium ? Dec::norm($p->premium) : null, 'context' => ['term_start' => $p->term_start, 'term_end' => $p->term_end, 'premium' => $p->premium]]);
-                } elseif (! $p->document_id && ! $p->employer_sponsored) {
+                } elseif (! $p->document_id && ! $p->employer_sponsored
+                    && ! DB::table('document_links')->where('subject_type', 'policy')->where('subject_id', $p->id)->whereNull('archived_at')->exists()) {
                     $add("policy_doc:{$p->id}", 'missing_document', "Add the policy document: {$p->name}", null, $subject, $rec('insurance_policies', $p), ['detail' => 'No declarations page or policy on file']);
                 }
             }
@@ -165,7 +166,7 @@ final class ActionItemService
         }
         unset($i);
         if ($subjectType) {
-            $items = array_values(array_filter($items, fn ($i) => $i['subject']['type'] === $subjectType && $i['subject']['id'] === $subjectId));
+            $items = array_values(array_filter($items, fn ($i) => $i['subject']['type'] === $subjectType && ($subjectId === null || $i['subject']['id'] === $subjectId)));
         }
         $snoozes = DB::table('action_snoozes')->where('workspace_id', $ctx->workspace->id)->where('membership_id', $ctx->membership->id)
             ->where('snoozed_until', '>', $today->toDateString())->pluck('snoozed_until', 'item_key');

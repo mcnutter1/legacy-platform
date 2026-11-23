@@ -86,16 +86,21 @@ final class InsuranceService
     }
 
     /** Policy cards: each policy with its coverage lines (grouped by insured item), insured people and premium history. */
-    public function schedule(AccessContext $ctx): array
+    public function schedule(AccessContext $ctx, ?string $only = null): array
     {
-        $policies = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->orderBy('kind')->orderBy('name')->get();
+        $policies = $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->when($only, fn ($q) => $q->where('id', $only))->orderBy('kind')->orderBy('name')->get();
+        if ($only && $policies->isEmpty()) {
+            throw ApiError::notFound();
+        }
         $ids = $policies->pluck('id');
         $cov = DB::table('policy_coverages')->whereIn('policy_id', $ids)->whereNull('archived_at')->orderBy('created_at')->get()->groupBy('policy_id');
         $hist = DB::table('policy_premiums')->whereIn('policy_id', $ids)->whereNull('archived_at')->orderBy('period_year')->get()->groupBy('policy_id');
         $labels = $this->subjectLabels($ctx, $cov->flatten(1), $policies);
         $jobs = EmploymentService::links($ctx, $policies->pluck('employment_id')->all());
+        $docs = $this->policyDocs($ctx, $policies);
+        $claims = DB::table('insurance_claims')->whereIn('policy_id', $ids)->whereNull('archived_at')->where('status', 'open')->selectRaw('policy_id, count(*) as n')->groupBy('policy_id')->pluck('n', 'policy_id');
 
-        return $policies->map(function ($p) use ($cov, $hist, $labels, $jobs) {
+        return $policies->map(function ($p) use ($cov, $hist, $labels, $jobs, $docs, $claims) {
             $insured = json_decode((string) $p->insured, true) ?: [];
             $job = $p->employment_id ? ($jobs[$p->employment_id] ?? null) : null;
 
@@ -104,7 +109,9 @@ final class InsuranceService
                 'term_start' => $p->term_start, 'term_end' => $p->term_end, 'extended_term_end' => $p->extended_term_end, 'premium' => $p->premium, 'premium_frequency' => $p->premium_frequency,
                 'face_amount' => $p->face_amount, 'cash_value' => $p->cash_value, 'deductible' => $p->deductible, 'employer_sponsored' => (bool) $p->employer_sponsored || (bool) $p->employment_id, 'notes' => $p->notes,
                 'employment_id' => $p->employment_id, 'employer' => $job['employer'] ?? null, 'employment_end_on' => $job['end_on'] ?? null,
-                'edit_version' => $p->edit_version,
+                'edit_version' => $p->edit_version, 'scope_id' => $p->scope_id, 'agent' => $p->agent,
+                'loan_balance' => $p->loan_balance, 'cash_value_as_of' => $p->cash_value_as_of, 'carrier_rating' => $p->carrier_rating,
+                'document' => $docs[$p->id]['doc'] ?? null, 'document_count' => $docs[$p->id]['count'] ?? 0, 'open_claims' => (int) ($claims[$p->id] ?? 0),
                 'insured' => array_values(array_map(fn ($i) => ['person_id' => $i['person_id'] ?? null, 'name' => $labels['person|'.($i['person_id'] ?? '')] ?? ($i['name'] ?? null)], array_filter($insured, 'is_array'))),
                 'coverages' => ($cov[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount,
                     'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis,
@@ -116,6 +123,32 @@ final class InsuranceService
     }
 
     private const PLACEHOLDER = 'Covered item';
+
+    /** Per policy: its main document for the card preview (the policy's own, else the latest linked) and how many are attached. */
+    private function policyDocs(AccessContext $ctx, $policies): array
+    {
+        if (! $ctx->canAny('vault') || $policies->isEmpty()) {
+            return [];
+        }
+        $links = $ctx->constrain(DB::table('document_links'), 'vault')->whereNull('archived_at')->where('subject_type', 'policy')->whereIn('subject_id', $policies->pluck('id'))
+            ->orderByDesc('created_at')->get(['subject_id', 'document_id'])->groupBy('subject_id');
+        $byPolicy = [];
+        foreach ($policies as $p) {
+            $byPolicy[$p->id] = array_values(array_unique(array_filter([$p->document_id, ...($links[$p->id] ?? collect())->pluck('document_id')->all()])));
+        }
+        $all = array_merge(...array_values($byPolicy) ?: [[]]);
+        $docs = $ctx->constrain(DB::table('documents'), 'vault')->whereNull('archived_at')->whereIn('id', $all)->get(['id', 'title', 'doc_type', 'status', 'created_at', 'current_version_id'])->keyBy('id');
+        $mimes = DB::table('document_versions')->whereIn('id', $docs->pluck('current_version_id')->filter())->pluck('detected_mime', 'document_id');
+        $out = [];
+        foreach ($byPolicy as $pid => $dids) {
+            $visible = array_values(array_filter($dids, fn ($d) => isset($docs[$d])));
+            $d = $visible ? $docs[$visible[0]] : null;
+            $out[$pid] = ['count' => count($visible), 'doc' => $d ? ['id' => $d->id, 'title' => $d->title, 'doc_type' => $d->doc_type, 'status' => $d->status, 'created_at' => $d->created_at,
+                'mime' => $mimes[$d->id] ?? null, 'role' => null] : null];
+        }
+
+        return $out;
+    }
 
     /** Policies with coverage lines on one property or asset. */
     public function coverageFor(AccessContext $ctx, string $type, string $id): array

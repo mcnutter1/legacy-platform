@@ -70,6 +70,11 @@ class RiskController extends ApiController
         return $this->ok($svc->schedule($this->ctx()));
     }
 
+    public function insurancePolicy(InsuranceService $svc, string $policy): JsonResponse
+    {
+        return $this->ok($svc->schedule($this->ctx(), $policy)[0]);
+    }
+
     public function coverageFor(InsuranceService $svc, string $type, string $id): JsonResponse
     {
         return $this->ok($svc->coverageFor($this->ctx(), $type, $id));

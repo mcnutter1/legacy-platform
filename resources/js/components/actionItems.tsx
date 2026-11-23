@@ -22,7 +22,7 @@ export function useActionItems(params: { subject_type?: string; subject_id?: str
 
 const SUBJECT_PATH: Record<string, (id: string) => string> = {
   person: (id) => `family/people/${id}`, entity: (id) => `family/entities/${id}`, asset: (id) => `assets/${id}`, property: (id) => `real-estate/${id}`,
-  policy: () => 'insurance', tax: (id) => `tax/units/${id}`, governance: () => 'governance', grant: (id) => `employment/grants/${id}`, account: (id) => `accounts/${id}`,
+  policy: (id) => `insurance/${id}`, tax: (id) => `tax/units/${id}`, governance: () => 'governance', grant: (id) => `employment/grants/${id}`, account: (id) => `accounts/${id}`,
   source: () => 'integrations',
 };
 

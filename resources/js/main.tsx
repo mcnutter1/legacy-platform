@@ -81,6 +81,7 @@ const router = createBrowserRouter([
       { path: 'estate', element: page(() => import('./pages/Estate')) },
       { path: 'estate/runs/:run', element: page(() => import('./pages/EstateRun')) },
       { path: 'insurance', element: page(() => import('./pages/Insurance')) },
+      { path: 'insurance/:id', element: page(() => import('./pages/PolicyDetail')) },
       { path: 'family', element: page(() => import('./pages/Family')) },
       { path: 'family/people/:id', element: page(() => import('./pages/PersonDetail')) },
       { path: 'family/entities/:id', element: page(() => import('./pages/EntityDetail')) },

@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Linking policies to the properties and assets they insure, from either side. */
@@ -45,5 +47,26 @@ class InsuranceCoverageLinkTest extends TestCase
         $this->assertNull(DB::table('policy_coverages')->find($dwelling)->archived_at);
 
         $this->getJson($this->wsUrl($ws, 'insurance/coverage/property/01ARZ3NDEKTSV4RRFFQ69G5FAV'))->assertStatus(404);
+    }
+
+    public function test_policy_page_lists_documents_and_a_linked_document_clears_the_missing_document_item(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $ho = $this->send('POST', $this->wsUrl($ws, 'r/insurance_policies'), ['scope_id' => $joint->id, 'name' => 'Example Homeowners', 'kind' => 'homeowners', 'premium' => '2400',
+            'term_end' => now()->addYear()->toDateString()])->json('data.id');
+        $keys = fn () => array_column($this->getJson($this->wsUrl($ws, 'action-items').'?subject_type=policy')->assertOk()->json('data'), 'key');
+        $this->assertSame(["policy_doc:{$ho}"], $keys());
+
+        $doc = $this->withHeaders(['Idempotency-Key' => (string) Str::uuid(), 'Accept' => 'application/json'])
+            ->post($this->wsUrl($ws, 'vault/documents'), ['file' => UploadedFile::fake()->createWithContent('dec.txt', 'Example declarations'), 'scope_id' => $joint->id, 'doc_type' => 'declarations'])
+            ->assertCreated()->json('data.document_id');
+        $this->send('POST', $this->wsUrl($ws, 'r/document_links'), ['scope_id' => $joint->id, 'document_id' => $doc, 'subject_type' => 'policy', 'subject_id' => $ho, 'role' => 'declarations'])->assertCreated();
+        $this->assertSame([], $keys());
+
+        $p = $this->getJson($this->wsUrl($ws, "insurance/policies/{$ho}"))->assertOk()->json('data');
+        $this->assertSame(['Example Homeowners', 1, $doc, 0], [$p['name'], $p['document_count'], $p['document']['id'], $p['open_claims']]);
+        $this->getJson($this->wsUrl($ws, 'insurance/policies/01ARZ3NDEKTSV4RRFFQ69G5FAV'))->assertStatus(404);
     }
 }

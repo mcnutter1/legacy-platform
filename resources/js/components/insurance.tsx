@@ -4,9 +4,78 @@ import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui';
+import type { VaultDoc } from './documents';
 import { date, humanize } from '../lib/format';
 
 export const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
+
+export const KIND_LABEL: Record<string, string> = { homeowners: 'Homeowners', flood: 'Flood', auto: 'Auto', boat: 'Boat', umbrella: 'Umbrella', cyber: 'Cyber', term_life: 'Term life',
+  permanent_life: 'Permanent life', group_life: 'Group life (employer)', whole_life: 'Whole life', universal_life: 'Universal life', variable_life: 'Variable life',
+  valuable_articles: 'Valuable articles', long_term_care: 'Long-term care', general_liability: 'General liability', professional_liability: 'Professional liability',
+  business_owners: "Business owner's", workers_comp: "Workers' comp" };
+export const kindLabel = (k: string) => KIND_LABEL[k] ?? humanize(k);
+
+/** Policy categories for the Insurance page, in display order. */
+export const CATEGORIES: { id: string; label: string; kinds: string[] }[] = [
+  { id: 'home', label: 'Home & valuables', kinds: ['homeowners', 'flood', 'jewelry', 'valuable_articles'] },
+  { id: 'vehicles', label: 'Vehicles', kinds: ['auto', 'boat'] },
+  { id: 'liability', label: 'Liability', kinds: ['umbrella', 'cyber', 'general_liability', 'professional_liability'] },
+  { id: 'life', label: 'Life', kinds: LIFE_KINDS },
+  { id: 'health', label: 'Health & disability', kinds: ['health', 'disability', 'long_term_care'] },
+  { id: 'business', label: 'Business', kinds: ['business_owners', 'workers_comp'] },
+  { id: 'other', label: 'Other', kinds: ['other'] },
+];
+export const categoryOf = (kind: string) => CATEGORIES.find((c) => c.kinds.includes(kind))?.id ?? 'other';
+
+export interface PolicyLine { id: string; coverage: string; line_kind: string; limit_amount: string | null; limit_text: string | null; deductible: string | null; premium: string | null;
+  valuation_basis: string | null; subject_type: string | null; subject_id: string | null; subject_name: string | null; placeholder: boolean }
+export interface Policy {
+  id: string; name: string; kind: string; carrier: string | null; agent: string | null; policy_number_last4: string | null; status: string; term_start: string | null; term_end: string | null;
+  extended_term_end: string | null; premium: string | null; premium_frequency: string; deductible: string | null; face_amount: string | null; cash_value: string | null; cash_value_as_of: string | null;
+  loan_balance: string | null; carrier_rating: string | null; employer_sponsored: boolean; notes: string | null; scope_id: string; edit_version: number;
+  employment_id: string | null; employer: string | null; employment_end_on: string | null;
+  insured: { person_id: string | null; name: string | null }[]; coverages: PolicyLine[]; premiums: { year: number; amount: string }[];
+  document: VaultDoc | null; document_count: number; open_claims: number;
+}
+
+const PER_YEAR: Record<string, number> = { annual: 1, semiannual: 2, quarterly: 4, monthly: 12, single: 0 };
+export const annualPremium = (p: Policy) => (p.premium == null ? null : Number(p.premium) * (PER_YEAR[p.premium_frequency] ?? 1));
+
+/** Renewal state for a policy's term end: expired, expiring (within 60 days) or active. */
+export function renewal(p: Policy): string {
+  if (!p.term_end) return 'active';
+  const days = (new Date(`${p.term_end}T12:00:00`).getTime() - Date.now()) / 86400000;
+  return days < 0 ? 'expired' : days <= 60 ? 'expiring' : 'active';
+}
+
+/** Distinct properties and assets a policy covers. */
+export function coveredItems(p: Policy) {
+  return [...new Map(p.coverages.filter((c) => (c.subject_type === 'property' || c.subject_type === 'asset' || c.subject_type === 'vehicle') && c.subject_id)
+    .map((c) => [`${c.subject_type}:${c.subject_id}`, { type: (c.subject_type === 'property' ? 'property' : 'asset') as 'property' | 'asset', id: c.subject_id!, name: c.subject_name ?? 'Item' }])).values()];
+}
+
+/** People a policy protects: the insured list plus anyone named on a coverage line. */
+export function protectedPeople(p: Policy) {
+  const out = new Map<string, { id: string | null; name: string }>();
+  for (const i of p.insured) out.set(i.person_id ?? `n:${i.name}`, { id: i.person_id, name: i.name ?? 'Unlinked person' });
+  for (const c of p.coverages) if (c.subject_type === 'person' && c.subject_id) out.set(c.subject_id, { id: c.subject_id, name: c.subject_name ?? 'Person' });
+  return [...out.values()];
+}
+
+/** The headline amount: death benefit, the policy limit, or the first coverage line with a limit. */
+export function headline(p: Policy): { label: string; value: string } | null {
+  if (LIFE_KINDS.includes(p.kind)) return p.face_amount ? { label: 'Death benefit', value: p.face_amount } : null;
+  if (p.face_amount) return { label: 'Limit', value: p.face_amount };
+  const c = p.coverages.find((x) => x.line_kind === 'coverage' && x.limit_amount && !x.placeholder);
+  return c ? { label: c.coverage, value: c.limit_amount! } : null;
+}
+
+export function lineLimit(l: { limit_amount: string | null; limit_text: string | null; valuation_basis: string | null }) {
+  if (l.limit_amount !== null) return <Money value={l.limit_amount} />;
+  if (l.limit_text) return <span className="text-muted">{l.limit_text}</span>;
+  if (l.valuation_basis) return <span className="text-muted">{l.valuation_basis === 'ACV' ? 'Actual cash value' : l.valuation_basis === 'RC' ? 'Replacement cost' : humanize(l.valuation_basis)}</span>;
+  return <span className="text-muted">—</span>;
+}
 
 interface Line { id: string; coverage: string; line_kind: string; limit_amount: string | null; limit_text: string | null; deductible: string | null; premium: string | null; valuation_basis: string | null }
 interface CoveringPolicy { id: string; name: string; kind: string; carrier: string | null; status: string; term_end: string | null; premium: string | null; premium_frequency: string; lines: Line[] }
@@ -37,13 +106,6 @@ export function LineChoices({ lines, value, onChange }: { lines: { id: string; c
   );
 }
 
-function limit(l: Line) {
-  if (l.limit_amount !== null) return <Money value={l.limit_amount} />;
-  if (l.limit_text) return <span className="text-muted">{l.limit_text}</span>;
-  if (l.valuation_basis) return <span className="text-muted">{l.valuation_basis === 'ACV' ? 'Actual cash value' : l.valuation_basis === 'RC' ? 'Replacement cost' : humanize(l.valuation_basis)}</span>;
-  return <span className="text-muted">—</span>;
-}
-
 /** Property / asset › Insurance: the policies that cover this item, and linking it to another policy. */
 export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
   const { path } = useWorkspace();
@@ -59,7 +121,7 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
         <div className="space-y-6">
           {c.policies.length === 0 && <Notice tone="warning">No policy covers this {type === 'property' ? 'property' : 'item'} yet{c.expected ? `; it usually needs ${c.expected}` : ''}. Link one below.</Notice>}
           {c.policies.map((p) => (
-            <Card key={p.id} title={<Link className="link" to={path('insurance')}>{p.name}</Link>}
+            <Card key={p.id} title={<Link className="link" to={path(`insurance/${p.id}`)}>{p.name}</Link>}
               subtitle={<>{humanize(p.kind)}{p.carrier ? ` · ${p.carrier}` : ''}{p.term_end ? ` · renews ${date(p.term_end)}` : ''}{p.status !== 'active' && <> · <StatusBadge status={p.status} /></>}</>}
               actions={<div className="flex items-center gap-3">
                 {p.premium && <span className="text-right text-sm"><Money value={p.premium} cents /><span className="block text-xs text-muted">per {p.premium_frequency === 'annual' ? 'year' : humanize(p.premium_frequency)} (whole policy)</span></span>}
@@ -71,7 +133,7 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
                     <caption className="sr-only">Coverage for this item under {p.name}</caption>
                     <thead><tr><th>Coverage</th><th className="text-right">Limit</th><th className="text-right">Deductible</th><th className="text-right">Premium</th></tr></thead>
                     <tbody>{p.lines.map((l) => (
-                      <tr key={l.id}><td>{l.coverage}{l.line_kind !== 'coverage' && <span className="ml-2 text-xs text-muted">{humanize(l.line_kind)}</span>}</td><td className="text-right">{l.line_kind === 'coverage' ? limit(l) : '—'}</td>
+                      <tr key={l.id}><td>{l.coverage}{l.line_kind !== 'coverage' && <span className="ml-2 text-xs text-muted">{humanize(l.line_kind)}</span>}</td><td className="text-right">{l.line_kind === 'coverage' ? lineLimit(l) : '—'}</td>
                         <td className="text-right">{l.deductible && Number(l.deductible) ? <Money value={l.deductible} /> : '—'}</td><td className="text-right">{l.premium ? <Money value={l.premium} cents /> : '—'}</td></tr>
                     ))}</tbody>
                   </table>

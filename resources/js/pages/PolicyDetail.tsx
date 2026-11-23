@@ -4,7 +4,7 @@ import { useResource, useResourceList, useSaveResource, useWsQuery } from '../ap
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
-import { DocumentsSection } from '../components/documents';
+import { DocThumb, DocumentsSection } from '../components/documents';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { DueChip } from '../components/people';
 import { AddCoveredItemDialog, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, useCoverageCommands, type Policy, type PolicyLine } from '../components/insurance';
@@ -114,12 +114,33 @@ function Covered({ p }: { p: Policy }) {
   );
 }
 
-function Overview({ p }: { p: Policy }) {
+/** A summary card on the Overview that opens its tab for the detail. */
+function Summary({ title, more, onMore, children }: { title: string; more: string; onMore: () => void; children: ReactNode }) {
+  return (
+    <Card title={title} actions={<button className="btn-ghost btn-sm" onClick={onMore}>{more} →</button>}>
+      {children}
+    </Card>
+  );
+}
+
+function Overview({ p, open }: { p: Policy; open: (tab: string) => void }) {
   const { path } = useWorkspace();
   const life = LIFE_KINDS.includes(p.kind);
   const hist = p.premiums;
   const last = hist.at(-1), prev = hist.at(-2);
   const change = last && prev && Number(prev.amount) ? (Number(last.amount) / Number(prev.amount) - 1) * 100 : null;
+  const lines = p.coverages.filter((c) => !c.placeholder);
+  const best = new Map<string, PolicyLine>();
+  for (const c of lines.filter((x) => x.line_kind === 'coverage' && x.limit_amount)) {
+    const cur = best.get(c.coverage);
+    if (!cur || Number(c.limit_amount) > Number(cur.limit_amount)) best.set(c.coverage, c);
+  }
+  const top = [...best.values()].sort((a, b) => Number(b.limit_amount) - Number(a.limit_amount)).slice(0, 5);
+  const deductibles = lines.map((c) => Number(c.deductible ?? 0)).filter((d) => d > 0);
+  const items = coveredItems(p);
+  const people = protectedPeople(p);
+  const yr = annualPremium(p);
+  const names = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(', ')} and ${xs.length - 4} more` : xs.join(', '));
   return (
     <div className="space-y-6">
       <Card>
@@ -138,11 +159,46 @@ function Overview({ p }: { p: Policy }) {
         ]} />
         {p.notes && <p className="mt-4 whitespace-pre-line text-sm text-ink-soft">{p.notes}</p>}
       </Card>
-      {!life && <Card title="Coverage" pad={false}><CoverageSchedule p={p} /></Card>}
-      {hist.length > 0 && (
-        <p className="text-xs text-muted">Premium history: {hist.map((h) => `${h.year} ${money(h.amount, { cents: true })}`).join(' · ')}
-          {change !== null && <span className={change > 0 ? 'text-negative' : 'text-positive'}> ({change > 0 ? '+' : ''}{change.toFixed(1)}% vs prior year)</span>}</p>
-      )}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {!life && (
+          <Summary title="Coverage" more="All coverages" onMore={() => open('coverages')}>
+            {top.length === 0 ? <p className="text-sm text-muted">No limits recorded yet.</p> : (
+              <ul className="divide-y divide-line text-sm">{top.map((c) => (
+                <li key={c.id} className="flex items-baseline justify-between gap-3 py-1.5">
+                  <span className="min-w-0 truncate">{c.coverage}{c.subject_name && <span className="ml-1 text-xs text-muted">· {c.subject_name}</span>}</span>
+                  <Money value={c.limit_amount} className="num font-medium" />
+                </li>
+              ))}</ul>
+            )}
+            <p className="mt-3 text-xs text-muted">{lines.length} coverage line{lines.length === 1 ? '' : 's'}{items.length ? ` across ${items.length} item${items.length === 1 ? '' : 's'}` : ''}
+              {deductibles.length ? ` · deductibles ${money(Math.min(...deductibles))}${Math.max(...deductibles) !== Math.min(...deductibles) ? `–${money(Math.max(...deductibles))}` : ''}` : ''}</p>
+          </Summary>
+        )}
+        <Summary title={life ? 'Insured' : 'Who & what’s covered'} more="Details" onMore={() => open('covered')}>
+          <dl className="space-y-2 text-sm">
+            <div><dt className="text-xs text-muted">People</dt><dd>{people.length ? names(people.map((x) => x.name)) : <span className="text-muted">No one recorded</span>}</dd></div>
+            {!life && <div><dt className="text-xs text-muted">Property &amp; assets</dt><dd>{items.length ? items.slice(0, 4).map((i, k) => (
+              <span key={i.id}>{k > 0 && ', '}<Link className="link" to={path(i.type === 'property' ? `real-estate/${i.id}` : `assets/${i.id}`)}>{i.name}</Link></span>
+            )) : <span className="text-muted">Nothing linked</span>}{items.length > 4 && ` and ${items.length - 4} more`}</dd></div>}
+          </dl>
+        </Summary>
+        <Summary title="Premium" more="History" onMore={() => open('premiums')}>
+          <p className="text-2xl font-semibold num">{yr != null ? money(yr, { cents: true }) : '—'}<span className="ml-1 text-sm font-normal text-muted">per year</span></p>
+          {hist.length > 0 ? (
+            <p className="mt-2 text-xs text-muted">{hist.slice(-4).map((h) => `${h.year} ${money(h.amount, { cents: true })}`).join(' · ')}
+              {change !== null && <span className={change > 0 ? 'text-negative' : 'text-positive'}> ({change > 0 ? '+' : ''}{change.toFixed(1)}% vs prior year)</span>}</p>
+          ) : <p className="mt-2 text-xs text-muted">No premium history recorded.</p>}
+        </Summary>
+        <Summary title="Documents & claims" more="Documents" onMore={() => open('documents')}>
+          <div className="flex gap-4">
+            {p.document && <DocThumb d={p.document} className="h-24 w-20 shrink-0" />}
+            <div className="space-y-1 text-sm">
+              <p>{p.document_count} document{p.document_count === 1 ? '' : 's'}{p.document ? <span className="block truncate text-xs text-muted">Latest: {p.document.title}</span> : <span className="block text-xs text-muted">Add the declarations page or policy.</span>}</p>
+              <p>{p.open_claims ? <button className="link" onClick={() => open('claims')}>{p.open_claims} open claim{p.open_claims === 1 ? '' : 's'}</button> : <span className="text-muted">No open claims</span>}</p>
+            </div>
+          </div>
+        </Summary>
+      </div>
     </div>
   );
 }
@@ -180,10 +236,15 @@ export default function PolicyDetail() {
             <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'coverages', label: 'Coverages', count: p.coverages.filter((c) => !c.placeholder).length },
               { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered' }, { id: 'documents', label: 'Documents', count: p.document_count },
               { id: 'premiums', label: 'Premiums' }, { id: 'claims', label: 'Claims', count: p.open_claims || undefined }]} />
-            {tab === 'overview' && <Overview p={p} />}
-            {tab === 'coverages' && <ResourceSection type="policy_coverages" filter={{ policy_id: p.id }} view="table" title="Coverage lines" noun="coverage line"
-              columns={['coverage', 'line_kind', 'subject_type', 'subject_id', 'limit_amount', 'deductible', 'premium', 'valuation_basis']}
-              description="One row per coverage with its own limit, sublimit, deductible and valuation basis. Tie a line to the item it covers." />}
+            {tab === 'overview' && <Overview p={p} open={setTab} />}
+            {tab === 'coverages' && (
+              <div className="space-y-6">
+                {!life && <Card title="Coverage schedule" subtitle="Every line with its limit, deductible and premium, grouped by the item it covers" pad={false}><CoverageSchedule p={p} /></Card>}
+                <ResourceSection type="policy_coverages" filter={{ policy_id: p.id }} view="table" title="Edit coverage lines" noun="coverage line"
+                  columns={['coverage', 'line_kind', 'subject_type', 'subject_id', 'limit_amount', 'deductible', 'premium', 'valuation_basis']}
+                  description="One row per coverage with its own limit, sublimit, deductible and valuation basis. Tie a line to the item it covers." />
+              </div>
+            )}
             {tab === 'covered' && <Covered p={p} />}
             {tab === 'documents' && <DocumentsSection subjectType="policy" subjectId={p.id} scopeId={p.scope_id} docType="declarations"
               description="Declarations pages, the full policy, endorsements, ID cards and renewal notices." />}

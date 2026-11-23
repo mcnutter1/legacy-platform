@@ -103,6 +103,36 @@ class WealthController extends ApiController
         return $this->ok((new \App\Services\HoldingsOverviewService($this->ctx()))->build($type));
     }
 
+    /** Headlines for the held securities moving the portfolio most today (chosen server-side), plus the broad market. */
+    public function marketNews(PortfolioService $portfolio, \App\Services\MarketQuotes $quotes, \App\Services\MarketNews $news): JsonResponse
+    {
+        $ctx = $this->ctx();
+        if (! $ctx->canAny('portfolio')) {
+            throw \App\Support\ApiError::forbidden();
+        }
+        $positions = $portfolio->summary($ctx)['positions'];
+        $symbols = [];
+        foreach ($positions as $p) {
+            if ($p['symbol']) {
+                $symbols[$p['symbol']] = $p['asset_class'] === 'crypto' ? 'crypto' : 'security';
+            }
+        }
+        $live = $quotes->quotes($symbols)['quotes'] ?? [];
+        $by = [];
+        foreach ($positions as $p) {
+            $sym = strtoupper((string) $p['symbol']);
+            if (! isset($live[$sym])) {
+                continue;
+            }
+            $by[$sym] ??= ['symbol' => $sym, 'name' => $p['name'], 'change_pct' => $live[$sym]['change_pct'], 'gain' => 0.0];
+            $by[$sym]['gain'] += (float) $p['quantity'] * $live[$sym]['change'];
+        }
+        usort($by, fn ($a, $b) => abs($b['gain']) <=> abs($a['gain']));
+        $significant = array_values(array_filter($by, fn ($m) => abs($m['change_pct']) >= 0.01));
+
+        return $this->ok($news->digest(array_map(fn ($m) => $m + ['gain' => round($m['gain'], 2)], $significant ?: array_slice($by, 0, 2))));
+    }
+
     /** Delayed quotes for the securities currently held (the client can't choose symbols). */
     public function quotes(PortfolioService $portfolio, \App\Services\MarketQuotes $svc): JsonResponse
     {

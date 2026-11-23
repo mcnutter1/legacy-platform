@@ -31,7 +31,10 @@ final class InsightService
                 $net = fn (?array $b) => $b === null ? null : Dec::round(Dec::sub(Dec::norm($b['refund'] ?? '0'), Dec::norm($b['balance_due'] ?? '0')), 2);
                 $taxReserve = ['year' => (int) $run->tax_year, 'status' => $run->status, 'balance_due' => $s['combined']['balance_due'] ?? null,
                     'refund' => $s['combined']['refund'] ?? null, 'total_tax' => $s['combined']['total_tax'] ?? null, 'run_id' => $run->id, 'as_of' => substr((string) $run->created_at, 0, 10),
-                    'net' => $net($s['combined'] ?? []), 'federal_net' => $net($s['federal'] ?? null), 'state_net' => $net($s['nj'] ?? null), 'state' => isset($s['nj']) ? 'NJ' : null];
+                    'net' => $net($s['combined'] ?? []), 'federal_net' => $net($s['federal'] ?? null), 'state_net' => $net($s['nj'] ?? null), 'state' => isset($s['nj']) ? 'NJ' : null,
+                    'trend' => $ctx->constrain(DB::table('tax_runs'), 'tax', 'read', 'tax_year')->where('tax_year', $run->tax_year)->where('tax_unit_id', $run->tax_unit_id)->where('kind', '!=', 'strategy')
+                        ->whereIn('status', ['estimate', 'calculated', 'reconciled', 'cpa_reviewed'])->orderByDesc('created_at')->limit(24)->get(['created_at', 'summary'])->reverse()
+                        ->map(fn ($x) => ['at' => (string) $x->created_at, 'net' => $net((json_decode((string) $x->summary, true) ?: [])['combined'] ?? [])])->values()->all()];
             }
         }
         $review = (new ResourceService($ctx))->query(Registry::get('review_items'))->where('status', 'open')->count();

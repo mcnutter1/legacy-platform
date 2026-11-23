@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Home is now a daily heads-up: a briefing (today's investment move or the futures outlook before the open, the headline
+  behind the biggest mover, net worth change and its main driver, what needs you, tax projection moves, stale sources),
+  trend lines and month-over-month change on the four headline numbers, today's portfolio line with the holdings moving
+  it, "What's moving" headlines (`GET market/news`: Yahoo Finance search for up to four held symbols moving ≥1%, chosen
+  server-side, plus the S&P 500; titles are plain text, links only https, cached 30 min; `MARKET_NEWS_ENABLED`), and a
+  balance sheet with composition bars and 1-month / 1-year change by category. Recent activity was dropped.
 - "Pull county records" now covers Ocean County parcels (implemented, verified against one live parcel): the Board of
   Taxation tax-list detail supplies the assessment history, sale history (book/page, deed and recording dates, price)
   and blank building facts (year built, living area). Tax-bill and manual tax years are only filled, never replaced,

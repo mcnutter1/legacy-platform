@@ -7,7 +7,7 @@ import { PreOpen } from '../components/futures';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
-import { Movers, liveDay, quoteTime, useLiveQuotes, type LiveQuote } from '../components/movers';
+import { Movers, intradayHistory, liveDay, quoteTime, useLiveQuotes, type LiveQuote, type MarketHistory } from '../components/movers';
 import { ResourceSection } from '../components/resource';
 import { date, humanize, money, num, pct } from '../lib/format';
 
@@ -173,7 +173,6 @@ type Range = '1d' | '5d' | '1m' | '3m' | '6m' | '1y' | '3y' | '5y' | 'max';
 const RANGES: [Range, string][] = [['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['3y', '3Y'], ['5y', '5Y'], ['max', 'Lifetime']];
 /** Weekly points shown from the standard (1 year) overview. */
 const WEEKS: Partial<Record<Range, number>> = { '3m': 14, '6m': 27, '1y': 53 };
-interface MarketHistory { enabled: boolean; series: Record<string, { times: number[]; closes: number[]; previous_close: number | null }> }
 
 /** Account balances on the overview's date grid, combined for the accounts that hold these positions. */
 function accountHistory(d: PortfolioData, ov: Overview) {
@@ -197,37 +196,6 @@ function accountHistory(d: PortfolioData, ov: Overview) {
   return { times: ov.series.dates.slice(from).map((x) => new Date(`${x}T12:00:00`).getTime()), values: values.slice(from), carried, accounts: accts.length, differ };
 }
 
-/** Current share counts priced along today's (or the last 5 days') delayed bars; everything without intraday prices is held flat. */
-function intradayHistory(d: PortfolioData, h: MarketHistory) {
-  const qty: Record<string, number> = {};
-  let flat = 0;
-  for (const p of d.positions) {
-    const sym = (p.symbol ?? '').toUpperCase();
-    if (h.series[sym]) qty[sym] = (qty[sym] ?? 0) + Number(p.quantity);
-    else flat += Number(p.value);
-  }
-  const syms = Object.keys(qty);
-  if (!syms.length) return null;
-  // Use the exchange-traded bars so round-the-clock crypto doesn't stretch the chart overnight.
-  const crypto = new Set(d.positions.filter((p) => p.asset_class === 'crypto').map((p) => (p.symbol ?? '').toUpperCase()));
-  const clock = syms.some((s) => !crypto.has(s)) ? syms.filter((s) => !crypto.has(s)) : syms;
-  const times = [...new Set(clock.flatMap((s) => h.series[s]!.times))].sort((a, b) => a - b);
-  const at = syms.map(() => -1);
-  const values = times.map((t) => syms.reduce((sum, s, k) => {
-    const sr = h.series[s]!;
-    while (at[k]! + 1 < sr.times.length && sr.times[at[k]! + 1]! <= t) at[k]!++;
-    const price = at[k]! >= 0 ? sr.closes[at[k]!]! : sr.previous_close ?? sr.closes[0]!;
-    return sum + qty[s]! * price;
-  }, flat));
-  const out = { times: times.map((t) => t * 1000), values: values as (number | null)[], flat, symbols: syms.length };
-  // Start from the prior close so the change matches the day's change.
-  if (times.length > 1 && syms.every((s) => h.series[s]!.previous_close != null)) {
-    out.times.unshift((times[0]! - (times[1]! - times[0]!)) * 1000);
-    out.values.unshift(syms.reduce((sum, s) => sum + qty[s]! * h.series[s]!.previous_close!, flat));
-  }
-  return out;
-}
-
 /** The same accounts as the positions, so the latest point equals the portfolio value. */
 function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
   const [range, setRange] = useState<Range>('1y');
@@ -237,7 +205,7 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
   const mh = useWsQuery<MarketHistory>(['market-history', range], 'market/history', { query: { range }, enabled: intraday, retry: false, refetchInterval: range === '1d' ? 120_000 : false });
   const source = longer ? ovr.data ?? null : ov;
   const hist = useMemo(() => (source ? accountHistory(d, source) : null), [source, d]);
-  const live = useMemo(() => (intraday && mh.data ? intradayHistory(d, mh.data) : null), [intraday, mh.data, d]);
+  const live = useMemo(() => (intraday && mh.data ? intradayHistory(d.positions, mh.data) : null), [intraday, mh.data, d]);
   if (intraday ? mh.isLoading : !hist) return <p className="text-sm text-muted">Loading history…</p>;
   let times: number[] = [], values: (number | null)[] = [];
   if (intraday) {

@@ -209,7 +209,7 @@ final class NetWorthService
             foreach ($r['categories'] as $c) {
                 $cats[$c['category']] = $c['section'] === 'liabilities' ? Dec::sub('0', $c['value']) : $c['value'];
             }
-            $out[] = ['date' => $d, 'net_worth' => $r['net_worth'], 'assets' => $r['total_assets'], 'liabilities' => $r['total_liabilities'], 'categories' => $cats];
+            $out[] = ['date' => $d, 'net_worth' => $r['net_worth'], 'assets' => $r['total_assets'], 'liabilities' => $r['total_liabilities'], 'liquid' => $r['liquid_assets'], 'categories' => $cats];
         }
 
         return $out;

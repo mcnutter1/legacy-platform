@@ -89,6 +89,8 @@ return [
         'futures_url' => 'https://query1.finance.yahoo.com/v8/finance/chart/',
         'quotes_enabled' => (bool) env('MARKET_QUOTES_ENABLED', true),
         'quotes_url' => 'https://query1.finance.yahoo.com/v8/finance/spark',
+        'news_enabled' => (bool) env('MARKET_NEWS_ENABLED', true),
+        'news_url' => 'https://query1.finance.yahoo.com/v1/finance/search',
         'timeout' => 4,
         'cache_seconds' => 60,
     ],

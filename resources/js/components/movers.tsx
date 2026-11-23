@@ -23,6 +23,38 @@ export function quoteTime(q: LiveQuotes | undefined): string | null {
 }
 
 export interface Mover { symbol: string; name: string; change_pct: number; gain: number; value: number; spark: number[] }
+export interface MarketHistory { enabled: boolean; series: Record<string, { times: number[]; closes: number[]; previous_close: number | null }> }
+
+/** Current share counts priced along today's (or the last 5 days') delayed bars; everything without intraday prices is held flat. */
+export function intradayHistory(positions: QuotedPosition[], h: MarketHistory) {
+  const qty: Record<string, number> = {};
+  let flat = 0;
+  for (const p of positions) {
+    const sym = (p.symbol ?? '').toUpperCase();
+    if (h.series[sym]) qty[sym] = (qty[sym] ?? 0) + Number(p.quantity);
+    else flat += Number(p.value);
+  }
+  const syms = Object.keys(qty);
+  if (!syms.length) return null;
+  // Use the exchange-traded bars so round-the-clock crypto doesn't stretch the chart overnight.
+  const crypto = new Set(positions.filter((p) => p.asset_class === 'crypto').map((p) => (p.symbol ?? '').toUpperCase()));
+  const clock = syms.some((s) => !crypto.has(s)) ? syms.filter((s) => !crypto.has(s)) : syms;
+  const times = [...new Set(clock.flatMap((s) => h.series[s]!.times))].sort((a, b) => a - b);
+  const at = syms.map(() => -1);
+  const values = times.map((t) => syms.reduce((sum, s, k) => {
+    const sr = h.series[s]!;
+    while (at[k]! + 1 < sr.times.length && sr.times[at[k]! + 1]! <= t) at[k]!++;
+    const price = at[k]! >= 0 ? sr.closes[at[k]!]! : sr.previous_close ?? sr.closes[0]!;
+    return sum + qty[s]! * price;
+  }, flat));
+  const out = { times: times.map((t) => t * 1000), values: values as (number | null)[], flat, symbols: syms.length };
+  // Start from the prior close so the change matches the day's change.
+  if (times.length > 1 && syms.every((s) => h.series[s]!.previous_close != null)) {
+    out.times.unshift((times[0]! - (times[1]! - times[0]!)) * 1000);
+    out.values.unshift(syms.reduce((sum, s) => sum + qty[s]! * h.series[s]!.previous_close!, flat));
+  }
+  return out;
+}
 
 /** Today's move per security (all accounts combined) and in total, from live quotes and current share counts. */
 export function liveDay(positions: QuotedPosition[], quotes: Record<string, LiveQuote>) {

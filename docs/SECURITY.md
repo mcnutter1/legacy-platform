@@ -55,6 +55,9 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
   (`/v8/finance/spark`, cached 60 s while the market is open, 10 min otherwise). The symbol list is derived server-side
   from holdings the user can read; clients can't supply symbols. This discloses *which* tickers are held (not quantities,
   values, accounts or identities) to Yahoo, linked only to the server's IP. Disable with `MARKET_QUOTES_ENABLED=false`.
+- Home's "What's moving" asks the same host's news search for up to four held symbols (picked server-side by today's move)
+  and `^GSPC`; only the symbols are sent. Headlines are third-party text shown as plain text, never instructions; links are
+  kept only when https and open with `noopener noreferrer`. Disable with `MARKET_NEWS_ENABLED=false`.
 - MCP integrations (Monarch, Snowball) call only allow-listed hosts (`api.monarch.com`, `snowball-analytics.com`); server URLs
   and every OAuth endpoint the provider advertises are checked against that list, redirects are not followed. Monarch uses
   OAuth 2.1 + PKCE with dynamic client registration and requests only `mcp:read`; Snowball keys are sent only in the

@@ -106,6 +106,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/market/futures', [WealthController::class, 'futures']);
         Route::get('/market/quotes', [WealthController::class, 'quotes']);
         Route::get('/market/history', [WealthController::class, 'marketHistory']);
+        Route::get('/market/news', [WealthController::class, 'marketNews']);
         Route::get('/family', [FamilyController::class, 'overview']);
         Route::post('/family/relatives', [FamilyController::class, 'addRelative']);
         Route::get('/family/contacts', [FamilyController::class, 'contacts']);

@@ -51,5 +51,14 @@ class MarketQuotesTest extends TestCase
         $this->assertSame('5d', $h['range']);
         $this->assertSame([[$t - 3600, $t], [98, 103], 97.5], [$h['series']['EXA']['times'], $h['series']['EXA']['closes'], $h['series']['EXA']['previous_close']]);
         Http::assertSent(fn ($r) => str_contains($r->url(), 'range=5d') && str_contains($r->url(), 'interval=30m'));
+
+        Http::fake(['query1.finance.yahoo.com/v1/finance/search*' => Http::response(['news' => [
+            ['title' => '<b>Example</b> fund rallies', 'publisher' => 'Example Wire', 'link' => 'https://news.example.test/a', 'providerPublishTime' => $t],
+            ['title' => 'Second take', 'link' => 'javascript:alert(1)'],
+        ]])]);
+        $n = $this->getJson($this->wsUrl($ws, 'market/news'))->assertOk()->json('data');
+        $this->assertSame(['EXA', 20.0], [$n['movers'][0]['symbol'], (float) $n['movers'][0]['gain']]);
+        $this->assertSame(['Example fund rallies', 'https://news.example.test/a', null], [$n['movers'][0]['headlines'][0]['title'], $n['movers'][0]['headlines'][0]['url'], $n['movers'][0]['headlines'][1]['url']]);
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'v1/finance/search') && str_contains($r->url(), 'q=EXA'));
     }
 }

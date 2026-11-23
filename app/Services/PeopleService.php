@@ -147,7 +147,7 @@ final class PeopleService
 
     private function age(object $p): ?int
     {
-        return $p->birth_date ? Carbon::parse($p->birth_date)->diffInYears($p->death_date ? Carbon::parse($p->death_date) : now()) : null;
+        return $p->birth_date ? (int) floor(Carbon::parse($p->birth_date)->diffInYears($p->death_date ? Carbon::parse($p->death_date) : now())) : null;
     }
 
     private function card(object $p): array

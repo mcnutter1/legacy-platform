@@ -829,7 +829,7 @@ final class Registry
             ],
             'document_links' => [
                 'domain' => 'vault', 'label' => 'Linked documents', 'parent' => 'document_id',
-                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle!', 'subject_id' => 'poly!', 'role' => 's'],
+                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability!', 'subject_id' => 'poly!', 'role' => 's'],
                 'list' => ['document_id', 'subject_type', 'subject_id', 'role'],
                 'poly' => ['subject_id' => 'subject_type'],
             ],

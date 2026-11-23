@@ -20,6 +20,9 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
 - Record lists use `ResourceSection`: it has a Cards | Table toggle (remembered per type), clickable cards/rows that open
   the view/edit dialog, and an Add tile. Pass `card={(r) => ...}` for a custom card body (links inside use `CardLink`) and
   `noun` for the Add label; wrap a resource's standard section in one component (e.g. `IdDocumentsSection`) and reuse it.
+- Files attached to a record use `DocumentsSection` (`components/documents.tsx`, subject type + id): the same Cards | Table
+  view, a document dialog (rename role, unlink, open in Vault) and an Add dialog (upload with crop, or link from the Vault).
+  Other card lists can use `CardGrid` + `ViewToggle`/`useView` from `components/resource.tsx`.
 - Anything with a due date, expiry or missing required info should surface as an action item: add a source in
   `ActionItemService::items()` (key `kind:id`, the record to update) and a quick action in `components/actionItems.tsx`.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.

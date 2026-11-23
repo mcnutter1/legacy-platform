@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { useResource, useResourceList, useWsQuery } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
+import { DocumentsSection } from '../components/documents';
 import { ChartFrame, LineChart, color } from '../components/charts';
 import { date, humanize, pct } from '../lib/format';
 import { AccountSources } from '../components/sourcesPanel';
@@ -45,7 +46,8 @@ export default function AccountDetail() {
           <VisibilityNotice account={a} />
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'activity', label: 'Transactions' }, { id: 'balances', label: 'Balances' }, { id: 'holdings', label: 'Holdings' },
             { id: 'sources', label: 'Sources & duplicates' },
-            { id: 'lots', label: 'Tax lots' }, { id: 'performance', label: 'Performance' }, { id: 'beneficiaries', label: 'Beneficiaries' }, { id: 'ownership', label: 'Ownership' }]} />
+            { id: 'lots', label: 'Tax lots' }, { id: 'performance', label: 'Performance' }, { id: 'beneficiaries', label: 'Beneficiaries' }, { id: 'ownership', label: 'Ownership' }, { id: 'documents', label: 'Documents' }]} />
+          {tab === 'documents' && <DocumentsSection subjectType="account" subjectId={id} scopeId={String(a.scope_id ?? '')} docType="statement" />}
           {tab === 'sources' && <><AccountSources accountId={id} /><DuplicatesPanel accountId={id} /></>}
           {tab === 'activity' && <ResourceSection type="transactions" filter={{ account_id: id }} />}
           {tab === 'balances' && <><BalanceChart accountId={id} /><ResourceSection type="balance_snapshots" filter={{ account_id: id }} description="Statement balances are the reconciliation anchor for imports." /></>}

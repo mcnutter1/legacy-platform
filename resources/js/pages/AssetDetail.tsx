@@ -6,7 +6,7 @@ import { Card, Dialog, KeyValue, PageHeader, Query, Tabs } from '../components/u
 import { FinancingPanel, ValuationsPanel } from '../components/property';
 import { TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
-import { LinkedDocuments } from '../components/people';
+import { DocumentsSection } from '../components/documents';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
 
@@ -38,7 +38,7 @@ export default function AssetDetail() {
           </Card>
           {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
-          {tab === 'documents' && <LinkedDocuments subjectType="asset" subjectId={id} scopeId={String(a.scope_id ?? '')} docType={a.kind === 'vehicle' || a.kind === 'boat' || a.kind === 'trailer' || a.kind === 'aircraft' ? 'title' : 'appraisal'} />}
+          {tab === 'documents' && <DocumentsSection subjectType="asset" subjectId={id} scopeId={String(a.scope_id ?? '')} docType={a.kind === 'vehicle' || a.kind === 'boat' || a.kind === 'trailer' || a.kind === 'aircraft' ? 'title' : 'appraisal'} />}
           {tab === 'financing' && <FinancingPanel type="asset" id={id} />}
           {tab === 'insurance' && <CoveragePanel type="asset" id={id} />}
           {tab === 'valuations' && <ValuationsPanel type="asset" id={id} />}

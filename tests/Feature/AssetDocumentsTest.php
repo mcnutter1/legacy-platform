@@ -36,6 +36,10 @@ class AssetDocumentsTest extends TestCase
         $deed = $upload('Example deed scan');
         $post('recorded_instruments', ['property_id' => $home['id'], 'kind' => 'deed', 'document_id' => $deed]);
         $this->assertSame([$deed], array_column($this->getJson($this->wsUrl($ws, "vault/linked?subject_type=property&subject_id={$home['id']}"))->assertOk()->json('data'), 'id'));
+        $loan = $post('liabilities', ['name' => 'Example mortgage', 'kind' => 'mortgage', 'current_balance' => '100000']);
+        $note = $upload('Example mortgage note');
+        $post('document_links', ['document_id' => $note, 'subject_type' => 'liability', 'subject_id' => $loan['id'], 'role' => 'note']);
+        $this->assertSame([$note], array_column($this->getJson($this->wsUrl($ws, "vault/linked?subject_type=liability&subject_id={$loan['id']}"))->assertOk()->json('data'), 'id'));
         $this->getJson($this->wsUrl($ws, 'vault/linked?subject_type=asset&subject_id=01M80000000000000000000000'))->assertNotFound();
     }
 

@@ -271,12 +271,36 @@ function DefaultCard({ meta, record }: { meta: ResourceMeta; record: AnyRecord }
   );
 }
 
-type View = 'cards' | 'table';
+export type View = 'cards' | 'table';
 
-function useView(type: string, fallback: View): [View, (v: View) => void] {
+/** Cards-or-table choice, remembered per list key. */
+export function useView(type: string, fallback: View): [View, (v: View) => void] {
   const key = `legacy.view.${type}`;
   const [view, setView] = useState<View>(() => { const s = localStorage.getItem(key); return s === 'cards' || s === 'table' ? s : fallback; });
   return [view, (v) => { localStorage.setItem(key, v); setView(v); }];
+}
+
+export function ViewToggle({ view, onChange, label }: { view: View; onChange: (v: View) => void; label: string }) {
+  return <Segmented label={label} value={view} onChange={onChange} options={[['cards', 'Cards'], ['table', 'Table']]} />;
+}
+
+/** Standard card grid: each card opens its item (links inside use `CardLink`), with an Add tile at the end. */
+export function CardGrid<T extends { id: string }>({ items, card, onOpen, openLabel, onAdd, addLabel }: {
+  items: T[]; card: (item: T) => ReactNode; onOpen: (item: T) => void; openLabel: (item: T) => string; onAdd?: () => void; addLabel?: string;
+}) {
+  return (
+    <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {items.map((r) => (
+        <li key={r.id} className="relative h-full rounded-xl border border-line bg-surface transition hover:border-pine/50 hover:shadow-sm focus-within:border-pine">
+          <button type="button" onClick={() => onOpen(r)} aria-label={openLabel(r)} className="absolute inset-0 rounded-xl focus:outline-none" />
+          <div className="pointer-events-none relative p-5">{card(r)}</div>
+        </li>
+      ))}
+      {onAdd && <li><button type="button" onClick={onAdd}
+        className="flex h-full min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line-strong text-sm text-muted transition hover:border-pine/60 hover:text-pine">
+        <span aria-hidden className="text-2xl">+</span>{addLabel ?? 'Add'}</button></li>}
+    </ul>
+  );
 }
 
 /** List + create/edit dialogs for any registry resource, optionally filtered by a parent. Switches between cards and a table; click a card or row to view or edit. */
@@ -310,7 +334,7 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {meta.searchable && !compact && <input className="input max-w-48" placeholder="Search" aria-label={`Search ${meta.label}`} value={q} onChange={(e) => { setQ(e.target.value); setCursor(null); }} />}
-          {!compact && <Segmented label={`${meta.label} view`} value={view} onChange={setView} options={[['cards', 'Cards'], ['table', 'Table']]} />}
+          {!compact && <ViewToggle label={`${meta.label} view`} view={view} onChange={setView} />}
           {extraActions}
           {meta.creatable && <button className="btn-primary btn-sm" onClick={() => setEditing('new')}>Add</button>}
         </div>
@@ -322,17 +346,8 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
         ) : (
           <>
             {cards ? (
-              <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {rows.map((r) => (
-                  <li key={r.id} className="relative h-full rounded-xl border border-line bg-surface transition hover:border-pine/50 hover:shadow-sm focus-within:border-pine">
-                    <button type="button" onClick={() => open(r)} aria-label={`Open ${r._title ?? noun}`} className="absolute inset-0 rounded-xl focus:outline-none" />
-                    <div className="pointer-events-none relative p-5">{card ? card(r) : <DefaultCard meta={meta} record={r} />}</div>
-                  </li>
-                ))}
-                {meta.creatable && <li><button type="button" onClick={() => setEditing('new')}
-                  className="flex h-full min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line-strong text-sm text-muted transition hover:border-pine/60 hover:text-pine">
-                  <span aria-hidden className="text-2xl">+</span>Add {noun}</button></li>}
-              </ul>
+              <CardGrid items={rows} onOpen={open} openLabel={(r) => `Open ${r._title ?? noun}`} card={(r) => (card ? card(r) : <DefaultCard meta={meta} record={r} />)}
+                onAdd={meta.creatable ? () => setEditing('new') : undefined} addLabel={`Add ${noun}`} />
             ) : <ResourceTable meta={meta} rows={rows} columns={columns} onSelect={open} />}
             {(list.data?.next_cursor || cursor) && (
               <div className="mt-4 flex justify-end gap-2">

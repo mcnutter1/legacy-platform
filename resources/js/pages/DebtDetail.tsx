@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useResource, useWsQuery } from '../api/hooks';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { DocumentsSection } from '../components/documents';
 import { ChartFrame, LineChart, StackedBarChart, color } from '../components/charts';
 import { useWorkspace } from '../app/workspace';
 import { date, humanize, money, pct } from '../lib/format';
@@ -64,7 +65,7 @@ export default function DebtDetail() {
                   </div>
                   {s?.note && <Notice tone="warning">{s.note}</Notice>}
                   <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Amortization' }, { id: 'schedule', label: 'Schedule' }, { id: 'interest', label: 'Interest & tax' },
-                    { id: 'payments', label: 'Payments' }, { id: 'details', label: 'Loan terms' }]} />
+                    { id: 'payments', label: 'Payments' }, { id: 'details', label: 'Loan terms' }, { id: 'documents', label: 'Documents' }]} />
                   {tab === 'overview' && (s ? <Overview s={s} extra={extra} setExtra={setExtra} apply={() => setApplied(extra && Number(extra) > 0 ? extra : '')} fin={collateral ? fin.data : undefined} />
                     : <Notice>Enter the balance and interest rate to build an amortization schedule.</Notice>)}
                   {tab === 'schedule' && s && <ScheduleTables s={s} />}
@@ -75,6 +76,7 @@ export default function DebtDetail() {
           </Query>
           {tab === 'payments' && <ResourceSection type="liability_payments" filter={{ liability_id: id }} defaults={{ liability_id: id }} hidden={['liability_id']}
             description="Recorded payments with their principal, interest and escrow split. Interest on payments dated after a statement’s year-to-date figure is added to it." />}
+          {tab === 'documents' && <DocumentsSection subjectType="liability" subjectId={id} scopeId={String(l.scope_id ?? '')} docType="statement" />}
           {tab === 'details' && (
             <Card>
               <KeyValue items={[['Original principal', money(l.original_principal as string)], ['Originated', date(l.origination_on as string)], ['First payment', date(l.first_payment_on as string)],

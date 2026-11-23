@@ -1919,7 +1919,7 @@ export interface DocumentLinks {
   created_at: string | null;
   updated_at: string | null;
   document_id: Ulid;
-  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle';
+  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability';
   subject_id: Ulid;
   role?: string | null;
 }

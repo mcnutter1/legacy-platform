@@ -10,7 +10,7 @@ import type { TaxRun } from '../api/types';
 import { FinancingPanel, PublicRecordsPanel, ValuationsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
-import { LinkedDocuments } from '../components/people';
+import { DocumentsSection } from '../components/documents';
 
 interface RentalEntry { property_id: string; name: string; classification: { category: string; activity: string; passive: boolean; fair_rental_days: number; personal_days: number; residence_threshold: number; average_stay_days: string | null; reasons: string[]; authorities: { cite: string; url: string }[] }; schedule_e: Record<string, string>; allowed?: string; suspended?: string }
 
@@ -39,7 +39,7 @@ export default function PropertyDetail() {
             { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'stays', label: 'Stays & bookings' }, { id: 'use', label: 'Use & participation' }, { id: 'expenses', label: 'Expenses' },
             { id: 'depreciation', label: 'Depreciation' }, { id: 'valuations', label: 'Valuations' }, { id: 'tax', label: 'Rental tax treatment' }]} />
           {tab === 'taxes' && <PropertyTaxesPanel property={p} />}
-          {tab === 'documents' && <LinkedDocuments subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
+          {tab === 'documents' && <DocumentsSection subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
           {tab === 'records' && <PublicRecordsPanel property={p} />}
           {tab === 'financing' && <FinancingPanel type="property" id={id} />}
           {tab === 'insurance' && <CoveragePanel type="property" id={id} />}

@@ -14,6 +14,9 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- One documents section everywhere (`DocumentsSection`): people, entities, assets, real estate, jobs, and now debts and
+  accounts (new Documents tabs; debts also show their recorded mortgage and 1098s). Cards | Table like IDs & vital
+  records, click a document to rename what it is, unlink it or open it, and Add to upload (with crop) or link from the Vault.
 - Action items: renewals and expirations (IDs in their renewal window, policy terms, vehicle registrations, estate
   reviews), money and paperwork due (estimated tax, filings, tasks) and missing info (no current value, no policy
   document) are generated from the records (`GET action-items`), grouped Due now (overdue or within 14 days), Due soon

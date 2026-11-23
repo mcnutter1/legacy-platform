@@ -4,7 +4,8 @@ import { useResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, KeyValue, Money, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
-import { DueChip, LinkedDocuments, type VaultDoc } from '../components/people';
+import { DueChip } from '../components/people';
+import { DocumentsSection, type VaultDoc } from '../components/documents';
 import { date, humanize, money, pct } from '../lib/format';
 import type { EntityCard } from './Family';
 
@@ -97,7 +98,7 @@ export default function EntityDetail() {
           )}
           {tab === 'documents' && (
             <div className="space-y-6">
-              <LinkedDocuments subjectType="entity" subjectId={id} scopeId={String(rec.data?.scope_id ?? '')} docs={d.vault} />
+              <DocumentsSection subjectType="entity" subjectId={id} scopeId={String(rec.data?.scope_id ?? '')} docs={d.vault} />
               <ResourceSection type="entity_classifications" title="Classification history" filter={{ entity_id: id }} description="Tax classification over time (e.g. disregarded → S corporation) with effective dates and elections." />
             </div>
           )}

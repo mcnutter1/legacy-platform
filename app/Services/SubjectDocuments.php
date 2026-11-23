@@ -16,6 +16,7 @@ final class SubjectDocuments
     public const SUBJECTS = [
         'person' => ['persons', 'household'], 'entity' => ['legal_entities', 'governance'], 'property' => ['properties', 'real_estate'],
         'asset' => ['assets', 'assets'], 'account' => ['accounts', 'ledger'], 'policy' => ['insurance_policies', 'insurance'], 'employment' => ['employments', 'compensation'],
+        'liability' => ['liabilities', 'debt'],
     ];
 
     public function __construct(private readonly AccessContext $ctx) {}
@@ -63,6 +64,13 @@ final class SubjectDocuments
             $covered = $this->ctx->constrain(DB::table('policy_coverages'), 'insurance')->whereNull('archived_at')
                 ->whereIn('subject_type', $type === 'asset' ? ['asset', 'vehicle'] : ['property'])->where('subject_id', $id)->pluck('policy_id');
             $add($q->whereIn('id', $covered)->whereNotNull('document_id')->get(['document_id', 'name as label']), 'insurance');
+        }
+        if ($type === 'liability' && ($q = $from('recorded_instruments', 'real_estate'))) {
+            $add($q->where('liability_id', $id)->whereNotNull('document_id')->get(['document_id', 'kind as label']), 'recorded');
+        }
+        if ($type === 'liability' && $this->ctx->canAny('tax')) {
+            $add($this->ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->whereNull('archived_at')->where('form', '1098')->where('boxes->liability_id', $id)->whereNotNull('document_id')
+                ->get(['document_id', 'tax_year'])->map(fn ($r) => (object) ['document_id' => $r->document_id, 'label' => "{$r->tax_year} Form 1098"]), 'tax');
         }
         if ($type === 'employment' && ($q = $from('insurance_policies', 'insurance'))) {
             $add($q->where('employment_id', $id)->whereNotNull('document_id')->get(['document_id', 'name as label']), 'insurance');

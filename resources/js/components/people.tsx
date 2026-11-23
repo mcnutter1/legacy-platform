@@ -1,11 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
-import { useArchiveResource, useSaveResource, useWsQuery } from '../api/hooks';
-import { useWorkspace } from '../app/workspace';
 import type { AnyRecord } from '../api/types';
-import { Card, FormError, StatusBadge } from './ui';
-import { CardLink, RecordPicker, RefLabel, ResourceSection } from './resource';
-import { Dropzone, ImageEditor, isEditableImage, useVaultUpload } from './upload';
+import { CardLink, RefLabel, ResourceSection } from './resource';
 import { date, humanize } from '../lib/format';
 
 const TONES: Record<string, string> = { minor: 'bg-gold-tint text-warning', adult: 'bg-pine-tint text-pine', senior: 'bg-info/10 text-info', deceased: 'bg-sunken text-muted' };
@@ -80,70 +74,5 @@ export function IdDocumentsSection({ personId, scopeId, title = 'IDs & vital rec
     <ResourceSection type="person_documents" title={title} noun="ID or vital record" filter={personId ? { person_id: personId } : {}} defaults={{ status: 'current', ...(scopeId ? { scope_id: scopeId } : {}) }}
       columns={personId ? ['kind', 'label', 'issuing_authority', 'expires_on', 'status'] : undefined} card={(r) => <IdRecordCard r={r} showPerson={!personId} />}
       description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Only the last 4 characters of a number are kept; attach the scan when adding." />
-  );
-}
-
-export interface VaultDoc { id: string; title: string; doc_type: string | null; status: string | null; created_at: string; role: string | null; source?: string; link?: { id: string; version: number } | null }
-
-const DOC_TYPES = ['title', 'deed', 'appraisal', 'receipt', 'policy', 'declarations', 'contract', 'warranty', 'statement', 'photo', 'id', 'correspondence', 'other'];
-const SOURCES: Record<string, string> = { id: 'ID record', estate: 'Estate document', recorded: 'Recorded document', policy: 'Policy', ownership: 'Ownership', valuation: 'Valuation', insurance: 'Insurance policy', tax: 'Tax form' };
-
-/** Vault documents for a record: upload (images can be cropped first) or link one already in the Vault. Lists its own documents unless `docs` is given. */
-export function LinkedDocuments({ subjectType, subjectId, scopeId, docs, docType = 'other', title = 'Documents' }: {
-  subjectType: string; subjectId: string; scopeId: string; docs?: VaultDoc[]; docType?: string; title?: string;
-}) {
-  const { path } = useWorkspace();
-  const save = useSaveResource('document_links');
-  const unlink = useArchiveResource('document_links');
-  const upload = useVaultUpload();
-  const own = useWsQuery<VaultDoc[]>(['linked-docs', subjectType, subjectId], 'vault/linked', { query: { subject_type: subjectType, subject_id: subjectId }, enabled: !docs && !!subjectId });
-  const list = docs ?? own.data ?? [];
-  const [doc, setDoc] = useState('');
-  const [role, setRole] = useState('');
-  const [type, setType] = useState(docType);
-  const [editing, setEditing] = useState<File | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const link = (documentId: string) => save.mutateAsync({ data: { scope_id: scopeId, document_id: documentId, subject_type: subjectType, subject_id: subjectId, role: role || null } });
-  const send = async (f: File) => {
-    setEditing(null); setErr(null); setBusy(f.name);
-    try { await link(await upload(f, { scopeId, docType: type, title: role || f.name })); setRole(''); } catch (x) { setErr(x); } finally { setBusy(null); }
-  };
-  const take = (fs: File[]) => { for (const f of fs) { if (isEditableImage(f) && fs.length === 1) setEditing(f); else void send(f); } };
-  return (
-    <Card title={title} subtitle="Scans and originals for this record: uploaded here, linked from the Vault, or attached to a related record" pad={false}
-      actions={<Link className="btn-secondary btn-sm" to={path('vault')}>Open the Vault</Link>}>
-      {own.isLoading && !docs ? <p className="px-5 py-4 text-sm text-muted">Loading…</p> : list.length ? (
-        <ul className="divide-y divide-line">{list.map((d) => (
-          <li key={d.id} className="flex items-center gap-3 px-5 py-3 hover:bg-sunken/40">
-            <span aria-hidden className="text-muted">▣</span>
-            <Link to={path(`vault/${d.id}`)} className="min-w-0 flex-1"><span className="font-medium">{d.title}</span>
-              <span className="block text-xs text-muted">{[d.role ? humanize(d.role) : null, d.doc_type ? humanize(d.doc_type) : null, d.source && d.source !== 'linked' ? `via ${SOURCES[d.source] ?? d.source}` : null, `added ${date(d.created_at)}`].filter(Boolean).join(' · ')}</span></Link>
-            <StatusBadge status={d.status === 'quarantined' ? 'scanning' : d.status} />
-            {d.link && <button type="button" className="link text-xs text-negative" disabled={unlink.isPending} aria-label={`Unlink ${d.title}`}
-              onClick={() => d.link && unlink.mutate({ id: d.link.id, version: d.link.version })}>Unlink</button>}
-          </li>
-        ))}</ul>
-      ) : <p className="px-5 py-4 text-sm text-muted">No documents yet.</p>}
-      <div className="space-y-3 border-t border-line px-5 py-4">
-        {!scopeId ? <p className="text-xs text-muted">This record has no privacy scope, so documents can't be attached.</p> : (
-          <>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="field"><span>What it is (optional)</span><input value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Registration, Title, Appraisal" /></label>
-              <label className="field"><span>Document type</span>
-                <select value={type} onChange={(e) => setType(e.target.value)}>{DOC_TYPES.map((t) => <option key={t} value={t}>{humanize(t)}</option>)}</select></label>
-            </div>
-            {busy ? <p className="rounded-lg border border-line px-3 py-4 text-center text-sm" role="status">Uploading {busy}… it's encrypted and scanned before anyone can open it.</p>
-              : <Dropzone onFiles={take} multiple compact label="Drop scans, photos or PDFs" />}
-            <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void link(doc).then(() => { setDoc(''); setRole(''); }); }}>
-              <div className="min-w-56 flex-1"><RecordPicker type="documents" value={doc} onChange={setDoc} label="Or link one already in the Vault" /></div>
-              <button className="btn-secondary" disabled={!doc || save.isPending}>Link</button>
-            </form>
-          </>
-        )}
-        <FormError error={err ?? save.error ?? unlink.error} />
-      </div>
-      {editing && <ImageEditor file={editing} onCancel={() => setEditing(null)} onDone={(f) => void send(f)} />}
-    </Card>
   );
 }

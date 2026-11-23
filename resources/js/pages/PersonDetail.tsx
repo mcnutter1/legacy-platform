@@ -6,7 +6,8 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { RefLabel, ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { BarChart, ChartFrame, StackedBarChart, color } from '../components/charts';
-import { Avatar, IdDocumentsSection, LinkedDocuments, Readiness, type VaultDoc } from '../components/people';
+import { Avatar, IdDocumentsSection, Readiness } from '../components/people';
+import { DocumentsSection, type VaultDoc } from '../components/documents';
 import { AddRelativeDialog, type Edge } from '../components/familyMap';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { projectCollege } from '../lib/college';
@@ -137,7 +138,7 @@ function Documents({ d }: { d: Detail }) {
   return (
     <div className="space-y-6">
       <IdDocumentsSection personId={d.id} scopeId={d.scope_id} />
-      <LinkedDocuments subjectType="person" subjectId={d.id} scopeId={d.scope_id} docs={d.vault} />
+      <DocumentsSection subjectType="person" subjectId={d.id} scopeId={d.scope_id} docs={d.vault} />
     </div>
   );
 }

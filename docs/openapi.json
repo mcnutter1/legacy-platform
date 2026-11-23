@@ -13145,7 +13145,8 @@
                             "asset",
                             "policy",
                             "employment",
-                            "vehicle"
+                            "vehicle",
+                            "liability"
                         ]
                     },
                     "subject_id": {
@@ -28262,7 +28263,8 @@
                         "asset",
                         "policy",
                         "employment",
-                        "vehicle"
+                        "vehicle",
+                        "liability"
                     ],
                     "ref": null,
                     "poly_type_field": null,

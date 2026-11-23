@@ -94,15 +94,18 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
   const nAccts = new Set(d.positions.map((p) => p.account_id)).size;
   const sheltered = d.positions.filter((p) => p.sheltered).reduce((t, p) => t + Number(p.value), 0);
   const live = useLiveQuotes();
+  // Until live quotes answer, the last-sync figure is a stale day; only fall back to it if quotes are off or failed.
+  const quotesPending = live.isLoading;
   const day = live.data?.enabled && Object.keys(live.data.quotes).length ? liveDay(d.positions, live.data.quotes) : null;
-  const dayGain = day ? day.gain : perf ? Number(perf.daily_change) : null;
+  const dayGain = day ? day.gain : quotesPending ? null : perf ? Number(perf.daily_change) : null;
   const asOf = day ? quoteTime(live.data) : perf ? 'As of the last Snowball sync' : null;
   return (
     <>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Portfolio value" value={money(total)} hint={`${d.coverage.positions} positions in ${nAccts} account${nAccts === 1 ? '' : 's'} · ${date(d.as_of)}`} />
-        <Stat label={live.data?.session.cash_open ? "Today" : 'Day\'s change'} value={dayGain != null ? signedMoney(dayGain) : '—'} tone={dayGain == null ? 'neutral' : dayGain >= 0 ? 'positive' : 'negative'}
-          hint={dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <span className="block text-muted">{live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</span>}</> : undefined} />
+        <Stat label={live.data?.session.cash_open ? "Today" : 'Day\'s change'} value={quotesPending ? <span className="animate-pulse text-muted" aria-label="Loading live quotes">…</span> : dayGain != null ? signedMoney(dayGain) : '—'}
+          tone={dayGain == null ? 'neutral' : dayGain >= 0 ? 'positive' : 'negative'}
+          hint={quotesPending ? 'Loading live quotes…' : dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <span className="block text-muted">{live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</span>}</> : undefined} />
         <Stat label="Return this year" value={signedPct(ytd)} tone={ytd == null ? 'neutral' : ytd >= 0 ? 'positive' : 'negative'} hint={`1 year ${signedPct(oneYear)} · value-weighted, with dividends`} />
         <Stat label="Unrealized gain" value={signedMoney(unreal)} tone={unreal >= 0 ? 'positive' : 'negative'} hint={basis ? `${signedPct(unreal / basis)} on ${money(basis, { compact: true })} cost` : 'No cost basis on file'} />
         <Stat label="Dividends" value={`${money(n12, { compact: true })}/yr`} hint={`${total ? pct(n12 / total, 2) : '—'} forward yield · ${money(t12, { compact: true })} last 12 months`} />
@@ -138,12 +141,14 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
               <tbody>{[...d.accounts_performance].filter((a) => Number(a.market_value) > 1).sort((a, b) => Number(b.market_value) - Number(a.market_value)).map((a) => {
                 const r = (k: string) => (a.returns?.[k]?.return_pct != null ? Number(a.returns[k]!.return_pct) : null);
                 const f = (v: string | null) => (v == null ? null : Number(v));
+                const liveAcct = day ? liveDay(d.positions.filter((p) => p.account_id === a.account_id), live.data!.quotes) : null;
+                const today = liveAcct && liveAcct.quotedValue ? liveAcct.gain / (liveAcct.quotedValue - liveAcct.gain) : quotesPending ? null : f(a.daily_change_pct);
                 return (
                   <tr key={a.account_id}>
                     <td><Link className="link" to={path(`accounts/${a.account_id}`)}>{a.name}</Link><span className="block text-xs text-muted">{a.sheltered ? 'Tax-advantaged' : 'Taxable'}</span></td>
                     <td className="text-right"><Money value={a.market_value} /></td>
                     <td className="num text-right text-muted">{pct(Number(a.market_value) / (total || 1), 1)}</td>
-                    <td className={`num text-right ${tone(f(a.daily_change_pct))}`}>{signedPct(f(a.daily_change_pct), 2)}</td>
+                    <td className={`num text-right ${tone(today)}`}>{signedPct(today, 2)}</td>
                     {['1m', 'ytd', '1y'].map((k) => <td key={k} className={`num text-right ${tone(r(k))}`}>{signedPct(r(k))}</td>)}
                     <td className={`text-right ${tone(a.total_return != null ? Number(a.total_return) : null)}`}><Money value={a.total_return} sign /><span className="block text-xs">{signedPct(f(a.total_return_pct))}</span></td>
                     <td className={`text-right ${Number(a.cash) < 0 ? 'text-negative' : ''}`}><Money value={a.cash} /></td>
@@ -157,7 +162,7 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
         </Card>
       )}
 
-      <Positions d={d} quotes={live.data?.quotes ?? {}} />
+      <Positions d={d} quotes={live.data?.quotes ?? {}} pending={live.isLoading} />
       <Dividends d={d} />
       <p className="text-xs text-muted">{d.methodology} Cash and margin balances count as a CASH position so account totals match Snowball.</p>
     </>
@@ -261,7 +266,7 @@ function Allocation({ d }: { d: PortfolioData }) {
 
 type SortKey = 'value' | 'gain' | 'gain_pct' | 'day' | 'yield' | 'income';
 
-function Positions({ d, quotes }: { d: PortfolioData; quotes: Record<string, LiveQuote> }) {
+function Positions({ d, quotes, pending }: { d: PortfolioData; quotes: Record<string, LiveQuote>; pending?: boolean }) {
   const { path } = useWorkspace();
   const [search, setSearch] = useState('');
   const [bySecurity, setBySecurity] = useState(true);
@@ -272,7 +277,7 @@ function Positions({ d, quotes }: { d: PortfolioData; quotes: Record<string, Liv
   const visible = d.positions.filter((p) => (scope === 'all' || (scope === 'sheltered') === p.sheltered) && (!search || `${p.symbol} ${p.name} ${p.account}`.toLowerCase().includes(search.toLowerCase())));
   const rows: Holding[] = bySecurity ? combine(visible) : visible.map((p) => ({ ...p, lines: [p] }));
   const gainPct = (p: Position) => (p.unrealized != null && p.cost_basis && Number(p.cost_basis) ? Number(p.unrealized) / Number(p.cost_basis) : null);
-  const dayOf = (p: Position) => quotes[(p.symbol ?? '').toUpperCase()]?.change_pct ?? p100(p.metrics?.day_change_pct);
+  const dayOf = (p: Position) => quotes[(p.symbol ?? '').toUpperCase()]?.change_pct ?? (pending ? null : p100(p.metrics?.day_change_pct));
   const key: Record<SortKey, (p: Position) => number> = {
     value: (p) => Number(p.value), gain: (p) => Number(p.unrealized ?? -Infinity), gain_pct: (p) => gainPct(p) ?? -Infinity, day: (p) => dayOf(p) ?? -Infinity,
     yield: (p) => Number(p.metrics?.dividend_yield ?? -Infinity), income: (p) => Number(p.metrics?.dividend_forecast_1y ?? -Infinity),

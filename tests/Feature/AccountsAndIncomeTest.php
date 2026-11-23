@@ -157,6 +157,9 @@ class AccountsAndIncomeTest extends TestCase
         $this->assertSame('403712.21', Dec::round($nw->accountValue($acct->id, $later)[0], 2));
         DB::table('accounts')->where('id', $acct->id)->update(['source_roles' => json_encode(['balance' => $mon])]);
         $this->assertSame('636.92', Dec::round($nw->accountValue($acct->id, $later)[0], 2), 'choosing the other source for balance is honored');
+        DB::table('accounts')->where('id', $acct->id)->update(['source_roles' => null]);
+        $row = collect($this->getJson($this->wsUrl($ws, 'accounts/overview'))->assertOk()->json('data.groups'))->flatMap(fn ($g) => $g['accounts'])->firstWhere('id', $acct->id);
+        $this->assertSame('403712.21', Dec::round($row['balance'], 2), 'Accounts and Investments show the same value as net worth, not the other source\'s newer balance');
     }
 
     public function test_snowball_monthly_dividends_fill_gaps_in_transactions_without_double_counting(): void

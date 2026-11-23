@@ -22,9 +22,31 @@ final class AccountsOverviewService
         $ids = $accts->pluck('id');
         $since = date('Y-m-d', strtotime($today.' -400 days'));
         $series = [];
-        foreach (DB::table('balance_snapshots')->whereIn('account_id', $ids)->whereNull('archived_at')->where('as_of', '>=', $since)->where('as_of', '<=', $today)
-            ->orderBy('as_of')->orderBy('updated_at')->get(['account_id', 'as_of', 'balance', 'source']) as $s) {
-            $series[$s->account_id][substr((string) $s->as_of, 0, 10)] = [Dec::norm($s->balance), $s->source];
+        $raw = DB::table('balance_snapshots')->whereIn('account_id', $ids)->whereNull('archived_at')->where('as_of', '>=', $since)->where('as_of', '<=', $today)
+            ->orderBy('as_of')->orderBy('updated_at')->get(['account_id', 'as_of', 'balance', 'source', 'source_ref'])->groupBy('account_id');
+        $nw = app(NetWorthService::class);
+        foreach ($accts as $a) {
+            // Once the source that owns the balance starts reporting, other sources' figures no longer count (same rule as net worth).
+            $owner = \App\Services\Integrations\SyncService::effectiveRoles($a)['balance'] ?? null;
+            $rows = $raw[$a->id] ?? collect();
+            $ownerFrom = $owner ? $rows->where('source_ref', $owner)->min('as_of') : null;
+            foreach ($rows as $s) {
+                if ($ownerFrom && $s->source_ref !== $owner && $s->source !== 'manual' && $s->as_of >= $ownerFrom) {
+                    continue;
+                }
+                $series[$a->id][substr((string) $s->as_of, 0, 10)] = [Dec::norm($s->balance), $s->source];
+            }
+            [$val, $method, $vdate] = $nw->accountValue($a->id, $today);
+            if ($val !== null) {
+                $d = substr((string) ($vdate ?? $today), 0, 10);
+                foreach (array_keys($series[$a->id] ?? []) as $k) {
+                    if ($k > $d) {
+                        unset($series[$a->id][$k]);
+                    }
+                }
+                $series[$a->id][$d] = [$a->is_liability && Dec::cmp($val, '0') > 0 ? Dec::sub('0', $val) : $val, $method === 'holdings' ? 'holdings' : ($series[$a->id][$d][1] ?? $method)];
+                ksort($series[$a->id]);
+            }
         }
         $metrics = DB::table('portfolio_metrics')->whereIn('account_id', $ids)->whereNull('archived_at')->orderByDesc('as_of')->get()->unique('account_id')->keyBy('account_id');
         $positions = DB::table('holdings')->whereIn('account_id', $ids)->whereNull('archived_at')->where('as_of', '>=', date('Y-m-d', strtotime($today.' -10 days')))

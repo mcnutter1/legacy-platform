@@ -39,7 +39,7 @@ export default function Schedules() {
   });
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Admin" title="Schedules"
+      <PageHeader eyebrow="Operations" title="Schedules"
         description="Every automated puller in one place: scheduled data-source syncs, on-demand public-record pulls and the system tasks that run them. Run anything now and inspect the full output of each run." />
       {openRun && <RunPanel key={openRun} id={openRun} onClose={() => setOpenRun(null)} />}
       <Query q={q}>

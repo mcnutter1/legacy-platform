@@ -35,7 +35,7 @@ export default function Imports() {
   };
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Imports" description="Stage a file, preview every row with match results, resolve exceptions, then commit. Re-importing the same file is a no-op; any batch can be reversed." />
+      <PageHeader eyebrow="Operations" title="Imports" description="Stage a file, preview every row with match results, resolve exceptions, then commit. Re-importing the same file is a no-op; any batch can be reversed." />
       <Card title="New import">
         <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <label className="field"><span>Source</span>

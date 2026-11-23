@@ -23,7 +23,7 @@ export default function YearClose() {
   const data = (current?.data ?? {}) as { income?: Record<string, string | null>; spending?: string; taxes_paid?: string | null; tax_liability?: string | null; contributions?: string; withdrawals?: string };
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Year close" description="Freeze the year: income, cash flow, spending, taxes and a beginning-to-ending wealth bridge with an explicit residual. Reopening needs a reason and creates a new version." />
+      <PageHeader eyebrow="Operations" title="Year close" description="Freeze the year: income, cash flow, spending, taxes and a beginning-to-ending wealth bridge with an explicit residual. Reopening needs a reason and creates a new version." />
       <Card title="Build a snapshot">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <label className="field"><span>Year</span><input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} /></label>

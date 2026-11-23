@@ -48,7 +48,7 @@ export default function Integrations() {
   const [open, setOpen] = useState<string | null>(params.get('connected') ?? params.get('open'));
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Integrations"
+      <PageHeader eyebrow="Operations" title="Integrations"
         description="Live, read-only connections: Monarch Money and Snowball Analytics over their official MCP servers, the beach-house property-management system and McNutt Finance side-business books over their data APIs. Every synced record shows where it came from; accounts reported by more than one source are de-duplicated and disagreements are flagged for review." />
       {params.get('connected') && <Notice tone="success">Authorization complete. Run Test, then Preview, then approve the mapping.</Notice>}
       <Query q={q}>

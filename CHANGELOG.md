@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Fixed
+- Investments allocation showed most holdings as "Unclassified": synced instruments carry no asset class. An
+  `AssetClassifier` now infers it from kind, name and sector (money market/T-bill → cash, bond/CLO/income → bonds,
+  international/emerging, long/short/buffer/market-neutral → alternatives, stocks and equity funds → U.S. equity);
+  an asset class set on the instrument still wins. Retirement allocation assumptions are unchanged.
 - Repeated authenticator prompts during one sign-in: overlapping requests rewrote the unlocked session and dropped the
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 

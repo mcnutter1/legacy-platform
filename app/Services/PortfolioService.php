@@ -53,7 +53,7 @@ final class PortfolioService
             ->whereNull('h.archived_at')->whereNull('a.archived_at')->where('a.visibility', 'visible')->where('h.as_of', '<=', $asOf);
         $ctx->constrain($q, 'portfolio', 'read', null, 'h');
         $rows = $q->select('h.*', 'a.name as account_name', 'a.tax_bucket', 'a.kind as account_kind', 'i.symbol', 'i.name as instrument_name', 'i.asset_class',
-            'i.sector', 'i.issuer', 'i.currency as instrument_currency', 'i.last_price', 'i.last_price_on')->orderByDesc('h.as_of')->get();
+            'i.kind as instrument_kind', 'i.country', 'i.sector', 'i.issuer', 'i.currency as instrument_currency', 'i.last_price', 'i.last_price_on')->orderByDesc('h.as_of')->get();
         $latest = [];
         foreach ($rows as $r) {
             $k = $r->account_id.'|'.$r->instrument_id;
@@ -93,14 +93,15 @@ final class PortfolioService
                 }
             }
             $cost = $scale($r->cost_basis !== null ? Dec::norm($r->cost_basis) : null, 2);
+            $class = AssetClassifier::classify($r->asset_class, $r->instrument_kind, $r->symbol, $r->instrument_name, $r->sector, $r->country) ?? 'unclassified';
             $positions[] = ['account_id' => $r->account_id, 'account' => $r->account_name, 'instrument_id' => $r->instrument_id, 'symbol' => $r->symbol,
                 'name' => $r->instrument_name, 'quantity' => $scale(Dec::norm($r->quantity, 10), 10), 'price' => $r->price !== null ? Dec::norm($r->price, 8) : null,
                 'value' => $value, 'cost_basis' => $cost, 'share' => $share,
                 'unrealized' => $cost !== null ? Dec::sub($value, $cost) : null,
-                'as_of' => $r->as_of, 'price_as_of' => $priceDate, 'asset_class' => $r->asset_class ?: 'unclassified', 'tax_bucket' => $r->tax_bucket,
-                'sector' => $r->sector, 'metrics' => $metrics,
+                'as_of' => $r->as_of, 'price_as_of' => $priceDate, 'asset_class' => $class, 'asset_class_inferred' => ! $r->asset_class && $class !== 'unclassified',
+                'tax_bucket' => $r->tax_bucket, 'sector' => $r->sector, 'metrics' => $metrics,
                 'sheltered' => in_array($r->tax_bucket, \App\Services\Tax\Deductions::SHELTERED_BUCKETS, true) || in_array($r->account_kind, \App\Services\Integrations\Providers\Provider::SHELTERED_KINDS, true)];
-            foreach (['asset_class' => $r->asset_class ?: 'unclassified', 'sector' => $r->sector ?: 'unclassified', 'issuer' => $r->issuer ?: ($r->symbol ?: 'unknown'),
+            foreach (['asset_class' => $class, 'sector' => $r->sector ?: 'unclassified', 'issuer' => $r->issuer ?: ($r->symbol ?: 'unknown'),
                 'currency' => $r->currency ?: 'USD', 'tax_bucket' => $r->tax_bucket ?: 'taxable'] as $g => $key) {
                 $groups[$g][$key] = Dec::add($groups[$g][$key] ?? '0', $value);
             }

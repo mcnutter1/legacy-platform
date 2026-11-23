@@ -61,6 +61,23 @@ class WealthController extends ApiController
         return $this->ok($svc->snapshot());
     }
 
+    /** Delayed quotes for the securities currently held (the client can't choose symbols). */
+    public function quotes(PortfolioService $portfolio, \App\Services\MarketQuotes $svc): JsonResponse
+    {
+        $ctx = $this->ctx();
+        if (! $ctx->canAny('portfolio')) {
+            throw \App\Support\ApiError::forbidden();
+        }
+        $symbols = [];
+        foreach ($portfolio->summary($ctx)['positions'] as $p) {
+            if ($p['symbol']) {
+                $symbols[$p['symbol']] = $p['asset_class'] === 'crypto' ? 'crypto' : 'security';
+            }
+        }
+
+        return $this->ok($svc->quotes($symbols));
+    }
+
     /** Everything in net worth with who owns it on record (or that no owner is recorded). */
     public function ownershipItems(NetWorthService $svc): JsonResponse
     {

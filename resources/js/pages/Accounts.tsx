@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Money, PageHeader, Query, Stat } from '../components/ui';
-import { ChartFrame, LineChart, Sparkline, color } from '../components/charts';
+import { Sparkline } from '../components/charts';
+import { Segmented, TrendChart } from '../components/trendChart';
 import { ResourceSection } from '../components/resource';
 import { DuplicatesPanel } from '../components/accountCuration';
 import { date, humanize, money, pct } from '../lib/format';
@@ -22,6 +23,7 @@ interface Overview {
 }
 const PERIODS: { id: Period; label: string }[] = [{ id: '1d', label: '1D' }, { id: '1m', label: '1M' }, { id: '3m', label: '3M' }, { id: 'ytd', label: 'YTD' }, { id: '1y', label: '1Y' }];
 const TAX: Record<string, string> = { taxable: 'Taxable', pretax: 'Pre-tax', roth: 'Roth', hsa: 'HSA', education: '529 / education', tax_exempt: 'Tax-exempt', none: '' };
+const TREND_RANGES: [string, number][] = [['3M', 14], ['6M', 27], ['1Y', 53]];
 
 function ChangeCell({ c }: { c: Change | null | undefined }) {
   if (!c) return <span className="text-xs text-muted">—</span>;
@@ -44,6 +46,7 @@ export default function Accounts() {
   const [manage, setManage] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [dupes, setDupes] = useState(false);
+  const [weeks, setWeeks] = useState(53);
   const q = useWsQuery<Overview>(['accounts-overview'], 'accounts/overview');
   return (
     <div className="space-y-6">
@@ -58,7 +61,6 @@ export default function Accounts() {
       <Query q={q}>
         {(d) => {
           const net = d.totals.changes[period];
-          const labels = d.series.dates.map((x) => x.slice(5));
           return (
             <>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -68,12 +70,11 @@ export default function Accounts() {
                 <Stat label={`Change · ${PERIODS.find((p) => p.id === period)?.label}`} value={net ? `${Number(net.amount) >= 0 ? '+' : '−'}${money(Math.abs(Number(net.amount)))}` : '—'}
                   tone={net ? (Number(net.amount) >= 0 ? 'positive' : 'negative') : 'neutral'} hint={net ? 'Accounts with history over the period' : 'Not enough history yet'} />
               </div>
-              <Card title="Trend" subtitle="Weekly over the last year, from each account's balance history.">
-                <ChartFrame title="Net worth, assets and liabilities" summary={`Net worth ${money(d.totals.net)}`}
-                  chart={<LineChart labels={labels} series={[{ label: 'Net worth', values: d.series.net, color: color(0) }, { label: 'Assets', values: d.series.assets, color: color(2), dashed: true },
-                    { label: 'Liabilities', values: d.series.liabilities, color: color(5), dashed: true }]} />}
-                  table={<table className="data-table"><thead><tr><th>Week of</th><th className="text-right">Assets</th><th className="text-right">Liabilities</th><th className="text-right">Net</th></tr></thead>
-                    <tbody>{d.series.dates.map((x, i) => <tr key={x}><td className="num">{date(x)}</td><td className="text-right"><Money value={d.series.assets[i]} /></td><td className="text-right"><Money value={d.series.liabilities[i]} /></td><td className="text-right"><Money value={d.series.net[i]} /></td></tr>)}</tbody></table>} />
+              <Card title="Trend" subtitle="Weekly, from each account's balance history." actions={<Segmented value={String(weeks)} onChange={(v) => setWeeks(Number(v))} options={TREND_RANGES.map(([l, w]) => [String(w), l])} label="Trend range" />}>
+                <TrendChart title="Net worth, assets and liabilities" summary={`Net worth ${money(d.totals.net)}`}
+                  times={d.series.dates.slice(-weeks).map((x) => new Date(`${x}T12:00:00`).getTime())}
+                  lines={[{ label: 'Net worth', values: d.series.net.slice(-weeks) }, { label: 'Assets', values: d.series.assets.slice(-weeks), dashed: true },
+                    { label: 'Liabilities', values: d.series.liabilities.slice(-weeks), dashed: true }]} />
               </Card>
               <Card pad={false}>
                 <div className="table-wrap">

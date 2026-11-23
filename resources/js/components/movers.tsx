@@ -1,0 +1,90 @@
+import { useWsQuery } from '../api/hooks';
+import { Sparkline } from './charts';
+import { Card } from './ui';
+import { money, pct } from '../lib/format';
+
+export interface LiveQuote { price: number; previous_close: number; change: number; change_pct: number; time: number; spark: number[] }
+export interface LiveQuotes { enabled: boolean; session: { cash_open: boolean; futures_open: boolean; window: boolean; next_cash_open: string }; as_of: string | null; quotes: Record<string, LiveQuote>; source?: string }
+export interface QuotedPosition { symbol: string | null; name: string | null; quantity: string; value: string; asset_class: string }
+
+/** Delayed quotes for held tickers: every minute while the market is open, every 10 minutes otherwise. */
+export function useLiveQuotes() {
+  return useWsQuery<LiveQuotes>(['market-quotes'], 'market/quotes', { retry: false, refetchInterval: (q) => (q.state.data?.session.cash_open ? 60_000 : 600_000) });
+}
+
+/** "Live · 10:42 AM ET" while the market is open, otherwise the close it reflects. */
+export function quoteTime(q: LiveQuotes | undefined): string | null {
+  if (!q?.as_of) return null;
+  const t = new Date(q.as_of);
+  const time = t.toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+  if (q.session.cash_open) return `Live · ${time} ET`;
+  const day = t.toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' });
+  return `At close · ${day}, ${time} ET`;
+}
+
+export interface Mover { symbol: string; name: string; change_pct: number; gain: number; value: number; spark: number[] }
+
+/** Today's move per security (all accounts combined) and in total, from live quotes and current share counts. */
+export function liveDay(positions: QuotedPosition[], quotes: Record<string, LiveQuote>) {
+  const by: Record<string, Mover> = {};
+  let gain = 0, quotedValue = 0, unquoted = 0;
+  for (const p of positions) {
+    const sym = (p.symbol ?? '').toUpperCase();
+    const q = quotes[sym];
+    if (!q) { if (p.asset_class !== 'cash' && sym !== 'CASH') unquoted += Number(p.value); continue; }
+    const qty = Number(p.quantity);
+    const g = qty * q.change;
+    gain += g;
+    quotedValue += qty * q.price;
+    const m = (by[sym] ??= { symbol: sym, name: p.name ?? sym, change_pct: q.change_pct, gain: 0, value: 0, spark: q.spark });
+    m.gain += g;
+    m.value += qty * q.price;
+  }
+  return { gain, quotedValue, unquoted, movers: Object.values(by) };
+}
+
+const signedPct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${pct(Math.abs(v), 2)}`;
+const signedMoney = (v: number) => `${v >= 0 ? '+' : '−'}${money(Math.abs(v), { compact: Math.abs(v) >= 10000 })}`;
+
+function Row({ m, emphasis }: { m: Mover; emphasis: 'pct' | 'gain' }) {
+  const up = m.change_pct >= 0;
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2">
+      <span className="min-w-0"><span className="font-medium">{m.symbol}</span><span className="block truncate text-xs text-muted" title={m.name}>{m.name}</span></span>
+      {m.spark.length > 1 ? <Sparkline values={m.spark} width={64} height={22} positive={up} /> : <span />}
+      <span className="text-right">
+        {emphasis === 'pct'
+          ? <><span className={`badge ${up ? 'bg-positive/10 text-positive' : 'bg-negative/10 text-negative'}`}>{signedPct(m.change_pct)}</span><span className={`block text-xs ${up ? 'text-positive' : 'text-negative'}`}>{signedMoney(m.gain)}</span></>
+          : <><span className={`num font-medium ${m.gain >= 0 ? 'text-positive' : 'text-negative'}`}>{signedMoney(m.gain)}</span><span className="block text-xs text-muted">{signedPct(m.change_pct)} · {money(m.value, { compact: true })}</span></>}
+      </span>
+    </li>
+  );
+}
+
+/** Biggest gainers, decliners and dollar movers among the holdings shown. */
+export function Movers({ positions, live }: { positions: QuotedPosition[]; live: LiveQuotes | undefined }) {
+  if (!live?.enabled || !Object.keys(live.quotes).length) return null;
+  const { movers, unquoted } = liveDay(positions, live.quotes);
+  if (!movers.length) return null;
+  const up = movers.filter((m) => m.change_pct > 0).sort((a, b) => b.change_pct - a.change_pct);
+  const down = movers.filter((m) => m.change_pct < 0).sort((a, b) => a.change_pct - b.change_pct);
+  const impact = [...movers].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain));
+  const col = (title: string, list: Mover[], emphasis: 'pct' | 'gain', empty: string) => (
+    <div className="min-w-0">
+      <p className="eyebrow">{title}</p>
+      {list.length ? <ul className="divide-y divide-line text-sm">{list.slice(0, 5).map((m) => <Row key={m.symbol} m={m} emphasis={emphasis} />)}</ul> : <p className="py-3 text-sm text-muted">{empty}</p>}
+    </div>
+  );
+  return (
+    <Card title={live.session.cash_open ? 'Movers today' : 'Movers, last session'}
+      subtitle={`${up.length} up · ${down.length} down · ${movers.length - up.length - down.length} flat${unquoted > 1 ? ` · ${money(unquoted, { compact: true })} without a live quote (mutual funds, private holdings)` : ''}`}
+      actions={<span className="text-xs text-muted">{quoteTime(live)}</span>}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        {col('Up most', up, 'pct', 'Nothing up.')}
+        {col('Down most', down, 'pct', 'Nothing down.')}
+        {col('Moving the portfolio most', impact, 'gain', '—')}
+      </div>
+      <p className="mt-3 text-xs text-muted">{live.source}. Dollar moves use current share counts; buys and sells today aren't reflected until the next sync.</p>
+    </Card>
+  );
+}

@@ -16,10 +16,12 @@ const NONE = new Set(['BND', 'AGG', 'TLT', 'IEF', 'SHY', 'SGOV', 'BIL', 'VGIT', 
   'TFLO', 'SHV', 'GOVT', 'VCSH', 'VCIT', 'SCHO', 'SCHR', 'SPAXX', 'FDRXX', 'SWVXX', 'VMFXX', 'CASH', 'GLD', 'IAU']);
 const GROWTH_SECTORS = new Set(['Information Technology', 'Communication Services', 'Consumer Discretionary']);
 
+const OFF_MARKET = new Set(['cash', 'crypto', 'bonds', 'munis', 'tips', 'commodities', 'private_equity', 'private_credit']);
+
 /** Which index future best tracks a holding overnight; null when it doesn't trade with stocks. */
 export function driverOf(p: ImpactPosition): FuturesQuote['code'] | null {
   const s = (p.symbol ?? '').toUpperCase();
-  if (p.asset_class === 'cash' || p.asset_class === 'crypto' || p.sector === 'Crypto' || NONE.has(s)) return null;
+  if (OFF_MARKET.has(p.asset_class) || p.sector === 'Crypto' || NONE.has(s)) return null;
   if (NASDAQ.has(s) || (p.sector && GROWTH_SECTORS.has(p.sector))) return 'NQ';
   if (SMALL.has(s)) return 'RTY';
   if (DOW.has(s)) return 'YM';

@@ -50,6 +50,10 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
 - Investments' pre-open view fetches four index-futures quotes (ES, NQ, YM, RTY) from `query1.finance.yahoo.com`
   (unofficial, delayed, cached 60 s server-wide). Only those fixed symbols are requested; no holdings or user data leave
   the server, and portfolio impact is computed in the browser. Disable with `MARKET_FUTURES_ENABLED=false`.
+- Investments' live day change and movers fetch delayed quotes for the ticker symbols currently held from the same host
+  (`/v8/finance/spark`, cached 60 s while the market is open, 10 min otherwise). The symbol list is derived server-side
+  from holdings the user can read; clients can't supply symbols. This discloses *which* tickers are held (not quantities,
+  values, accounts or identities) to Yahoo, linked only to the server's IP. Disable with `MARKET_QUOTES_ENABLED=false`.
 - MCP integrations (Monarch, Snowball) call only allow-listed hosts (`api.monarch.com`, `snowball-analytics.com`); server URLs
   and every OAuth endpoint the provider advertises are checked against that list, redirects are not followed. Monarch uses
   OAuth 2.1 + PKCE with dynamic client registration and requests only `mcp:read`; Snowball keys are sent only in the

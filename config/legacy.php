@@ -83,10 +83,12 @@ return [
         'timeout' => 45,
     ],
 
-    // Index futures for the pre-open view on Investments. Fixed host and symbols; no user data is sent.
+    // Index futures (pre-open view) and delayed quotes for held tickers on Investments. Fixed host; only ticker symbols are sent.
     'market' => [
         'futures_enabled' => (bool) env('MARKET_FUTURES_ENABLED', true),
         'futures_url' => 'https://query1.finance.yahoo.com/v8/finance/chart/',
+        'quotes_enabled' => (bool) env('MARKET_QUOTES_ENABLED', true),
+        'quotes_url' => 'https://query1.finance.yahoo.com/v8/finance/spark',
         'timeout' => 4,
         'cache_seconds' => 60,
     ],

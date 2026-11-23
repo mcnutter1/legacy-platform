@@ -5,7 +5,9 @@ import { useWorkspace } from '../app/workspace';
 import { ScopeControls, useOwners } from '../components/ownerScope';
 import { PreOpen } from '../components/futures';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
-import { ChartFrame, Donut, LineChart, StackedBarChart, color } from '../components/charts';
+import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts';
+import { Segmented, TrendChart } from '../components/trendChart';
+import { Movers, liveDay, quoteTime, useLiveQuotes, type LiveQuote } from '../components/movers';
 import { ResourceSection } from '../components/resource';
 import { date, humanize, money, num, pct } from '../lib/format';
 
@@ -91,18 +93,23 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
   const ytd = weighted('ytd'), oneYear = weighted('1y');
   const nAccts = new Set(d.positions.map((p) => p.account_id)).size;
   const sheltered = d.positions.filter((p) => p.sheltered).reduce((t, p) => t + Number(p.value), 0);
+  const live = useLiveQuotes();
+  const day = live.data?.enabled && Object.keys(live.data.quotes).length ? liveDay(d.positions, live.data.quotes) : null;
+  const dayGain = day ? day.gain : perf ? Number(perf.daily_change) : null;
+  const asOf = day ? quoteTime(live.data) : perf ? 'As of the last Snowball sync' : null;
   return (
     <>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Portfolio value" value={money(total)} hint={`${d.coverage.positions} positions in ${nAccts} account${nAccts === 1 ? '' : 's'} · ${date(d.as_of)}`} />
-        <Stat label="Today" value={perf ? signedMoney(Number(perf.daily_change)) : '—'} tone={perf ? (Number(perf.daily_change) >= 0 ? 'positive' : 'negative') : 'neutral'}
-          hint={perf && total ? signedPct(Number(perf.daily_change) / (total - Number(perf.daily_change)), 2) : undefined} />
+        <Stat label={live.data?.session.cash_open ? "Today" : 'Day\'s change'} value={dayGain != null ? signedMoney(dayGain) : '—'} tone={dayGain == null ? 'neutral' : dayGain >= 0 ? 'positive' : 'negative'}
+          hint={dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <span className="block text-muted">{live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</span>}</> : undefined} />
         <Stat label="Return this year" value={signedPct(ytd)} tone={ytd == null ? 'neutral' : ytd >= 0 ? 'positive' : 'negative'} hint={`1 year ${signedPct(oneYear)} · value-weighted, with dividends`} />
         <Stat label="Unrealized gain" value={signedMoney(unreal)} tone={unreal >= 0 ? 'positive' : 'negative'} hint={basis ? `${signedPct(unreal / basis)} on ${money(basis, { compact: true })} cost` : 'No cost basis on file'} />
         <Stat label="Dividends" value={`${money(n12, { compact: true })}/yr`} hint={`${total ? pct(n12 / total, 2) : '—'} forward yield · ${money(t12, { compact: true })} last 12 months`} />
       </div>
       {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
       <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
+      <Movers positions={d.positions} live={live.data} />
       {d.coverage.stale_prices.length > 0 && <Notice tone="warning">{d.coverage.stale_prices.length} position(s) have prices older than 7 days; they refresh on the next sync.</Notice>}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
@@ -150,7 +157,7 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
         </Card>
       )}
 
-      <Positions d={d} />
+      <Positions d={d} quotes={live.data?.quotes ?? {}} />
       <Dividends d={d} />
       <p className="text-xs text-muted">{d.methodology} Cash and margin balances count as a CASH position so account totals match Snowball.</p>
     </>
@@ -187,15 +194,12 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
   const firstV = values.find((v) => v != null) ?? null, lastV = values[values.length - 1] ?? null;
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
-        <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label="Range">
-          {RANGE.map(([l, w]) => <button key={l} className={`rounded-md px-2 py-0.5 text-xs ${range === w ? 'bg-pine text-white' : 'text-ink-soft'}`} aria-pressed={range === w} onClick={() => setRange(w)}>{l}</button>)}
-        </div>
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+        <Segmented value={String(range)} onChange={(v) => setRange(Number(v))} options={RANGE.map(([l, w]) => [String(w), l])} label="Range" />
         {firstV != null && lastV != null && <span className={`ml-auto ${tone(lastV - firstV)}`}>{signedMoney(lastV - firstV)} ({signedPct((lastV - firstV) / Math.abs(firstV || 1))}) since {date(dates[0]!)}</span>}
       </div>
-      <ChartFrame title="Portfolio value, weekly" summary={`${money(lastV ?? 0)} now`}
-        chart={<LineChart labels={dates.map((x) => new Date(x).toLocaleString('en-US', { month: 'short', day: 'numeric' }))} series={[{ label: 'Portfolio value', values, color: color(0) }]} />}
-        table={<table className="data-table"><tbody>{dates.map((l, i) => <tr key={l}><td className="num">{date(l)}</td><td className="text-right"><Money value={values[i]} /></td></tr>)}</tbody></table>} />
+      <TrendChart title="Portfolio value, weekly" summary={`${money(lastV ?? 0)} now`} legend={false}
+        times={dates.map((x) => new Date(`${x}T12:00:00`).getTime())} lines={[{ label: 'Portfolio value', values }]} />
       <p className="mt-2 text-xs text-muted">Week-end values of the {data.accounts} accounts that hold these positions. Includes deposits and withdrawals, so it isn't a return.
         {data.carried > 0 && ` ${data.carried} account${data.carried === 1 ? ' has' : 's have'} no earlier history and ${data.carried === 1 ? 'is' : 'are'} held at ${data.carried === 1 ? 'its' : 'their'} first value.`}
         {data.differ.length > 0 && ` The chart uses each account's balance as on Accounts and Net worth; ${data.differ.map((x) => `${x.name} shows ${money(x.balance)} there vs ${money(x.held)} in positions`).join('; ')} (its balance comes from another source; change it on the account's Sources).`}</p>
@@ -257,7 +261,7 @@ function Allocation({ d }: { d: PortfolioData }) {
 
 type SortKey = 'value' | 'gain' | 'gain_pct' | 'day' | 'yield' | 'income';
 
-function Positions({ d }: { d: PortfolioData }) {
+function Positions({ d, quotes }: { d: PortfolioData; quotes: Record<string, LiveQuote> }) {
   const { path } = useWorkspace();
   const [search, setSearch] = useState('');
   const [bySecurity, setBySecurity] = useState(true);
@@ -268,8 +272,9 @@ function Positions({ d }: { d: PortfolioData }) {
   const visible = d.positions.filter((p) => (scope === 'all' || (scope === 'sheltered') === p.sheltered) && (!search || `${p.symbol} ${p.name} ${p.account}`.toLowerCase().includes(search.toLowerCase())));
   const rows: Holding[] = bySecurity ? combine(visible) : visible.map((p) => ({ ...p, lines: [p] }));
   const gainPct = (p: Position) => (p.unrealized != null && p.cost_basis && Number(p.cost_basis) ? Number(p.unrealized) / Number(p.cost_basis) : null);
+  const dayOf = (p: Position) => quotes[(p.symbol ?? '').toUpperCase()]?.change_pct ?? p100(p.metrics?.day_change_pct);
   const key: Record<SortKey, (p: Position) => number> = {
-    value: (p) => Number(p.value), gain: (p) => Number(p.unrealized ?? -Infinity), gain_pct: (p) => gainPct(p) ?? -Infinity, day: (p) => Number(p.metrics?.day_change_pct ?? -Infinity),
+    value: (p) => Number(p.value), gain: (p) => Number(p.unrealized ?? -Infinity), gain_pct: (p) => gainPct(p) ?? -Infinity, day: (p) => dayOf(p) ?? -Infinity,
     yield: (p) => Number(p.metrics?.dividend_yield ?? -Infinity), income: (p) => Number(p.metrics?.dividend_forecast_1y ?? -Infinity),
   };
   rows.sort((a, b) => key[sort](b) - key[sort](a));
@@ -291,7 +296,8 @@ function Positions({ d }: { d: PortfolioData }) {
             <th className="text-right">Cost basis</th>{th('gain', 'Gain / loss')}{th('yield', 'Yield')}{th('income', 'Income / yr')}</tr></thead>
           <tbody>
             {rows.map((p, i) => {
-              const day = p100(p.metrics?.day_change_pct);
+              const day = dayOf(p);
+              const lq = quotes[(p.symbol ?? '').toUpperCase()];
               const k = `${p.symbol ?? p.name}-${bySecurity ? '' : p.account_id}-${i}`;
               const multi = bySecurity && p.lines.length > 1;
               return (
@@ -301,7 +307,7 @@ function Positions({ d }: { d: PortfolioData }) {
                     <td className="text-sm text-muted">{multi ? <button className="link" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{p.lines.length} accounts</button>
                       : <Link className="hover:underline" to={path(`accounts/${p.account_id}`)}>{p.lines[0]!.account}</Link>}</td>
                     <td className="num text-right">{num(p.quantity, 4)}</td>
-                    <td className="num text-right">{money(p.price, { cents: true })}<span className="block text-xs text-muted">{date(p.price_as_of)}</span></td>
+                    <td className="num text-right">{lq ? <>{money(lq.price, { cents: true })}<span className="block text-xs text-muted">live</span></> : <>{money(p.price, { cents: true })}<span className="block text-xs text-muted">{date(p.price_as_of)}</span></>}</td>
                     <td className={`num text-right ${tone(day)}`}>{signedPct(day, 2)}</td>
                     <td className="text-right"><Money value={p.value} /></td>
                     <td className="num text-right text-muted">{pct(Number(p.value) / total, 1)}</td>

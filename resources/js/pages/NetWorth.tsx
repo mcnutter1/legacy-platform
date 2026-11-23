@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord, NetWorth as NW } from '../api/types';
@@ -6,6 +6,7 @@ import { useWorkspace } from '../app/workspace';
 import { ScopeControls, useOwners } from '../components/ownerScope';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut } from '../components/charts';
+import { TrendChart } from '../components/trendChart';
 import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
 import { date, money, pct, today } from '../lib/format';
 
@@ -167,15 +168,12 @@ function useProjection(personal: boolean) {
   return { data: personal ? null : data, error: seed.isError || personal };
 }
 
-const W = 760, H = 280, P = { l: 64, r: 16, t: 16, b: 28 };
 const RANGES: [string, number | null][] = [['1Y', 12], ['3Y', 36], ['All', null]];
 const AHEAD: [string, number][] = [['Off', 0], ['5Y', 5], ['10Y', 10], ['20Y', 20], ['Plan', 99]];
 
 function Trend({ history, projection, nowValue }: { history: Point[] | null; projection: { name: string; points: { year: number; value: number; shortfall: boolean }[] } | null; nowValue: number }) {
   const [range, setRange] = useState<string>('All');
   const [ahead, setAhead] = useState<number>(10);
-  const [hover, setHover] = useState<number | null>(null);
-  const svg = useRef<SVGSVGElement>(null);
   const nowT = Date.now();
   const months = RANGES.find(([k]) => k === range)![1];
   const hist = (history ?? []).filter((p) => months == null || new Date(p.date).getTime() >= nowT - months * 30.44 * 86400000)
@@ -184,23 +182,6 @@ function Trend({ history, projection, nowValue }: { history: Point[] | null; pro
   const thisYear = new Date().getFullYear();
   const proj = ahead && projection ? [{ t: nowT, v: nowValue, label: 'Today', kind: 'projection' as const },
     ...projection.points.filter((p) => p.year <= thisYear + ahead).map((p) => ({ t: Date.UTC(p.year, 11, 31), v: p.value, label: `End of ${p.year}`, kind: 'projection' as const }))] : [];
-  const all = [...hist, ...proj.slice(1)];
-  const t0 = all[0]!.t, t1 = Math.max(all[all.length - 1]!.t, t0 + 1);
-  const vals = all.map((p) => p.v);
-  const vmin = Math.min(...vals), vmax = Math.max(...vals, 1);
-  const pad = (vmax - vmin) * 0.12 || Math.abs(vmax) * 0.1 || 1;
-  const lo = vmin >= 0 ? Math.max(0, vmin - pad) : vmin - pad, hi = vmax + pad;
-  const x = (t: number) => P.l + ((t - t0) / (t1 - t0)) * (W - P.l - P.r);
-  const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo || 1)) * (H - P.t - P.b);
-  const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4 || 1)));
-  const s = step * ((hi - lo) / step / 4 >= 5 ? 5 : (hi - lo) / step / 4 >= 2 ? 2 : 1);
-  const ticks: number[] = [];
-  for (let v = Math.ceil(lo / s) * s; v <= hi; v += s) ticks.push(v);
-  const years: number[] = [];
-  for (let yr = new Date(t0).getFullYear() + 1; Date.UTC(yr, 0, 1) <= t1; yr++) years.push(yr);
-  const stepYears = Math.max(1, Math.ceil(years.length / 8));
-  const path = (pts: { t: number; v: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
-  const hp = hover != null ? all[hover] : null;
   const first = hist[0], lastHist = hist[hist.length - 1]!;
   const growth = first && lastHist.t - first.t > 20 * 86400000 ? lastHist.v - first.v : null;
   return (
@@ -210,40 +191,10 @@ function Trend({ history, projection, nowValue }: { history: Point[] | null; pro
         <span className="text-ink-soft">Projection</span><Toggle value={String(ahead)} onChange={(v) => setAhead(Number(v))} options={AHEAD.map(([k, n]) => [String(n), k])} label="Projection horizon" />
         {growth != null && <span className="ml-auto text-muted">{growth >= 0 ? '+' : ''}{money(growth, { compact: true })} since {first!.label}</span>}
       </div>
-      <ChartFrame title="Net worth over time" summary={`Net worth ${money(nowValue)} today${proj.length ? `; projected ${money(proj[proj.length - 1]!.v)} by ${proj[proj.length - 1]!.label}` : ''}.`}
-        chart={
-          <div className="relative">
-            <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" onPointerLeave={() => setHover(null)}
-              onPointerMove={(e) => {
-                const r = svg.current!.getBoundingClientRect();
-                const px = ((e.clientX - r.left) / r.width) * W;
-                let best = 0;
-                all.forEach((p, i) => { if (Math.abs(x(p.t) - px) < Math.abs(x(all[best]!.t) - px)) best = i; });
-                setHover(best);
-              }}>
-              <defs><linearGradient id="nw-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#1f3a33" stopOpacity={0.25} /><stop offset="100%" stopColor="#1f3a33" stopOpacity={0.02} /></linearGradient></defs>
-              {ticks.map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#b8b4aa' : '#ebe8e1'} strokeDasharray={v === 0 ? undefined : '2 4'} />
-                <text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#6b716c">{money(v, { compact: true })}</text></g>)}
-              {years.filter((_, i) => i % stepYears === 0).map((yr) => <text key={yr} x={x(Date.UTC(yr, 0, 1))} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b716c">{yr}</text>)}
-              {hist.length > 1 && <path d={`${path(hist)}L${x(lastHist.t)},${y(Math.max(lo, 0))}L${x(hist[0]!.t)},${y(Math.max(lo, 0))}Z`} fill="url(#nw-area)" />}
-              <path d={path(hist)} fill="none" stroke="#1f3a33" strokeWidth={2.5} strokeLinejoin="round" />
-              {proj.length > 1 && <path d={path(proj)} fill="none" stroke="#a8823a" strokeWidth={2} strokeDasharray="6 5" />}
-              <line x1={x(nowT)} x2={x(nowT)} y1={P.t} y2={H - P.b} stroke="#1f3a33" strokeOpacity={0.2} />
-              <text x={x(nowT) + 4} y={P.t + 10} fontSize="10" fill="#6b716c">Today</text>
-              {hist.length === 1 && <circle cx={x(hist[0]!.t)} cy={y(hist[0]!.v)} r={4} fill="#1f3a33" />}
-              {hp && <g><line x1={x(hp.t)} x2={x(hp.t)} y1={P.t} y2={H - P.b} stroke="#1f3a33" strokeOpacity={0.3} /><circle cx={x(hp.t)} cy={y(hp.v)} r={4} fill={hp.kind === 'projection' ? '#a8823a' : '#1f3a33'} /></g>}
-            </svg>
-            {hp && <div className="pointer-events-none absolute top-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs shadow-md" style={x(hp.t) / W > 0.6 ? { right: `${(1 - x(hp.t) / W) * 100 + 2}%` } : { left: `${(x(hp.t) / W) * 100 + 2}%` }}>
-              <p className="font-semibold">{hp.label}</p><p>{hp.kind === 'projection' ? 'Projected ' : ''}{money(hp.v)}</p></div>}
-          </div>
-        }
-        table={<table className="data-table text-sm"><thead><tr><th>Date</th><th>Kind</th><th className="text-right">Net worth</th></tr></thead>
-          <tbody>{all.map((p, i) => <tr key={i}><td>{p.label}</td><td>{p.kind === 'projection' ? 'Projected' : 'Actual'}</td><td className="text-right"><Money value={p.v} /></td></tr>)}</tbody></table>} />
-      <ul className="mt-2 flex flex-wrap gap-4 text-xs text-ink-soft">
-        <li className="flex items-center gap-1"><span className="inline-block h-0.5 w-4 bg-pine" />Actual (month end)</li>
-        {proj.length > 1 && <li className="flex items-center gap-1"><span className="inline-block w-4 border-t-2 border-dashed border-[#a8823a]" />Projected ({projection!.name})</li>}
-        {history && history.length <= 2 && <li className="text-muted">History builds as balances are imported each month.</li>}
-      </ul>
+      <TrendChart title="Net worth over time" summary={`Net worth ${money(nowValue)} today${proj.length ? `; projected ${money(proj[proj.length - 1]!.v)} by ${proj[proj.length - 1]!.label}` : ''}.`}
+        times={hist.map((p) => p.t)} lines={[{ label: 'Net worth', values: hist.map((p) => p.v) }]}
+        projection={proj.length > 1 ? { label: `Projected (${projection!.name})`, points: proj.slice(1) } : null}
+        footer={history && history.length <= 2 ? <li className="text-muted">History builds as balances are imported each month.</li> : null} />
       {projection?.points.some((p) => p.shortfall && p.year <= thisYear + ahead) && <Notice tone="warning">The forecast runs short of money within this horizon; see Forecasting.</Notice>}
     </div>
   );

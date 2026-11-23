@@ -16,5 +16,6 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
 - Summary pages that can be scoped by date or owner put `<ScopeControls>` (`components/ownerScope.tsx`: as-of date, then the
   ownership checkbox dropdown) in `PageHeader` `actions`, with `useOwners()` state sent as `owners=id,id` (empty = family).
   Other multi-select filters reuse the `.dropdown` / `.dropdown-trigger` / `.dropdown-panel` / `.dropdown-option` classes.
+- Value-over-time charts use `TrendChart` (`components/trendChart.tsx`) with a `Segmented` range toggle above it.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.
 - Tests: PHP feature tests use `Tests\TestCase` helpers (`makeUser`, `makeWorkspace`, `signIn`, `send`, `wsUrl`).

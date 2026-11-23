@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { Avatar, DueChip, Readiness } from '../components/people';
+import { AddRelativeDialog, FamilyMap, RelationshipList, type Edge } from '../components/familyMap';
+import { Advisors, Households } from '../components/familyDirectory';
+import { OwnershipEditor } from '../components/ownerScope';
 import { date, humanize } from '../lib/format';
 
 export interface PersonCard {
@@ -18,7 +21,7 @@ export interface EntityCard {
 interface Attention { kind: string; person_id?: string | null; entity_id?: string | null; person?: string | null; label: string; date: string; status: 'expired' | 'expiring'; link: string }
 interface Overview {
   people: (PersonCard & { documents: number; expiring: number; expired: number; readiness: number; missing: string[] })[];
-  entities: EntityCard[]; attention: Attention[];
+  entities: EntityCard[]; attention: Attention[]; edges: Edge[];
   totals: { people: number; entities: number; documents: number; expiring: number; expired: number; readiness: number | null };
 }
 
@@ -29,7 +32,11 @@ export default function Family() {
   const nav = useNavigate();
   const q = useWsQuery<Overview>(['family'], 'family');
   const [adding, setAdding] = useState<'persons' | 'legal_entities' | null>(null);
-  const [tab, setTab] = useState('relationships');
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') ?? 'overview';
+  const setView = (v: string) => { const p = new URLSearchParams(params); p.set('view', v); setParams(p, { replace: true }); };
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [records, setRecords] = useState('relationships');
   const meta = useMetaFor(adding ?? 'persons');
   return (
     <div className="space-y-6">
@@ -38,8 +45,41 @@ export default function Family() {
           <button className="btn-secondary" onClick={() => setAdding('legal_entities')}>Add entity</button>
           <button className="btn-primary" onClick={() => setAdding('persons')}>Add person</button>
         </>} />
-      <Query q={q}>{(d) => (
+      <Query q={q}>{(d) => {
+        const nodes = d.people.map((p) => ({ id: p.id, name: p.name, birth_date: p.birth_date, age: p.age, stage: p.stage, expired: p.expired, expiring: p.expiring }));
+        const nameOf = (id: string) => d.people.find((p) => p.id === id)?.name ?? 'Someone';
+        const anchorNode = nodes.find((n) => n.id === anchor);
+        return (
         <>
+          <Tabs value={view} onChange={setView} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'map', label: 'Family map', count: d.edges.length || undefined },
+            { id: 'households', label: 'Households' }, { id: 'advisors', label: 'Advisors & contacts' }, { id: 'ownership', label: 'Who owns what' }, { id: 'records', label: 'All records' }]} />
+          {view === 'map' && (
+            <div className="space-y-6">
+              <Card title="Family map" subtitle="Hover anyone and press + to add a spouse, child, parent or other relative. Click a person to open their profile."
+                actions={<button className="btn-secondary btn-sm" onClick={() => setAnchor(nodes[0]?.id ?? null)} disabled={!nodes.length}>Add relationship</button>}>
+                <FamilyMap people={nodes} edges={d.edges} onAdd={setAnchor} />
+              </Card>
+              {d.edges.length > 0 && <Card title="Relationships" subtitle="These drive estate heirs, guardianship checks, dependents and the family-only views"><RelationshipList edges={d.edges} name={nameOf} /></Card>}
+            </div>
+          )}
+          {view === 'households' && <Households people={d.people} />}
+          {view === 'advisors' && <Advisors />}
+          {view === 'ownership' && <Card title="Who owns what" subtitle="Recorded legal title drives each person's share on Net worth, Investments and their profile"><OwnershipEditor /></Card>}
+          {view === 'records' && (
+            <Card title="All records" subtitle="The underlying tables, for bulk edits">
+              <Tabs value={records} onChange={setRecords} tabs={[{ id: 'relationships', label: 'Relationships' }, { id: 'ids', label: 'IDs & records' }, { id: 'people', label: 'People' },
+                { id: 'entities', label: 'Entities' }, { id: 'roles', label: 'Entity roles' }, { id: 'filings', label: 'Filings' }, { id: 'ownership', label: 'Ownership interests' }]} />
+              {records === 'relationships' && <ResourceSection type="relationships" />}
+              {records === 'ids' && <ResourceSection type="person_documents" description="Passports, licenses, cards and certificates for everyone. Only the last four characters of a number are kept." />}
+              {records === 'people' && <ResourceSection type="persons" onOpen={(r) => nav(path(`family/people/${r.id}`))} description="People can exist without a login. Link a login under Access when someone joins." />}
+              {records === 'entities' && <ResourceSection type="legal_entities" onOpen={(r) => nav(path(`family/entities/${r.id}`))} />}
+              {records === 'roles' && <ResourceSection type="control_roles" description="Managers, officers, trustees and signatories." />}
+              {records === 'filings' && <ResourceSection type="legal_obligations" description="Annual reports, franchise taxes, registered-agent renewals and other compliance dates." />}
+              {records === 'ownership' && <ResourceSection type="ownership_interests" description="Effective-dated fractional ownership of accounts, properties, assets and entities." />}
+            </Card>
+          )}
+          {anchorNode && <AddRelativeDialog anchor={anchorNode} people={nodes} edges={d.edges} onClose={() => setAnchor(null)} />}
+          {view === 'overview' && <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label="People" value={String(d.totals.people)} hint={`${d.people.filter((p) => p.stage === 'minor').length} children`} />
             <Stat label="Entities & trusts" value={String(d.totals.entities)} hint={`${d.entities.filter((e) => e.kind === 'trust').length} trusts`} />
@@ -96,24 +136,10 @@ export default function Family() {
               ))}</div>
             </section>
           )}
+          </>}
         </>
-      )}</Query>
-
-      <Card title="Family records" subtitle="Relationships, households, ownership, advisors and every ID on file">
-        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'relationships', label: 'Relationships' }, { id: 'households', label: 'Households' }, { id: 'ownership', label: 'Ownership' },
-          { id: 'contacts', label: 'Advisors & contacts' }, { id: 'ids', label: 'All IDs & records' }, { id: 'people', label: 'People (table)' }, { id: 'entities', label: 'Entities (table)' }]} />
-        {tab === 'relationships' && <ResourceSection type="relationships" />}
-        {tab === 'households' && (<><ResourceSection type="households" /><ResourceSection type="household_members" /></>)}
-        {tab === 'ownership' && <ResourceSection type="ownership_interests" description="Effective-dated fractional ownership of accounts, properties, assets and entities. Fractions for a subject must total 100% for any date." />}
-        {tab === 'contacts' && <ResourceSection type="contacts" />}
-        {tab === 'ids' && <ResourceSection type="person_documents" description="Passports, licenses, cards and certificates for everyone. Only the last four characters of a number are kept." />}
-        {tab === 'people' && <ResourceSection type="persons" onOpen={(r) => nav(path(`family/people/${r.id}`))} description="People can exist without a login. Link a login under Access when someone joins." />}
-        {tab === 'entities' && (<>
-          <ResourceSection type="legal_entities" onOpen={(r) => nav(path(`family/entities/${r.id}`))} />
-          <ResourceSection type="control_roles" description="Managers, officers, trustees and signatories." />
-          <ResourceSection type="legal_obligations" description="Annual reports, franchise taxes, registered-agent renewals and other compliance dates." />
-        </>)}
-      </Card>
+        );
+      }}</Query>
 
       <Dialog open={!!adding} onClose={() => setAdding(null)} title={adding === 'legal_entities' ? 'Add entity or trust' : 'Add person'} wide>
         {meta && adding && <ResourceForm meta={meta} onSaved={(r) => { const to = adding === 'persons' ? 'people' : 'entities'; setAdding(null); nav(path(`family/${to}/${r.id}`)); }} onCancel={() => setAdding(null)} />}

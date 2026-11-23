@@ -64,4 +64,32 @@ class FamilyProfilesTest extends TestCase
         DB::table('person_documents')->update(['status' => 'replaced']);
         $this->assertSame(0, $this->getJson($this->wsUrl($ws, 'family'))->json('data.totals.expired'), 'replaced IDs stop counting');
     }
+
+    public function test_add_relatives_builds_the_family_graph(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $a = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example One', 'birth_date' => '1980-01-01'])->json('data.id');
+        $spouse = $this->send('POST', $this->wsUrl($ws, 'family/relatives'), ['anchor_id' => $a, 'relation' => 'spouse', 'person' => ['display_name' => 'Example Two', 'birth_date' => '1982-01-01']])
+            ->assertCreated()->json('data');
+        $this->assertTrue($spouse['created']);
+        $kid = $this->send('POST', $this->wsUrl($ws, 'family/relatives'), ['anchor_id' => $a, 'relation' => 'child', 'person' => ['display_name' => 'Example Kid', 'birth_date' => '2015-01-01'],
+            'also_ids' => [$spouse['person_id']]])->assertCreated()->json('data');
+        $this->assertSame(2, $kid['relationships'], 'child of both spouses');
+        $again = $this->send('POST', $this->wsUrl($ws, 'family/relatives'), ['anchor_id' => $a, 'relation' => 'child', 'person_id' => $kid['person_id']])->assertCreated()->json('data');
+        $this->assertSame(0, $again['relationships'], 'already related pairs are skipped');
+        $this->send('POST', $this->wsUrl($ws, 'family/relatives'), ['anchor_id' => $a, 'relation' => 'child', 'person_id' => $a])->assertStatus(422);
+
+        $edges = collect($this->getJson($this->wsUrl($ws, 'family'))->json('data.edges'));
+        $this->assertCount(3, $edges);
+        $parentEdges = $edges->where('kind', 'parent');
+        $this->assertEqualsCanonicalizing([$a, $spouse['person_id']], $parentEdges->pluck('from')->all());
+        $this->assertSame([$kid['person_id']], $parentEdges->pluck('to')->unique()->values()->all());
+
+        $c = $this->send('POST', $this->wsUrl($ws, 'r/contacts'), ['scope_id' => $joint->id, 'name' => 'Example Counsel', 'kind' => 'attorney'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/authority_roles'), ['scope_id' => $joint->id, 'kind' => 'guardian', 'holder_contact_id' => $c, 'subject_type' => 'person', 'subject_id' => $kid['person_id']])->assertCreated();
+        $contact = collect($this->getJson($this->wsUrl($ws, 'family/contacts'))->assertOk()->json('data'))->firstWhere('id', $c);
+        $this->assertSame('Guardian for Example Kid', $contact['used_by'][0]['label']);
+    }
 }

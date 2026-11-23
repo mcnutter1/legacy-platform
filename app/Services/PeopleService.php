@@ -63,7 +63,7 @@ final class PeopleService
         }
         usort($attention, fn ($a, $b) => strcmp((string) $a['date'], (string) $b['date']));
 
-        return ['people' => $rows, 'entities' => $entities, 'attention' => $attention,
+        return ['people' => $rows, 'entities' => $entities, 'attention' => $attention, 'edges' => $this->edges(),
             'totals' => ['people' => count($rows), 'entities' => count($entities), 'documents' => $docs->count(),
                 'expiring' => $docs->where('expiry', 'expiring')->count(), 'expired' => $docs->where('expiry', 'expired')->count(),
                 'readiness' => count($rows) ? (int) round(array_sum(array_column($rows, 'readiness')) / count($rows)) : null]];
@@ -176,16 +176,123 @@ final class PeopleService
         return $rows->map(function ($r) use ($p) {
             $other = $r->person_id === $p->id ? $r->related_person_id : $r->person_id;
             $o = $this->people()->firstWhere('id', $other);
+            [$senior] = $this->direction($r);
             $kind = $r->kind;
             $older = array_search($kind, self::PAIRS, true) ?: (isset(self::PAIRS[$kind]) ? $kind : null);
             if ($older) {
-                // Direction comes from birth dates: the older person is the parent, grandparent or guardian.
-                $kind = ($o?->birth_date ?? '9999') < ($p->birth_date ?? '9999') ? $older : self::PAIRS[$older];
+                $kind = $senior === $other ? $older : self::PAIRS[$older];
             }
 
-            return ['id' => $r->id, 'person_id' => $other, 'name' => $o?->display_name ?? 'Restricted', 'kind' => $kind, 'age' => $o ? $this->age($o) : null,
-                'current' => ! $r->effective_to || $r->effective_to >= now()->toDateString()];
+            return ['id' => $r->id, 'person_id' => $other, 'name' => $o?->display_name ?? 'Restricted', 'kind' => $kind, 'stored_kind' => $r->kind, 'age' => $o ? $this->age($o) : null,
+                'current' => ! $r->effective_to || $r->effective_to >= now()->toDateString(), 'edit_version' => $r->edit_version];
         })->values()->all();
+    }
+
+    /**
+     * [senior, junior] for parent-type relationships: the older person by birth date, or, without both dates, as recorded
+     * ("person is <kind> of related person"). Null for symmetric kinds.
+     */
+    private function direction(object $r): array
+    {
+        $older = array_search($r->kind, self::PAIRS, true) ?: (isset(self::PAIRS[$r->kind]) ? $r->kind : null);
+        if (! $older) {
+            return [null, null];
+        }
+        $a = $this->people()->firstWhere('id', $r->person_id)?->birth_date;
+        $b = $this->people()->firstWhere('id', $r->related_person_id)?->birth_date;
+        if ($a && $b && $a !== $b) {
+            return $a < $b ? [$r->person_id, $r->related_person_id] : [$r->related_person_id, $r->person_id];
+        }
+
+        return $r->kind === $older ? [$r->person_id, $r->related_person_id] : [$r->related_person_id, $r->person_id];
+    }
+
+    /** Relationships as a graph: parent-type edges point from the senior to the junior person. */
+    private function edges(): array
+    {
+        if (! $this->ctx->canAny('household')) {
+            return [];
+        }
+        $today = now()->toDateString();
+
+        return $this->ctx->constrain(DB::table('relationships'), 'household', 'read')->whereNull('archived_at')->get()->map(function ($r) use ($today) {
+            [$senior, $junior] = $this->direction($r);
+            $older = array_search($r->kind, self::PAIRS, true) ?: (isset(self::PAIRS[$r->kind]) ? $r->kind : null);
+
+            return ['id' => $r->id, 'from' => $senior ?? $r->person_id, 'to' => $junior ?? $r->related_person_id, 'kind' => $older ?? $r->kind, 'stored_kind' => $r->kind,
+                'current' => ! $r->effective_to || $r->effective_to >= $today, 'edit_version' => $r->edit_version];
+        })->values()->all();
+    }
+
+    /**
+     * Add a relative to someone: an existing person or a new one, plus the same tie to a co-parent when asked
+     * (e.g. a child of both spouses). Pairs that are already related are left alone.
+     *
+     * @param array{anchor_id: string, relation: string, person_id?: string|null, person?: array<string, mixed>|null, also_ids?: list<string>} $in
+     */
+    public function addRelative(array $in): array
+    {
+        $anchor = $this->people()->firstWhere('id', $in['anchor_id']) ?? throw ApiError::notFound();
+        $rs = new \App\Resources\ResourceService($this->ctx);
+
+        return DB::transaction(function () use ($in, $anchor, $rs) {
+            $otherId = $in['person_id'] ?? null;
+            $created = false;
+            if (! $otherId) {
+                $otherId = $rs->create('persons', array_filter(['scope_id' => $anchor->scope_id] + (array) $in['person'], fn ($v) => $v !== null && $v !== ''))->id;
+                $created = true;
+            } elseif (! $this->people()->firstWhere('id', $otherId)) {
+                throw ApiError::notFound();
+            }
+            if ($otherId === $anchor->id) {
+                throw new ApiError('validation_failed', 'Pick someone other than '.$anchor->display_name.'.', 422);
+            }
+            $links = 0;
+            foreach (array_unique([$anchor->id, ...($in['also_ids'] ?? [])]) as $to) {
+                if ($to === $otherId || ($to !== $anchor->id && ! $this->people()->firstWhere('id', $to))) {
+                    continue;
+                }
+                $exists = DB::table('relationships')->where('workspace_id', $this->ctx->workspace->id)->whereNull('archived_at')
+                    ->where(fn ($q) => $q->where(fn ($q) => $q->where('person_id', $otherId)->where('related_person_id', $to))->orWhere(fn ($q) => $q->where('person_id', $to)->where('related_person_id', $otherId)))->exists();
+                if (! $exists) {
+                    $rs->create('relationships', ['scope_id' => $anchor->scope_id, 'person_id' => $otherId, 'related_person_id' => $to, 'kind' => $in['relation']]);
+                    $links++;
+                }
+            }
+
+            return ['person_id' => $otherId, 'created' => $created, 'relationships' => $links];
+        });
+    }
+
+    /** Advisors and contacts with where each is named (roles, estate documents, care team). */
+    public function contacts(): array
+    {
+        if (! $this->ctx->canAny('governance')) {
+            throw ApiError::forbidden();
+        }
+        $rows = $this->ctx->constrain(DB::table('contacts'), 'governance', 'read')->whereNull('archived_at')->orderBy('kind')->orderBy('name')->get();
+        $uses = [];
+        if ($this->ctx->canAny('estate')) {
+            foreach ($this->ctx->constrain(DB::table('authority_roles'), 'estate', 'read')->whereNull('archived_at')->whereNotNull('holder_contact_id')->get() as $r) {
+                $uses[$r->holder_contact_id][] = ['label' => ucfirst(str_replace('_', ' ', $r->kind)).($r->subject_type === 'person' && $r->subject_id ? ' for '.$this->name($r->subject_id) : ''),
+                    'link' => $r->subject_type === 'person' && $r->subject_id ? "family/people/{$r->subject_id}?tab=estate" : 'estate'];
+            }
+            foreach ($this->ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->whereNull('archived_at')->whereNotNull('attorney_contact_id')->get() as $d) {
+                $uses[$d->attorney_contact_id][] = ['label' => 'Attorney on '.$d->title, 'link' => $d->person_id ? "family/people/{$d->person_id}?tab=estate" : 'estate'];
+            }
+        }
+        if ($this->ctx->canAny('household')) {
+            foreach ($this->ctx->constrain(DB::table('person_medical'), 'household', 'read')->whereNull('archived_at')->get() as $m) {
+                foreach (['primary_physician_contact_id' => 'Physician', 'dentist_contact_id' => 'Dentist'] as $col => $what) {
+                    if ($m->{$col}) {
+                        $uses[$m->{$col}][] = ['label' => $what.' for '.$this->name($m->person_id), 'link' => "family/people/{$m->person_id}?tab=health"];
+                    }
+                }
+            }
+        }
+
+        return $rows->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'kind' => $c->kind, 'organization' => $c->organization, 'emergency' => (bool) $c->emergency,
+            'edit_version' => $c->edit_version, 'used_by' => $uses[$c->id] ?? []])->values()->all();
     }
 
     /** IDs and vital records with expiry status (identity numbers stay in the resource API, where they're redacted). */

@@ -121,6 +121,20 @@ export function OwnerScope({ value, onChange, assumed = 0 }: { value: string[]; 
 interface Item { type: string; id: string; label: string; category: string; section: string; value: string; owners: { person_id: string; fraction: number }[]; source: 'recorded' | 'account' | 'none' }
 
 function OwnershipDialog({ people, onClose }: { people: Person[]; onClose: () => void }) {
+  return (
+    <Dialog open onClose={onClose} title="Who owns what" wide>
+      <div className="space-y-3 px-6 py-4">
+        <OwnershipEditor people={people} />
+        <div className="flex justify-end"><button className="btn-primary" onClick={onClose}>Done</button></div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Set the owner of each item in net worth: one person or joint; unowned items are split between the adults. */
+export function OwnershipEditor({ people: given }: { people?: Person[] }) {
+  const persons = useResourceList('persons', { limit: 100 }, !given);
+  const people: Person[] = given ?? (persons.data?.data ?? []).map((p) => ({ id: String(p.id), name: String(p._title ?? p.display_name ?? ''), birth_date: p.birth_date as string | null }));
   const items = useWsQuery<Item[]>(['ownership-items'], 'ownership/items');
   const assign = useCommand<{ subject_type: string; subject_id: string; owners: { person_id: string; fraction: number }[] }>('ownership/assign');
   const [onlyMissing, setOnlyMissing] = useState(true);
@@ -136,29 +150,26 @@ function OwnershipDialog({ people, onClose }: { people: Person[]; onClose: () =>
   };
   const rows = (items.data ?? []).filter((i) => !onlyMissing || i.source === 'none');
   return (
-    <Dialog open onClose={onClose} title="Who owns what" wide>
-      <div className="space-y-3 px-6 py-4 text-sm">
-        <p className="text-ink-soft">Ownership decides each person's share on Net worth and Investments. Anything without an owner is split evenly between the adults until you set it. This records legal title; it doesn't change the account itself.</p>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Only items without a recorded owner ({(items.data ?? []).filter((i) => i.source === 'none').length})</label>
-        <FormError error={assign.error} />
-        <div className="max-h-[55vh] overflow-y-auto rounded-lg border border-line">
-          <table className="data-table text-sm">
-            <thead className="sticky top-0 bg-surface"><tr><th>Item</th><th className="text-right">Value</th><th>Owner</th></tr></thead>
-            <tbody>{rows.map((i) => (
-              <tr key={i.type + i.id}>
-                <td>{i.label}<span className="block text-xs text-muted">{i.category}{i.source === 'account' ? ' · owner from the account' : ''}</span></td>
-                <td className="text-right"><Money value={i.section === 'liabilities' ? -Number(i.value) : i.value} /></td>
-                <td><select aria-label={`Owner of ${i.label}`} value={keyOf(i)} disabled={assign.isPending}
-                  onChange={(e) => { const o = options.find((x) => x.key === e.target.value); if (o) assign.mutate({ subject_type: i.type, subject_id: i.id, owners: o.owners }); }}>
-                  <option value="" disabled>Not recorded</option>{keyOf(i) === 'custom' && <option value="custom" disabled>Custom split</option>}
-                  {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></td>
-              </tr>
-            ))}</tbody>
-          </table>
-          {!rows.length && <p className="px-4 py-6 text-center text-muted">{items.isLoading ? 'Loading…' : 'Every item has an owner.'}</p>}
-        </div>
-        <div className="flex justify-end"><button className="btn-primary" onClick={onClose}>Done</button></div>
+    <div className="space-y-3 text-sm">
+      <p className="text-ink-soft">Ownership decides each person's share on Net worth and Investments. Anything without an owner is split evenly between the adults until you set it. This records legal title; it doesn't change the account itself.</p>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Only items without a recorded owner ({(items.data ?? []).filter((i) => i.source === 'none').length})</label>
+      <FormError error={assign.error} />
+      <div className="max-h-[55vh] overflow-y-auto rounded-lg border border-line">
+        <table className="data-table text-sm">
+          <thead className="sticky top-0 bg-surface"><tr><th>Item</th><th className="text-right">Value</th><th>Owner</th></tr></thead>
+          <tbody>{rows.map((i) => (
+            <tr key={i.type + i.id}>
+              <td>{i.label}<span className="block text-xs text-muted">{i.category}{i.source === 'account' ? ' · owner from the account' : ''}</span></td>
+              <td className="text-right"><Money value={i.section === 'liabilities' ? -Number(i.value) : i.value} /></td>
+              <td><select aria-label={`Owner of ${i.label}`} value={keyOf(i)} disabled={assign.isPending}
+                onChange={(e) => { const o = options.find((x) => x.key === e.target.value); if (o) assign.mutate({ subject_type: i.type, subject_id: i.id, owners: o.owners }); }}>
+                <option value="" disabled>Not recorded</option>{keyOf(i) === 'custom' && <option value="custom" disabled>Custom split</option>}
+                {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></td>
+            </tr>
+          ))}</tbody>
+        </table>
+        {!rows.length && <p className="px-4 py-6 text-center text-muted">{items.isLoading ? 'Loading…' : 'Every item has an owner.'}</p>}
       </div>
-    </Dialog>
+    </div>
   );
 }

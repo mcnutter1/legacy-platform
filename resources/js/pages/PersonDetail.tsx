@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { RefLabel, ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { BarChart, ChartFrame, StackedBarChart, color } from '../components/charts';
 import { Avatar, DueChip, LinkedDocuments, Readiness, type VaultDoc } from '../components/people';
+import { AddRelativeDialog, type Edge } from '../components/familyMap';
 import { projectCollege } from '../lib/college';
 import { date, humanize, money, num, pct } from '../lib/format';
 import { STAGE, type PersonCard } from './Family';
@@ -23,7 +24,7 @@ interface Ss { has_record: boolean; birth_year: number; profile_id?: string; met
 interface College { age: number | null; birth_year: number | null; default_start_year: number; accounts: { id: string; name: string; kind: string; value: number }[]; plans: AnyRecord[];
   defaults: Record<string, number>; defaults_source: string }
 interface Detail extends PersonCard {
-  relations: { id: string; person_id: string; name: string; kind: string; age: number | null; current: boolean }[];
+  relations: { id: string; person_id: string; name: string; kind: string; age: number | null; current: boolean; edit_version: number }[];
   documents: IdDoc[]; checklist: { score: number; done: number; total: number; items: Check[] }; vault: VaultDoc[];
   money: { net_worth: number | null; assumed?: number; owned: { type: string; id: string; label: string; category: string; share: number; value: number }[];
     for: { id: string; name: string; kind: string; value: number | null }[]; beneficiary_of: { subject_type: string; subject_id: string; name: string; tier: string | null; share: number; value: number | null }[] };
@@ -90,6 +91,9 @@ function WsLink({ to, children }: { to: string; children: React.ReactNode }) {
 }
 
 function Overview({ d, rec, onTab }: { d: Detail; rec: AnyRecord | undefined; onTab: (t: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const fam = useWsQuery<{ people: (PersonCard & { age: number | null })[]; edges: Edge[] }>(['family'], 'family', { enabled: adding });
+  const unlink = useArchiveResource('relationships');
   const upcoming = d.documents.filter((x) => x.expires_on && x.expiry !== 'inactive').slice(0, 5);
   const redacted = (k: string) => (rec?._redacted ?? []).includes(k);
   const show = (k: string) => (redacted(k) ? '•••' : rec?.[k as keyof AnyRecord] ? String(rec[k as keyof AnyRecord]) : '—');
@@ -101,10 +105,14 @@ function Overview({ d, rec, onTab }: { d: Detail; rec: AnyRecord | undefined; on
             ['Citizenship', d.is_us_citizen ? 'U.S. citizen' : d.citizenship ?? '—'], ['SSN', redacted('ssn_last4') ? '•••' : rec?.ssn_last4 ? `•••-••-${String(rec.ssn_last4)}` : '—'],
             ['Email', show('email')], ['Phone', show('phone')], ...(d.death_date ? [['Died', date(d.death_date)] as [string, string]] : [])]} />
         </Card>
-        <Card title="Family">
+        <Card title="Family" actions={<button className="btn-secondary btn-sm" onClick={() => setAdding(true)}>Add relative</button>}>
           {d.relations.length ? <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{d.relations.map((r) => (
-            <li key={r.id}><WsLink to={`family/people/${r.person_id}`}>{r.name}</WsLink> <span className="text-sm text-muted">· {humanize(r.kind)}{r.age != null ? `, ${r.age}` : ''}{r.current ? '' : ' (past)'}</span></li>
-          ))}</ul> : <p className="text-sm text-muted">No relationships recorded. Add them under Family records › Relationships.</p>}
+            <li key={r.id} className="group flex items-center gap-2"><WsLink to={`family/people/${r.person_id}`}>{r.name}</WsLink> <span className="text-sm text-muted">· {humanize(r.kind)}{r.age != null ? `, ${r.age}` : ''}{r.current ? '' : ' (past)'}</span>
+              <button type="button" className="text-xs text-muted opacity-0 hover:text-negative focus:opacity-100 group-hover:opacity-100" aria-label={`Remove relationship with ${r.name}`}
+                onClick={() => { if (confirm(`Remove ${r.name} as ${d.name}'s ${humanize(r.kind).toLowerCase()}?`)) unlink.mutate({ id: r.id, version: r.edit_version }); }}>Remove</button></li>
+          ))}</ul> : <p className="text-sm text-muted">No relationships yet. Add a spouse, child or parent so estate heirs, guardianship and dependents are right.</p>}
+          {fam.data && adding && <AddRelativeDialog anchor={{ id: d.id, name: d.name, birth_date: d.birth_date, age: d.age, stage: d.stage }}
+            people={fam.data.people.map((p) => ({ id: p.id, name: p.name, birth_date: p.birth_date, age: p.age, stage: p.stage }))} edges={fam.data.edges} onClose={() => setAdding(false)} />}
         </Card>
         <Card title="Coming up" subtitle="Expirations and renewals for this person">
           {upcoming.length ? <ul className="divide-y divide-line">{upcoming.map((x) => (

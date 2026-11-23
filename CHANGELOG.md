@@ -14,6 +14,12 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- People & entities reworked into views: Overview, Family map (generational tree with couples side by side and
+  children under their parents; + on anyone adds a relative), Households (address cards with members added or removed
+  in place), Advisors & contacts (grouped by role, with where each is named as guardian, executor, attorney or doctor),
+  Who owns what (the ownership editor from Net worth) and All records. "Add relative" (`POST family/relatives`) creates
+  a new person or links an existing one with a chosen relationship, optionally to a co-parent too, and skips pairs
+  already related; it's also on each person's profile, where relationships can be removed.
 - Attach documents from any form: fields that hold a Vault document (ID scans, estate documents, W-2s, policies,
   grants, evidence) take drag-and-drop, browse, paste or a phone photo, or pick an existing Vault file. Images open an
   editor first: crop (free, ID card, letter, square; mouse, touch or keyboard), rotate, flip and clean-up looks

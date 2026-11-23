@@ -276,7 +276,8 @@ final class Deductions
             $total = Dec::round(array_reduce($included->pluck('effective')->all(), fn ($c, $v) => Dec::add($c, $v), '0'), 2);
             $override = $meta['feeds'] && isset($kv[$meta['feeds']]) ? Dec::round(Dec::norm((string) $kv[$meta['feeds']]), 2) : null;
             $buckets[] = ['key' => $key] + $meta + ['total' => $total, 'count' => $included->count(), 'excluded' => $rows->count() - $included->count(),
-                'sheltered' => $rows->where('sheltered', true)->count(), 'override' => $override, 'lines' => $lines];
+                'sheltered' => $rows->where('sheltered', true)->count(), 'override' => $override, 'lines' => $lines]
+                + ($kind === 'income' ? ['forecast' => self::forecastUse($ctx, $year, $key, $total)] : []);
         }
         $overrides = self::overrides($ctx->workspace->id);
         $seen = (array) ((json_decode((string) DB::table('workspaces')->where('id', $ctx->workspace->id)->value('settings'), true) ?: [])['seen_categories'] ?? []);
@@ -293,6 +294,32 @@ final class Deductions
                 ->whereIn('provider', $kind === 'income' ? ['monarch', 'snowball'] : ['monarch'])->get(['id', 'label', 'status', 'last_success_at', 'last_error'])->values() : [],
             'categories' => $cats,
             'bucket_options' => array_map(fn ($k, $m) => ['key' => $k, 'label' => $m['label']], array_keys($mine), $mine)];
+    }
+
+    private const INCOME_FORMS = ['dividends' => ['1099-DIV', 'box1a'], 'interest' => ['1099-INT', 'box1'], 'other_income' => null];
+
+    /**
+     * What the tax forecast uses for an income bucket (shared by the forecast and Tax › Income): an approved 1099 for the
+     * year when there is one, else received to date plus the rest of the year as last year.
+     *
+     * @return array{received: string, rest: string, used: string, source: string, document_total: ?string, form: ?string}
+     */
+    public static function forecastUse(AccessContext $ctx, int $year, string $bucket, ?string $received = null): array
+    {
+        $received ??= self::totals($ctx, $year)[$bucket]['amount'] ?? '0.00';
+        [$form, $box] = self::INCOME_FORMS[$bucket] ?? [null, null];
+        $docs = $form && $ctx->canAny('tax') ? $ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('form', $form)->where('tax_year', $year)
+            ->where('status', 'approved')->whereNull('archived_at')->get(['id', 'boxes', 'supersedes_id']) : collect();
+        if ($docs->isNotEmpty()) {
+            $superseded = $docs->pluck('supersedes_id')->filter()->all();
+            $doc = array_reduce($docs->reject(fn ($d) => in_array($d->id, $superseded, true))->all(),
+                fn ($c, $d) => Dec::add($c, Dec::tryNorm((json_decode((string) $d->boxes, true) ?: [])[$box] ?? null) ?? '0'), '0');
+
+            return ['received' => $received, 'rest' => '0.00', 'used' => Dec::round($doc, 2), 'source' => 'document', 'document_total' => Dec::round($doc, 2), 'form' => $form];
+        }
+        $rest = Dec::cmp($received, '0') > 0 ? self::projectRest($ctx, $year, $bucket) : '0.00';
+
+        return ['received' => $received, 'rest' => $rest, 'used' => Dec::round(Dec::add($received, $rest), 2), 'source' => 'transactions', 'document_total' => null, 'form' => $form];
     }
 
     /** For the current year: what the same bucket received over the rest of the year last year (0 for other years). */

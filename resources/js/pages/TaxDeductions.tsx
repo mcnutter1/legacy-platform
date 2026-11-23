@@ -12,7 +12,8 @@ interface Item {
   id: string; bucket: string; bucket_source: string; status: 'included' | 'excluded'; posted_on: string; amount: string; amount_override: string | null; effective: string;
   merchant: string | null; description: string | null; category: string | null; account: string | null; notes: string | null; source: string; url: string | null; edit_version: number; sheltered?: boolean;
 }
-interface Bucket { key: string; label: string; form: string; feeds: string | null; note: string; total: string; count: number; excluded: number; sheltered?: number; override: string | null }
+interface Bucket { key: string; label: string; form: string; feeds: string | null; note: string; total: string; count: number; excluded: number; sheltered?: number; override: string | null;
+  forecast?: { received: string; rest: string; used: string; source: 'transactions' | 'document'; document_total: string | null; form: string | null } }
 interface Conn { id: string; label: string; status: string; last_success_at: string | null; last_error: string | null }
 interface Data {
   year: number; kind: 'deduction' | 'income'; tax_unit_id: string | null; buckets: Bucket[]; items: Item[]; connections: Conn[]; qualified_share?: [string, string];
@@ -146,7 +147,13 @@ function BucketTiles({ buckets, value, onChange }: { buckets: Bucket[]; value: s
             <span className="block text-sm font-medium">{b.label}</span>
             <span className="mt-1 block text-2xl font-semibold"><Money value={b.total} /></span>
             <span className="mt-1 block text-xs text-muted">{b.count} item{b.count === 1 ? '' : 's'}{b.excluded - (b.sheltered ?? 0) > 0 ? ` · ${b.excluded - (b.sheltered ?? 0)} excluded` : ''}{b.sheltered ? ` · ${b.sheltered} in tax-advantaged accounts` : ''} · {b.form}</span>
-            {b.feeds && <span className="mt-1 block text-xs">{b.override !== null ? <span className="text-warning">Forecast uses your entered {money(b.override)}</span> : <span className="text-positive">In the tax forecast</span>}</span>}
+            {b.forecast ? (
+              <span className="mt-1 block text-xs">{b.forecast.source === 'document'
+                ? <span className="text-warning">Forecast uses the approved {b.forecast.form}: {money(b.forecast.used)}</span>
+                : Number(b.forecast.rest) > 0
+                  ? <span className="text-positive">Forecast: {money(b.forecast.used)} ({money(b.forecast.rest)} expected for the rest of the year)</span>
+                  : <span className="text-positive">In the tax forecast: {money(b.forecast.used)}</span>}</span>
+            ) : b.feeds && <span className="mt-1 block text-xs">{b.override !== null ? <span className="text-warning">Forecast uses your entered {money(b.override)}</span> : <span className="text-positive">In the tax forecast</span>}</span>}
           </button>
         );
       })}

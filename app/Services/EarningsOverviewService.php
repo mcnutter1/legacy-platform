@@ -230,7 +230,9 @@ final class EarningsOverviewService
 
         return $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('status', 'approved')->where('approved_at', '>', $since)->whereBetween('pay_date', $range)->exists()
             || $this->ctx->constrain(DB::table('business_ledger_lines'), 'ledger', 'read')->where('updated_at', '>', $since)->whereBetween('posted_on', $range)->exists()
-            || $this->ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('tax_year', $year)->where('updated_at', '>', $since)->exists();
+            || $this->ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->where('tax_year', $year)->where('updated_at', '>', $since)->exists()
+            || $this->ctx->constrain(DB::table('deductible_items'), 'tax', 'read')->where('tax_year', $year)->where('updated_at', '>', $since)->exists()
+            || DB::table('tax_inputs')->where('tax_unit_id', $run->tax_unit_id)->where('updated_at', '>', $since)->exists();
     }
 
     /** Latest completed run per year for trend lines. */

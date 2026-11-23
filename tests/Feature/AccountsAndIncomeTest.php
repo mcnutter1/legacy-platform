@@ -99,6 +99,9 @@ class AccountsAndIncomeTest extends TestCase
         $this->assertSame([['1900.00', '1520.00']], array_map(fn ($x) => [$x['ordinary'], $x['qualified']], $in['income']['dividends']),
             'this year plus last December, 80% qualified; the Roth dividend is left out');
         $this->assertSame('75.00', $in['income']['interest'][0]['amount']);
+        $page = collect($this->getJson($this->wsUrl($ws, "tax/deductions?year={$y}&kind=income"))->json('data.buckets'))->keyBy('key');
+        $this->assertSame(['1000.00', '900.00', '1900.00', 'transactions'], array_values(array_intersect_key($page['dividends']['forecast'], array_flip(['received', 'rest', 'used', 'source']))),
+            'Tax › Income shows the same figure the forecast uses');
 
         // An approved 1099-DIV for the year replaces the transaction total.
         $f = $this->send('POST', $this->wsUrl($ws, 'r/tax_documents'), ['scope_id' => $joint->id, 'tax_year' => $y, 'form' => '1099-DIV', 'payer' => 'Example Brokerage',
@@ -107,6 +110,8 @@ class AccountsAndIncomeTest extends TestCase
         $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
         $this->assertCount(1, $in['income']['dividends']);
         $this->assertEquals(1200, (float) $in['income']['dividends'][0]['ordinary']);
+        $page = collect($this->getJson($this->wsUrl($ws, "tax/deductions?year={$y}&kind=income"))->json('data.buckets'))->keyBy('key');
+        $this->assertSame(['document', '1200.00'], [$page['dividends']['forecast']['source'], $page['dividends']['forecast']['used']]);
     }
 
     public function test_snowball_monthly_dividends_fill_gaps_in_transactions_without_double_counting(): void

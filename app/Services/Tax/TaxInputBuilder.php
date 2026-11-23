@@ -511,13 +511,14 @@ final class TaxInputBuilder
                 continue;
             }
             $label = Deductions::BUCKETS[$bucket]['label'];
-            if ($form && isset($forms[$form])) {
+            $use = Deductions::forecastUse($this->ctx, $year, $bucket, $amt);
+            if ($use['source'] === 'document' || ($form && isset($forms[$form]))) {
                 $this->assumptions[] = "{$label}: the approved {$form} is used; account transactions show {$amt} for comparison (Tax › Income).";
 
                 continue;
             }
-            $rest = Deductions::projectRest($this->ctx, $year, $bucket);
-            $total = Dec::round(Dec::add($amt, $rest), 2);
+            $rest = $use['rest'];
+            $total = $use['used'];
             $fact = ['deductible_items:'.$bucket.':'.$year];
             $how = "{$label}: {$amt} received in taxable accounts".(Dec::cmp($rest, '0') > 0 ? " plus {$rest} expected for the rest of the year (same months last year)" : '');
             if ($bucket === 'dividends') {

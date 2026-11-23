@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useResource } from '../api/hooks';
 import { ResourceForm, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, PageHeader, Query, Tabs } from '../components/ui';
@@ -7,13 +7,16 @@ import { FinancingPanel, ValuationsPanel } from '../components/property';
 import { TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { LinkedDocuments } from '../components/people';
+import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
 
 export default function AssetDetail() {
   const { id = '' } = useParams();
   const q = useResource('assets', id);
   const meta = useMetaFor('assets');
-  const [tab, setTab] = useState('documents');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'documents');
+  const actions = useActionItems({ subject_type: 'asset', subject_id: id });
   const [edit, setEdit] = useState(false);
   return (
     <Query q={q}>
@@ -33,6 +36,7 @@ export default function AssetDetail() {
               }),
               ['Status', humanize(String(a.status ?? '—'))]]} />
           </Card>
+          {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
           {tab === 'documents' && <LinkedDocuments subjectType="asset" subjectId={id} scopeId={String(a.scope_id ?? '')} docType={a.kind === 'vehicle' || a.kind === 'boat' || a.kind === 'trailer' || a.kind === 'aircraft' ? 'title' : 'appraisal'} />}
           {tab === 'financing' && <FinancingPanel type="asset" id={id} />}

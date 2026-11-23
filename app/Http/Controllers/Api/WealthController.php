@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Jobs\JobService;
+use App\Services\ActionItemService;
 use App\Services\EquityService;
 use App\Services\InsightService;
 use App\Services\LedgerService;
@@ -30,6 +31,29 @@ class WealthController extends ApiController
     public function home(): JsonResponse
     {
         return $this->ok((new InsightService($this->ctx()))->home());
+    }
+
+    /** Renewals, expirations, payments and missing info that need someone to act. */
+    public function actionItems(Request $r): JsonResponse
+    {
+        $r->validate(['subject_type' => ['nullable', 'string', 'max:24'], 'subject_id' => ['nullable', 'string', 'size:26'], 'snoozed' => ['nullable', 'boolean']]);
+
+        return $this->ok((new ActionItemService($this->ctx()))->items($r->boolean('snoozed'), $r->query('subject_type'), $r->query('subject_id')));
+    }
+
+    public function snoozeActionItem(Request $r): JsonResponse
+    {
+        $r->validate(['key' => ['required', 'string', 'max:80'], 'until' => ['required', 'date_format:Y-m-d'], 'note' => ['nullable', 'string', 'max:255']]);
+
+        return $this->ok((new ActionItemService($this->ctx()))->snooze($r->input('key'), $r->input('until'), $r->input('note')));
+    }
+
+    public function unsnoozeActionItem(Request $r): JsonResponse
+    {
+        $r->validate(['key' => ['required', 'string', 'max:80']]);
+        (new ActionItemService($this->ctx()))->unsnooze($r->input('key'));
+
+        return $this->ok(['key' => $r->input('key'), 'snoozed_until' => null]);
     }
 
     public function netWorth(Request $r, NetWorthService $svc): JsonResponse

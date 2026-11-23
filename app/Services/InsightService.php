@@ -20,28 +20,7 @@ final class InsightService
     {
         $ctx = $this->ctx;
         $nw = app(NetWorthService::class)->compute($ctx);
-        $today = now()->toDateString();
-        $due = [];
-        foreach ([['tax_payments', 'tax', 'due_on', 'Estimated tax due', 'planned'], ['legal_obligations', 'governance', 'due_on', 'Filing due', 'open'],
-            ['tasks', null, 'due_on', 'Task', 'open']] as [$table, $domain, $col, $label, $status]) {
-            $q = DB::table($table)->whereNull('archived_at')->where('status', $status)->whereBetween($col, [$today, now()->addDays(45)->toDateString()]);
-            if ($domain) {
-                $ctx->constrain($q, $domain);
-            } else {
-                $def = Registry::get('tasks');
-                $q = (new ResourceService($ctx))->query($def)->whereNull('archived_at')->where('status', 'open')->whereBetween('due_on', [$today, now()->addDays(45)->toDateString()]);
-            }
-            foreach ($q->limit(20)->get() as $r) {
-                $due[] = ['kind' => $table, 'label' => $label.($r->title ?? '' ? ': '.$r->title : ($table === 'tax_payments' ? ' ('.$r->jurisdiction.')' : '')),
-                    'due_on' => $r->{$col}, 'amount' => $table === 'tax_payments' ? Dec::norm($r->amount) : null, 'id' => $r->id];
-            }
-        }
-        if ($ctx->canAny('insurance')) {
-            foreach ($ctx->constrain(DB::table('insurance_policies'), 'insurance')->whereNull('archived_at')->where('status', 'active')->whereBetween('term_end', [$today, now()->addDays(45)->toDateString()])->get() as $p) {
-                $due[] = ['kind' => 'policy_renewal', 'label' => "Renewal: {$p->name}", 'due_on' => $p->term_end, 'amount' => null, 'id' => $p->id];
-            }
-        }
-        usort($due, fn ($a, $b) => strcmp($a['due_on'], $b['due_on']));
+        $due = (new ActionItemService($ctx))->items(false, null, null, $nw);
         $taxReserve = null;
         if ($ctx->canAny('tax')) {
             $run = $ctx->constrain(DB::table('tax_runs'), 'tax', 'read', 'tax_year')->where('tax_year', now()->year)->whereNotIn('status', ['pending', 'failed'])->orderByDesc('created_at')->first();
@@ -67,7 +46,7 @@ final class InsightService
 
         return ['as_of' => $nw['as_of'], 'net_worth' => $nw['net_worth'], 'total_assets' => $nw['total_assets'], 'total_liabilities' => $nw['total_liabilities'],
             'liquid_assets' => $nw['liquid_assets'], 'categories' => array_map(fn ($c) => array_diff_key($c, ['items' => 1]), $nw['categories']),
-            'unvalued' => count($nw['unvalued']), 'issues' => $nw['issues'], 'tax' => $taxReserve, 'due' => array_slice($due, 0, 12), 'review_open' => $review,
+            'unvalued' => count($nw['unvalued']), 'issues' => $nw['issues'], 'tax' => $taxReserve, 'due' => $due, 'review_open' => $review,
             'recent' => array_slice($recent, 0, 10), 'sources' => $sources, 'methodology' => $nw['methodology'],
             'prompts' => array_slice(app(GovernanceService::class)->prompts($ctx), 0, 6)];
     }

@@ -14,6 +14,12 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Action items: renewals and expirations (IDs in their renewal window, policy terms, vehicle registrations, estate
+  reviews), money and paperwork due (estimated tax, filings, tasks) and missing info (no current value, no policy
+  document) are generated from the records (`GET action-items`), grouped Due now (overdue or within 14 days), Due soon
+  and Missing info on Home, a new Action items page, and person/asset pages. Each opens a quick action — renew with new
+  dates and a new scan or declarations (the old file stays linked), mark paid/filed (scheduling the next recurring
+  filing)/done/reviewed — and can be snoozed per member until a date (`action_snoozes`).
 - Record lists switch between Cards and Table (choice remembered per record type); clicking a card or row opens it to
   view or edit, and an Add tile sits at the end of the cards. IDs & vital records are one card list (expiry chip,
   renewal and passport-travel warnings, last 4, scan on file) shared by a person's IDs tab and Family › All records.

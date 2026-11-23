@@ -3,13 +3,14 @@ import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Empty, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { BarChart, ChartFrame } from '../components/charts';
+import { ActionList, type ActionItem } from '../components/actionItems';
 import { date, humanize, money, relative } from '../lib/format';
 
 interface HomeData {
   as_of: string; net_worth: string; total_assets: string; total_liabilities: string; liquid_assets: string;
   categories: { section: string; category: string; value: string }[]; unvalued: number; issues: { code: string; message: string }[];
   tax: { year: number; status: string; balance_due: string | null; refund: string | null; total_tax: string | null; run_id: string; as_of: string } | null;
-  due: { kind: string; label: string; due_on: string; amount: string | null; id: string }[]; review_open: number;
+  due: ActionItem[]; review_open: number;
   recent: { type: string; id: string; label: string; at: string }[];
   sources: { id: string; label: string; provider: string; status: string; last_success_at: string | null; stale: boolean }[];
   methodology: string; prompts: { code: string; message: string }[];
@@ -47,16 +48,18 @@ export default function Home() {
                   table={<table className="data-table"><thead><tr><th>Category</th><th>Section</th><th className="text-right">Value</th></tr></thead>
                     <tbody>{d.categories.map((c) => <tr key={c.section + c.category}><td>{c.category}</td><td>{humanize(c.section)}</td><td className="text-right"><Money value={c.value} /></td></tr>)}</tbody></table>} />
               </Card>
-              <Card title="Due soon" actions={<Link className="btn-ghost btn-sm" to={path('review')}>Review inbox ({d.review_open})</Link>}>
-                {d.due.length === 0 ? <p className="text-sm text-muted">Nothing due in the next 45 days.</p> : (
-                  <ul className="divide-y divide-line">
-                    {d.due.map((x) => (
-                      <li key={x.kind + x.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-                        <span>{x.label}</span>
-                        <span className="num shrink-0 text-right text-muted">{date(x.due_on)}{x.amount && <><br /><Money value={x.amount} /></>}</span>
-                      </li>
-                    ))}
-                  </ul>
+              <Card title="Action items" subtitle={`${d.due.filter((x) => x.urgency === 'now').length} due now · ${d.due.filter((x) => x.urgency === 'soon').length} coming up`}
+                actions={<Link className="btn-ghost btn-sm" to={path('actions')}>See all</Link>}>
+                {d.due.length === 0 ? <p className="text-sm text-muted">Nothing due, expiring or missing. Review inbox: {d.review_open} open.</p> : (
+                  <div className="space-y-4">
+                    {(['now', 'soon', 'info'] as const).map((u) => {
+                      const rows = d.due.filter((x) => x.urgency === u);
+                      return rows.length ? <div key={u}><p className="eyebrow mb-1">{u === 'now' ? 'Due now' : u === 'soon' ? 'Due soon' : 'Missing info'}</p>
+                        <ActionList items={rows} limit={u === 'now' ? 8 : 4} />
+                        {rows.length > (u === 'now' ? 8 : 4) && <Link className="link text-xs" to={path('actions')}>+{rows.length - (u === 'now' ? 8 : 4)} more</Link>}</div> : null;
+                    })}
+                    <p className="text-xs text-muted"><Link className="link" to={path('review')}>Review inbox ({d.review_open})</Link></p>
+                  </div>
                 )}
               </Card>
             </div>

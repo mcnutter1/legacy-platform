@@ -43,6 +43,7 @@ const router = createBrowserRouter([
       { index: true, element: <Navigate to="home" replace /> },
       { path: 'home', element: page(() => import('./pages/Home')) },
       { path: 'review', element: page(() => import('./pages/Review')) },
+      { path: 'actions', element: page(() => import('./pages/ActionItems')) },
       { path: 'net-worth', element: page(() => import('./pages/NetWorth')) },
       { path: 'accounts', element: page(() => import('./pages/Accounts')) },
       { path: 'accounts/:id', element: page(() => import('./pages/AccountDetail')) },

@@ -6,8 +6,9 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { RefLabel, ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { BarChart, ChartFrame, StackedBarChart, color } from '../components/charts';
-import { Avatar, DueChip, IdDocumentsSection, LinkedDocuments, Readiness, type VaultDoc } from '../components/people';
+import { Avatar, IdDocumentsSection, LinkedDocuments, Readiness, type VaultDoc } from '../components/people';
 import { AddRelativeDialog, type Edge } from '../components/familyMap';
+import { ActionList, useActionItems } from '../components/actionItems';
 import { projectCollege } from '../lib/college';
 import { date, humanize, money, num, pct } from '../lib/format';
 import { STAGE, type PersonCard } from './Family';
@@ -95,6 +96,7 @@ function Overview({ d, rec, onTab }: { d: Detail; rec: AnyRecord | undefined; on
   const fam = useWsQuery<{ people: (PersonCard & { age: number | null })[]; edges: Edge[] }>(['family'], 'family', { enabled: adding });
   const unlink = useArchiveResource('relationships');
   const upcoming = d.documents.filter((x) => x.expires_on && x.expiry !== 'inactive').slice(0, 5);
+  const actions = useActionItems({ subject_type: 'person', subject_id: d.id });
   const redacted = (k: string) => (rec?._redacted ?? []).includes(k);
   const show = (k: string) => (redacted(k) ? '•••' : rec?.[k as keyof AnyRecord] ? String(rec[k as keyof AnyRecord]) : '—');
   return (
@@ -114,11 +116,8 @@ function Overview({ d, rec, onTab }: { d: Detail; rec: AnyRecord | undefined; on
           {fam.data && adding && <AddRelativeDialog anchor={{ id: d.id, name: d.name, birth_date: d.birth_date, age: d.age, stage: d.stage }}
             people={fam.data.people.map((p) => ({ id: p.id, name: p.name, birth_date: p.birth_date, age: p.age, stage: p.stage }))} edges={fam.data.edges} onClose={() => setAdding(false)} />}
         </Card>
-        <Card title="Coming up" subtitle="Expirations and renewals for this person">
-          {upcoming.length ? <ul className="divide-y divide-line">{upcoming.map((x) => (
-            <li key={x.id} className="flex items-center gap-3 py-2"><DueChip date={x.expires_on} status={x.expiry} /><span className="flex-1">{x.label}{x.issuing_authority ? <span className="text-muted"> · {x.issuing_authority}</span> : null}</span>
-              <span className="text-xs text-muted">{x.expiry === 'expiring' || x.expiry === 'expired' ? 'Renew now' : `Renew from ${date(x.renew_from)}`}</span></li>
-          ))}</ul> : <p className="text-sm text-muted">Nothing with an expiry date yet.</p>}
+        <Card title="Action items" subtitle="Renewals and expirations for this person; open one to renew or snooze it">
+          <ActionList items={actions.data ?? []} empty={upcoming.length ? `Nothing due. Next: ${upcoming[0]!.label}, renew from ${date(upcoming[0]!.renew_from)}.` : 'Nothing with an expiry date yet.'} />
         </Card>
       </div>
       <Card title="Checklist" subtitle="What a family office keeps on file at this stage of life">

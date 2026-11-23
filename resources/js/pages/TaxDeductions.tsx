@@ -174,7 +174,7 @@ function ItemsTable({ d, bucket, onEdit }: { d: Data; bucket: string; onEdit: (i
       <td className="num whitespace-nowrap">{date(i.posted_on)}</td>
       <td>
         <span className={`font-medium ${i.status === 'excluded' ? 'line-through' : ''}`}>{payee(i)}</span>
-        {i.sheltered && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]" title="Income inside retirement, HSA or 529 accounts is not taxed when received">Tax-advantaged account · not counted</span>}
+        {i.sheltered && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]" title="Income inside retirement, HSA, 529 or education (child's) accounts is not taxed on your return when received">Tax-advantaged account · not counted</span>}
         {i.source === 'manual' && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]">Added by you</span>}
         {i.amount_override !== null && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]">Amount edited</span>}
         {i.bucket_source === 'manual' && i.source !== 'manual' && <span className="ml-2 rounded bg-sunken px-1.5 py-0.5 text-[11px]">Moved</span>}

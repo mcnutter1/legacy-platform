@@ -122,6 +122,9 @@ class AccountsAndIncomeTest extends TestCase
             'account_id' => $acct->id, 'as_of' => '2026-09-30', 'dividends_monthly' => json_encode($monthly), 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
         $metrics($brk, ['2026-07' => '100.00', '2026-08' => '250.00', '2026-09' => '80.00']);
         $metrics($ira, ['2026-08' => '900.00']);
+        $hidden = DB::table('accounts')->find($this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Composite', 'kind' => 'brokerage'])->json('data.id'));
+        DB::table('accounts')->where('id', $hidden->id)->update(['visibility' => 'hidden']);
+        $metrics($hidden, ['2026-08' => '500.00']);
         $tx = fn (string $id, string $on, string $amt) => ['account' => $brk, 't' => ['external_id' => $id, 'posted_on' => $on, 'amount' => $amt, 'kind' => 'income',
             'category' => 'Dividends & Capital Gains', 'merchant' => 'Example Fund', 'description' => 'Dividend', 'pending' => false, 'currency' => 'USD']];
         $monarch = (object) ['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'provider' => 'monarch'];

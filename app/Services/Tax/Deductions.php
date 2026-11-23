@@ -184,7 +184,8 @@ final class Deductions
         $today = now()->toDateString();
         foreach ($latest as $m) {
             $acct = DB::table('accounts')->where('id', $m->account_id)->first(['id', 'name', 'scope_id', 'visibility', 'connection_id']);
-            if (! $acct || $acct->visibility === 'ignored' || isset($sheltered[$acct->id])) {
+            // Hidden accounts are composites or duplicates of accounts already counted.
+            if (! $acct || $acct->visibility !== 'visible' || isset($sheltered[$acct->id])) {
                 continue;
             }
             foreach ((array) json_decode((string) $m->dividends_monthly, true) as $month => $amount) {

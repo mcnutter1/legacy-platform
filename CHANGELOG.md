@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — forecasting
+
+### Implemented
+- Planning › Forecasting (modeled on Monarch's Forecasting): setup flow (household, take-home income, accounts,
+  paycheck contributions, retirement age); net-worth chart through the end of plan with draggable life-event markers,
+  goal annotations, hover readout and double-click to add; stats (net worth end of year, investable at retirement,
+  retirement ages, net worth at end, chance of success); Accounts / Cash flow / Events tables; high-level and
+  per-account assumptions (growth with glide paths, contributions, withdrawal timing, penalties, tax rates, savings
+  splits, withdrawal order); events: retire, Social Security, end of plan, income, expense, windfall, buy a home,
+  have a kid, new job, career break, sell a property, college; scenarios (new, duplicate, compare) and seeded Monte
+  Carlo chance of success with a fan band.
+- Beyond Monarch: seeded from Legacy records (payroll take-home, burn rate, debts with escrow kept as housing cost
+  after payoff, Social Security from the earnings record, payroll 401(k) deferrals, family goals); required minimum
+  distributions; survivor Social Security and spending; partial first year from today; children's accounts excluded.
+- Engine runs in the browser (`resources/js/lib/forecast.ts`) so the chart updates while dragging; planning
+  estimates in floats. Scenarios store choices only (`forecast_scenarios`), so balances and pay stay live.
+
 ## Unreleased — dividend imports
 
 ### Fixed

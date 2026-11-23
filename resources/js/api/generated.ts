@@ -1682,6 +1682,21 @@ export interface PlanRuns {
   job_id?: string | null;
 }
 
+export interface ForecastScenarios {
+  id: Ulid;
+  type: 'forecast_scenarios';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  name: string;
+  is_primary?: boolean | null;
+  config: unknown;
+  notes?: string | null;
+}
+
 export interface SsProfiles {
   id: Ulid;
   type: 'ss_profiles';
@@ -1869,6 +1884,7 @@ export interface ResourceTypes {
   plans: Plans;
   plan_scenarios: PlanScenarios;
   plan_runs: PlanRuns;
+  forecast_scenarios: ForecastScenarios;
   ss_profiles: SsProfiles;
   documents: Documents;
   document_extractions: DocumentExtractions;

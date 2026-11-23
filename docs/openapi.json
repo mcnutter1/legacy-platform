@@ -3218,6 +3218,32 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/planning/forecast/seed": {
+            "get": {
+                "operationId": "get_workspaces_workspace_planning_forecast_seed",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/planning/retirement": {
             "get": {
                 "operationId": "get_workspaces_workspace_planning_retirement",
@@ -11746,6 +11772,46 @@
                 },
                 "required": [],
                 "description": "Plan runs (planning)"
+            },
+            "ForecastScenarios": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "is_primary": {
+                        "type": "boolean"
+                    },
+                    "config": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "config"
+                ],
+                "description": "Forecast scenarios (planning)"
             },
             "SsProfiles": {
                 "type": "object",
@@ -24990,6 +25056,73 @@
                     "type": "s",
                     "required": false,
                     "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
+        "forecast_scenarios": {
+            "type": "forecast_scenarios",
+            "label": "Forecast scenarios",
+            "domain": "planning",
+            "title": "name",
+            "list": [
+                "name",
+                "is_primary",
+                "updated_at"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": null,
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "fields": [
+                {
+                    "name": "name",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "is_primary",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "config",
+                    "type": "j",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
                     "values": null,
                     "ref": null,
                     "poly_type_field": null,

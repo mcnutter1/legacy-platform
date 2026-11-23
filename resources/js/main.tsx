@@ -70,6 +70,7 @@ const router = createBrowserRouter([
       { path: 'tax/runs/:run', element: page(() => import('./pages/TaxRun')) },
       { path: 'tax/packs', element: page(() => import('./pages/TaxPacks')) },
       { path: 'planning', element: page(() => import('./pages/Retirement')) },
+      { path: 'forecasting', element: page(() => import('./pages/Forecasting')) },
       { path: 'planning/scenarios', element: page(() => import('./pages/Planning')) },
       { path: 'planning/scenarios/:scenario', element: page(() => import('./pages/Scenario')) },
       { path: 'planning/runs/:run', element: page(() => import('./pages/PlanRun')) },

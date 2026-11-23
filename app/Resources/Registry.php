@@ -701,6 +701,11 @@ final class Registry
                 'list' => ['scenario_id', 'kind', 'status', 'paths', 'created_at'],
                 'heavy' => ['years', 'input_manifest'],
             ],
+            'forecast_scenarios' => [
+                'domain' => 'planning', 'label' => 'Forecast scenarios', 'title' => 'name', 'order' => ['created_at', 'asc'],
+                'fields' => ['name' => 's!', 'is_primary' => 'b', 'config' => 'j!', 'notes' => 't'],
+                'list' => ['name', 'is_primary', 'updated_at'],
+            ],
             'ss_profiles' => [
                 'domain' => 'planning', 'label' => 'Social Security records', 'title' => 'person_id', 'parent' => 'person_id',
                 'fields' => [

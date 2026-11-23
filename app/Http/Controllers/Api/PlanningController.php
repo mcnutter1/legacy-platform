@@ -40,6 +40,16 @@ class PlanningController extends ApiController
         return $this->ok((new RetirementService($this->ctx()))->dashboard($r->query('scenario') ? (string) $r->query('scenario') : null));
     }
 
+    /** Forecasting: live facts a forecast scenario starts from. */
+    public function forecastSeed(): JsonResponse
+    {
+        if (! $this->ctx()->canAny('planning')) {
+            throw ApiError::forbidden();
+        }
+
+        return $this->ok((new \App\Services\Planning\ForecastSeed($this->ctx()))->build());
+    }
+
     /** Guided retirement setup (wizard): saves plan, baseline scenario, birth dates and Social Security records, then queues runs. */
     public function setup(Request $r): JsonResponse
     {

@@ -385,9 +385,9 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Employment', 'title' => 'employer_name',
                 'fields' => [
                     'person_id' => 'ref:persons!', 'employer_name' => 's!', 'employer_entity_id' => 'ref:legal_entities', 'title' => 's',
-                    'kind' => 'e:w2|advisor|contractor|board|owner|k1_partner', 'start_on' => 'd', 'end_on' => 'd', 'base_salary' => 'm', 'bonus_target_pct' => 'pct',
-                    'pay_frequency' => 'e:weekly|biweekly|semimonthly|monthly|annual', 'work_state' => 's', 'retirement_deferral_pct' => 'pct',
-                    'employer_match_pct' => 'pct', 'currency' => 'cur',
+                    'kind' => 'e:w2|advisor|contractor|board|owner|k1_partner', 'start_on' => 'd', 'end_on' => 'd', 'base_salary' => 'm', 'bonus_target_pct' => 'r',
+                    'pay_frequency' => 'e:weekly|biweekly|semimonthly|monthly|annual', 'work_state' => 's', 'retirement_deferral_pct' => 'r',
+                    'employer_match_pct' => 'r', 'currency' => 'cur',
                 ],
                 'list' => ['person_id', 'employer_name', 'title', 'kind', 'start_on', 'end_on', 'base_salary'],
             ],
@@ -395,7 +395,7 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Job history', 'title' => 'title', 'order' => ['effective_on', 'desc'], 'parent' => 'employment_id',
                 'fields' => [
                     'employment_id' => 'ref:employments!', 'title' => 's!', 'level' => 's', 'department' => 's', 'effective_on' => 'd!', 'end_on' => 'd',
-                    'base_salary' => 'm', 'bonus_target_pct' => 'pct', 'change_reason' => 'e:hire|promotion|merit|market|transfer|role_change|other', 'notes' => 't',
+                    'base_salary' => 'm', 'bonus_target_pct' => 'r', 'change_reason' => 'e:hire|promotion|merit|market|transfer|role_change|other', 'notes' => 't',
                 ],
                 'list' => ['effective_on', 'title', 'level', 'base_salary', 'bonus_target_pct', 'change_reason'],
             ],
@@ -455,7 +455,7 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Exit value models', 'title' => 'company_name',
                 'fields' => [
                     'company_name' => 's!', 'invested_capital' => 'm!', 'entry_share_price' => 'p!', 'net_debt' => 'm', 'arr' => 'm', 'arr_as_of' => 'd', 'arr_plan' => 'j',
-                    'revenue_multiple' => 'q', 'company_value' => 'm', 'performance_hurdle_moic' => 'q', 'below_hurdle_vesting' => 'pct', 'expected_exit_on' => 'd', 'notes' => 't',
+                    'revenue_multiple' => 'q', 'company_value' => 'm', 'performance_hurdle_moic' => 'q', 'below_hurdle_vesting' => 'r', 'expected_exit_on' => 'd', 'notes' => 't',
                 ],
                 'list' => ['company_name', 'invested_capital', 'entry_share_price', 'company_value', 'arr', 'revenue_multiple', 'net_debt'],
             ],

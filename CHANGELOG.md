@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Fixed
+- Employment bonus target, 401(k) deferral and employer match (and job-history bonus targets) were plain numbers in the
+  form, so "50" was saved as 5000%. They're now percentage fields stored as fractions, and existing values above 1 are
+  converted (`50` → `0.50`). This also corrects target-bonus estimates in pay, Retirement and Forecasting.
 - Investments allocation showed most holdings as "Unclassified": synced instruments carry no asset class. An
   `AssetClassifier` now infers it from kind, name and sector (money market/T-bill → cash, bond/CLO/income → bonds,
   international/emerging, long/short/buffer/market-neutral → alternatives, stocks and equity funds → U.S. equity);

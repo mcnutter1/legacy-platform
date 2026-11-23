@@ -8856,7 +8856,7 @@
                     },
                     "bonus_target_pct": {
                         "type": "string",
-                        "description": "Decimal string"
+                        "description": "Decimal string (rate)"
                     },
                     "pay_frequency": {
                         "type": "string",
@@ -8873,11 +8873,11 @@
                     },
                     "retirement_deferral_pct": {
                         "type": "string",
-                        "description": "Decimal string"
+                        "description": "Decimal string (rate)"
                     },
                     "employer_match_pct": {
                         "type": "string",
-                        "description": "Decimal string"
+                        "description": "Decimal string (rate)"
                     },
                     "currency": {
                         "type": "string",
@@ -8936,7 +8936,7 @@
                     },
                     "bonus_target_pct": {
                         "type": "string",
-                        "description": "Decimal string"
+                        "description": "Decimal string (rate)"
                     },
                     "change_reason": {
                         "type": "string",
@@ -9642,7 +9642,7 @@
                     },
                     "below_hurdle_vesting": {
                         "type": "string",
-                        "description": "Decimal string"
+                        "description": "Decimal string (rate)"
                     },
                     "expected_exit_on": {
                         "type": "string",
@@ -18949,7 +18949,7 @@
                 },
                 {
                     "name": "bonus_target_pct",
-                    "type": "pct",
+                    "type": "r",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -18991,7 +18991,7 @@
                 },
                 {
                     "name": "retirement_deferral_pct",
-                    "type": "pct",
+                    "type": "r",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -19003,7 +19003,7 @@
                 },
                 {
                     "name": "employer_match_pct",
-                    "type": "pct",
+                    "type": "r",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -19133,7 +19133,7 @@
                 },
                 {
                     "name": "bonus_target_pct",
-                    "type": "pct",
+                    "type": "r",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -20581,7 +20581,7 @@
                 },
                 {
                     "name": "below_hurdle_vesting",
-                    "type": "pct",
+                    "type": "r",
                     "required": false,
                     "readonly": false,
                     "values": null,

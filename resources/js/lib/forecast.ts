@@ -23,7 +23,7 @@ export interface SeedRetirement {
   scenario_id: string; name: string; updated_at: string;
   people: { id: string; retire_age?: number; death_age?: number; ss_claim_age?: number; ss_pia?: number; no_social_security?: boolean; pension?: { annual: number; start_age?: number; cola?: number; survivor_pct?: number } | null }[];
   events: RetirementPlanEvent[];
-  assumptions: { inflation?: number; essential_spending?: number; discretionary_spending?: number; healthcare_pre65?: number; healthcare_65?: number };
+  assumptions: { inflation?: number; essential_spending?: number; discretionary_spending?: number; healthcare_pre65?: number; healthcare_65?: number; survivor_multiplier?: number };
   probability_success: number | null;
 }
 export interface Seed {
@@ -93,6 +93,8 @@ export interface ForecastConfig {
   success_target: number;
   /** Retirement plan this scenario last took ages, benefits and events from. */
   retirement_sync?: { scenario_id: string; updated_at: string } | null;
+  /** Re-apply the retirement plan whenever it changes (default on). */
+  follow_retirement?: boolean;
   dismissed?: string[];
 }
 
@@ -185,6 +187,11 @@ export function initialConfig(s: Seed): ForecastConfig {
   return s.retirement ? applyRetirementPlan(s, c) : c;
 }
 
+/** The scenario as it should run now: re-synced to the retirement plan when it follows the plan and the plan changed. */
+export function effectiveConfig(s: Seed, c: ForecastConfig): ForecastConfig {
+  return c.follow_retirement !== false && s.retirement && c.retirement_sync?.updated_at !== s.retirement.updated_at ? applyRetirementPlan(s, c) : c;
+}
+
 /** Social Security claiming adjustment (SSA): -5/9% per month for 36 months early, -5/12% beyond; +2/3% per month delayed to 70. */
 export function claimFactor(fraMonths: number, claimAge: number): number {
   const m = Math.round(claimAge * 12) - fraMonths;
@@ -207,6 +214,7 @@ export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig
   if (a.inflation != null) c.inflation = Number(a.inflation);
   const spend = Number(a.essential_spending ?? 0) + Number(a.discretionary_spending ?? 0);
   if (spend > 0) c.expenses = { ...c.expenses, use_actual: false, amount: Math.round(spend) };
+  if (a.survivor_multiplier != null) c.survivor_expense_pct = Math.round(Number(a.survivor_multiplier) * 100);
   const upsert = <T extends ForecastEvent>(match: (e: ForecastEvent) => boolean, make: (prev: T | undefined) => T | null) => {
     const prev = c.events.find(match) as T | undefined;
     const next = make(prev);
@@ -236,6 +244,11 @@ export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig
     if (pre65 > 0 && (p.retire_age ?? 65) < 65) {
       c.events.push({ id: uid(), source: 'retirement', type: 'healthcare', owner: p.id, name: `Health insurance before Medicare (${person.name.split(' ')[0]})`,
         from_retirement: true, until_age: 65, yearly: pre65, growth: { mode: 'increase', rate: 0.05 } });
+    }
+    const on65 = Number(a.healthcare_65 ?? 0);
+    if (on65 > 0) {
+      c.events.push({ id: uid(), source: 'retirement', type: 'healthcare', owner: p.id, name: `Medicare premiums and out-of-pocket (${person.name.split(' ')[0]})`,
+        from_retirement: false, when: { owner: p.id, age: 65 }, until_age: 130, yearly: on65, growth: { mode: 'increase', rate: 0.05 } });
     }
   }
   plan.events.forEach((pe, i) => {
@@ -293,7 +306,7 @@ export interface Suggestion { key: string; title: string; detail: string; apply:
 export function suggestions(s: Seed, c: ForecastConfig): Suggestion[] {
   const out: Suggestion[] = [];
   const add = (e: ForecastEvent) => (x: ForecastConfig) => ({ ...x, events: [...x.events, e] });
-  if (s.retirement && c.retirement_sync?.updated_at !== s.retirement.updated_at) {
+  if (s.retirement && c.follow_retirement === false && c.retirement_sync?.updated_at !== s.retirement.updated_at) {
     out.push({ key: `retirement:${s.retirement.updated_at}`, title: c.retirement_sync ? 'Your retirement plan changed' : `Use your retirement plan (${s.retirement.name})`,
       detail: 'Retirement ages, planning ages, Social Security, pensions, spending, healthcare and life events from Planning \u203a Retirement.',
       apply: (x) => applyRetirementPlan(s, x) });
@@ -413,6 +426,9 @@ export interface Row {
   property: { id: string; name: string; value: number; cls: 'real_estate' | 'vehicle' }[];
   assets: number; liabilities: number; net_worth: number; investable: number; events: string[];
   by_class: Partial<Record<Cls | 'extra' | 'debt', number>>;
+  /** Every property still held, including ones left out of net worth (estate use). */
+  all_property: { id: string; name: string; cls: 'real_estate' | 'vehicle'; kind: string; value: number; basis: number | null }[];
+  shortfall_debt: number;
 }
 export interface Result { rows: Row[]; start: number; end: number; retireYear: number | null; issues: string[] }
 export interface Market { returns?: (year: number, cls: Cls | 'extra', mean: number) => number; inflation?: (year: number) => number }
@@ -801,6 +817,8 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
       year: y, ages, deflator: infl, partial: frac, income, expenses, income_total: incomeTotal, expense_total: expenseTotal, debt_payments: debtPaid,
       net: incomeTotal - expenseTotal - debtPaid, withdrawals: withdrawn, withdrawal_taxes: wTax, withdrawal_penalties: wPen, rmd: rmdGross, to_savings: toSavings, shortfall: short,
       accounts: accountRows, debts: debtRows, property: propRows, assets, liabilities, net_worth: assets - liabilities, investable: investable - shortfallDebt, events: labels, by_class: byClass,
+      all_property: props.filter((p) => !p.sold).map((p) => ({ id: p.id, name: p.name, cls: p.cls, kind: p.kind, value: p.value, basis: p.basis })),
+      shortfall_debt: shortfallDebt,
     });
   }
   return { rows, start: Y0, end, retireYear: retireYearAll, issues };

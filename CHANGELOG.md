@@ -3,6 +3,17 @@
 ## Unreleased — forecasting
 
 ### Implemented
+- Forecasts build on the retirement plan: new and existing scenarios follow it by default and re-sync automatically
+  when it changes (ages, Social Security, pensions, spending, survivor spending, healthcare before and after 65, life
+  events); "Follow my retirement plan" can be turned off per scenario. Forecasting prompts to set up the plan first.
+- Estate reworked to work with no setup: an estate outlook projects the estate from any forecast scenario (as
+  planned, this year, or a chosen year) with life insurance in force (term ends, group cover ends at retirement,
+  ILIT-owned outside the estate), debts, settlement costs, federal estate tax with portability, heirs' income tax on
+  pre-tax accounts and the step-up; a year-by-year chart of what heirs would receive; per-child shares with ages.
+  An estate checklist (wills, POAs, directives, guardians, executor, beneficiary designations, term length vs. the
+  kids' ages, trusts) and a quick setup that records wills, fills missing beneficiary designations as unverified
+  spouse-then-children, and creates death-order scenarios so the detailed attorney model runs with one click
+  (`GET estate/outlook`, `POST estate/quick-setup`). See docs/TAX_RULES.md (estate outlook) for sources.
 - Snowball account values include uninvested cash and margin (Snowball's position list omits them; its portfolio
   value includes them) as a `CASH` holding. An account's value now follows the source that supplies its positions
   unless another source is chosen for the balance, and another source's newer balance no longer overrides it.

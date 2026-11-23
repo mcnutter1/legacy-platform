@@ -8,7 +8,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice, PageHeader, Query, Stat, Tabs } from '../components/ui';
 import { CashFlowBars, ForecastChart } from '../components/forecastCharts';
 import { AccountDialog, AssumptionsDialog, EventDialog, SetupWizard } from '../components/forecastDialogs';
-import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, eventAnchor, initialConfig, moveEvent, newEvent, simulate, stats, suggestions, type Chance, type ForecastConfig, type ForecastEvent,
+import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, effectiveConfig, eventAnchor, initialConfig, moveEvent, newEvent, simulate, stats, suggestions, type Chance, type ForecastConfig, type ForecastEvent,
   type Result, type Row, type Seed } from '../lib/forecast';
 import { money, pct } from '../lib/format';
 
@@ -29,18 +29,30 @@ export default function Forecasting() {
 const withDefaults = (s: Seed, raw: unknown): ForecastConfig => ({ ...defaultConfig(s), ...((raw ?? {}) as Partial<ForecastConfig>) });
 
 function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRecord[]; reload: () => void }) {
-  const { id: wsId } = useWorkspace();
+  const { id: wsId, path: wsPath } = useWorkspace();
   const qc = useQueryClient();
   const archive = useArchiveResource('forecast_scenarios');
   const primary = scenarios.find((x) => x.is_primary) ?? scenarios[0];
   const [currentId, setCurrentId] = useState<string | undefined>(primary?.id as string | undefined);
   const current = scenarios.find((x) => x.id === currentId) ?? primary;
-  const [cfg, setCfg] = useState<ForecastConfig | null>(current ? withDefaults(seed, current.config) : null);
+  const [cfg, setCfg] = useState<ForecastConfig | null>(current ? effectiveConfig(seed, withDefaults(seed, current.config)) : null);
   const version = useRef<number>(Number(current?.edit_version ?? 1));
   const [saveErr, setSaveErr] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const [synced, setSynced] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => { if (current) { setCfg(withDefaults(seed, current.config)); version.current = Number(current.edit_version); } }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loaded = useRef<string | null>(null);
+  useEffect(() => {
+    if (!current) return;
+    const fresh = loaded.current !== current.id;
+    if (fresh) version.current = Number(current.edit_version);
+    loaded.current = String(current.id);
+    const base = fresh || !cfg ? withDefaults(seed, current.config) : cfg;
+    const eff = effectiveConfig(seed, base);
+    setCfg(eff);
+    setSynced(eff !== base);
+    if (eff !== base) persist(eff, true);
+  }, [current?.id, seed.retirement?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const persist = (next: ForecastConfig, immediate = false) => {
     setCfg(next);
@@ -69,18 +81,20 @@ function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRe
     return (
       <div className="space-y-6">
         <PageHeader eyebrow="Planning" title="Forecasting" description="Project net worth and cash flow year by year through the end of your plan, and see how retirement, a home, kids or a windfall change it." />
+        {seed.retirement ? <Notice tone="success">Starting from your retirement plan “{seed.retirement.name}”: retirement and planning ages, Social Security, pensions, spending, healthcare and life events. The forecast keeps following it as the plan changes.</Notice>
+          : <Notice>Forecasts build on your retirement plan. <Link className="link" to={wsPath('planning')}>Set it up first</Link> (Social Security from your earnings record, spending, healthcare and life events), or continue with simple defaults.</Notice>}
         <SetupWizard seed={seed} onDone={(c) => void create('My forecast', c, true)} />
       </div>
     );
   }
   return <ForecastView seed={seed} cfg={cfg} persist={persist} scenarios={scenarios} current={current} setCurrent={setCurrentId} create={create}
     remove={(id) => archive.mutate({ id, version: Number(scenarios.find((x) => x.id === id)?.edit_version ?? 1) }, { onSuccess: () => { reload(); setCurrentId(undefined); } })}
-    saving={saving} saveErr={saveErr} />;
+    saving={saving} saveErr={saveErr} synced={synced} />;
 }
 
-function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, create, remove, saving, saveErr }: {
+function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, create, remove, saving, saveErr, synced }: {
   seed: Seed; cfg: ForecastConfig; persist: (c: ForecastConfig, immediate?: boolean) => void; scenarios: AnyRecord[]; current: AnyRecord; setCurrent: (id: string) => void;
-  create: (name: string, c: ForecastConfig, primary: boolean) => Promise<void>; remove: (id: string) => void; saving: boolean; saveErr: unknown;
+  create: (name: string, c: ForecastConfig, primary: boolean) => Promise<void>; remove: (id: string) => void; saving: boolean; saveErr: unknown; synced: boolean;
 }) {
   const [draft, setDraft] = useState<ForecastConfig | null>(null);
   const live = draft ?? cfg;
@@ -122,6 +136,8 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
           <button className="btn-primary btn-sm" onClick={() => setEditing(newEvent(seed, 'expense', seed.year + 1, live.participants[0]))}>Add event</button>
         </div>} />
       <FormError error={saveErr} />
+      {synced && seed.retirement && <Notice tone="success">Updated from your retirement plan “{seed.retirement.name}” (retirement and planning ages, Social Security, pensions, spending, healthcare and its life events). Your own events are unchanged.</Notice>}
+      {!seed.retirement && <Notice>This forecast uses simple defaults for retirement ages, Social Security and spending. <Link className="link" to={path('planning')}>Set up your retirement plan</Link> and the forecast will build on it automatically.</Notice>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label={`Net worth (end of ${seed.year})`} value={money(st.nwEoy, { compact: true })} hint={saving ? 'Saving…' : real ? "Today's dollars" : 'Future dollars'} />
         <Stat label="Investable at retirement" value={st.nwAtRetirement != null ? money(st.nwAtRetirement, { compact: true }) : '—'} hint={result.retireYear ? `Start of ${result.retireYear}` : 'Add a retirement event'} />

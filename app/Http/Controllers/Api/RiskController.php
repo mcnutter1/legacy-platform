@@ -42,6 +42,24 @@ class RiskController extends ApiController
             'engine_version' => $r->engine_version, 'created_at' => $r->created_at]);
     }
 
+    /** Facts for the estate outlook (heirs, life insurance, designations, documents); balances come from Forecasting. */
+    public function estateOutlook(): JsonResponse
+    {
+        if (! $this->ctx()->canAny('estate') && ! $this->ctx()->canAny('planning')) {
+            throw ApiError::forbidden();
+        }
+
+        return $this->ok((new \App\Services\Estate\EstateOutlook($this->ctx()))->build());
+    }
+
+    public function estateQuickSetup(Request $r): JsonResponse
+    {
+        $in = $this->validated($r, ['wills' => ['nullable', 'array'], 'wills.*.has_will' => ['required', 'boolean'], 'wills.*.plan' => ['nullable', 'in:spouse_then_children,children_equally'],
+            'fill_beneficiaries' => ['nullable', 'boolean'], 'scenarios' => ['nullable', 'boolean']]);
+
+        return $this->ok((new \App\Services\Estate\EstateSetupService($this->ctx()))->apply($in));
+    }
+
     public function insuranceAnalysis(InsuranceService $svc): JsonResponse
     {
         return $this->ok($svc->analysis($this->ctx()));

@@ -397,7 +397,9 @@ export function AssumptionsDialog({ seed, config, onSave, onClose }: { seed: See
             <label key={p.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.participants.includes(p.id)} disabled={!p.birth_date} onChange={(e) => toggleParticipant(p.id, e.target.checked)} />
               {p.name} {p.age != null ? `(${p.age})` : '(add a birth date first)'}</label>
           ))}</div>
-          <p className="mt-1 text-xs text-muted">Each person has their own retirement, Social Security and end-of-plan events.</p></section>
+          <p className="mt-1 text-xs text-muted">Each person has their own retirement, Social Security and end-of-plan events.</p>
+          {seed.retirement && <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" checked={c.follow_retirement !== false} onChange={(e) => set({ follow_retirement: e.target.checked })} />
+            <span>Follow my retirement plan “{seed.retirement.name}”: when it changes, this scenario takes its ages, Social Security, pensions, spending, healthcare and life events again. Turn off to keep this scenario's own versions.</span></label>}</section>
         <section><h3 className="text-sm font-semibold">Take-home income</h3>
           <p className="text-xs text-muted">After taxes and payroll deductions. Paycheck contributions to a 401(k) are set on the account, not here.</p>
           {c.income.map((src, i) => (

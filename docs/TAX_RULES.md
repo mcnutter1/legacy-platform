@@ -52,6 +52,17 @@ labeled **estimate**. Editing a pack changes its hash and requires re-approval.
 | `estimated_tax` | N.J.S.A. 54A:9-6; NJ-1040-ES (80% / 100% safe harbor) |
 | `inheritance` | N.J.S.A. 54:34 (Class A exempt; Class C/D rates) — used by the estate model |
 
+## Estate outlook (planning estimate, `resources/js/lib/estate.ts`)
+
+Floats, from Forecasting balances; not the estate runner. Federal estate tax: IRC §2001(c) rate table and the
+§2010(c) basic exclusion of $15M for 2026 (Pub. L. 119-21), indexed with the forecast's inflation; the first spouse's
+unused exclusion is added when portability is assumed (§2010(c)(4), requires a timely Form 706). Life insurance owned
+by the insured is included (§2042); trust-owned (ILIT) is excluded. 529 balances are excluded (§529(c)(4)). New
+Jersey: no estate tax since 2018 (N.J.S.A. 54:38-1); inheritance tax not applied because heirs are children (Class A).
+Heirs' income tax on inherited pre-tax accounts uses a flat assumed rate (default 30%) under the 10-year rule
+(§401(a)(9)(H)). Step-up in basis (§1014) shown for property with a recorded basis. Implemented; fixtures in
+`resources/js/test/estate.test.ts`; not verified against a filed return.
+
 ## Property tax records (inputs, not engine rules)
 
 | Item | Source |

@@ -1,0 +1,158 @@
+/**
+ * Estate outlook: what the family's estate would look like, and what heirs would receive, if both spouses died in a
+ * given year of a forecast scenario. Planning estimate in floats from the forecast's projected balances plus life
+ * insurance; the detailed, document-driven model is the estate runner (`runners/legacy_runners/estate.py`).
+ */
+import type { ForecastConfig, Result, Row, Seed } from './forecast';
+
+export interface EstateFacts {
+  year: number;
+  exemption: { amount: number; year: number; source: string };
+  people: { id: string; name: string; birth_date: string | null; role: 'adult' | 'child' | 'other'; married: boolean }[];
+  trusts: { id: string; name: string; type: string | null; revocable: boolean; funding_status: string | null }[];
+  policies: { id: string; name: string; kind: string; face_amount: number | null; insured: string[]; owner_type: string | null; owner_id: string | null; owner_is_trust: boolean; term_end: string | null; employer_sponsored: boolean; has_beneficiary: boolean }[];
+  accounts: { id: string; name: string; retirement: boolean; owner: string | null; has_beneficiary: boolean }[];
+  in_trust: string[];
+  documents: { kind: string; person_id: string | null; status: string; review_due_on: string | null; executed_on: string | null }[];
+  roles: { kind: string; subject_type: string | null; subject_id: string | null }[];
+  scenarios: { id: string; name: string; death_order: string[]; assumed_year: number }[];
+  latest_run: { id: string; scenario_id: string; created_at: string; total_transfer_taxes: string | null; unresolved: number } | null;
+}
+
+export interface EstateAssumptions { heir_tax_rate: number; admin_pct: number; funeral: number; portability: boolean }
+export const DEFAULT_ASSUMPTIONS: EstateAssumptions = { heir_tax_rate: 0.3, admin_pct: 0.03, funeral: 15000, portability: true };
+
+export interface EstateLine { label: string; amount: number; probate: boolean }
+export interface EstateOutcome {
+  year: number; row: Row; first_death_year: number;
+  assets: EstateLine[]; insurance_in: EstateLine[]; insurance_outside: EstateLine[];
+  gross: number; debts: number; costs: number; exemption: number; taxable: number; federal_tax: number; state_tax: number;
+  heir_income_tax: number; net_to_heirs: number; step_up: number; liquid: number; liquidity_gap: number; outside_total: number;
+  heirs: { id: string | null; name: string; age: number | null; amount: number }[];
+  notes: string[];
+}
+
+// IRC §2001(c) rate schedule (same as the estate runner).
+const RATES: [number | null, number][] = [[10000, 0.18], [20000, 0.20], [40000, 0.22], [60000, 0.24], [80000, 0.26], [100000, 0.28], [150000, 0.30], [250000, 0.32], [500000, 0.34], [750000, 0.37], [1000000, 0.39], [null, 0.40]];
+export function tentativeTax(x: number): number {
+  let tax = 0, lo = 0;
+  for (const [hi, r] of RATES) {
+    if (x <= lo) break;
+    const top = hi == null ? x : Math.min(x, hi);
+    tax += (top - lo) * r;
+    lo = hi ?? lo;
+  }
+  return tax;
+}
+
+const yearOf = (d: string | null) => (d ? Number(d.slice(0, 4)) : null);
+
+/** Year each participant's plan ends (their assumed death), earliest first. */
+export function deathYears(seed: Seed, cfg: ForecastConfig): { id: string; year: number }[] {
+  return cfg.participants.flatMap((pid) => {
+    const by = yearOf(seed.people.find((p) => p.id === pid)?.birth_date ?? null);
+    const e = cfg.events.find((x) => x.type === 'end_of_plan' && x.owner === pid) as { age: number } | undefined;
+    return by == null ? [] : [{ id: pid, year: by + (e?.age ?? 90) }];
+  }).sort((a, b) => a.year - b.year);
+}
+
+/** Estate if the last surviving spouse dies in `year` (the first death `firstDeathYear`, everything passing to the survivor). */
+export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: EstateFacts, year: number, firstDeathYear: number, a: EstateAssumptions = DEFAULT_ASSUMPTIONS): EstateOutcome {
+  const row = res.rows.find((r) => r.year === year) ?? res.rows[res.rows.length - 1]!;
+  const firstRow = res.rows.find((r) => r.year === firstDeathYear) ?? row;
+  const notes: string[] = [];
+  const inTrust = new Set(facts.in_trust);
+  const sum = (cls: string[]) => row.accounts.filter((x) => cls.includes(x.cls)).reduce((t, x) => t + x.end, 0);
+  const assets: EstateLine[] = [];
+  const add = (label: string, amount: number, probate: boolean) => { if (Math.abs(amount) > 0.5) assets.push({ label, amount, probate }); };
+  const noBen = facts.accounts.filter((x) => x.retirement && !x.has_beneficiary).length;
+  add('Cash, savings and surplus', sum(['checking', 'cash', 'extra']), true);
+  add('Taxable investments', sum(['taxable']), true);
+  add('Pre-tax retirement accounts and HSAs', sum(['tax_deferred', 'hsa']), noBen > 0);
+  add('Roth accounts', sum(['roth']), false);
+  const edu = sum(['education']);
+  if (edu > 0.5) notes.push('529 balances are completed gifts and stay outside the estate; they pass to the successor owner named on each plan.');
+  for (const p of row.all_property) add(p.name, p.value, !inTrust.has(`property:${p.id}`) && !inTrust.has(`asset:${p.id}`));
+  // A forecast shortfall is money that ran out, not a debt the estate owes.
+  const debts = row.liabilities - row.shortfall_debt;
+  if (row.shortfall_debt > 1) notes.push(`The forecast runs out of money before ${row.year}, so savings are exhausted by then; see Forecasting for the year it starts.`);
+
+  // Life insurance in force at each death: term ends, group cover ends at retirement.
+  const retireYear = (pid: string) => {
+    const by = yearOf(seed.people.find((p) => p.id === pid)?.birth_date ?? null);
+    const r = cfg.events.find((e) => e.type === 'retire' && e.owner === pid) as { age: number } | undefined;
+    return by != null && r ? by + r.age : Infinity;
+  };
+  const deaths = deathYears(seed, cfg);
+  const diesIn = (pid: string) => (deaths.length > 1 && deaths[0]!.id === pid ? firstDeathYear : year);
+  const insurance_in: EstateLine[] = [], insurance_outside: EstateLine[] = [];
+  for (const p of facts.policies) {
+    if (!p.face_amount) continue;
+    const who = p.insured.find((id) => cfg.participants.includes(id)) ?? p.insured[0];
+    const at = who ? diesIn(who) : year;
+    const ends = yearOf(p.term_end);
+    if ((ends != null && at > ends) || (p.employer_sponsored && who && at >= retireYear(who))) continue;
+    (p.owner_is_trust ? insurance_outside : insurance_in).push({ label: p.name, amount: p.face_amount, probate: !p.has_beneficiary });
+  }
+  if (insurance_in.length && !insurance_outside.length) notes.push('Life insurance you own counts in your taxable estate; an irrevocable life insurance trust (ILIT) keeps it out.');
+
+  const assetTotal = assets.reduce((t, x) => t + x.amount, 0);
+  const insIn = insurance_in.reduce((t, x) => t + x.amount, 0);
+  const outside = insurance_outside.reduce((t, x) => t + x.amount, 0);
+  const gross = assetTotal + insIn;
+  const probate = [...assets, ...insurance_in].filter((x) => x.probate).reduce((t, x) => t + Math.max(0, x.amount), 0);
+  const costs = a.funeral * row.deflator + a.admin_pct * probate;
+  // Basic exclusion indexed with the forecast's inflation; the first spouse's unused exclusion carries over (portability).
+  const married = cfg.participants.length > 1;
+  const exemption = facts.exemption.amount * row.deflator + (married && a.portability ? facts.exemption.amount * firstRow.deflator : 0);
+  const taxable = Math.max(0, gross - debts - costs);
+  const federal_tax = taxable > exemption ? tentativeTax(taxable) - tentativeTax(exemption) : 0;
+  const preTax = sum(['tax_deferred', 'hsa']);
+  const heir_income_tax = preTax * a.heir_tax_rate;
+  const net_to_heirs = Math.max(0, gross - debts - costs - federal_tax - heir_income_tax) + outside;
+  const liquid = sum(['checking', 'cash', 'extra', 'taxable']) + insIn;
+  const step_up = row.all_property.reduce((t, p) => t + (p.basis != null ? Math.max(0, p.value - p.basis) : 0), 0);
+
+  const kids = facts.people.filter((p) => p.role === 'child');
+  const heirs = kids.length
+    ? kids.map((k) => ({ id: k.id, name: k.name, age: k.birth_date ? year - Number(k.birth_date.slice(0, 4)) : null, amount: net_to_heirs / kids.length }))
+    : [{ id: null, name: 'Heirs', age: null, amount: net_to_heirs }];
+  if (!kids.length) notes.push('No children on file, so the estate is shown going to "heirs"; add family members under People to see each share.');
+  const young = heirs.filter((h) => h.age != null && h.age < 25);
+  if (young.length && !facts.trusts.some((t) => t.revocable || t.type === 'testamentary')) notes.push(`${young.map((h) => `${h.name.split(' ')[0]} would be ${h.age}`).join(', ')}: without a trust, a minor's share goes to a court-supervised guardianship and passes outright at 18 (21 under a UTMA custodianship).`);
+  if (federal_tax > 0 && insIn > 0) notes.push('Insurance owned by an ILIT instead of you would lower the estate tax by about 40% of the death benefit.');
+  if (married && a.portability && taxable > facts.exemption.amount * row.deflator) notes.push('This uses the first spouse\u2019s unused exemption, which only carries over if an estate tax return (Form 706) is filed at the first death.');
+
+  return { year: row.year, row, first_death_year: firstDeathYear, assets, insurance_in, insurance_outside, gross, debts, costs, exemption, taxable, federal_tax, state_tax: 0,
+    heir_income_tax, net_to_heirs, step_up, liquid, liquidity_gap: Math.max(0, federal_tax + costs + debts - liquid), outside_total: outside, heirs, notes };
+}
+
+export interface CheckItem { key: string; ok: boolean; title: string; detail: string; tab?: string }
+/** Estate readiness from the records: documents, guardians, designations and insurance. */
+export function readiness(facts: EstateFacts, cfg: ForecastConfig | null): CheckItem[] {
+  const adults = facts.people.filter((p) => p.role === 'adult');
+  const kids = facts.people.filter((p) => p.role === 'child');
+  const minors = kids.filter((k) => k.birth_date && facts.year - Number(k.birth_date.slice(0, 4)) < 18);
+  const doc = (pid: string, kinds: string[]) => facts.documents.some((d) => d.person_id === pid && kinds.includes(d.kind) && d.status === 'executed');
+  const first = (n: string) => n.split(' ')[0];
+  const out: CheckItem[] = [];
+  for (const p of adults) {
+    out.push({ key: `will:${p.id}`, ok: doc(p.id, ['will', 'revocable_trust']), title: `Will or living trust for ${first(p.name)}`, detail: 'Without one, New Jersey intestacy rules decide who inherits and who is in charge.', tab: 'documents' });
+    out.push({ key: `poa:${p.id}`, ok: doc(p.id, ['poa_financial']), title: `Financial power of attorney for ${first(p.name)}`, detail: 'Lets someone pay bills and manage accounts if they can\u2019t.', tab: 'documents' });
+    out.push({ key: `hc:${p.id}`, ok: doc(p.id, ['healthcare_directive', 'healthcare_proxy']), title: `Healthcare directive and proxy for ${first(p.name)}`, detail: 'Medical decisions and end-of-life wishes.', tab: 'documents' });
+  }
+  if (minors.length) out.push({ key: 'guardian', ok: facts.roles.some((r) => r.kind === 'guardian'), title: `Guardian named for ${minors.map((m) => first(m.name)).join(' and ')}`, detail: 'Who raises the children if both parents die.', tab: 'roles' });
+  out.push({ key: 'executor', ok: facts.roles.some((r) => r.kind === 'executor' || r.kind === 'successor_trustee'), title: 'Executor or successor trustee named', detail: 'Who settles the estate.', tab: 'roles' });
+  const missing = facts.accounts.filter((a) => a.retirement && !a.has_beneficiary);
+  out.push({ key: 'ben:accounts', ok: !missing.length, title: 'Beneficiaries on retirement accounts', detail: missing.length ? `Missing on ${missing.map((a) => a.name).join(', ')}. Designations override the will; without one the account goes through probate and loses stretch options.` : 'Every retirement account names a beneficiary.', tab: 'beneficiaries' });
+  const polMissing = facts.policies.filter((p) => !p.has_beneficiary);
+  if (facts.policies.length) out.push({ key: 'ben:policies', ok: !polMissing.length, title: 'Beneficiaries on life insurance', detail: polMissing.length ? `Missing on ${polMissing.map((p) => p.name).join(', ')}.` : 'Every policy names a beneficiary.', tab: 'beneficiaries' });
+  if (kids.length && facts.policies.length) {
+    const youngest = Math.max(...kids.map((k) => Number(k.birth_date?.slice(0, 4) ?? 0)));
+    const short = facts.policies.filter((p) => p.term_end && Number(p.term_end.slice(0, 4)) < youngest + 22);
+    out.push({ key: 'term', ok: !short.length, title: 'Life insurance lasts until the kids are through college', detail: short.length ? `${short.map((p) => `${p.name} ends ${p.term_end!.slice(0, 4)}`).join('; ')}; the youngest turns 22 in ${youngest + 22}.` : 'Coverage runs past the youngest turning 22.' });
+  }
+  if (kids.length) out.push({ key: 'trust', ok: facts.trusts.length > 0, title: 'A trust for the children\u2019s inheritance', detail: 'Holds and manages their shares until the ages you choose instead of outright at 18.', tab: 'trusts' });
+  if (!cfg) out.push({ key: 'forecast', ok: false, title: 'A forecast', detail: 'The outlook projects your estate from Planning \u203a Forecasting; it uses today\u2019s balances until you build one.' });
+  return out;
+}

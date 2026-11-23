@@ -248,13 +248,16 @@ function EquityTab({ d }: { d: Detail }) {
   const { path } = useWorkspace();
   const nav = useNavigate();
   const vested = Number(d.equity.vested_value), unvested = Number(d.equity.unvested_value), contingent = Number(d.equity.contingent_value);
+  const live = d.grants.filter((g) => g.status === 'active' || g.status === 'fully_vested');
+  const units = (k: 'held_units' | 'unvested_units' | 'contingent_units') => live.reduce((t, g) => t + Number(g[k]), 0);
+  const unitLabel = d.grants.every((g) => ['iso', 'nso', 'sar'].includes(g.type)) ? 'options' : 'units';
   return (
     <div className="space-y-6">
       {d.grants.length > 0 && (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Stat label="Vested, not yet sold" value={money(vested, { compact: true })} hint="Unsettled RSUs and unexercised options (spread)" />
-            <Stat label="Unvested" value={money(unvested, { compact: true })} hint={contingent > 0 ? `+ ${money(contingent, { compact: true })} performance-based (at exit)` : "At today's price"} />
+            <Stat label="Vested, not yet sold" value={money(vested, { compact: true })} hint={`${num(units('held_units'), 0)} ${unitLabel} · unsettled RSUs and unexercised options (spread)`} />
+            <Stat label="Unvested" value={money(unvested, { compact: true })} hint={`${num(units('unvested_units'), 0)} ${unitLabel}${contingent > 0 ? ` · + ${num(units('contingent_units'), 0)} performance-based worth ${money(contingent, { compact: true })} at exit` : " at today's price"}`} />
             <Stat label="Next vest" value={d.equity.next_vest ? date(d.equity.next_vest.date) : '—'} hint={d.equity.next_vest ? `${num(d.equity.next_vest.units, 0)} units${d.equity.next_vest.value ? ` · ${money(d.equity.next_vest.value, { compact: true })}` : ''}` : undefined} />
             <Stat label="Grants" value={String(d.grants.length)} hint={`${d.grants.filter((g) => g.status === 'active').length} active`} />
           </div>
@@ -285,8 +288,9 @@ function GrantCard({ g }: { g: GrantSummary }) {
       <div className="mt-3 h-2 rounded-full bg-sunken" role="img" aria-label={`${pct(vestedPct, 0)} vested`}><div className="h-2 rounded-full bg-pine" style={{ width: `${vestedPct * 100}%` }} /></div>
       <p className="mt-1 text-xs text-muted">{num(g.vested_units, 0)} of {num(g.units, 0)} vested ({pct(vestedPct, 0)}){Number(g.contingent_units) > 0 ? ` · ${num(g.contingent_units, 0)} performance-based` : ''}{Number(g.exercised_units) > 0 ? ` · ${num(g.exercised_units, 0)} exercised` : ''}{Number(g.settled_units) > 0 ? ` · ${num(g.settled_units, 0)} settled` : ''}</p>
       <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-        <div><dt className="text-xs text-muted">Vested value</dt><dd className="num font-semibold">{g.vested_value != null ? money(g.vested_value, { compact: true }) : '—'}</dd></div>
-        <div><dt className="text-xs text-muted">{Number(g.contingent_units) > 0 ? 'At exit (performance)' : 'Unvested'}</dt><dd className="num font-semibold">{Number(g.contingent_units) > 0 ? (g.contingent_value != null ? money(g.contingent_value, { compact: true }) : '—') : g.unvested_value != null ? money(g.unvested_value, { compact: true }) : '—'}</dd></div>
+        <div><dt className="text-xs text-muted">Vested value</dt><dd className="num font-semibold">{g.vested_value != null ? money(g.vested_value, { compact: true }) : '—'}</dd><dd className="text-xs text-muted">{num(g.held_units, 0)} units</dd></div>
+        <div><dt className="text-xs text-muted">{Number(g.contingent_units) > 0 ? 'At exit (performance)' : 'Unvested'}</dt><dd className="num font-semibold">{Number(g.contingent_units) > 0 ? (g.contingent_value != null ? money(g.contingent_value, { compact: true }) : '—') : g.unvested_value != null ? money(g.unvested_value, { compact: true }) : '—'}</dd>
+          <dd className="text-xs text-muted">{num(Number(g.contingent_units) > 0 ? g.contingent_units : g.unvested_units, 0)} units</dd></div>
         <div><dt className="text-xs text-muted">Next vest</dt><dd className="num font-semibold">{g.next_vest ? date(g.next_vest.date) : '—'}</dd></div>
       </dl>
       <p className="mt-2 text-xs text-muted">{g.price != null ? `${money(g.price, { cents: true })}/share · ${g.price_source}` : 'No price yet: add a company valuation'}{g.strike_price ? ` · strike ${money(g.strike_price, { cents: true })}` : ''}</p>

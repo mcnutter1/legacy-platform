@@ -144,6 +144,19 @@ final class ForecastSeed
         $mid = intdiv($nets->count(), 2);
         $median = $nets->count() % 2 ? $nets[$mid] : ($nets[$mid - 1] + $nets[$mid]) / 2;
         $periods = self::PERIODS[DB::table('employments')->where('id', $snaps->first()->employment_id)->value('pay_frequency') ?? 'biweekly'] ?? 26;
+        $latest = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('person_id', $personId)->where('status', 'approved')
+            ->whereNull('archived_at')->orderByDesc('pay_date')->first();
+        $ytd = json_decode((string) ($latest->ytd ?? ''), true) ?: [];
+        if ($latest && substr((string) $latest->pay_date, 0, 4) === now()->format('Y') && (float) ($ytd['gross'] ?? 0) > 0 && (float) $latest->gross > 0) {
+            // This year's gross (bonuses included) projected to December at the latest check's pay, times its take-home share.
+            $remaining = max(0, (int) floor((strtotime(now()->format('Y').'-12-31') - strtotime((string) $latest->pay_date)) / (365 / $periods * 86400)));
+            $cur = json_decode((string) $latest->current, true) ?: [];
+            $regular = (float) $latest->gross - (float) ($cur['bonus'] ?? 0) - (float) ($cur['rsu_income'] ?? 0);
+            $annualGross = (float) $ytd['gross'] + $regular * $remaining;
+            $ratio = (float) $latest->net / (float) $latest->gross;
+
+            return [$annualGross * $ratio, 'this year\'s gross pay incl. bonuses ('.number_format($annualGross).') × '.round($ratio * 100).'% take-home share of the latest paycheck'];
+        }
 
         return [$median * $periods, "median of {$nets->count()} recent paychecks × {$periods}"];
     }

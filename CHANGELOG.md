@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — standard vs itemized
+
+### Implemented
+- Tax runs compute the return both ways and automatically use the lower-tax deduction (previously a Schedule A total
+  vs standard comparison that ignored the 2/37 limit, non-itemizer charity, AMT and NJ). The tax unit can elect
+  standard or itemized instead; the run reports the recommendation and what an election costs.
+- "Standard or itemized deduction" card on the tax calculation and earnings overview, with the election control.
+
+### Verified
+- `test_deduction_choice_compares_full_tax_and_honors_election`.
+
 ## Unreleased — retirement planning
 
 ### Implemented

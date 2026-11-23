@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useCommand, useWsQuery } from '../api/hooks';
+import { DeductionChoiceCard, type DeductionChoice } from '../components/taxDeduction';
 import type { Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { BarChart, ChartFrame, color, Donut, LineChart, Waterfall } from '../components/charts';
@@ -14,7 +15,7 @@ interface Run {
   id: string; status: string; kind: string; created_at: string; stale: boolean; pending_newer: boolean;
   combined: { total_tax: string; balance_due: string; refund: string; fica: string; total_income: string; pretax_deductions?: string; after_tax: string; all_in_rate: string | null };
   federal: Record<string, string>; nj: Record<string, string> | null; income: IncomeGroup[]; itemized: Record<string, string>;
-  status_reasons: string[]; missing_inputs: string[]; assumptions: string[];
+  status_reasons: string[]; missing_inputs: string[]; assumptions: string[]; deduction_choice?: DeductionChoice | null;
 }
 interface Month { month: string; wages: string; net_pay: string; withholding: string; fica: string; business: string; rentals: string; projected_wages: string; projected_withholding: string; projected_fica: string }
 interface Payment { id: string; jurisdiction: string; kind: string; installment: number | null; due_on: string | null; paid_on: string | null; amount: string; status: string }
@@ -220,6 +221,11 @@ export default function EarningsOverview() {
                   ? <Stat label="Projected balance due" value={money(-net)} tone="negative" hint={split} />
                   : <Stat label="Projected refund" value={money(net)} tone={net > 0 ? 'positive' : 'neutral'} hint={split} />}
               </div>
+
+              {r.deduction_choice && d.unit && (
+                <DeductionChoiceCard choice={r.deduction_choice} unitId={d.unit.id} rerun={{ kind: year >= thisYear ? 'forecast' : 'return', scenario: year >= thisYear ? 'forecast' : 'baseline' }}
+                  onChanged={(x) => setJob(x.job.id)} />
+              )}
 
               <Card title="Where the money goes" subtitle="Income less income taxes and payroll taxes for the year.">
                 <ChartFrame title="Income to after-tax" summary={steps.map((s) => `${s.label} ${money(s.value)}`).join(', ')} chart={<Waterfall steps={steps} />}

@@ -177,6 +177,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
 
         // Tax
         Route::post('/tax/units/{unit}/runs', [TaxController::class, 'run']);
+        Route::put('/tax/units/{unit}/deduction-election', [TaxController::class, 'deductionElection']);
         Route::post('/tax/units/{unit}/strategies', [TaxController::class, 'strategies']);
         Route::get('/tax/units/{unit}/estimates', [TaxController::class, 'estimates']);
         Route::post('/tax/units/{unit}/estimates', [TaxController::class, 'estimates']);

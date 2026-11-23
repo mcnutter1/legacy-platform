@@ -4736,6 +4736,43 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/tax/units/{unit}/deduction-election": {
+            "put": {
+                "operationId": "put_workspaces_workspace_tax_units_unit_deduction_election",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "unit",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/tax/units/{unit}/estimates": {
             "get": {
                 "operationId": "get_workspaces_workspace_tax_units_unit_estimates",

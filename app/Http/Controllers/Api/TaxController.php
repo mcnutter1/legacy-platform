@@ -244,6 +244,24 @@ class TaxController extends ApiController
             + ($r->query('kind') === 'income' ? ['qualified_share' => Deductions::qualifiedShare($this->ctx(), $year)] : []));
     }
 
+    /** Standard vs itemized election for a tax unit; "auto" lets every run pick the lower-tax option. */
+    public function deductionElection(Request $r, string $unit): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $u = $ctx->constrain(DB::table('tax_units'), 'tax', 'write', 'tax_year')->where('id', $unit)->whereNull('archived_at')->first();
+        if (! $u) {
+            throw ApiError::notFound();
+        }
+        $d = $this->validated($r, ['election' => 'required|in:auto,standard,itemized']);
+        $rs = new \App\Resources\ResourceService($ctx);
+        $row = DB::table('tax_inputs')->where('tax_unit_id', $u->id)->where('key', 'itemized.election')->whereNull('archived_at')->first();
+        $data = ['value' => ['election' => $d['election']], 'label' => 'Deduction election', 'jurisdiction' => 'US'];
+        $row ? $rs->update('tax_inputs', $row->id, $data, (int) $row->edit_version)
+            : $rs->create('tax_inputs', $data + ['tax_unit_id' => $u->id, 'key' => 'itemized.election', 'scope_id' => $u->scope_id]);
+
+        return $this->ok(['election' => $d['election']]);
+    }
+
     /** Tax › Income: the share of dividends treated as qualified until the 1099-DIV arrives (null = derive it). */
     public function saveQualifiedShare(Request $r): JsonResponse
     {

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { DeductionChoiceCard, type DeductionChoice } from '../components/taxDeduction';
 import { useCommand, useWsQuery } from '../api/hooks';
 import type { TaxLine, TaxRun as Run, TraceNode } from '../api/types';
 import { useWorkspace } from '../app/workspace';
@@ -45,6 +46,7 @@ function Trace({ runId, node, onClose }: { runId: string; node: string; onClose:
 export default function TaxRun() {
   const { run = '' } = useParams();
   const { path } = useWorkspace();
+  const nav = useNavigate();
   const q = useWsQuery<Run>(['tax-run', run], `tax/runs/${run}`, { refetchInterval: (query) => (query.state.data?.status === 'pending' ? 2000 : false) });
   const [tab, setTab] = useState('summary');
   const [trace, setTrace] = useState<string | null>(null);
@@ -83,6 +85,10 @@ export default function TaxRun() {
             )}
             <Tabs value={tab} onChange={setTab} tabs={[{ id: 'summary', label: 'Summary' }, { id: 'lines', label: 'Form lines', count: r.lines?.length }, { id: 'issues', label: 'Issues', count: r.issues?.length },
               { id: 'reconcile', label: 'Reconcile to filed' }, { id: 'provenance', label: 'Rule packs' }]} />
+            {tab === 'summary' && r.summary?.deduction_choice && !r.immutable && (
+              <DeductionChoiceCard choice={r.summary.deduction_choice as unknown as DeductionChoice} unitId={r.tax_unit_id} rerun={{ kind: r.kind, scenario: r.scenario }}
+                onChanged={(x) => nav(path(`tax/runs/${x.run_id}`))} />
+            )}
             {tab === 'summary' && (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Card title="Federal (Form 1040)">

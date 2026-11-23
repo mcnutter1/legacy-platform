@@ -14,6 +14,25 @@ class TaxForecastInputsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_deduction_election_is_saved_on_the_unit_and_reaches_the_engine_input(): void
+    {
+        $y = (int) now()->format('Y');
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $person = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Earner'])->json('data.id');
+        $unit = $this->send('POST', $this->wsUrl($ws, 'r/tax_units'), ['scope_id' => $joint->id, 'name' => 'Example', 'tax_year' => $y, 'filing_status' => 'single',
+            'primary_person_id' => $person])->json('data.id');
+        $build = fn () => (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit)['itemized']['election'];
+        $this->assertSame('auto', $build());
+        $this->send('PUT', $this->wsUrl($ws, "tax/units/{$unit}/deduction-election"), ['election' => 'itemized'])->assertOk();
+        $this->assertSame('itemized', $build());
+        $this->send('PUT', $this->wsUrl($ws, "tax/units/{$unit}/deduction-election"), ['election' => 'auto'])->assertOk();
+        $this->assertSame('auto', $build());
+        $this->assertSame(1, DB::table('tax_inputs')->where('tax_unit_id', $unit)->where('key', 'itemized.election')->count());
+        $this->send('PUT', $this->wsUrl($ws, "tax/units/{$unit}/deduction-election"), ['election' => 'maybe'])->assertStatus(422);
+    }
+
     public function test_forecast_uses_payroll_property_tax_and_estimated_mortgage_interest(): void
     {
         $y = (int) now()->format('Y');

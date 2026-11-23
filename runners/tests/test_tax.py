@@ -52,6 +52,23 @@ def test_issued_joint_return_lines():
     assert res["status"] == "calculated"
 
 
+def test_deduction_choice_compares_full_tax_and_honors_election():
+    res = run(JOINT_2025)
+    ch = res["summary"]["deduction_choice"]
+    assert (ch["election"], ch["chosen"], ch["recommended"]) == ("auto", "itemized", "itemized")
+    assert ch["itemized"]["deduction"] == "41000" and ch["standard"]["deduction"] == "31500"
+    assert float(ch["savings"]) == float(ch["standard"]["total_tax"]) - float(ch["itemized"]["total_tax"]) > 0
+    assert line(res, "1040:12") == "41000"
+    data = copy.deepcopy(JOINT_2025)
+    data["itemized"]["election"] = "standard"
+    forced = run(data)
+    assert line(forced, "1040:12") == "31500"
+    fc = forced["summary"]["deduction_choice"]
+    assert (fc["chosen"], fc["recommended"], fc["cost_of_election"]) == ("standard", "itemized", ch["savings"])
+    assert any(i["code"] == "deduction_election" for i in forced["issues"])
+    assert forced["summary"]["combined"]["total_tax"] != res["summary"]["combined"]["total_tax"]
+
+
 def test_nj_independent_of_federal_agi():
     res = run(JOINT_2025)
     # NJ wages include the 401(k) deferral excluded federally.

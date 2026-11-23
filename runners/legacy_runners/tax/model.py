@@ -204,6 +204,8 @@ class Itemized(M):
     charitable_noncash: Money = Decimal(0)
     other: Money = Decimal(0)
     force_itemize: bool = False
+    # auto: whichever gives the lower total tax (federal + state); standard/itemized: the taxpayer's election.
+    election: Literal["auto", "standard", "itemized"] = "auto"
 
 
 class Payments(M):

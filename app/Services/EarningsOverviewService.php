@@ -76,6 +76,7 @@ final class EarningsOverviewService
             'itemized' => array_map(fn ($v) => is_scalar($v) ? Dec::round(Dec::norm($v), 2) : $v, array_intersect_key($in['itemized'] ?? [],
                 array_flip(['state_local_income_tax', 'real_estate_tax', 'mortgage_interest', 'charitable_cash', 'charitable_noncash', 'medical']))),
             'status_reasons' => $s['status_reasons'] ?? [],
+            'deduction_choice' => $s['deduction_choice'] ?? null,
             'missing_inputs' => $in['missing_inputs'] ?? [],
             'assumptions' => $in['assumptions'] ?? [],
         ];

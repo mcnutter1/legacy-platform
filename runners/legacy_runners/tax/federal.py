@@ -297,7 +297,8 @@ def compute(t: TaxInput, pack: Pack) -> dict[str, Any]:
     itemized = medical + salt + mort + inv_int + charity + D(it.other)
     c.set("scha.17", itemized, "ScheduleA.17", line=("Schedule A", "17", "Total itemized deductions"))
 
-    use_itemized = it.force_itemize or itemized > std_total
+    election = "itemized" if it.force_itemize else it.election
+    use_itemized = election == "itemized" or (election == "auto" and itemized > std_total)
     nonitem_charity = ZERO
     nic = pack.v("itemized", "nonitemizer_charity")
     if not use_itemized and nic and nic != "0":

@@ -20,6 +20,35 @@ def _load_packs(t: TaxInput) -> dict[str, Pack]:
     return packs
 
 
+def _with_election(t: TaxInput, election: str) -> TaxInput:
+    alt = t.model_copy(deep=True)
+    alt.itemized.election = election  # type: ignore[assignment]
+    alt.itemized.force_itemize = False
+    return alt
+
+
+def _deduction_choice(t: TaxInput, packs: dict[str, Pack]) -> tuple[str, dict[str, Any]]:
+    """Computes the return both ways; the lower combined federal + state tax is recommended (ties go to standard)."""
+    out: dict[str, Any] = {}
+    for e in ("standard", "itemized"):
+        alt = _with_election(t, e)
+        f = federal.compute(alt, packs["US"])
+        fed_tax = Decimal(f["summary"]["total_tax"])
+        st_tax = Decimal(nj.compute(alt, packs["NJ"], f)["summary"]["total_tax"]) if t.state == "NJ" else Decimal(0)
+        out[e] = {"deduction": f["summary"]["deduction"], "schedule_a_total": str(f["calc"].get("scha.17")),
+                  "federal_tax": str(fed_tax), "state_tax": str(st_tax), "total_tax": str(fed_tax + st_tax)}
+    std_tax, it_tax = Decimal(out["standard"]["total_tax"]), Decimal(out["itemized"]["total_tax"])
+    recommended = "itemized" if it_tax < std_tax else "standard"
+    elected = "itemized" if t.itemized.force_itemize else t.itemized.election
+    chosen = recommended if elected == "auto" else elected
+    other = "standard" if chosen == "itemized" else "itemized"
+    return chosen, out | {
+        "election": elected, "chosen": chosen, "recommended": recommended,
+        "savings": str(abs(std_tax - it_tax)),
+        "cost_of_election": str(max(Decimal(0), Decimal(out[chosen]["total_tax"]) - Decimal(out[other]["total_tax"]))),
+    }
+
+
 def compute(t: TaxInput) -> dict[str, Any]:
     if t.tax_year not in SUPPORTED_YEARS:
         return {"status": "unsupported", "unsupported": [{"code": "year", "message": f"No rule packs for {t.tax_year}."}], "lines": [], "trace": [], "issues": [], "summary": {}}
@@ -28,6 +57,8 @@ def compute(t: TaxInput) -> dict[str, Any]:
     except PackError as e:
         return {"status": "unsupported", "unsupported": [{"code": "rule_pack", "message": str(e)}], "lines": [], "trace": [], "issues": [], "summary": {}}
 
+    chosen, choice = _deduction_choice(t, packs)
+    t = _with_election(t, chosen)
     fed = federal.compute(t, packs["US"])
     calcs = [fed["calc"]]
     out_summary: dict[str, Any] = {"federal": fed["summary"]}
@@ -64,6 +95,10 @@ def compute(t: TaxInput) -> dict[str, Any]:
 
     fs = out_summary["federal"]
     combined = {k: str(sum((Decimal(s[k]) for s in out_summary.values()), Decimal(0))) for k in ("total_tax", "balance_due", "refund")}
+    out_summary["deduction_choice"] = choice
+    if choice["election"] != "auto" and Decimal(choice["cost_of_election"]) > 0:
+        issues.append({"jurisdiction": "US", "code": "deduction_election", "severity": "info",
+                       "message": f"Electing to {choice['chosen'].replace('standard', 'take the standard deduction').replace('itemized', 'itemize')} costs {choice['cost_of_election']} more tax than {choice['recommended']}."})
     return {
         "status": status,
         "status_reasons": reasons,

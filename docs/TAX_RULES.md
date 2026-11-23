@@ -28,6 +28,7 @@ labeled **estimate**. Editing a pack changes its hash and requires re-approval.
 | `car_loan_interest` | Qualified passenger vehicle loan interest | OBBBA §70203 |
 | `qbi` | §199A thresholds and phase-in range | IRC §199A; Rev. Proc. §3.27; OBBBA §70105; Form 8995/8995-A |
 | `itemized` | Mortgage limit, medical floor, charitable floors/caps (2026+) | IRC §163(h), §213, §170; OBBBA §70111, §70425 |
+| Deduction election | Every run computes the full return twice (standard and itemized, including SALT phase-down, IRC 68 2/37 limit, AMT and NJ) and uses the lower combined federal + NJ tax unless the unit elects one (`itemized.election` tax input: auto/standard/itemized, IRC 63(e)); a costly election is flagged with its cost | IRC §63(b), (d), (e) |
 | `capital_loss_limit` | $3,000/$1,500 ordinary offset | IRC §1211(b) |
 | `passive_allowance` | $25,000 rental allowance and MAGI phase-out | IRC §469(i) |
 | `ss_taxability` | Base amounts for taxable Social Security | IRC §86; Pub. 915 worksheet |

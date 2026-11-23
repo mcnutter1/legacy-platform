@@ -36,6 +36,13 @@ class WealthController extends ApiController
         return $this->ok($svc->compute($this->ctx(), $this->date($r), $r->query('person_id')));
     }
 
+    public function netWorthHistory(Request $r, NetWorthService $svc): JsonResponse
+    {
+        $person = $r->query('person_id');
+
+        return $this->ok($svc->history($this->ctx(), max(3, min(60, (int) ($r->query('months') ?: 24))), is_string($person) && $person !== '' ? $person : null));
+    }
+
     public function portfolio(Request $r, PortfolioService $svc): JsonResponse
     {
         return $this->ok($svc->summary($this->ctx(), $this->date($r)));

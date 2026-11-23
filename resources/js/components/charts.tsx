@@ -165,7 +165,7 @@ export function Sparkline({ values, width = 120, height = 32, positive }: { valu
   );
 }
 
-export function Donut({ items, size = 180 }: { items: { label: string; value: number }[]; size?: number }) {
+export function Donut({ items, size = 180, mode = 'pct', format = (v: number) => money(v, { compact: true }) }: { items: { label: string; value: number }[]; size?: number; mode?: 'pct' | 'amount'; format?: (v: number) => string }) {
   const total = items.reduce((a, b) => a + Math.max(0, b.value), 0) || 1;
   const r = size / 2 - 14;
   const c = 2 * Math.PI * r;
@@ -183,13 +183,14 @@ export function Donut({ items, size = 180 }: { items: { label: string; value: nu
           offset += frac;
           return el;
         })}
+        {mode === 'amount' && <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize="15" fontWeight="600" fill="#1f3a33">{format(total)}</text>}
       </svg>
       <ul className="space-y-1.5 text-sm">
         {items.map((it, i) => (
           <li key={it.label} className="flex items-center gap-2">
             <span className="inline-block h-3 w-3 rounded-sm" style={{ background: color(i) }} aria-hidden="true" />
             <span className="text-ink-soft">{it.label}</span>
-            <span className="num ml-auto pl-4 text-muted">{((Math.max(0, it.value) / total) * 100).toFixed(1)}%</span>
+            <span className="num ml-auto pl-4 text-muted">{mode === 'amount' ? format(it.value) : `${((Math.max(0, it.value) / total) * 100).toFixed(1)}%`}</span>
           </li>
         ))}
       </ul>

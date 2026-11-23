@@ -97,6 +97,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         // Home, wealth, portfolio, equity, ledger
         Route::get('/home', [WealthController::class, 'home']);
         Route::get('/net-worth', [WealthController::class, 'netWorth']);
+        Route::get('/net-worth/history', [WealthController::class, 'netWorthHistory']);
         Route::get('/portfolio', [WealthController::class, 'portfolio']);
         Route::get('/accounts/overview', [WealthController::class, 'accountsOverview']);
         Route::get('/portfolio/performance/{account}', [WealthController::class, 'performance']);

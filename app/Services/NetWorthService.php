@@ -71,6 +71,10 @@ final class NetWorthService
         if ($ctx->canAny('real_estate')) {
             foreach ($ctx->constrain(DB::table('properties')->whereNull('archived_at')->where('status', 'owned'), 'real_estate', 'read')->get() as $p) {
                 [$val, $method, $vdate] = $this->valuation('property', $p->id, $asOf);
+                if ($val === null && $p->acquired_on && $asOf < substr((string) $p->acquired_on, 0, 10)) {
+                    continue;
+                }
+                [$val, $method, $vdate] = $val === null ? $this->earliestValuation('property', $p->id, $asOf) ?? [null, $method, $vdate] : [$val, $method, $vdate];
                 if ($val === null && $p->purchase_price !== null) {
                     [$val, $method, $vdate] = [Dec::norm($p->purchase_price), 'cost (no current valuation)', $p->acquired_on];
                     $issues[] = ['code' => 'stale_valuation', 'message' => "{$p->name} has no accepted market valuation; shown at cost."];
@@ -82,6 +86,7 @@ final class NetWorthService
         if ($ctx->canAny('assets')) {
             foreach ($ctx->constrain(DB::table('assets')->whereNull('archived_at')->where('status', 'owned'), 'assets', 'read')->get() as $x) {
                 [$val, $method, $vdate] = $this->valuation('asset', $x->id, $asOf);
+                [$val, $method, $vdate] = $val === null ? $this->earliestValuation('asset', $x->id, $asOf) ?? [null, $method, $vdate] : [$val, $method, $vdate];
                 if ($val === null && $x->cost !== null) {
                     [$val, $method, $vdate] = [Dec::norm($x->cost), 'cost (no current valuation)', $x->acquired_on];
                 }
@@ -108,7 +113,17 @@ final class NetWorthService
                     continue;
                 }
                 $cat = in_array($l->kind, ['mortgage', 'heloc'], true) ? 'Mortgages' : 'Loans & lines';
-                $add($cat, $l->name, 'liability', $l->id, $l->current_balance !== null ? Dec::norm($l->current_balance) : null, 'statement balance', $l->balance_as_of, false, 'liabilities');
+                [$bal, $how, $on] = [$l->current_balance !== null ? Dec::norm($l->current_balance) : null, 'statement balance', $l->balance_as_of];
+                if ($bal !== null && $asOf < substr((string) ($l->balance_as_of ?: now()->toDateString()), 0, 10)) {
+                    if ($l->origination_on && $asOf < substr((string) $l->origination_on, 0, 10)) {
+                        continue;
+                    }
+                    $past = $this->balanceOn($l, $asOf);
+                    if ($past !== null) {
+                        [$bal, $how, $on] = [$past, 'amortization schedule', $asOf];
+                    }
+                }
+                $add($cat, $l->name, 'liability', $l->id, $bal, $how, $on, false, 'liabilities');
             }
         }
         // Equity compensation (vested, at latest company valuation) is shown separately and excluded from totals.
@@ -148,6 +163,60 @@ final class NetWorthService
                 .'unvested equity, contingent liabilities and death benefits are excluded; whole life counts net surrender value. '
                 .($personId ? 'Personal view applies recorded legal-title ownership fractions, looking through entities.' : 'Consolidated view includes 100% of records you can access.'),
         ];
+    }
+
+    /** @var array<string, array|null> */
+    private array $schedules = [];
+
+    /** A loan's balance on a past date, walked back along its amortization schedule. */
+    private function balanceOn(object $l, string $date): ?string
+    {
+        $s = $this->schedules[$l->id] ??= \App\Services\DebtSchedule::build($l, '0', ((int) substr($date, 0, 4) - 5).'-01-01');
+        if (! $s || ! $s['amortizing']) {
+            return null;
+        }
+        $bal = $s['opening_balance'];
+        foreach ($s['rows'] as $row) {
+            if ($row['kind'] !== 'history' || $row['due'] > $date) {
+                break;
+            }
+            $bal = $row['balance'];
+        }
+
+        return $bal;
+    }
+
+    /**
+     * Net worth at each month end (and today) since records begin, by category. Past debt balances follow the
+     * amortization schedule; accounts use the balance or holdings on file at each date.
+     *
+     * @return list<array{date: string, net_worth: string, assets: string, liabilities: string, categories: array<string, string>}>
+     */
+    public function history(AccessContext $ctx, int $months = 24, ?string $personId = null): array
+    {
+        $first = $ctx->constrain(DB::table('balance_snapshots'), 'ledger', 'read')->whereNull('archived_at')->min('as_of');
+        if (! $first) {
+            return [];
+        }
+        $dates = [];
+        for ($i = $months; $i >= 1; $i--) {
+            $d = now()->startOfMonth()->subMonths($i - 1)->subDay()->toDateString();
+            if ($d >= $first) {
+                $dates[] = $d;
+            }
+        }
+        $dates[] = now()->toDateString();
+        $out = [];
+        foreach ($dates as $d) {
+            $r = $this->compute($ctx, $d, $personId);
+            $cats = [];
+            foreach ($r['categories'] as $c) {
+                $cats[$c['category']] = $c['section'] === 'liabilities' ? Dec::sub('0', $c['value']) : $c['value'];
+            }
+            $out[] = ['date' => $d, 'net_worth' => $r['net_worth'], 'assets' => $r['total_assets'], 'liabilities' => $r['total_liabilities'], 'categories' => $cats];
+        }
+
+        return $out;
     }
 
     public function accountValue(string $accountId, string $asOf): array
@@ -191,5 +260,17 @@ final class NetWorthService
             ->where('status', 'accepted')->where('as_of', '<=', $asOf)->whereNull('archived_at')->orderByDesc('as_of')->first();
 
         return $v ? [Dec::norm($v->value), $v->method, $v->as_of] : [null, 'missing', null];
+    }
+
+    /** For a past date before the first valuation: the first valuation, so history doesn't fall back to cost. */
+    private function earliestValuation(string $subjectType, string $id, string $asOf): ?array
+    {
+        if ($asOf >= now()->toDateString()) {
+            return null;
+        }
+        $v = DB::table('valuations')->where('subject_type', $subjectType)->where('subject_id', $id)->where('purpose', 'market')
+            ->where('status', 'accepted')->where('as_of', '>', $asOf)->whereNull('archived_at')->orderBy('as_of')->first();
+
+        return $v ? [Dec::norm($v->value), $v->method.' (earliest on file)', $v->as_of] : null;
     }
 }

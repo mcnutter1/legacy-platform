@@ -101,6 +101,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/action-items/snooze', [WealthController::class, 'snoozeActionItem']);
         Route::post('/action-items/unsnooze', [WealthController::class, 'unsnoozeActionItem']);
         Route::get('/net-worth', [WealthController::class, 'netWorth']);
+        Route::get('/holdings/{type}', [WealthController::class, 'holdings'])->where('type', 'property|asset|liability');
         Route::get('/net-worth/history', [WealthController::class, 'netWorthHistory']);
         Route::get('/market/futures', [WealthController::class, 'futures']);
         Route::get('/market/quotes', [WealthController::class, 'quotes']);

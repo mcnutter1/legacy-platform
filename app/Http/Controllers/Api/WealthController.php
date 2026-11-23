@@ -97,6 +97,12 @@ class WealthController extends ApiController
         return $this->ok((new \App\Services\EmploymentService($this->ctx()))->detail($employment));
     }
 
+    /** Real estate, assets or debts with value, cost, secured debt and equity per record. */
+    public function holdings(string $type): JsonResponse
+    {
+        return $this->ok((new \App\Services\HoldingsOverviewService($this->ctx()))->build($type));
+    }
+
     /** Delayed quotes for the securities currently held (the client can't choose symbols). */
     public function quotes(PortfolioService $portfolio, \App\Services\MarketQuotes $svc): JsonResponse
     {

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord, NetWorth as NW } from '../api/types';
 import { useWorkspace } from '../app/workspace';
-import { OwnerScope, useOwners } from '../components/ownerScope';
+import { ScopeControls, useOwners } from '../components/ownerScope';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut } from '../components/charts';
 import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
@@ -20,10 +20,9 @@ export default function NetWorth() {
   const hist = useWsQuery<Point[]>(['net-worth-history'], 'net-worth/history', { query: { months: 36, owners: scoped } });
   const assumed = q.data?.assumed_owner_items ?? 0;
   return (
-    <div className="space-y-4">
+    <div>
       <PageHeader eyebrow="Wealth" title="Net worth" description="Where your wealth sits, how it has moved, and where your forecast says it is heading. Every figure drills to its source."
-        actions={<label className="field"><span className="sr-only">As of</span><input type="date" value={asOf} max={today()} onChange={(e) => setAsOf(e.target.value)} /></label>} />
-      <OwnerScope value={owners} onChange={setOwners} assumed={assumed} />
+        actions={<ScopeControls asOf={asOf} onAsOf={setAsOf} owners={owners} onOwners={setOwners} assumed={assumed} />} />
       <Query q={q}>{(d) => <Body d={d} history={hist.data ?? null} personal={d.view === 'personal'} />}</Query>
     </div>
   );

@@ -13,5 +13,8 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
 - Python runners: pydantic models with `extra="forbid"`, `Decimal` money, no network, no DB, no filesystem outside the job dir.
 - React: use hooks in `resources/js/api/hooks.ts` (`useWsQuery`, `useResourceList`, `useCommand`, `useJob`) and components in
   `resources/js/components`. Charts always have a table alternative (`ChartFrame`). Keep pages accessible (labels, roles, keyboard).
+- Summary pages that can be scoped by date or owner put `<ScopeControls>` (`components/ownerScope.tsx`: as-of date, then the
+  ownership checkbox dropdown) in `PageHeader` `actions`, with `useOwners()` state sent as `owners=id,id` (empty = family).
+  Other multi-select filters reuse the `.dropdown` / `.dropdown-trigger` / `.dropdown-panel` / `.dropdown-option` classes.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.
 - Tests: PHP feature tests use `Tests\TestCase` helpers (`makeUser`, `makeWorkspace`, `signIn`, `send`, `wsUrl`).

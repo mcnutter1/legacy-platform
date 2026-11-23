@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
+import { today } from '../lib/format';
 import { Dialog, FormError, Money } from './ui';
 
 const KEY = (ws: string) => `legacy:owners:${ws}`;
@@ -25,25 +26,93 @@ export function useOwners(): [string[], (ids: string[]) => void] {
 
 interface Person { id: string; name: string; birth_date?: string | null }
 
-/** Family / individual picker: "Family" shows everything; pick one or more people to see their share. */
+/**
+ * Standard scope controls for summary pages, placed in PageHeader `actions`:
+ * an optional as-of date followed by the ownership dropdown.
+ */
+export function ScopeControls({ asOf, onAsOf, owners, onOwners, assumed }: {
+  asOf?: string; onAsOf?: (d: string) => void; owners: string[]; onOwners: (ids: string[]) => void; assumed?: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      {asOf !== undefined && onAsOf && (
+        <label className="field"><span className="sr-only">As of</span>
+          <input type="date" value={asOf} max={today()} onChange={(e) => e.target.value && onAsOf(e.target.value)} /></label>
+      )}
+      <OwnerScope value={owners} onChange={onOwners} assumed={assumed} />
+    </div>
+  );
+}
+
+const first = (name: string) => name.split(' ')[0] ?? name;
+
+/** Ownership dropdown: everyone checked is the family view; uncheck people to see the others' share. */
 export function OwnerScope({ value, onChange, assumed = 0 }: { value: string[]; onChange: (ids: string[]) => void; assumed?: number }) {
   const people = useResourceList('persons', { limit: 100 });
+  const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
   const list: Person[] = (people.data?.data ?? []).map((p) => ({ id: String(p.id), name: String(p._title ?? p.display_name ?? ''), birth_date: p.birth_date as string | null }));
   const valid = value.filter((id) => list.some((p) => p.id === id));
   const everyone = !valid.length || valid.length === list.length;
+  const checked = (id: string) => everyone || valid.includes(id);
+  const set = (ids: string[]) => onChange(ids.length === list.length ? [] : ids);
   const toggle = (id: string) => {
-    const next = everyone ? [id] : valid.includes(id) ? valid.filter((x) => x !== id) : [...valid, id];
-    onChange(next.length === list.length ? [] : next);
+    const current = everyone ? list.map((p) => p.id) : valid;
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    if (next.length) set(next);
   };
-  const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs transition ${on ? 'border-pine bg-pine text-white' : 'border-line bg-surface text-ink-soft hover:border-pine/50'}`;
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+
   if (list.length < 2) return null;
+  const names = list.filter((p) => checked(p.id)).map((p) => first(p.name));
+  const label = everyone ? 'Family' : names.length <= 2 ? names.join(' & ') : `${names.length} people`;
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Whose wealth">
-      <button className={chip(everyone)} aria-pressed={everyone} onClick={() => onChange([])}>Family</button>
-      {list.map((p) => <button key={p.id} className={chip(!everyone && valid.includes(p.id))} aria-pressed={!everyone && valid.includes(p.id)} onClick={() => toggle(p.id)}>{p.name.split(' ')[0]}</button>)}
-      {!everyone && assumed > 0 && <button className="link text-xs" onClick={() => setEdit(true)}>{assumed} without a recorded owner · set owners</button>}
-      {everyone && <button className="link text-xs text-muted" onClick={() => setEdit(true)}>Who owns what</button>}
+    <div className="dropdown" ref={root}>
+      <button ref={trigger} type="button" className="dropdown-trigger" aria-haspopup="true" aria-expanded={open} aria-controls={panelId}
+        aria-label={`Whose wealth: ${everyone ? 'whole family' : names.join(', ')}`} onClick={() => setOpen((o) => !o)}>
+        <span className="flex min-w-0 items-center gap-2">
+          <span aria-hidden className="text-muted">{everyone ? '◎' : '◐'}</span>
+          <span className="truncate">{label}</span>
+          {!everyone && assumed > 0 && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" title={`${assumed} without a recorded owner`} />}
+        </span>
+      </button>
+      {open && (
+        <div id={panelId} className="dropdown-panel">
+          <fieldset className="py-1">
+            <legend className="sr-only">Whose wealth to show</legend>
+            <label className="dropdown-option font-medium">
+              <input type="checkbox" checked={everyone} ref={(el) => { if (el) el.indeterminate = !everyone; }} onChange={() => onChange([])} />
+              <span className="flex-1">Family</span><span className="text-xs font-normal text-muted">everyone</span>
+            </label>
+            <div className="mx-4 border-t border-line" />
+            {list.map((p) => (
+              <div key={p.id} className="group flex items-center">
+                <label className="dropdown-option flex-1">
+                  <input type="checkbox" checked={checked(p.id)} onChange={() => toggle(p.id)} />
+                  <span className="truncate">{p.name}</span>
+                </label>
+                <button type="button" className="mr-2 rounded px-2 py-1 text-xs text-pine opacity-0 hover:bg-sunken focus:opacity-100 group-hover:opacity-100"
+                  onClick={() => { set([p.id]); setOpen(false); }} aria-label={`Only ${p.name}`}>Only</button>
+              </div>
+            ))}
+          </fieldset>
+          <div className="dropdown-footer space-y-1">
+            {!everyone && assumed > 0 && <p>{assumed} item{assumed === 1 ? '' : 's'} without a recorded owner {assumed === 1 ? 'is' : 'are'} split evenly between the adults.</p>}
+            <button type="button" className="link" onClick={() => { setOpen(false); setEdit(true); }}>Who owns what…</button>
+          </div>
+        </div>
+      )}
       {edit && <OwnershipDialog people={list} onClose={() => setEdit(false)} />}
     </div>
   );

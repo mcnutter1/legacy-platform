@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { OwnerScope, useOwners } from '../components/ownerScope';
+import { ScopeControls, useOwners } from '../components/ownerScope';
 import { PreOpen } from '../components/futures';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut, LineChart, StackedBarChart, color } from '../components/charts';
@@ -59,8 +59,8 @@ export default function Portfolio() {
   const scopeLabel = names.length ? `${names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' & ')}'s portfolio` : 'the family portfolio';
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, allocation, performance and dividend income across brokerage, retirement and education accounts. Prices and analytics refresh with each Snowball and Monarch sync." />
-      <OwnerScope value={owners} onChange={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />
+      <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, allocation, performance and dividend income across brokerage, retirement and education accounts. Prices and analytics refresh with each Snowball and Monarch sync."
+        actions={<ScopeControls owners={owners} onOwners={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />} />
       <Query q={q}>{(d) => <Body d={d} ov={ov.data ?? null} scopeLabel={scopeLabel} />}</Query>
       <details className="rounded-xl border border-line bg-surface">
         <summary className="cursor-pointer px-5 py-4 font-medium">Securities &amp; valuations</summary>

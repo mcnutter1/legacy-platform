@@ -145,11 +145,11 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
   const day = liveDay(positions, q.quotes);
   const base = day.quotedValue - day.gain;
   const intraday = history ? intradayHistory(positions, history) : null;
-  const movers = [...day.movers].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 6);
+  const movers = [...day.movers].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)).slice(0, 15);
   return (
     <Card title={q.session.cash_open ? 'Investments today' : 'Investments, last session'} subtitle={quoteTime(q) ?? undefined}
       actions={<Link className="btn-ghost btn-sm" to={path('portfolio')}>Investments →</Link>}>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_16rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_15rem]">
         <div>
           <p className={`num text-3xl font-semibold ${tone(day.gain)}`}>{signedMoney(day.gain, false)} <span className="text-lg">{base ? signedPct(day.gain / base, 2) : ''}</span></p>
           <p className="text-xs text-muted">On {money(day.quotedValue, { compact: true })} with live quotes{day.unquoted > 1 ? ` · ${money(day.unquoted, { compact: true })} in funds and private holdings priced once a day` : ''}</p>
@@ -158,7 +158,7 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
         </div>
         <div>
           <p className="eyebrow">Moving it most</p>
-          <ul className="mt-1 divide-y divide-line text-sm">
+          <ul className="mt-1 max-h-60 divide-y divide-line overflow-y-auto pr-1 text-sm">
             {movers.map((m) => (
               <li key={m.symbol} className="flex items-center justify-between gap-2 py-1.5">
                 <span className="min-w-0"><span className="font-medium">{m.symbol}</span><span className="block truncate text-xs text-muted">{m.name}</span></span>

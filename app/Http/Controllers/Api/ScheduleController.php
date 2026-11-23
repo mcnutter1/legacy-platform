@@ -20,7 +20,7 @@ class ScheduleController extends ApiController
     {
         $ctx = $this->ctx();
         $conns = $ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')->whereIn('mode', ['mcp', 'api'])->orderBy('provider')->orderBy('label')->get();
-        $props = $ctx->constrain(DB::table('properties'), 'real_estate')->whereNull('archived_at')->orderBy('name')->get(['id', 'name', 'scope_id', 'county', 'block', 'lot']);
+        $props = $ctx->constrain(DB::table('properties'), 'real_estate')->whereNull('archived_at')->orderBy('name')->get(['id', 'name', 'scope_id', 'county', 'mun_code', 'block', 'lot']);
         $jobs = $this->visibleJobs($conns->pluck('id'), $props->pluck('id'), 200);
         $byConn = $jobs->where('type', 'integration.sync')->groupBy('subject_id');
         $byProp = $jobs->where('type', 'property.county_records')->groupBy('subject_id');
@@ -47,8 +47,8 @@ class ScheduleController extends ApiController
             })->values(),
             'on_demand' => $props->map(fn ($p) => [
                 'kind' => 'county_records', 'label' => 'County tax card & clerk records', 'subject_id' => $p->id, 'subject' => $p->name, 'county' => $p->county,
-                'can_run' => $ctx->can('real_estate', 'write', $p->scope_id) && strtoupper((string) $p->county) === 'MONMOUTH' && $p->block && $p->lot,
-                'blocked_reason' => strtoupper((string) $p->county) !== 'MONMOUTH' ? 'Only Monmouth County is integrated' : (! $p->block || ! $p->lot ? 'Look up public records first (block and lot)' : null),
+                'can_run' => $ctx->can('real_estate', 'write', $p->scope_id) && \App\Services\RealEstate\CountyRecordsService::supports($p),
+                'blocked_reason' => ! in_array(strtoupper((string) $p->county), \App\Services\RealEstate\CountyRecordsService::COUNTIES, true) ? 'Only Monmouth and Ocean counties are integrated' : (! $p->block || ! $p->lot || ! $p->mun_code ? 'Look up public records first (block and lot)' : null),
                 'runs' => ($byProp[$p->id] ?? collect())->take(10)->map(fn ($j) => $this->summary($j))->values(),
             ])->values(),
             'system' => collect(Heartbeat::TASKS)->map(fn ($t, $k) => ['task' => $k, 'label' => $t[0], 'cadence' => $t[1], 'description' => $t[2],

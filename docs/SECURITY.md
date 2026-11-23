@@ -65,6 +65,9 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
 - County records (Monmouth): `tax1.co.monmouth.nj.us` record cards and `oprs.co.monmouth.nj.us` index searches, run as a
   background job per property with an identifying user agent and pacing. Robots.txt on the tax-board host is not honored
   by owner decision. Grantor/grantee names are stored as identity-sensitive fields.
+- County records (Ocean): `tax.co.ocean.nj.us` tax-list search + detail (one search and one detail request per run, same
+  job, user agent and pacing). Owner names and mailing addresses on the page are not parsed or stored. The Ocean County
+  Clerk search is protected by reCAPTCHA and is deliberately not automated (link only).
 - ID and vital-record numbers (`person_documents.number_last4`) keep at most the last 4 characters, encrypted at rest and
   redacted without the `identity` sensitivity domain; the people/entity summary endpoints never return them. Medical and
   emergency details (`person_medical`: blood type, allergies, medications, conditions, notes) are identity-redacted too.

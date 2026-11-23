@@ -11,27 +11,209 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * Monmouth County public records, fetched on demand for one property at a time (run as a job):
- * the tax-board record card (assessment history, taxes, SR1A sales) and the County Clerk OPRS index
+ * County public records, fetched on demand for one property at a time (run as a job).
+ * Monmouth: the tax-board record card (assessment history, taxes, SR1A sales) and the County Clerk OPRS index
  * (instrument number, recording date, parties) for each deed/mortgage book & page.
- * Robots.txt on the tax-board host is intentionally not honored (owner's decision); requests stay low-volume and identified.
+ * Ocean: the Board of Taxation tax-list detail (assessment history, sale history, building details). The Ocean County
+ * Clerk search requires reCAPTCHA, so its index is not fetched.
+ * Robots.txt on the Monmouth tax-board host is intentionally not honored (owner's decision); requests stay low-volume and identified.
  */
 final class CountyRecordsService
 {
+    public const COUNTIES = ['MONMOUTH', 'OCEAN'];
+
     private const CARD_URL = 'https://tax1.co.monmouth.nj.us/cgi-bin/m4.cgi';
 
     private const OPRS_URL = 'https://oprs.co.monmouth.nj.us/oprs/clerk/ClerkHome.aspx';
+
+    private const OCEAN_SEARCH_URL = 'https://tax.co.ocean.nj.us/frmTaxBoardTaxListSearch';
+
+    private const OCEAN_BASE = 'https://tax.co.ocean.nj.us/';
 
     private const UA = 'McNuttLegacy/1.0 (+https://legacy.mcnutt.cloud)';
 
     public function __construct(private readonly AccessContext $ctx) {}
 
+    /** Whether a property's county is integrated and it has the parcel identifiers needed. */
+    public static function supports(object $p): bool
+    {
+        $county = strtoupper((string) $p->county);
+
+        return in_array($county, self::COUNTIES, true) && $p->block && $p->lot
+            && ($county !== 'OCEAN' || preg_match('/^15\d{2}$/', (string) $p->mun_code)) && ($county !== 'MONMOUTH' || $p->mun_code);
+    }
+
     public function sync(object $property): array
     {
-        if (strtoupper((string) $property->county) !== 'MONMOUTH' || ! $property->mun_code || ! $property->block || ! $property->lot) {
-            return ['status' => 'unsupported', 'message' => 'County records are integrated for Monmouth County parcels with a block and lot.'];
+        if (! self::supports($property)) {
+            return ['status' => 'unsupported', 'message' => 'County records are integrated for Monmouth and Ocean County parcels with a municipality code, block and lot.'];
         }
-        $out = ['status' => 'ok', 'card' => null, 'tax_years' => 0, 'instruments_added' => 0, 'oprs_matched' => 0, 'issues' => []];
+        $out = strtoupper((string) $property->county) === 'OCEAN' ? $this->syncOcean($property) : $this->syncMonmouth($property);
+        DB::table('properties')->where('id', $property->id)->update(['records_refreshed_at' => now(), 'updated_at' => now()]);
+        Audit::log('property.county_records_synced', 'property', $property->id, array_diff_key($out, ['card' => 1, 'issues' => 1]), scopeId: $property->scope_id);
+
+        return $out;
+    }
+
+    private function syncOcean(object $property): array
+    {
+        $out = ['status' => 'ok', 'county' => 'Ocean', 'card' => null, 'tax_years' => 0, 'instruments_added' => 0, 'details_filled' => 0,
+            'issues' => ['Ocean County Clerk records are behind a reCAPTCHA, so instrument numbers are not looked up; use the County Clerk search link.']];
+        $card = $this->oceanCard($property->mun_code, $property->block, $property->lot, $property->qualifier);
+        if ($card === null) {
+            $out['issues'][] = 'The Ocean County tax list record could not be read.';
+
+            return $out;
+        }
+        $out['card'] = ['years' => array_column($card['history'], 'year'), 'last_year_taxes' => $card['current']['last_year_taxes'], 'sales' => count($card['sales'])];
+        DB::transaction(function () use ($property, $card, &$out) {
+            foreach ($card['history'] as $h) {
+                $out['tax_years'] += $this->upsertYear($property, $h['year'], ['assessed_land' => $h['land'], 'assessed_improvement' => $h['improvement'],
+                    'assessed_total' => $h['total'], 'property_class' => mb_substr($h['class'], 0, 8)]) ? 1 : 0;
+            }
+            $out['instruments_added'] = $this->storeSales($property, $card['sales'], 'Ocean', 'Ocean County Board of Taxation sale history.');
+            $out['details_filled'] = $this->fillProperty($property, $card);
+        });
+
+        return $out;
+    }
+
+    /** Fill blank parcel facts on the property from the tax list; never overwrites what's already recorded. */
+    private function fillProperty(object $property, array $card): int
+    {
+        $c = $card['current'];
+        $latest = $card['sales'] ? $card['sales'][array_key_last($card['sales'])] : null;
+        $candidates = ['year_built' => $c['year_built'], 'living_area_sqft' => $card['details']['sfla'], 'property_class' => $c['class'],
+            'assessed_land' => $c['land'], 'assessed_improvement' => $c['improvement'], 'assessed_total' => $c['net'],
+            'deed_book' => $c['book'], 'deed_page' => $c['page'], 'deed_date' => $c['deed_date'], 'last_sale_price' => $c['sale_price'] ?? $latest['price'] ?? null];
+        $set = array_filter($candidates, fn ($v, $k) => $v !== null && $property->{$k} === null, ARRAY_FILTER_USE_BOTH);
+        if ($set) {
+            DB::table('properties')->where('id', $property->id)->update($set + ['edit_version' => DB::raw('edit_version + 1'), 'updated_at' => now()]);
+        }
+
+        return count($set);
+    }
+
+    /** Search the Ocean tax list by municipality, block and lot, then read the matching parcel's detail page. */
+    public function oceanCard(string $mun, string $block, string $lot, ?string $qual): ?array
+    {
+        if (! preg_match('/^15(\d{2})$/', $mun, $m)) {
+            return null;
+        }
+        try {
+            $http = Http::withUserAgent(self::UA)->timeout(30)->withOptions(['cookies' => new \GuzzleHttp\Cookie\CookieJar, 'allow_redirects' => false]);
+            $home = $http->get(self::OCEAN_SEARCH_URL);
+            if (! $home->successful()) {
+                return null;
+            }
+            $res = $http->withHeaders(['Referer' => self::OCEAN_SEARCH_URL])->asForm()->post(self::OCEAN_SEARCH_URL, self::hiddenFields($home->body()) + [
+                '__EVENTTARGET' => '', '__EVENTARGUMENT' => '', 'ctl00$MainContent$cmbDistrict' => (string) (int) $m[1], 'ctl00$MainContent$txtBlock' => trim($block),
+                'ctl00$MainContent$txtLot' => trim($lot), 'ctl00$MainContent$txtQual' => trim((string) $qual), 'ctl00$MainContent$cmbPropClass' => ' ',
+                'ctl00$MainContent$txtOwner' => '', 'ctl00$MainContent$txtStreet' => '', 'ctl00$MainContent$btnSearch' => 'Search',
+            ]);
+            if (! $res->successful() || ! ($id = self::oceanDetailId($res->body(), $block, $lot, $qual))) {
+                return null;
+            }
+            usleep(500_000);
+            $detail = $http->withHeaders(['Referer' => self::OCEAN_SEARCH_URL])->get(self::OCEAN_BASE.'frmTaxBoardTaxListDetail', ['ID' => $id]);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        return $detail->successful() ? self::parseOceanDetail($detail->body()) : null;
+    }
+
+    /** The detail-page ID of the search result whose block, lot and qualifier match. */
+    public static function oceanDetailId(string $htmlDoc, string $block, string $lot, ?string $qual): ?string
+    {
+        $norm = fn (?string $v) => ltrim(strtoupper(trim((string) $v)) === 'N/A' ? '' : strtoupper(trim((string) $v)), '0');
+        preg_match_all('/frmTaxBoardTaxListDetail\.aspx\?ID=([A-F0-9-]{36}).*?<\/td><td>[^<]*<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td>/is', $htmlDoc, $rows, PREG_SET_ORDER);
+        foreach ($rows as $r) {
+            if ($norm($r[2]) === $norm($block) && $norm($r[3]) === $norm($lot) && $norm($r[4]) === $norm($qual)) {
+                return strtoupper($r[1]);
+            }
+        }
+
+        return null;
+    }
+
+    /** Parse the Ocean tax-list detail: current assessment, assessment history, sale history and building details. Owner and mailing address are ignored. */
+    public static function parseOceanDetail(string $htmlDoc): ?array
+    {
+        $htmlDoc = preg_replace('/<script.*?<\/script>/is', '', $htmlDoc);
+        $start = stripos($htmlDoc, 'Tax List Details');
+        if ($start === false) {
+            return null;
+        }
+        $num = fn (?string $v) => $v !== null && preg_match('/^\d[\d,]*(\.\d+)?$/', $v) ? Dec::norm(str_replace(',', '', $v)) : null;
+        $day = function (?string $v): ?string {
+            $d = $v ? \DateTime::createFromFormat('!n/j/Y', $v) : false;
+
+            return $d ? $d->format('Y-m-d') : null;
+        };
+        $section = 'current';
+        $kv = ['current' => [], 'details' => []];
+        $history = [];
+        $sales = [];
+        foreach (preg_split('/<\/tr>/i', substr($htmlDoc, $start)) as $tr) {
+            $cells = array_map(fn ($c) => trim(preg_replace('/\s+/u', ' ', str_replace(["\u{00A0}", '&nbsp'], ' ', html_entity_decode(strip_tags($c), ENT_QUOTES | ENT_HTML5)))), preg_split('/<\/td>/i', $tr));
+            array_pop($cells);
+            $first = current(array_filter($cells, fn ($c) => $c !== '')) ?: '';
+            if (in_array($first, ['Assessment History', 'Property Details', 'Sale History'], true)) {
+                $section = ['Assessment History' => 'history', 'Property Details' => 'details', 'Sale History' => 'sales'][$first];
+
+                continue;
+            }
+            if ($section === 'history') {
+                if (count($cells) >= 5 && preg_match('/^(19|20)\d{2}$/', $cells[0]) && $num($cells[4]) !== null) {
+                    $history[] = ['year' => (int) $cells[0], 'class' => $cells[1], 'land' => $num($cells[2]) ?? '0', 'improvement' => $num($cells[3]) ?? '0', 'total' => $num($cells[4])];
+                }
+
+                continue;
+            }
+            foreach ($cells as $i => $c) {
+                if (! str_ends_with($c, ':') || ! array_key_exists($i + 1, $cells)) {
+                    continue;
+                }
+                if ($section === 'sales') {
+                    if ($c === 'Prop loc:') {
+                        $sales[] = [];
+                    }
+                    if ($sales) {
+                        $sales[array_key_last($sales)][$c] = $cells[$i + 1];
+                    }
+                } else {
+                    $kv[$section][$c] ??= $cells[$i + 1];
+                }
+            }
+        }
+        $bookPage = fn (?string $v) => $v && preg_match('#^(\d+)\s*/\s*(\d+)$#', $v, $m) ? [$m[1], $m[2]] : [null, null];
+        $c = $kv['current'];
+        [$book, $page] = $bookPage($c['Book/page:'] ?? null);
+        $year = (int) ($c['Year blt:'] ?? 0);
+
+        return [
+            'current' => ['class' => ($c['Prop class:'] ?? '') ?: null, 'land' => $num($c['Land val:'] ?? null), 'improvement' => $num($c['Improvement val:'] ?? null),
+                'net' => $num($c['Net value:'] ?? null), 'last_year_taxes' => $num($c['Last yr taxes:'] ?? null), 'book' => $book, 'page' => $page,
+                'deed_date' => $day($c['Deed date:'] ?? null), 'sale_price' => ($p = $num($c['Sale price:'] ?? null)) && Dec::cmp($p, '0') > 0 ? $p : null,
+                'year_built' => $year >= 1700 && $year <= (int) date('Y') + 1 ? $year : null, 'zone' => ($c['Zone:'] ?? '') ?: null],
+            'details' => ['sfla' => ctype_digit($kv['details']['SFLA:'] ?? '') && (int) $kv['details']['SFLA:'] > 0 ? (int) $kv['details']['SFLA:'] : null,
+                'bedrooms' => ctype_digit($kv['details']['# bedrooms:'] ?? '') ? (int) $kv['details']['# bedrooms:'] : null,
+                'bathrooms' => ctype_digit($kv['details']['# bathrooms:'] ?? '') ? (int) $kv['details']['# bathrooms:'] : null],
+            'history' => $history,
+            'sales' => array_values(array_filter(array_map(function ($s) use ($bookPage, $day, $num) {
+                [$b, $p] = $bookPage($s['Book/page:'] ?? null);
+                $price = $num($s['Sales price:'] ?? null);
+
+                return $b ? ['book' => $b, 'page' => $p, 'date' => $day($s['Rec date:'] ?? null) ?? $day($s['Deed date:'] ?? null), 'deed_date' => $day($s['Deed date:'] ?? null),
+                    'price' => $price && Dec::cmp($price, '0') > 0 ? $price : null, 'nu_code' => null, 'grantee' => null] : null;
+            }, $sales))),
+        ];
+    }
+
+    private function syncMonmouth(object $property): array
+    {
+        $out = ['status' => 'ok', 'county' => 'Monmouth', 'card' => null, 'tax_years' => 0, 'instruments_added' => 0, 'oprs_matched' => 0, 'issues' => []];
         $card = $this->card($property->mun_code, $property->block, $property->lot, $property->qualifier);
         if ($card === null) {
             $out['issues'][] = 'The county record card could not be read.';
@@ -68,8 +250,6 @@ final class CountyRecordsService
             ], fn ($v) => $v !== null));
             $out['oprs_matched']++;
         }
-        DB::table('properties')->where('id', $property->id)->update(['records_refreshed_at' => now(), 'updated_at' => now()]);
-        Audit::log('property.county_records_synced', 'property', $property->id, array_diff_key($out, ['card' => 1, 'issues' => 1]), scopeId: $property->scope_id);
 
         return $out;
     }
@@ -212,14 +392,15 @@ final class CountyRecordsService
     private function upsertYear(object $property, int $year, array $vals): bool
     {
         $row = DB::table('property_tax_years')->where('property_id', $property->id)->where('tax_year', $year)->first();
-        if ($row && $row->source === 'manual') {
+        $keep = $row && in_array($row->source, ['manual', 'tax_bill'], true);
+        if ($keep) {
             $vals = array_filter($vals, fn ($v, $k) => $row->{$k} === null, ARRAY_FILTER_USE_BOTH);
             if (! $vals) {
                 return false;
             }
         }
         if ($row) {
-            DB::table('property_tax_years')->where('id', $row->id)->update($vals + ['source' => $row->source === 'manual' ? 'manual' : 'county_card', 'as_of' => now()->toDateString(),
+            DB::table('property_tax_years')->where('id', $row->id)->update($vals + ['source' => $keep ? $row->source : 'county_card', 'as_of' => now()->toDateString(),
                 'edit_version' => $row->edit_version + 1, 'updated_at' => now()]);
 
             return true;
@@ -231,7 +412,7 @@ final class CountyRecordsService
         return true;
     }
 
-    private function storeSales(object $property, array $sales): int
+    private function storeSales(object $property, array $sales, string $county = 'Monmouth', ?string $source = null): int
     {
         $n = 0;
         $known = DB::table('recorded_instruments')->where('property_id', $property->id)->whereNull('archived_at')->get()
@@ -241,7 +422,8 @@ final class CountyRecordsService
                 continue;
             }
             $existing = $known[ltrim($s['book'], '0').'/'.ltrim($s['page'], '0')] ?? null;
-            $note = 'County record card SR1A'.($s['nu_code'] ? " (NU code {$s['nu_code']}: not a usable market sale)" : '').'.';
+            $note = $source !== null ? $source.(isset($s['deed_date']) ? " Deed dated {$s['deed_date']}." : '')
+                : 'County record card SR1A'.($s['nu_code'] ? " (NU code {$s['nu_code']}: not a usable market sale)" : '').'.';
             if ($existing) {
                 DB::table('recorded_instruments')->where('id', $existing->id)->update(array_filter([
                     'grantee' => $existing->grantee ?: $s['grantee'], 'consideration' => $existing->consideration ?? $s['price'],
@@ -252,7 +434,7 @@ final class CountyRecordsService
             }
             DB::table('recorded_instruments')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $property->workspace_id, 'scope_id' => $property->scope_id,
                 'property_id' => $property->id, 'kind' => 'deed', 'recorded_on' => $s['date'], 'book' => $s['book'], 'page' => $s['page'], 'consideration' => $s['price'],
-                'grantee' => $s['grantee'], 'county' => 'Monmouth', 'source' => 'county_card', 'notes' => $note,
+                'grantee' => $s['grantee'], 'county' => $county, 'source' => 'county_card', 'notes' => $note,
                 'created_by' => $this->ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
             $n++;
         }

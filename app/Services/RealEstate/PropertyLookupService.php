@@ -484,7 +484,7 @@ final class PropertyLookupService
             $links[] = ['kind' => 'clerk', 'label' => 'Monmouth County Clerk OPRS (deeds & mortgages)', 'url' => 'https://oprs.co.monmouth.nj.us/oprs/'];
         } elseif ($county === 'OCEAN') {
             $links[] = ['kind' => 'tax', 'label' => 'Ocean County Board of Taxation tax list search', 'url' => 'https://tax.co.ocean.nj.us/frmTaxBoardTaxListSearch'];
-            $links[] = ['kind' => 'clerk', 'label' => 'Ocean County Clerk public records search (deeds & mortgages)', 'url' => 'http://sng.co.ocean.nj.us/searchapplication/'];
+            $links[] = ['kind' => 'clerk', 'label' => 'Ocean County Clerk public records search (deeds & mortgages)', 'url' => 'https://sng.co.ocean.nj.us/publicsearch/'];
         }
 
         return $links;

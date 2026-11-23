@@ -148,8 +148,8 @@ class PropertyController extends ApiController
     public function countyRecords(string $property): JsonResponse
     {
         $row = (new ResourceService($this->ctx()))->find('properties', $property, 'write');
-        if (strtoupper((string) $row->county) !== 'MONMOUTH' || ! $row->block || ! $row->lot) {
-            throw ApiError::unsupported('County tax cards and clerk records are integrated for Monmouth County parcels with a block and lot. Look up public records first.');
+        if (! \App\Services\RealEstate\CountyRecordsService::supports($row)) {
+            throw ApiError::unsupported('County tax cards are integrated for Monmouth and Ocean County parcels with a municipality code, block and lot. Look up public records first.');
         }
         $job = app(\App\Jobs\JobService::class)->enqueue($this->ctx(), 'property.county_records', ['property_id' => $row->id], 'property', $row->id, $row->scope_id);
 

@@ -404,16 +404,17 @@ export function PublicRecordsPanel({ property }: { property: AnyRecord }) {
   const [open, setOpen] = useState(false);
   const county = useCommand<Record<string, never>, { job: { id: string } }>(`properties/${p.id}/county-records`);
   const [countyJob, setCountyJob] = useState<string | null>(null);
-  const monmouth = String(p.county ?? '').toUpperCase() === 'MONMOUTH' && !!p.block && !!p.lot;
+  const countyRecords = ['MONMOUTH', 'OCEAN'].includes(String(p.county ?? '').toUpperCase()) && !!p.block && !!p.lot && !!p.mun_code;
+  const ocean = String(p.county ?? '').toUpperCase() === 'OCEAN';
   return (
     <div className="space-y-4">
       <Card title="Public records" subtitle={p.records_refreshed_at ? `${p.records_source ?? ''} · refreshed ${date(p.records_refreshed_at as string)}` : 'Not looked up yet'}
         actions={<div className="flex flex-wrap gap-2">
-          {monmouth && <button className="btn-secondary btn-sm" disabled={county.isPending} title="Tax-board record card (assessment & tax history, sales) and County Clerk index (instrument numbers, recording dates)"
+          {countyRecords && <button className="btn-secondary btn-sm" disabled={county.isPending} title={ocean ? 'Ocean County tax list (assessment history, sales, building details)' : 'Tax-board record card (assessment & tax history, sales) and County Clerk index (instrument numbers, recording dates)'}
             onClick={() => county.mutate({}, { onSuccess: (r) => setCountyJob(r.job.id) })}>Pull county records</button>}
           <button className="btn-primary btn-sm" onClick={() => setOpen(true)}>{p.records_refreshed_at ? 'Refresh' : 'Look up records'}</button>
         </div>}>
-        {countyJob && <div className="mb-4"><JobStatus jobId={countyJob} label="County tax card & clerk index" /></div>}
+        {countyJob && <div className="mb-4"><JobStatus jobId={countyJob} label={ocean ? 'County tax list' : 'County tax card & clerk index'} /></div>}
         <FormError error={county.error} />
         <KeyValue items={[
           ['Verified address', String(p.normalized_address ?? '—')], ['County / municipality', [p.county, p.municipality].filter(Boolean).join(' · ') || '—'],

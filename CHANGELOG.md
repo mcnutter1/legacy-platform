@@ -2,6 +2,13 @@
 
 ## Unreleased — forecasting
 
+### Added
+- "Pull county records" now covers Ocean County parcels (implemented, verified against one live parcel): the Board of
+  Taxation tax-list detail supplies the assessment history, sale history (book/page, deed and recording dates, price)
+  and blank building facts (year built, living area). Tax-bill and manual tax years are only filled, never replaced,
+  and last-year taxes are reported but not stored (the page doesn't say which year they belong to). The Ocean County
+  Clerk index needs reCAPTCHA, so instrument numbers aren't looked up; the property links to the Clerk's public search.
+
 ### Fixed
 - Employment bonus target, 401(k) deferral and employer match (and job-history bonus targets) were plain numbers in the
   form, so "50" was saved as 5000%. They're now percentage fields stored as fractions, and existing values above 1 are

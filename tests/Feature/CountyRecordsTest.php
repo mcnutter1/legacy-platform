@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\JobService;
 use App\Jobs\RunnerClient;
+use App\Support\Dec;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -84,5 +85,66 @@ HTML;
             $jobs->execute($job, app(RunnerClient::class));
         }
         $this->assertSame([2, 2], [DB::table('recorded_instruments')->count(), DB::table('property_tax_years')->where('property_id', $id)->whereIn('tax_year', [2025, 2026])->count()]);
+    }
+
+    private const OCEAN_SEARCH = '<form><input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="ovs" /><input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="oev" /></form>';
+
+    private const OCEAN_RESULTS = '<table><tr><td align="center">INFO</td><td>MUNI</td><td>BLOCK</td><td>LOT</td><td>QUAL</td><td>LOCATION</td><td>PROP CLS</td></tr>'
+        .'<tr><td><a href=frmTaxBoardTaxListDetail.aspx?ID=11111111-2222-3333-4444-555555555555 TARGET="_blank"><img src="a.jpg"></a></td><td>EXMPL</td><td>40</td><td>7</td><td>C0001</td><td>12 EXAMPLE AVE</td><td>2</td></tr>'
+        .'<tr><td><a href=frmTaxBoardTaxListDetail.aspx?ID=AAAAAAAA-2222-3333-4444-555555555555 TARGET="_blank"><img src="a.jpg"></a></td><td>EXMPL</td><td>40</td><td>7</td><td>n/a</td><td>12 EXAMPLE AVE</td><td>2</td></tr></table>';
+
+    private const OCEAN_DETAIL = '<table><tr><td>Tax List Details - Current Year</td></tr>'
+        .'<tr><td>Municipality:</td><td>Exmpl</td><td>Deed date:</td><td>5/1/2021</td></tr><tr><td>Block / Lot:</td><td>40 / 7</td><td>Qual:</td><td>n/a</td></tr>'
+        .'<tr><td>Mailing address:</td><td>12 EXAMPLE AVENUE</td><td></td><td></td></tr><tr><td>Prop class:</td><td>2</td><td>Land val:</td><td>200,000</td></tr>'
+        .'<tr><td>Bldg desc:</td><td>1SF</td><td>Improvement val:</td><td>150,000</td></tr><tr><td>Year blt:</td><td>1970</td><td>Net value:</td><td>350,000</td></tr>'
+        .'<tr><td>Book/page:</td><td>18000/12</td><td>Last yr taxes:</td><td>9100.25</td></tr><tr><td>Sale price:</td><td>600,000</td><td>Prev block:</td><td>00040</td></tr>'
+        .'<tr><td>Assessment History</td></tr><tr><td>Year</td><td>Prop cls</td><td>Land Value</td><td>Imprv Val</td><td>Net Val</td></tr>'
+        .'<tr><td>2025</td><td>2</td><td>200,000</td><td>150,000</td><td>350,000</td></tr><tr><td>2024</td><td>2</td><td>200,000</td><td>140,000</td><td>340,000</td></tr>'
+        .'<tr><td>Property Details</td></tr><tr><td>SFLA:</td><td>1500</td><td># bedrooms:</td><td>3</td></tr>'
+        .'<tr><td>Sale History</td></tr><tr><td>Prop loc:</td><td>12 EXAMPLE AVE</td><td>Assessment total</td><td>100000</td></tr><tr><td>Book/page:</td><td>9000/55</td><td>Deed date:</td><td>3/2/2001</td></tr>'
+        .'<tr><td>Sales price:</td><td>150,000</td><td>Rec date:</td><td>3/9/2001</td></tr><tr><td>&nbsp</td></tr>'
+        .'<tr><td>Prop loc:</td><td>12 EXAMPLE AVE</td><td>Assessment total</td><td>340000</td></tr><tr><td>Book/page:</td><td>18000/12</td><td>Deed date:</td><td>5/1/2021</td></tr>'
+        .'<tr><td>Sales price:</td><td>600,000</td><td>Rec date:</td><td>5/4/2021</td></tr></table>';
+
+    public function test_ocean_tax_list_history_sales_and_details_are_imported_without_overwriting_bills(): void
+    {
+        Http::fake(function (Request $r) {
+            if (str_contains($r->url(), 'tax.co.ocean.nj.us/frmTaxBoardTaxListSearch')) {
+                $d = $r->data();
+
+                return Http::response($r->method() === 'GET' ? self::OCEAN_SEARCH
+                    : (($d['ctl00$MainContent$cmbDistrict'] ?? '') === '6' && ($d['__VIEWSTATE'] ?? '') === 'ovs' && ($d['ctl00$MainContent$txtBlock'] ?? '') === '40' ? self::OCEAN_RESULTS : '<table></table>'));
+            }
+            if (str_contains($r->url(), 'tax.co.ocean.nj.us/frmTaxBoardTaxListDetail?ID=AAAAAAAA-2222-3333-4444-555555555555')) {
+                return Http::response(self::OCEAN_DETAIL);
+            }
+
+            return Http::response('', 404);
+        });
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $id = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Shore', 'kind' => 'second_home'])->json('data.id');
+        DB::table('properties')->where('id', $id)->update(['county' => 'Ocean', 'mun_code' => '1506', 'block' => '40', 'lot' => '7', 'year_built' => 1968]);
+        $this->send('POST', $this->wsUrl($ws, 'r/property_tax_years'), ['scope_id' => $joint->id, 'property_id' => $id, 'tax_year' => 2025, 'tax_amount' => '9000'])->assertCreated();
+        DB::table('property_tax_years')->update(['source' => 'tax_bill']);
+        $this->send('POST', $this->wsUrl($ws, 'r/recorded_instruments'), ['scope_id' => $joint->id, 'property_id' => $id, 'kind' => 'deed', 'book' => '18000', 'page' => '00012'])->assertCreated();
+
+        $this->send('POST', $this->wsUrl($ws, "properties/{$id}/county-records"))->assertStatus(202);
+        $jobs = app(JobService::class);
+        while ($job = $jobs->claim('bulk')) {
+            $jobs->execute($job, app(RunnerClient::class));
+        }
+        $job = DB::table('compute_jobs')->first();
+        $this->assertSame('succeeded', $job->status, (string) $job->error);
+
+        $years = DB::table('property_tax_years')->where('property_id', $id)->get()->keyBy('tax_year');
+        $this->assertSame(['tax_bill', '9000.0000', '350000.0000'], [$years[2025]->source, Dec::norm($years[2025]->tax_amount, 4), Dec::norm($years[2025]->assessed_total, 4)]);
+        $this->assertEquals(340000, (float) $years[2024]->assessed_total);
+        $deeds = DB::table('recorded_instruments')->where('property_id', $id)->orderBy('book')->get()->keyBy('book');
+        $this->assertCount(2, $deeds);
+        $this->assertSame(['2001-03-09', 'Ocean'], [$deeds['9000']->recorded_on, $deeds['9000']->county]);
+        $this->assertEquals(600000, (float) $deeds['18000']->consideration);
+        $p = DB::table('properties')->find($id);
+        $this->assertSame([1968, 1500, '350000.00'], [(int) $p->year_built, (int) $p->living_area_sqft, Dec::round($p->assessed_total, 2)]);
     }
 }

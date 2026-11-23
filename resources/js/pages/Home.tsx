@@ -46,8 +46,8 @@ function Trend({ values, good }: { values: (number | null)[]; good: boolean | nu
 }
 
 /** A headline number with its change and a trend line along the bottom. */
-function TrendStat({ label, value, change, changeLabel, upIsGood = true, hint, values, to }: {
-  label: string; value: ReactNode; change: number | null; changeLabel: string; upIsGood?: boolean; hint?: ReactNode; values: (number | null)[]; to?: string;
+function TrendStat({ label, badge, value, change, changeLabel, upIsGood = true, hint, values, to }: {
+  label: string; badge?: ReactNode; value: ReactNode; change: number | null; changeLabel: string; upIsGood?: boolean; hint?: ReactNode; values: (number | null)[]; to?: string;
 }) {
   const { path } = useWorkspace();
   const good = change == null || change === 0 ? null : (change > 0) === upIsGood;
@@ -55,7 +55,7 @@ function TrendStat({ label, value, change, changeLabel, upIsGood = true, hint, v
     <div className="card flex flex-col overflow-hidden">
       <div className="flex-1 px-5 pt-4">
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm text-ink-soft">{label}</p>
+          <p className="flex items-center gap-2 text-sm text-ink-soft">{label}{badge}</p>
           {to && <Link className="text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link>}
         </div>
         <p className="num mt-1 text-2xl font-semibold">{value}</p>
@@ -227,7 +227,7 @@ export default function Home() {
           const taxPts = [...before.slice(-1), ...tr.filter((t) => new Date(t.at.replace(' ', 'T')).getTime() >= cutoff)];
           const taxNet = n(d.tax?.net);
           const taxBase = taxPts.length > 1 ? n(taxPts[0]!.net) : null;
-          const side = (v: string | null) => (v == null ? '—' : n(v) < 0 ? `${money(-n(v))} due` : `${money(v)} refund`);
+          const side = (v: string | null) => (v == null ? '—' : n(v) < 0 ? <span className="text-negative">{money(-n(v))} due</span> : <span className="text-positive">{money(v)} refund</span>);
           return (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -240,7 +240,8 @@ export default function Home() {
                 <TrendStat label={d.tax ? `${d.tax.year} tax position` : 'Tax position'} to="earnings"
                   value={d.tax ? <span className={taxNet < 0 ? 'text-negative' : 'text-positive'}>{money(Math.abs(taxNet))} <span className="text-sm font-normal text-muted">{taxNet < 0 ? 'due' : 'refund'}</span></span> : '—'}
                   values={taxPts.map((t) => (t.net == null ? null : n(t.net)))} change={taxBase != null ? taxNet - taxBase : null} changeLabel={window}
-                  hint={d.tax ? <>Federal {side(d.tax.federal_net)}{d.tax.state && <> · {d.tax.state} {side(d.tax.state_net)}</>} · <StatusBadge status={d.tax.status} /></> : <Link className="link" to={path('tax')}>Run a tax forecast</Link>} />
+                  badge={d.tax ? <StatusBadge status={d.tax.status} /> : undefined}
+                  hint={d.tax ? <>Federal {side(d.tax.federal_net)}{d.tax.state && <> · {d.tax.state} {side(d.tax.state_net)}</>}</> : <Link className="link" to={path('tax')}>Run a tax forecast</Link>} />
               </div>
               {(d.unvalued > 0 || d.issues.length > 0) && (
                 <Notice tone="warning">

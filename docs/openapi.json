@@ -5820,6 +5820,32 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/vault/linked": {
+            "get": {
+                "operationId": "get_workspaces_workspace_vault_linked",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/year-close": {
             "post": {
                 "operationId": "post_workspaces_workspace_year_close",
@@ -9085,6 +9111,41 @@
                     "registration_expires_on": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "license_plate": {
+                        "type": "string"
+                    },
+                    "registration_number": {
+                        "type": "string"
+                    },
+                    "color": {
+                        "type": "string"
+                    },
+                    "odometer": {
+                        "type": "integer"
+                    },
+                    "odometer_as_of": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "engine_hours": {
+                        "type": "integer"
+                    },
+                    "length_ft": {
+                        "type": "string",
+                        "description": "Decimal string"
+                    },
+                    "materials": {
+                        "type": "string"
+                    },
+                    "dimensions": {
+                        "type": "string"
+                    },
+                    "condition": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "integer"
                     }
                 },
                 "required": [
@@ -13343,6 +13404,7 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "display_name",
@@ -13497,6 +13559,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -13696,6 +13759,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -13848,6 +13912,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -14003,6 +14068,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -14109,6 +14175,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -14212,6 +14279,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "household_id",
@@ -14300,6 +14368,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "owner_type",
@@ -14512,6 +14581,7 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -14705,6 +14775,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "entity_id",
@@ -14797,6 +14868,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "entity_id",
@@ -14888,6 +14960,7 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -15015,6 +15088,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "title",
@@ -15118,6 +15192,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "title",
@@ -15206,6 +15281,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "title",
@@ -15342,6 +15418,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "title",
@@ -15491,6 +15568,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "domain",
@@ -15641,6 +15719,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -15733,6 +15812,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "entity_id",
@@ -15894,6 +15974,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "subject_type",
@@ -16076,6 +16157,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "kind",
@@ -16234,6 +16316,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "kind",
@@ -16450,6 +16533,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -16529,6 +16613,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "scenario_id",
@@ -16658,6 +16743,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "provider",
@@ -16934,6 +17020,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "posted_on",
+            "variants": null,
             "fields": [
                 {
                     "name": "entity_id",
@@ -17088,6 +17175,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "entity_type",
@@ -17243,6 +17331,7 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -17555,6 +17644,7 @@
             "unscoped": false,
             "searchable": true,
             "date": "posted_on",
+            "variants": null,
             "fields": [
                 {
                     "name": "account_id",
@@ -17935,6 +18025,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "as_of",
+            "variants": null,
             "fields": [
                 {
                     "name": "account_id",
@@ -18032,6 +18123,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "provider",
@@ -18167,6 +18259,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "provider",
@@ -18331,6 +18424,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -18417,6 +18511,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "book_id",
@@ -18522,6 +18617,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "year",
@@ -18689,6 +18785,7 @@
             "unscoped": true,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "symbol",
@@ -18896,6 +18993,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "as_of",
+            "variants": null,
             "fields": [
                 {
                     "name": "account_id",
@@ -19054,6 +19152,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "as_of",
+            "variants": null,
             "fields": [
                 {
                     "name": "account_id",
@@ -19209,6 +19308,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "account_id",
@@ -19399,6 +19499,134 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": {
+                "field": "kind",
+                "controls": [
+                    "make",
+                    "model",
+                    "model_year",
+                    "serial_number",
+                    "license_plate",
+                    "registration_number",
+                    "registration_state",
+                    "registration_expires_on",
+                    "color",
+                    "odometer",
+                    "odometer_as_of",
+                    "engine_hours",
+                    "length_ft",
+                    "materials",
+                    "dimensions",
+                    "condition",
+                    "quantity",
+                    "unfunded_commitment"
+                ],
+                "kinds": {
+                    "vehicle": {
+                        "make": "Make",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "VIN",
+                        "license_plate": "License plate",
+                        "registration_state": "Registration state",
+                        "registration_expires_on": "Registration expires",
+                        "color": "Color",
+                        "odometer": "Odometer (miles)",
+                        "odometer_as_of": "Odometer read on"
+                    },
+                    "boat": {
+                        "make": "Manufacturer",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "Hull ID (HIN)",
+                        "registration_number": "Registration number",
+                        "registration_state": "Registration state",
+                        "registration_expires_on": "Registration expires",
+                        "length_ft": "Length (ft)",
+                        "engine_hours": "Engine hours",
+                        "color": "Hull color"
+                    },
+                    "trailer": {
+                        "make": "Make",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "VIN",
+                        "license_plate": "License plate",
+                        "registration_state": "Registration state",
+                        "registration_expires_on": "Registration expires"
+                    },
+                    "aircraft": {
+                        "make": "Manufacturer",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "Serial number",
+                        "registration_number": "Tail number",
+                        "registration_expires_on": "Registration expires",
+                        "engine_hours": "Airframe hours"
+                    },
+                    "jewelry": {
+                        "make": "Designer / brand",
+                        "materials": "Metal & stones",
+                        "serial_number": "Certificate / grading report no.",
+                        "condition": "Condition"
+                    },
+                    "art": {
+                        "make": "Artist",
+                        "model": "Title of work",
+                        "model_year": "Year created",
+                        "materials": "Medium",
+                        "dimensions": "Dimensions",
+                        "serial_number": "Catalogue / inventory no.",
+                        "condition": "Condition"
+                    },
+                    "collectible": {
+                        "make": "Maker / issuer",
+                        "model": "Item",
+                        "model_year": "Year",
+                        "serial_number": "Serial / certificate no.",
+                        "condition": "Condition / grade",
+                        "quantity": "Quantity"
+                    },
+                    "wine": {
+                        "make": "Producer",
+                        "model": "Wine",
+                        "model_year": "Vintage",
+                        "quantity": "Bottles",
+                        "dimensions": "Bottle size"
+                    },
+                    "private_fund": {
+                        "unfunded_commitment": "Unfunded commitment"
+                    },
+                    "business_interest": {
+                        "unfunded_commitment": "Unfunded commitment"
+                    },
+                    "digital_asset": {
+                        "serial_number": "Wallet / identifier"
+                    },
+                    "intellectual_property": {
+                        "serial_number": "Registration / patent no.",
+                        "registration_expires_on": "Expires"
+                    },
+                    "other": {
+                        "make": "Make / maker",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "Serial number",
+                        "condition": "Condition"
+                    }
+                },
+                "hints": {
+                    "vehicle": {
+                        "serial_number": "17 characters (no I, O or Q)"
+                    },
+                    "trailer": {
+                        "serial_number": "Up to 17 characters"
+                    },
+                    "boat": {
+                        "serial_number": "12 characters, e.g. ABC12345D404"
+                    }
+                }
+            },
             "fields": [
                 {
                     "name": "name",
@@ -19653,6 +19881,138 @@
                     "sensitive": null,
                     "derived_from": null,
                     "required_without": null
+                },
+                {
+                    "name": "license_plate",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "registration_number",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "color",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "odometer",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "odometer_as_of",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "engine_hours",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "length_ft",
+                    "type": "pct",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "materials",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "dimensions",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "condition",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "quantity",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
                 }
             ]
         },
@@ -19676,6 +20036,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "subject_type",
@@ -19888,6 +20249,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -20091,6 +20453,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "employment_id",
@@ -20242,6 +20605,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "employment_id",
@@ -20447,6 +20811,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "pay_date",
+            "variants": null,
             "fields": [
                 {
                     "name": "employment_id",
@@ -20698,6 +21063,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -21020,6 +21386,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "grant_id",
@@ -21148,6 +21515,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "grant_id",
@@ -21389,6 +21757,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "company_name",
@@ -21503,6 +21872,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "company_name",
@@ -21680,6 +22050,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -21833,6 +22204,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_unit_id",
@@ -21926,6 +22298,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -22025,6 +22398,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_year",
@@ -22216,6 +22590,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_unit_id",
@@ -22392,6 +22767,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_unit_id",
@@ -22532,6 +22908,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_year",
@@ -22686,6 +23063,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_unit_id",
@@ -22828,6 +23206,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_unit_id",
@@ -23029,6 +23408,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "tax_unit_id",
@@ -23228,6 +23608,7 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -23850,6 +24231,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -23932,6 +24314,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -24087,6 +24470,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "due_on",
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -24249,6 +24633,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -24451,6 +24836,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "check_in",
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -24661,6 +25047,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "log_date",
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -24775,6 +25162,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -24974,6 +25362,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "incurred_on",
+            "variants": null,
             "fields": [
                 {
                     "name": "property_id",
@@ -25140,6 +25529,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -25621,6 +26011,7 @@
             "unscoped": false,
             "searchable": false,
             "date": "paid_on",
+            "variants": null,
             "fields": [
                 {
                     "name": "liability_id",
@@ -25752,6 +26143,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -26186,6 +26578,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "policy_id",
@@ -26416,6 +26809,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "policy_id",
@@ -26486,6 +26880,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "policy_id",
@@ -26584,6 +26979,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -26687,6 +27083,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "case_id",
@@ -26828,6 +27225,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -26942,6 +27340,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "plan_id",
@@ -27074,6 +27473,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "scenario_id",
@@ -27214,6 +27614,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "name",
@@ -27282,6 +27683,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -27391,6 +27793,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "person_id",
@@ -27549,6 +27952,7 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "title",
@@ -27747,6 +28151,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "document_id",
@@ -27825,6 +28230,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "document_id",
@@ -28015,6 +28421,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "domain",
@@ -28180,6 +28587,7 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
+            "variants": null,
             "fields": [
                 {
                     "name": "kind",

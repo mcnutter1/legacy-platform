@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Resources\Registry;
 use App\Resources\ResourceService;
 use App\Support\AccessContext;
 use App\Support\ApiError;
@@ -53,6 +54,11 @@ final class InsuranceScheduleImporter
             $this->report['assets_matched'][] = $found->name;
 
             return $found->id;
+        }
+        [$pattern] = Registry::all()['assets']['variants']['patterns'][$a['kind']]['serial_number'] ?? [null];
+        if ($pattern && ! empty($a['serial_number']) && ! preg_match($pattern, (string) $a['serial_number'])) {
+            $this->report['unmatched'][] = "{$a['name']}: the serial number is not a valid VIN, left blank";
+            unset($a['serial_number']);
         }
         $row = $this->rs->create('assets', array_filter(['scope_id' => $this->scopeId, 'name' => $a['name'], 'kind' => $a['kind'], 'make' => $a['make'] ?? null,
             'model' => $a['model'] ?? null, 'model_year' => $a['model_year'] ?? null, 'serial_number' => $a['serial_number'] ?? null, 'status' => 'owned'], fn ($v) => $v !== null));

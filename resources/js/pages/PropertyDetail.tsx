@@ -10,6 +10,7 @@ import type { TaxRun } from '../api/types';
 import { FinancingPanel, PublicRecordsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
+import { LinkedDocuments } from '../components/people';
 
 interface RentalEntry { property_id: string; name: string; classification: { category: string; activity: string; passive: boolean; fair_rental_days: number; personal_days: number; residence_threshold: number; average_stay_days: string | null; reasons: string[]; authorities: { cite: string; url: string }[] }; schedule_e: Record<string, string>; allowed?: string; suspended?: string }
 
@@ -34,10 +35,11 @@ export default function PropertyDetail() {
             <KeyValue items={[['Acquired', date(p.acquired_on as string)], ['Purchase price', money(p.purchase_price as string)], ['Land / building', `${money(p.land_value as string)} / ${money(p.building_value as string)}`],
               ['Placed in service', date(p.placed_in_service_on as string)], ['Recovery period', p.recovery_years ? `${p.recovery_years} years` : '—'], ['Status', humanize(String(p.status))]]} />
           </Card>
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
             { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'stays', label: 'Stays & bookings' }, { id: 'use', label: 'Use & participation' }, { id: 'expenses', label: 'Expenses' },
             { id: 'depreciation', label: 'Depreciation' }, { id: 'valuations', label: 'Valuations' }, { id: 'tax', label: 'Rental tax treatment' }]} />
           {tab === 'taxes' && <PropertyTaxesPanel property={p} />}
+          {tab === 'documents' && <LinkedDocuments subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
           {tab === 'records' && <PublicRecordsPanel property={p} />}
           {tab === 'financing' && <FinancingPanel type="property" id={id} />}
           {tab === 'insurance' && <CoveragePanel type="property" id={id} />}

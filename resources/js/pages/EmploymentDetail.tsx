@@ -10,6 +10,7 @@ import { PaystubUpload, PendingPaychecks } from '../components/payroll';
 import { EquityScenarios, ExitModelPanel, type ExitModel } from '../components/equity';
 import { date, humanize, money, num, pct } from '../lib/format';
 import { tenure, type GrantSummary, type JobSummary } from './Employment';
+import { LinkedDocuments } from '../components/people';
 
 interface Role { id: string; title: string; level: string | null; department: string | null; effective_on: string; end_on: string | null; base_salary: string | null; bonus_target_pct: string | null; change_reason: string | null }
 interface PayYear { year: number; paychecks: number; gross: string; net: string; bonus: string; equity: string }
@@ -22,7 +23,7 @@ interface Detail extends JobSummary {
   pay_profile: { base: number; bonus: number; equity: number; gross: number; take_home: number; pretax_401k: number; roth_401k: number; employer_match: number; frequency: string | null; basis: string[] } | null;
 }
 
-const TABS = [['overview', 'Overview'], ['history', 'Job history'], ['pay', 'Pay & paychecks'], ['w2', 'W-2s'], ['benefits', 'Benefits & insurance'], ['equity', 'Equity']] as const;
+const TABS = [['overview', 'Overview'], ['history', 'Job history'], ['pay', 'Pay & paychecks'], ['w2', 'W-2s'], ['benefits', 'Benefits & insurance'], ['equity', 'Equity'], ['documents', 'Documents']] as const;
 const PER_YEAR: Record<string, number> = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, annual: 1 };
 const rate = (v: string | number | null | undefined) => (v == null || v === '' ? '—' : pct(Number(v), 1));
 
@@ -60,6 +61,7 @@ export default function EmploymentDetail() {
         {tab === 'w2' && <W2Tab d={d} />}
         {tab === 'benefits' && <BenefitsTab d={d} />}
         {tab === 'equity' && <EquityTab d={d} />}
+        {tab === 'documents' && <LinkedDocuments subjectType="employment" subjectId={id} scopeId={String(rec.data?.scope_id ?? '')} docType="contract" />}
         <Dialog open={edit} onClose={() => setEdit(false)} title={`Edit ${d.employer_name}`} wide>
           {meta && rec.data && <ResourceForm meta={meta} record={rec.data} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}
         </Dialog>

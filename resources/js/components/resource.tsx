@@ -23,6 +23,13 @@ function docTypeFor(type: string, vals: Record<string, unknown>): string {
   return 'other';
 }
 const DECIMAL = new Set(['q', 'p', 'r', 'f', 'pct']);
+
+/** Label for a field given the record's kind, or null when that kind doesn't track it. */
+export function variantLabel(meta: ResourceMeta, field: string, vals: Record<string, unknown>): string | null | undefined {
+  const v = meta.variants;
+  if (!v || !v.controls.includes(field)) return undefined;
+  return v.kinds[String(vals[v.field] ?? '')]?.[field] ?? null;
+}
 // Rates are stored as fractions (0.065) but typed and shown as percentages (6.5).
 const toPercent = (v: unknown) => String(Number((Number(v) * 100).toFixed(6)));
 const fromPercent = (v: unknown) => String(Number((Number(v) / 100).toFixed(8)));
@@ -133,6 +140,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
     const data: Record<string, unknown> = {};
     for (const f of editable) {
       if (f.derived_from && vals[f.derived_from]) continue;
+      if (variantLabel(meta, f.name, vals) === null && !record) continue;
       let v = vals[f.name];
       if (v === undefined) continue;
       if (v === '' && !f.required) v = null;
@@ -163,8 +171,11 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {editable.map((f) => {
           const v = vals[f.name];
+          const vl = variantLabel(meta, f.name, vals);
+          if (vl === null) return null;
+          const hint = meta.variants?.hints?.[String(vals[meta.variants.field] ?? '')]?.[f.name];
           const required = f.required || (!!f.required_without && !vals[f.required_without]);
-          const label = `${humanize(f.name.replace(/_id$/, ''))}${f.type === 'r' ? ' (%)' : ''}${required ? ' *' : ''}`;
+          const label = `${vl ?? humanize(f.name.replace(/_id$/, ''))}${f.type === 'r' ? ' (%)' : ''}${required ? ' *' : ''}`;
           const err = fieldErrors[f.name]?.[0];
           const wide = f.type === 'j' || f.type === 't';
           if (f.derived_from && vals[f.derived_from]) {
@@ -211,7 +222,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
             input = <input inputMode="decimal" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value.replace(/[$,\s]/g, ''))} required={required}
               pattern={f.type === 'i' || f.type === 'y' ? '-?\\d*' : '-?\\d*(\\.\\d+)?'} />;
           } else {
-            input = <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={f.required} maxLength={f.type === 'cur' ? 3 : 255} />;
+            input = <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={f.required} maxLength={f.type === 'cur' ? 3 : 255} placeholder={hint} />;
           }
           return (
             <label key={f.name} className={`field ${wide ? 'sm:col-span-2' : ''} ${f.type === 'b' ? 'flex-row items-center gap-3' : ''}`}>

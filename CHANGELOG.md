@@ -14,6 +14,17 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Documents on assets, properties and jobs: a Documents tab lists everything for the record (`GET vault/linked`) —
+  files linked directly plus those attached to related records (recorded deeds, ownership and valuation evidence, the
+  insurance policy covering it, ID scans and estate documents for people, W-2s and employer policies for jobs). Drop
+  files there (images can be cropped first), link one already in the Vault, or unlink. People and entities use the same list.
+- Kind-specific asset attributes: vehicles track VIN, plate, registration, color and odometer; boats hull ID,
+  registration number, length and engine hours; aircraft tail number and airframe hours; jewelry metal & stones and
+  certificate; art artist, title, medium and dimensions; wine producer, vintage and bottles. Forms show only the fields
+  for the chosen kind, with the kind's own labels. Vehicle VINs must be 17 characters without I/O/Q (trailers 5–17);
+  schedule imports leave an invalid VIN blank instead of failing.
+
+### Implemented
 - People & entities reworked into views: Overview, Family map (generational tree with couples side by side and
   children under their parents; + on anyone adds a relative), Households (address cards with members added or removed
   in place), Advisors & contacts (grouped by role, with where each is named as guardian, executor, attorney or doctor),

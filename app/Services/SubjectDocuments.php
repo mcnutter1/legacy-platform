@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Services;
+
+use App\Support\AccessContext;
+use App\Support\ApiError;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Vault documents for any record: linked directly (document_links) or attached through a related record
+ * (ID scans, estate documents, recorded deeds, ownership/valuation evidence, the insurance policy covering it).
+ * Every source is read under its own domain, and the documents themselves under the vault domain.
+ */
+final class SubjectDocuments
+{
+    public const SUBJECTS = [
+        'person' => ['persons', 'household'], 'entity' => ['legal_entities', 'governance'], 'property' => ['properties', 'real_estate'],
+        'asset' => ['assets', 'assets'], 'account' => ['accounts', 'ledger'], 'policy' => ['insurance_policies', 'insurance'], 'employment' => ['employments', 'compensation'],
+    ];
+
+    public function __construct(private readonly AccessContext $ctx) {}
+
+    public function list(string $type, string $id): array
+    {
+        [$table, $domain] = self::SUBJECTS[$type] ?? throw ApiError::notFound();
+        if (! $this->ctx->constrain(DB::table($table), $domain)->where('id', $id)->whereNull('archived_at')->exists()) {
+            throw ApiError::notFound();
+        }
+        if (! $this->ctx->canAny('vault')) {
+            return [];
+        }
+        $docs = [];
+        $add = function (iterable $rows, string $source) use (&$docs) {
+            foreach ($rows as $r) {
+                $docs[$r->document_id] ??= ['label' => $r->label ?? null, 'source' => $source, 'link' => null];
+            }
+        };
+        foreach ($this->ctx->constrain(DB::table('document_links'), 'vault')->whereNull('archived_at')->where('subject_type', $type)->where('subject_id', $id)
+            ->get(['id', 'edit_version', 'document_id', 'role']) as $l) {
+            $docs[$l->document_id] = ['label' => $l->role, 'source' => 'linked', 'link' => ['id' => $l->id, 'version' => (int) $l->edit_version]];
+        }
+        $from = fn (string $t, string $d) => $this->ctx->canAny($d) ? $this->ctx->constrain(DB::table($t), $d)->whereNull('archived_at') : null;
+
+        if ($type === 'person' && ($q = $from('person_documents', 'household'))) {
+            $add($q->where('person_id', $id)->whereNotNull('document_id')->get(['document_id', DB::raw('coalesce(label, kind) as label')]), 'id');
+        }
+        if (in_array($type, ['person', 'entity'], true) && ($q = $from('estate_documents', 'estate'))) {
+            $add($q->where($type === 'person' ? 'person_id' : 'entity_id', $id)->whereNotNull('document_id')->get(['document_id', 'title as label']), 'estate');
+        }
+        if ($type === 'property' && ($q = $from('recorded_instruments', 'real_estate'))) {
+            $add($q->where('property_id', $id)->whereNotNull('document_id')->get(['document_id', 'kind as label']), 'recorded');
+        }
+        if ($type === 'policy' && ($q = $from('insurance_policies', 'insurance'))) {
+            $add($q->where('id', $id)->whereNotNull('document_id')->get(['document_id', DB::raw("'Policy document' as label")]), 'policy');
+        }
+        if (in_array($type, ['property', 'asset', 'account', 'policy'], true) && ($q = $from('ownership_interests', 'household'))) {
+            $add($q->where('subject_type', $type)->where('subject_id', $id)->whereNotNull('evidence_document_id')->get(['evidence_document_id as document_id', DB::raw("'Ownership evidence' as label")]), 'ownership');
+        }
+        if (in_array($type, ['property', 'asset', 'account', 'entity'], true) && ($q = $from('valuations', 'assets'))) {
+            $add($q->where('subject_type', $type)->where('subject_id', $id)->whereNotNull('evidence_document_id')->get(['evidence_document_id as document_id', DB::raw("'Valuation evidence' as label")]), 'valuation');
+        }
+        if (in_array($type, ['property', 'asset'], true) && ($q = $from('insurance_policies', 'insurance'))) {
+            $covered = $this->ctx->constrain(DB::table('policy_coverages'), 'insurance')->whereNull('archived_at')
+                ->whereIn('subject_type', $type === 'asset' ? ['asset', 'vehicle'] : ['property'])->where('subject_id', $id)->pluck('policy_id');
+            $add($q->whereIn('id', $covered)->whereNotNull('document_id')->get(['document_id', 'name as label']), 'insurance');
+        }
+        if ($type === 'employment' && ($q = $from('insurance_policies', 'insurance'))) {
+            $add($q->where('employment_id', $id)->whereNotNull('document_id')->get(['document_id', 'name as label']), 'insurance');
+        }
+        if ($type === 'employment' && $this->ctx->canAny('tax')) {
+            $add($this->ctx->constrain(DB::table('tax_documents'), 'tax', 'read', 'tax_year')->whereNull('archived_at')->where('employment_id', $id)->whereNotNull('document_id')
+                ->get(['document_id', 'tax_year', 'form'])->map(fn ($r) => (object) ['document_id' => $r->document_id, 'label' => "{$r->tax_year} {$r->form}"]), 'tax');
+        }
+        if (! $docs) {
+            return [];
+        }
+
+        return $this->ctx->constrain(DB::table('documents'), 'vault')->whereNull('archived_at')->whereIn('id', array_keys($docs))->orderByDesc('created_at')
+            ->get(['id', 'title', 'doc_type', 'status', 'created_at'])
+            ->map(fn ($d) => ['id' => $d->id, 'title' => $d->title, 'doc_type' => $d->doc_type, 'status' => $d->status, 'created_at' => $d->created_at,
+                'role' => $docs[$d->id]['label'], 'source' => $docs[$d->id]['source'], 'link' => $docs[$d->id]['link']])->values()->all();
+    }
+}

@@ -76,7 +76,7 @@ final class PeopleService
         $out['relations'] = $this->relations($p);
         $out['documents'] = $this->documents([$id])->values()->all();
         $out['checklist'] = $this->checklist($p);
-        $out['vault'] = $this->vaultDocuments('person', $id, $out['documents']);
+        $out['vault'] = (new SubjectDocuments($this->ctx))->list('person', $id);
         $out['money'] = $this->money($p);
         $out['jobs'] = $this->jobs($id);
         $out['insurance'] = $this->insurance($id);
@@ -122,7 +122,7 @@ final class PeopleService
                 ->where('beneficiary_id', $id)->get()->map(fn ($b) => ['subject_type' => $b->subject_type, 'subject_id' => $b->subject_id, 'name' => $this->label($b->subject_type, $b->subject_id),
                     'tier' => $b->tier, 'share' => (float) $b->share_fraction])->values()->all();
         }
-        $out['vault'] = $this->vaultDocuments('entity', $id, []);
+        $out['vault'] = (new SubjectDocuments($this->ctx))->list('entity', $id);
         $value = array_sum(array_map(fn ($h) => (float) ($h['value'] ?? 0) * $h['fraction'], $out['holdings'])) + array_sum(array_map(fn ($a) => (float) ($a['value'] ?? 0), $out['accounts']));
         $out['value'] = round($value, 2);
 
@@ -372,31 +372,6 @@ final class PeopleService
         $named = $this->ctx->constrain(DB::table('beneficiary_designations'), 'estate', 'read')->whereNull('archived_at')->where('subject_type', 'account')->whereIn('subject_id', $accts->all())->pluck('subject_id')->unique();
 
         return $named->count() >= $accts->count();
-    }
-
-    /** Vault documents tied to a person or entity: linked directly, or through an ID record or estate document. */
-    private function vaultDocuments(string $type, string $id, array $idDocs): array
-    {
-        if (! $this->ctx->canAny('vault')) {
-            return [];
-        }
-        $ids = $this->ctx->constrain(DB::table('document_links'), 'vault', 'read')->whereNull('archived_at')->where('subject_type', $type)->where('subject_id', $id)->pluck('role', 'document_id')->all();
-        foreach ($idDocs as $d) {
-            if ($d['document_id']) {
-                $ids[$d['document_id']] ??= $d['label'];
-            }
-        }
-        if ($this->ctx->canAny('estate')) {
-            foreach ($this->ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->whereNull('archived_at')->where($type === 'person' ? 'person_id' : 'entity_id', $id)->whereNotNull('document_id')->get(['document_id', 'title']) as $e) {
-                $ids[$e->document_id] ??= $e->title;
-            }
-        }
-        if (! $ids) {
-            return [];
-        }
-
-        return $this->ctx->constrain(DB::table('documents'), 'vault', 'read')->whereNull('archived_at')->whereIn('id', array_keys($ids))->orderByDesc('created_at')->get(['id', 'title', 'doc_type', 'status', 'created_at'])
-            ->map(fn ($d) => ['id' => $d->id, 'title' => $d->title, 'doc_type' => $d->doc_type, 'status' => $d->status, 'created_at' => $d->created_at, 'role' => $ids[$d->id] ?? null])->values()->all();
     }
 
     /** Value of every visible item in net worth, keyed "type:id" (family view, full value). */

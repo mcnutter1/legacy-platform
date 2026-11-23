@@ -859,6 +859,17 @@ export interface Assets {
   model_year?: number | null;
   registration_state?: string | null;
   registration_expires_on?: ISODate | null;
+  license_plate?: string | null;
+  registration_number?: string | null;
+  color?: string | null;
+  odometer?: number | null;
+  odometer_as_of?: ISODate | null;
+  engine_hours?: number | null;
+  length_ft?: Decimal | null;
+  materials?: string | null;
+  dimensions?: string | null;
+  condition?: string | null;
+  quantity?: number | null;
 }
 
 export interface Valuations {

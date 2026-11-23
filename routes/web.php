@@ -144,6 +144,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
 
         // Vault, extraction, payroll, imports
         Route::post('/vault/documents', [VaultController::class, 'upload']);
+        Route::get('/vault/linked', [VaultController::class, 'linked']);
         Route::get('/vault/documents/{document}/versions', [VaultController::class, 'versions']);
         Route::post('/vault/documents/{document}/download', [VaultController::class, 'download']);
         Route::post('/vault/documents/{document}/extract', [VaultController::class, 'extract']);

@@ -76,7 +76,7 @@ class ResourceController extends ApiController
             $out[$type] = ['type' => $type, 'label' => $def['label'], 'domain' => $def['domain'], 'title' => $def['title'] ?? null, 'list' => $def['list'] ?? [],
                 'readonly' => (bool) ($def['readonly'] ?? false), 'creatable' => ! ($def['readonly'] ?? false) && ! ($def['no_create'] ?? false),
                 'parent' => $def['parent'] ?? null, 'unscoped' => (bool) ($def['unscoped'] ?? false), 'searchable' => ! empty($def['search']), 'date' => $def['date'] ?? null,
-                'fields' => $fields];
+                'variants' => isset($def['variants']) ? array_diff_key($def['variants'], ['patterns' => 1]) : null, 'fields' => $fields];
         }
 
         return $out;

@@ -156,6 +156,7 @@ final class ResourceService
         }
         $scopeId = $this->resolveWriteScope($def, $input['scope_id'] ?? null, $input['domain'] ?? null);
         $data = $this->validate($def, $input, true);
+        $this->assertVariantPatterns($def, $data, null);
         $this->assertRequiredWithout($def, $input, null);
         $this->assertRefs($def, $data);
 
@@ -188,6 +189,7 @@ final class ResourceService
         $row = $this->find($type, $id, 'write');
         $this->assertVersion($row, $ifMatch);
         $data = $this->validate($def, $input, false);
+        $this->assertVariantPatterns($def, $data, $row);
         $this->assertRequiredWithout($def, $input, $row);
         $this->assertRefs($def, $data);
         $newScope = $input['scope_id'] ?? null;
@@ -431,6 +433,19 @@ final class ResourceService
         }
 
         return $data;
+    }
+
+    /** Formats that depend on the record's kind, e.g. a vehicle's serial number must be a VIN. */
+    private function assertVariantPatterns(array $def, array $data, ?object $row): void
+    {
+        $v = $def['variants'] ?? null;
+        $kind = $v ? ($data[$v['field']] ?? $row?->{$v['field']} ?? null) : null;
+        foreach ($kind ? $v['patterns'][$kind] ?? [] : [] as $name => [$re, $message]) {
+            $value = $data[$name] ?? ($row && array_key_exists($v['field'], $data) ? $row->{$name} : null);
+            if ($value !== null && $value !== '' && ! preg_match($re, (string) $value)) {
+                throw new ApiError('validation_failed', $message, 422, [$name => [$message]]);
+            }
+        }
     }
 
     /** Every reference must point at a record in this workspace that the writer can read. */

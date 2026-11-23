@@ -6,6 +6,7 @@ use App\Jobs\JobService;
 use App\Services\Documents\ExtractionService;
 use App\Services\ImportService;
 use App\Services\PayrollService;
+use App\Services\SubjectDocuments;
 use App\Services\VaultService;
 use App\Support\ApiError;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +33,14 @@ class VaultController extends ApiController
         }
 
         return $this->ok($res, 201);
+    }
+
+    /** Vault documents for one record, linked directly or through related records. */
+    public function linked(Request $r): JsonResponse
+    {
+        $r->validate(['subject_type' => ['required', 'in:'.implode(',', array_keys(SubjectDocuments::SUBJECTS))], 'subject_id' => ['required', 'string', 'size:26']]);
+
+        return $this->ok((new SubjectDocuments($this->ctx()))->list($r->input('subject_type'), $r->input('subject_id')));
     }
 
     public function versions(string $document): JsonResponse

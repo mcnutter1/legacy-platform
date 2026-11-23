@@ -15,7 +15,7 @@ class InsuranceScheduleImportTest extends TestCase
         return [
             'assets' => [
                 ['key' => 'boat', 'name' => '2024 Example 220 Bowrider', 'kind' => 'boat', 'make' => 'Example Marine', 'model' => '220', 'model_year' => 2024, 'serial_number' => 'EXA00001X424'],
-                ['key' => 'car', 'name' => '2021 Example Sedan', 'kind' => 'vehicle', 'serial_number' => 'EXAMPLEVIN0000001'],
+                ['key' => 'car', 'name' => '2021 Example Sedan', 'kind' => 'vehicle', 'serial_number' => 'EXAMPLEVN00000001'],
             ],
             'policies' => [
                 ['name' => 'Example Mutual homeowners', 'kind' => 'homeowners', 'carrier' => 'Example Mutual', 'policy_number' => 'HO-0001234', 'premium' => '4800', 'term_end' => '2027-03-09',
@@ -46,7 +46,7 @@ class InsuranceScheduleImportTest extends TestCase
         [$ws, $m, $joint] = $this->makeWorkspace($u);
         $this->signIn($u);
         $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => '1 EXAMPLE CIR', 'kind' => 'primary'])->json('data.id');
-        $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'My sedan', 'kind' => 'vehicle', 'serial_number' => 'examplevin0000001'])->assertCreated();
+        $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'My sedan', 'kind' => 'vehicle', 'serial_number' => 'examplevn00000001'])->assertCreated();
         $alex = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Alex Example'])->json('data.id');
         $sam = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Sam Example'])->json('data.id');
         $file = tempnam(sys_get_temp_dir(), 'ins');

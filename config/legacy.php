@@ -83,6 +83,14 @@ return [
         'timeout' => 45,
     ],
 
+    // Index futures for the pre-open view on Investments. Fixed host and symbols; no user data is sent.
+    'market' => [
+        'futures_enabled' => (bool) env('MARKET_FUTURES_ENABLED', true),
+        'futures_url' => 'https://query1.finance.yahoo.com/v8/finance/chart/',
+        'timeout' => 4,
+        'cache_seconds' => 60,
+    ],
+
     // Public-record and valuation lookups for real property. Hosts are fixed here; nothing user-supplied is fetched.
     'property_lookup' => [
         'enabled' => (bool) env('PROPERTY_LOOKUP_ENABLED', true),

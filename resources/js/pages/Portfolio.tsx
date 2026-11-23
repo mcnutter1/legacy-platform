@@ -1,14 +1,16 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useWsQuery } from '../api/hooks';
+import { useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
+import { OwnerScope, useOwners } from '../components/ownerScope';
+import { PreOpen } from '../components/futures';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut, LineChart, StackedBarChart, color } from '../components/charts';
 import { ResourceSection } from '../components/resource';
 import { date, humanize, money, num, pct } from '../lib/format';
 
 interface HoldingMetrics { avg_price?: string; day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string; expense_ratio?: string }
-interface Position { account_id: string; account: string; symbol: string | null; name: string | null; quantity: string; price: string | null; value: string; cost_basis: string | null; unrealized: string | null; price_as_of: string; asset_class: string; tax_bucket: string; sector: string | null; sheltered: boolean; metrics: HoldingMetrics | null }
+interface Position { account_id: string; account: string; symbol: string | null; name: string | null; quantity: string; price: string | null; value: string; cost_basis: string | null; unrealized: string | null; price_as_of: string; asset_class: string; tax_bucket: string; sector: string | null; sheltered: boolean; share?: string; metrics: HoldingMetrics | null }
 interface PeriodReturn { start_date: string | null; return: string | null; return_pct: string | null; dividends: string | null }
 interface AccountPerf { account_id: string; name: string; sheltered: boolean; market_value: string | null; cost_basis: string | null; total_return: string | null; total_return_pct: string | null; dividends_received: string | null; dividend_forecast_1y: string | null; dividend_yield: string | null; daily_change: string | null; daily_change_pct: string | null; cash: string | null; returns: Record<string, PeriodReturn> | null }
 interface Month { month: string; taxable: string; sheltered: string }
@@ -21,6 +23,7 @@ interface PortfolioData {
   accounts_performance: AccountPerf[];
   dividends: { monthly: Month[]; forecast: Month[]; by_ticker: { symbol: string; amount: string }[]; trailing_12m: { taxable: string; sheltered: string }; next_12m: { taxable: string; sheltered: string } };
   methodology: string;
+  scope?: { all: boolean; person_ids: string[] | null; assumed_accounts: number };
 }
 interface Overview { series: { dates: string[] }; groups: { key: string; accounts: { id: string; name: string; spark: (number | null)[] }[] }[] }
 type Holding = Position & { lines: Position[] };
@@ -48,12 +51,17 @@ function combine(ps: Position[]): Holding[] {
 }
 
 export default function Portfolio() {
-  const q = useWsQuery<PortfolioData>(['portfolio'], 'portfolio');
+  const [owners, setOwners] = useOwners();
+  const q = useWsQuery<PortfolioData>(['portfolio'], 'portfolio', { query: { owners: owners.join(',') || undefined } });
   const ov = useWsQuery<Overview>(['accounts-overview'], 'accounts/overview');
+  const people = useResourceList('persons', { limit: 100 });
+  const names = owners.map((id) => String((people.data?.data ?? []).find((p) => p.id === id)?._title ?? '').split(' ')[0]).filter(Boolean);
+  const scopeLabel = names.length ? `${names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' & ')}'s portfolio` : 'the family portfolio';
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, allocation, performance and dividend income across brokerage, retirement and education accounts. Prices and analytics refresh with each Snowball and Monarch sync." />
-      <Query q={q}>{(d) => <Body d={d} ov={ov.data ?? null} />}</Query>
+      <OwnerScope value={owners} onChange={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />
+      <Query q={q}>{(d) => <Body d={d} ov={ov.data ?? null} scopeLabel={scopeLabel} />}</Query>
       <details className="rounded-xl border border-line bg-surface">
         <summary className="cursor-pointer px-5 py-4 font-medium">Securities &amp; valuations</summary>
         <div className="space-y-6 border-t border-line p-5">
@@ -65,7 +73,7 @@ export default function Portfolio() {
   );
 }
 
-function Body({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
+function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; scopeLabel: string }) {
   const { path } = useWorkspace();
   const total = Number(d.total_value);
   const perf = d.performance;
@@ -94,6 +102,7 @@ function Body({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
         <Stat label="Dividends" value={`${money(n12, { compact: true })}/yr`} hint={`${total ? pct(n12 / total, 2) : '—'} forward yield · ${money(t12, { compact: true })} last 12 months`} />
       </div>
       {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
+      <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
       {d.coverage.stale_prices.length > 0 && <Notice tone="warning">{d.coverage.stale_prices.length} position(s) have prices older than 7 days; they refresh on the next sync.</Notice>}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
@@ -156,7 +165,8 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
   const data = useMemo(() => {
     if (!ov) return null;
     const ids = new Set(d.positions.map((p) => p.account_id));
-    const accts = ov.groups.flatMap((g) => g.accounts).filter((a) => ids.has(a.id));
+    const shareOf = Object.fromEntries(d.positions.map((p) => [p.account_id, Number(p.share ?? 1)]));
+    const accts = ov.groups.flatMap((g) => g.accounts).filter((a) => ids.has(a.id)).map((a) => ({ ...a, spark: a.spark.map((v) => (v == null ? null : v * (shareOf[a.id] ?? 1))) }));
     let carried = 0;
     const filled = accts.map((a) => {
       const first = a.spark.findIndex((v) => v != null);

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord, NetWorth as NW } from '../api/types';
 import { useWorkspace } from '../app/workspace';
+import { OwnerScope, useOwners } from '../components/ownerScope';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut } from '../components/charts';
 import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
@@ -13,23 +14,17 @@ interface Point { date: string; net_worth: string; assets: string; liabilities: 
 
 export default function NetWorth() {
   const [asOf, setAsOf] = useState(today());
-  const [person, setPerson] = useState('');
-  const people = useResourceList('persons', { limit: 100 });
-  const q = useWsQuery<NW>(['net-worth'], 'net-worth', { query: { as_of: asOf, person_id: person || undefined } });
-  const hist = useWsQuery<Point[]>(['net-worth-history'], 'net-worth/history', { query: { months: 36, person_id: person || undefined } });
+  const [owners, setOwners] = useOwners();
+  const scoped = owners.join(',') || undefined;
+  const q = useWsQuery<NW & { person_ids?: string[] | null; assumed_owner_items?: number }>(['net-worth'], 'net-worth', { query: { as_of: asOf, owners: scoped } });
+  const hist = useWsQuery<Point[]>(['net-worth-history'], 'net-worth/history', { query: { months: 36, owners: scoped } });
+  const assumed = q.data?.assumed_owner_items ?? 0;
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader eyebrow="Wealth" title="Net worth" description="Where your wealth sits, how it has moved, and where your forecast says it is heading. Every figure drills to its source."
-        actions={<>
-          <label className="field"><span className="sr-only">As of</span><input type="date" value={asOf} max={today()} onChange={(e) => setAsOf(e.target.value)} /></label>
-          <label className="field"><span className="sr-only">View</span>
-            <select value={person} onChange={(e) => setPerson(e.target.value)}>
-              <option value="">Consolidated (100% of visible)</option>
-              {(people.data?.data ?? []).map((p) => <option key={p.id} value={p.id}>{p._title}'s share</option>)}
-            </select>
-          </label>
-        </>} />
-      <Query q={q}>{(d) => <Body d={d} history={hist.data ?? null} personal={!!person} />}</Query>
+        actions={<label className="field"><span className="sr-only">As of</span><input type="date" value={asOf} max={today()} onChange={(e) => setAsOf(e.target.value)} /></label>} />
+      <OwnerScope value={owners} onChange={setOwners} assumed={assumed} />
+      <Query q={q}>{(d) => <Body d={d} history={hist.data ?? null} personal={d.view === 'personal'} />}</Query>
     </div>
   );
 }
@@ -66,7 +61,7 @@ function Body({ d, history, personal }: { d: NW; history: Point[] | null; person
         <Stat label="Assets" value={money(d.total_assets, { compact: true })} hint={`${pct(Number(d.liquid_assets) / total, 0)} liquid (${money(d.liquid_assets, { compact: true })})`} />
         <Stat label="Liabilities" value={money(d.total_liabilities, { compact: true })} hint={`${pct(Number(d.total_liabilities) / total, 0)} of assets`} />
         <Stat label="In 10 years" value={tenYear ? money(tenYear.value, { compact: true }) : '—'}
-          hint={projection.data ? `Forecast "${projection.data.name}", future dollars` : projection.error ? 'Needs access to Planning' : 'Loading forecast…'} />
+          hint={projection.data ? `Forecast "${projection.data.name}", future dollars` : personal ? 'Family view only' : projection.error ? 'Needs access to Planning' : 'Loading forecast…'} />
       </div>
       {d.issues.length > 0 && <details className="rounded-xl border border-gold/30 bg-gold-tint px-4 py-2 text-sm text-warning"><summary className="cursor-pointer">{d.issues.length} thing{d.issues.length === 1 ? '' : 's'} to check</summary>
         <ul className="mt-1 list-disc pl-5">{d.issues.map((i, k) => <li key={k}>{i.message}</li>)}</ul></details>}
@@ -170,7 +165,7 @@ function useProjection(personal: boolean) {
     const res = simulate(s, cfg);
     return { name: sc ? String(sc.name) : 'today’s records', points: res.rows.map((r) => ({ year: r.year, value: r.net_worth, shortfall: r.shortfall > 1 })) };
   }, [seed.data, list.data]);
-  return { data, error: seed.isError || personal };
+  return { data: personal ? null : data, error: seed.isError || personal };
 }
 
 const W = 760, H = 280, P = { l: 64, r: 16, t: 16, b: 28 };

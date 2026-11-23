@@ -13,34 +13,25 @@ use Illuminate\Support\Facades\DB;
  */
 final class NetWorthService
 {
-    public function compute(AccessContext $ctx, ?string $asOf = null, ?string $personId = null): array
+    public function compute(AccessContext $ctx, ?string $asOf = null, string|array|null $personIds = null): array
     {
         $asOf ??= now()->toDateString();
-        $own = $personId ? new OwnershipService($ctx->workspace->id, $asOf) : null;
+        $scope = new OwnershipScope($ctx, is_string($personIds) ? [$personIds] : $personIds, $asOf);
         $issues = [];
         $items = [];
         $unvalued = [];
-        $add = function (string $category, string $label, string $type, string $id, ?string $value, string $method, ?string $asOfValue, bool $liquid, string $section = 'assets', array $extra = []) use (&$items, &$unvalued, $own, $personId, &$issues) {
+        $add = function (string $category, string $label, string $type, string $id, ?string $value, string $method, ?string $asOfValue, bool $liquid, string $section = 'assets', array $extra = []) use (&$items, &$unvalued, $scope, &$issues) {
             if ($value === null) {
                 $unvalued[] = ['category' => $category, 'label' => $label, 'type' => $type, 'id' => $id];
 
                 return;
             }
-            $share = '1';
-            if ($own) {
-                $f = $own->fraction($personId, $type, $id, [], $issues);
-                if ($f === null) {
-                    $issues[] = ['code' => 'ownership_unresolved', 'message' => "Ownership of {$label} is not recorded; excluded from the personal view."];
-
-                    return;
-                }
-                $share = $f;
-            }
+            [$share, $assumed] = $scope->share($type, $id, $issues);
             if (bccomp($share, '0', 12) === 0) {
                 return;
             }
             $items[] = ['section' => $section, 'category' => $category, 'label' => $label, 'type' => $type, 'id' => $id,
-                'value' => Dec::round(bcmul($value, $share, 6), 2), 'share' => $share, 'method' => $method, 'as_of' => $asOfValue, 'liquid' => $liquid] + $extra;
+                'value' => Dec::round(bcmul($value, $share, 6), 2), 'share' => $share, 'assumed_owner' => $assumed, 'method' => $method, 'as_of' => $asOfValue, 'liquid' => $liquid] + $extra;
         };
 
         // Accounts (assets and mirrored liabilities)
@@ -153,15 +144,19 @@ final class NetWorthService
             $byCat[$k]['items'][] = $r;
         }
 
+        if ($scope->assumed) {
+            $issues[] = ['code' => 'ownership_assumed', 'message' => "{$scope->assumed} item(s) have no recorded owner and are split evenly between the adults; set who owns them to make individual views exact."];
+        }
+
         return [
-            'as_of' => $asOf, 'view' => $personId ? 'personal' : 'consolidated', 'person_id' => $personId, 'currency' => $ctx->workspace->base_currency,
+            'as_of' => $asOf, 'view' => $scope->all ? 'consolidated' : 'personal', 'person_ids' => $scope->all ? null : $scope->people, 'assumed_owner_items' => $scope->assumed, 'currency' => $ctx->workspace->base_currency,
             'total_assets' => $totalAssets, 'total_liabilities' => $totalLiabs, 'net_worth' => Dec::sub($totalAssets, $totalLiabs),
             'liquid_assets' => $liquid, 'categories' => array_values($byCat), 'unvalued' => $unvalued, 'contingent_liabilities' => $contingent,
             'equity_compensation' => $equity, 'issues' => $issues,
             'coverage' => ['valued_items' => count($items), 'unvalued_items' => count($unvalued)],
             'methodology' => 'Latest statement, holding or accepted valuation on or before the as-of date. Each asset and liability is counted once; '
                 .'unvested equity, contingent liabilities and death benefits are excluded; whole life counts net surrender value. '
-                .($personId ? 'Personal view applies recorded legal-title ownership fractions, looking through entities.' : 'Consolidated view includes 100% of records you can access.'),
+                .($scope->all ? 'Consolidated view includes 100% of records you can access.' : 'Ownership view applies recorded legal-title ownership (looking through entities) for the selected people; items with no recorded owner are split evenly between the adults.'),
         ];
     }
 
@@ -192,7 +187,7 @@ final class NetWorthService
      *
      * @return list<array{date: string, net_worth: string, assets: string, liabilities: string, categories: array<string, string>}>
      */
-    public function history(AccessContext $ctx, int $months = 24, ?string $personId = null): array
+    public function history(AccessContext $ctx, int $months = 24, ?array $personIds = null): array
     {
         $first = $ctx->constrain(DB::table('balance_snapshots'), 'ledger', 'read')->whereNull('archived_at')->min('as_of');
         if (! $first) {
@@ -208,7 +203,7 @@ final class NetWorthService
         $dates[] = now()->toDateString();
         $out = [];
         foreach ($dates as $d) {
-            $r = $this->compute($ctx, $d, $personId);
+            $r = $this->compute($ctx, $d, $personIds);
             $cats = [];
             foreach ($r['categories'] as $c) {
                 $cats[$c['category']] = $c['section'] === 'liabilities' ? Dec::sub('0', $c['value']) : $c['value'];

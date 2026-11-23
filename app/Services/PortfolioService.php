@@ -40,9 +40,15 @@ final class PortfolioService
         return ['basis_relieved' => $basis, 'short_term_basis' => $short, 'long_term_basis' => $long, 'unmatched_quantity' => $remaining];
     }
 
-    public function summary(AccessContext $ctx, ?string $asOf = null): array
+    public function summary(AccessContext $ctx, ?string $asOf = null, ?array $personIds = null): array
     {
         $asOf ??= now()->toDateString();
+        $scope = new OwnershipScope($ctx, $personIds, $asOf);
+        $shares = [];
+        $issues = [];
+        $shareOf = function (string $accountId) use ($scope, &$shares, &$issues) {
+            return $shares[$accountId] ??= $scope->share('account', $accountId, $issues)[0];
+        };
         $q = DB::table('holdings as h')->join('accounts as a', 'a.id', '=', 'h.account_id')->leftJoin('instruments as i', 'i.id', '=', 'h.instrument_id')
             ->whereNull('h.archived_at')->whereNull('a.archived_at')->where('a.visibility', 'visible')->where('h.as_of', '<=', $asOf);
         $ctx->constrain($q, 'portfolio', 'read', null, 'h');
@@ -61,8 +67,14 @@ final class PortfolioService
         $stale = [];
         $groups = ['asset_class' => [], 'sector' => [], 'issuer' => [], 'currency' => [], 'tax_bucket' => []];
         foreach ($latest as $r) {
+            $share = $shareOf($r->account_id);
+            if (bccomp($share, '0', 12) === 0) {
+                continue;
+            }
+            $scale = fn (?string $v, int $dp = 6) => $v === null ? null : (bccomp($share, '1', 12) === 0 ? $v : Dec::round(bcmul($v, $share, 12), $dp));
             $value = $r->market_value !== null ? Dec::norm($r->market_value)
                 : ($r->price !== null ? Dec::mul(Dec::norm($r->quantity, 10), Dec::norm($r->price, 8)) : null);
+            $value = $scale($value, 2);
             $priceDate = $r->price_as_of ?? $r->as_of;
             if ($value === null) {
                 $unvalued[] = ['account' => $r->account_name, 'symbol' => $r->symbol];
@@ -72,12 +84,21 @@ final class PortfolioService
                 $stale[] = ['account' => $r->account_name, 'symbol' => $r->symbol, 'price_as_of' => $priceDate];
             }
             $total = Dec::add($total, $value);
+            $metrics = json_decode((string) ($r->metrics ?? ''), true) ?: null;
+            if ($metrics && bccomp($share, '1', 12) !== 0) {
+                foreach (['day_change', 'total_return', 'dividends_received', 'dividend_forecast_1y'] as $k) {
+                    if (isset($metrics[$k]) && is_numeric($metrics[$k])) {
+                        $metrics[$k] = (string) round((float) $metrics[$k] * (float) $share, 2);
+                    }
+                }
+            }
+            $cost = $scale($r->cost_basis !== null ? Dec::norm($r->cost_basis) : null, 2);
             $positions[] = ['account_id' => $r->account_id, 'account' => $r->account_name, 'instrument_id' => $r->instrument_id, 'symbol' => $r->symbol,
-                'name' => $r->instrument_name, 'quantity' => Dec::norm($r->quantity, 10), 'price' => $r->price !== null ? Dec::norm($r->price, 8) : null,
-                'value' => $value, 'cost_basis' => $r->cost_basis !== null ? Dec::norm($r->cost_basis) : null,
-                'unrealized' => $r->cost_basis !== null ? Dec::sub($value, Dec::norm($r->cost_basis)) : null,
+                'name' => $r->instrument_name, 'quantity' => $scale(Dec::norm($r->quantity, 10), 10), 'price' => $r->price !== null ? Dec::norm($r->price, 8) : null,
+                'value' => $value, 'cost_basis' => $cost, 'share' => $share,
+                'unrealized' => $cost !== null ? Dec::sub($value, $cost) : null,
                 'as_of' => $r->as_of, 'price_as_of' => $priceDate, 'asset_class' => $r->asset_class ?: 'unclassified', 'tax_bucket' => $r->tax_bucket,
-                'sector' => $r->sector, 'metrics' => json_decode((string) ($r->metrics ?? ''), true) ?: null,
+                'sector' => $r->sector, 'metrics' => $metrics,
                 'sheltered' => in_array($r->tax_bucket, \App\Services\Tax\Deductions::SHELTERED_BUCKETS, true) || in_array($r->account_kind, \App\Services\Integrations\Providers\Provider::SHELTERED_KINDS, true)];
             foreach (['asset_class' => $r->asset_class ?: 'unclassified', 'sector' => $r->sector ?: 'unclassified', 'issuer' => $r->issuer ?: ($r->symbol ?: 'unknown'),
                 'currency' => $r->currency ?: 'USD', 'tax_bucket' => $r->tax_bucket ?: 'taxable'] as $g => $key) {
@@ -98,17 +119,32 @@ final class PortfolioService
         usort($positions, fn ($a, $b) => Dec::cmp($b['value'], $a['value']));
 
         return ['as_of' => $asOf, 'total_value' => $total, 'positions' => $positions, 'exposure' => $exposure, 'flags' => $flags,
-            'coverage' => ['positions' => count($positions), 'unvalued' => $unvalued, 'stale_prices' => $stale]] + $this->analytics($ctx) + [
+            'scope' => ['all' => $scope->all, 'person_ids' => $scope->all ? null : $scope->people, 'assumed_accounts' => $scope->assumed],
+            'coverage' => ['positions' => count($positions), 'unvalued' => $unvalued, 'stale_prices' => $stale]] + $this->analytics($ctx, $shareOf) + [
             'methodology' => 'Latest holding snapshot per account and instrument on or before the as-of date. Book value; look-through exposures are reported separately when available.'];
     }
 
     /** Account returns and dividend income from tracker analytics (latest per account), split taxable vs. sheltered. */
-    private function analytics(AccessContext $ctx): array
+    private function analytics(AccessContext $ctx, callable $shareOf): array
     {
         $q = DB::table('portfolio_metrics as m')->join('accounts as a', 'a.id', '=', 'm.account_id')->whereNull('m.archived_at')->whereNull('a.archived_at')
             ->where('a.visibility', 'visible')->where('m.as_of', '>=', now()->subDays(10)->toDateString());
         $ctx->constrain($q, 'portfolio', 'read', null, 'm');
-        $rows = $q->orderByDesc('m.as_of')->get(['m.*', 'a.name', 'a.kind', 'a.tax_bucket'])->unique('account_id');
+        $rows = $q->orderByDesc('m.as_of')->get(['m.*', 'a.name', 'a.kind', 'a.tax_bucket'])->unique('account_id')
+            ->map(function ($r) use ($shareOf) {
+                $s = (float) $shareOf($r->account_id);
+                if ($s === 1.0 || $s === 0.0) {
+                    return $s === 0.0 ? null : $r;
+                }
+                foreach (['market_value', 'cost_basis', 'total_return', 'realized_gain', 'dividends_received', 'dividend_forecast_1y', 'daily_change', 'cash'] as $k) {
+                    $r->{$k} = $r->{$k} === null ? null : (string) round((float) $r->{$k} * $s, 2);
+                }
+                foreach (['dividends_monthly', 'dividends_forecast', 'dividends_by_ticker'] as $k) {
+                    $r->{$k} = json_encode(array_map(fn ($v) => round((float) $v * $s, 2), json_decode((string) $r->{$k}, true) ?: []));
+                }
+
+                return $r;
+            })->filter()->values();
         $sum = fn (array $xs) => Dec::round(array_reduce($xs, fn ($c, $v) => $v === null ? $c : Dec::add($c, Dec::norm((string) $v)), '0'), 2);
         $accounts = [];
         $hist = [];

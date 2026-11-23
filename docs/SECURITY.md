@@ -47,6 +47,9 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
   `services2.arcgis.com` (NJOGIS parcels), and to `api.rentcast.io` / `api.bridgedataoutput.com` only when their keys are
   set. Results are cached 24 h; owner names are not stored. Zillow, Realtor.com and the Monmouth/Ocean clerk systems are
   outbound links only (no scraping). Requests are rate-limited (20/min/user) and require real-estate write access.
+- Investments' pre-open view fetches four index-futures quotes (ES, NQ, YM, RTY) from `query1.finance.yahoo.com`
+  (unofficial, delayed, cached 60 s server-wide). Only those fixed symbols are requested; no holdings or user data leave
+  the server, and portfolio impact is computed in the browser. Disable with `MARKET_FUTURES_ENABLED=false`.
 - MCP integrations (Monarch, Snowball) call only allow-listed hosts (`api.monarch.com`, `snowball-analytics.com`); server URLs
   and every OAuth endpoint the provider advertises are checked against that list, redirects are not followed. Monarch uses
   OAuth 2.1 + PKCE with dynamic client registration and requests only `mcp:read`; Snowball keys are sent only in the

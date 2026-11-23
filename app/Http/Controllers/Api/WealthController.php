@@ -13,6 +13,7 @@ use App\Services\YearCloseService;
 use App\Support\ApiError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class WealthController extends ApiController
 {
@@ -33,19 +34,67 @@ class WealthController extends ApiController
 
     public function netWorth(Request $r, NetWorthService $svc): JsonResponse
     {
-        return $this->ok($svc->compute($this->ctx(), $this->date($r), $r->query('person_id')));
+        return $this->ok($svc->compute($this->ctx(), $this->date($r), $this->owners($r)));
+    }
+
+    /** Owners to scope a summary to: `owners=id,id` (or the older single `person_id`); none means everyone. */
+    private function owners(Request $r): ?array
+    {
+        $raw = (string) ($r->query('owners') ?? $r->query('person_id') ?? '');
+        $ids = array_values(array_filter(array_map('trim', explode(',', $raw))));
+
+        return $ids ?: null;
     }
 
     public function netWorthHistory(Request $r, NetWorthService $svc): JsonResponse
     {
-        $person = $r->query('person_id');
+        return $this->ok($svc->history($this->ctx(), max(3, min(60, (int) ($r->query('months') ?: 24))), $this->owners($r)));
+    }
 
-        return $this->ok($svc->history($this->ctx(), max(3, min(60, (int) ($r->query('months') ?: 24))), is_string($person) && $person !== '' ? $person : null));
+    /** Index futures before the U.S. open (only while futures trade and the cash market is closed). */
+    public function futures(\App\Services\MarketFutures $svc): JsonResponse
+    {
+        if (! $this->ctx()->canAny('portfolio')) {
+            throw \App\Support\ApiError::forbidden();
+        }
+
+        return $this->ok($svc->snapshot());
+    }
+
+    /** Everything in net worth with who owns it on record (or that no owner is recorded). */
+    public function ownershipItems(NetWorthService $svc): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $nw = $svc->compute($ctx);
+        $items = collect($nw['categories'])->flatMap(fn ($c) => $c['items'])->filter(fn ($i) => in_array($i['type'], ['account', 'property', 'asset', 'liability', 'policy'], true));
+        $recorded = $ctx->constrain(DB::table('ownership_interests'), 'household', 'read')->whereNull('archived_at')->where('basis', 'legal_title')->where('owner_type', 'person')
+            ->whereIn('subject_id', $items->pluck('id')->all() ?: ['-'])->get(['subject_type', 'subject_id', 'owner_id', 'fraction'])->groupBy(fn ($r) => $r->subject_type.':'.$r->subject_id);
+        $acctOwners = DB::table('accounts')->whereIn('id', $items->where('type', 'account')->pluck('id')->all() ?: ['-'])->pluck('owner_person_id', 'id');
+
+        return $this->ok($items->map(function ($i) use ($recorded, $acctOwners) {
+            $rec = $recorded[$i['type'].':'.$i['id']] ?? collect();
+            $owners = $rec->map(fn ($r) => ['person_id' => $r->owner_id, 'fraction' => (float) $r->fraction])->values()->all();
+            $source = $owners ? 'recorded' : 'none';
+            if (! $owners && $i['type'] === 'account' && ($acctOwners[$i['id']] ?? null)) {
+                [$owners, $source] = [[['person_id' => $acctOwners[$i['id']], 'fraction' => 1.0]], 'account'];
+            }
+
+            return ['type' => $i['type'], 'id' => $i['id'], 'label' => $i['label'], 'category' => $i['category'], 'section' => $i['section'], 'value' => $i['value'], 'owners' => $owners, 'source' => $source];
+        })->sortByDesc(fn ($i) => abs((float) $i['value']))->values()->all());
+    }
+
+    /** Record who owns an item (legal title), e.g. sole, or joint 50/50. */
+    public function assignOwnership(Request $r): JsonResponse
+    {
+        $in = $this->validated($r, ['subject_type' => ['required', 'in:account,property,asset,liability,policy'], 'subject_id' => ['required', 'ulid'],
+            'owners' => ['present', 'array', 'max:6'], 'owners.*.person_id' => ['required', 'ulid'], 'owners.*.fraction' => ['required', 'numeric', 'gt:0', 'lte:1']]);
+
+        return $this->ok(['owners' => \App\Services\OwnershipScope::assign($this->ctx(), $in['subject_type'], $in['subject_id'], $in['owners'])]);
     }
 
     public function portfolio(Request $r, PortfolioService $svc): JsonResponse
     {
-        return $this->ok($svc->summary($this->ctx(), $this->date($r)));
+        return $this->ok($svc->summary($this->ctx(), $this->date($r), $this->owners($r)));
     }
 
     public function accountsOverview(): JsonResponse

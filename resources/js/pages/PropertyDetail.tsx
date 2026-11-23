@@ -7,7 +7,7 @@ import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, Tabs } from '
 import { date, humanize, money } from '../lib/format';
 import { useWsQuery } from '../api/hooks';
 import type { TaxRun } from '../api/types';
-import { FinancingPanel, PublicRecordsPanel } from '../components/property';
+import { FinancingPanel, PublicRecordsPanel, ValuationsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { LinkedDocuments } from '../components/people';
@@ -47,7 +47,7 @@ export default function PropertyDetail() {
           {tab === 'use' && <ResourceSection type="property_use_logs" filter={{ property_id: id }} description="Log participation hours with evidence. Material participation is evaluated separately from the vacation-home day tests." />}
           {tab === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
           {tab === 'depreciation' && <DepreciationPanel property={p} />}
-          {tab === 'valuations' && <ResourceSection type="valuations" filter={{ subject_type: 'property', subject_id: id }} />}
+          {tab === 'valuations' && <ValuationsPanel type="property" id={id} />}
           {tab === 'ownership' && <TitlePanel type="property" id={id} />}
           {tab === 'tax' && (
             <Query q={run} empty={<Notice>Run a tax calculation to see this property's classification.</Notice>}>

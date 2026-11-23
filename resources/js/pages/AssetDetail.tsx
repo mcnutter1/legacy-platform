@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useResource } from '../api/hooks';
-import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
+import { ResourceForm, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, PageHeader, Query, Tabs } from '../components/ui';
-import { FinancingPanel } from '../components/property';
+import { FinancingPanel, ValuationsPanel } from '../components/property';
 import { TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { LinkedDocuments } from '../components/people';
@@ -37,7 +37,7 @@ export default function AssetDetail() {
           {tab === 'documents' && <LinkedDocuments subjectType="asset" subjectId={id} scopeId={String(a.scope_id ?? '')} docType={a.kind === 'vehicle' || a.kind === 'boat' || a.kind === 'trailer' || a.kind === 'aircraft' ? 'title' : 'appraisal'} />}
           {tab === 'financing' && <FinancingPanel type="asset" id={id} />}
           {tab === 'insurance' && <CoveragePanel type="asset" id={id} />}
-          {tab === 'valuations' && <ResourceSection type="valuations" filter={{ subject_type: 'asset', subject_id: id }} defaults={{ subject_type: 'asset', subject_id: id }} hidden={['subject_type', 'subject_id']} />}
+          {tab === 'valuations' && <ValuationsPanel type="asset" id={id} />}
           {tab === 'ownership' && <TitlePanel type="asset" id={id} />}
           <Dialog open={edit} onClose={() => setEdit(false)} title="Edit asset" wide>
             {meta && <ResourceForm meta={meta} record={a} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}

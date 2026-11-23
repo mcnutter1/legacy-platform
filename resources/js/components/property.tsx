@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
-import { useCommand, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useCommand, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, Query, Stat, StatusBadge } from './ui';
@@ -291,9 +291,7 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
   const { path } = useWorkspace();
   const q = useWsQuery<Financing>(['collateral', type, id], `collateral/${type}/${id}`);
   const liabilities = useResourceList('liabilities', { limit: 200 });
-  const vals = useResourceList('valuations', { filter: { subject_type: type, subject_id: id }, limit: 50 });
   const save = useSaveResource('liabilities');
-  const decide = useCommand<{ id: string; decision: string }>((b) => `valuations/${b.id}/decision`);
   const meta = useMetaFor('liabilities');
   const [link, setLink] = useState('');
   const [adding, setAdding] = useState(false);
@@ -308,7 +306,7 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
             <Stat label="Equity" value={money(f.equity)} tone={f.equity !== null && Number(f.equity) < 0 ? 'negative' : 'positive'} />
             <Stat label="Loan-to-value" value={f.loan_to_value !== null ? pct(f.loan_to_value) : '—'} tone={Number(f.loan_to_value) > 0.8 ? 'negative' : 'neutral'} />
           </div>
-          {f.assessed_total && <p className="text-xs text-muted">Tax-assessed value {money(f.assessed_total)} (municipal assessment, not market value).</p>}
+          {f.assessed_total && <p className="text-xs text-muted">Tax-assessed value {money(f.assessed_total)} (municipal assessment, not market value). Record or review market values on the Valuations tab.</p>}
           <Card title="Secured loans" actions={f.loans_visible && <button className="btn-primary btn-sm" onClick={() => setAdding(true)}>Add loan</button>} pad={false}>
             {!f.loans_visible ? <p className="p-5 text-sm text-muted">You don't have access to debts in this workspace.</p> : (
               <>
@@ -338,28 +336,6 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
               </>
             )}
           </Card>
-          <EstimatesPanel type={type} id={id} hasValue={f.value_method !== 'purchase price' && f.value_method !== 'cost' && f.value !== null} />
-          <Card title="Valuations" subtitle="Only accepted market valuations count toward net worth and equity." pad={false}>
-            <Query q={vals}>
-              {(p) => p.data.length === 0 ? <p className="p-5 text-sm text-muted">No valuations yet.</p> : (
-                <table className="data-table">
-                  <thead><tr><th>As of</th><th>Purpose</th><th className="text-right">Value</th><th>Range</th><th>Method / source</th><th>Status</th><th /></tr></thead>
-                  <tbody>{p.data.map((v) => (
-                    <tr key={v.id}>
-                      <td className="num">{date(v.as_of as string)}</td><td>{humanize(String(v.purpose))}</td><td className="text-right"><Money value={v.value as string} /></td>
-                      <td className="text-xs text-muted">{v.low && v.high ? `${money(v.low as string)} – ${money(v.high as string)}` : '—'}</td>
-                      <td className="text-xs">{humanize(String(v.method))}{v.source ? ` · ${v.source}` : ''}</td><td><StatusBadge status={String(v.status)} /></td>
-                      <td>{v.status === 'proposed' && <div className="flex gap-1">
-                        <button className="btn-secondary btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'accept' })}>Accept</button>
-                        <button className="btn-ghost btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'reject' })}>Reject</button>
-                      </div>}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              )}
-            </Query>
-            <div className="px-5 pb-4"><FormError error={decide.error} /></div>
-          </Card>
           <Dialog open={adding} onClose={() => setAdding(false)} title={`Add a loan secured by ${f.subject.name}`} wide>
             {meta && adding && <ResourceForm meta={meta} defaults={{ collateral_type: type, collateral_id: id, status: 'active',
               kind: type === 'property' ? 'mortgage' : 'auto' }} hidden={['collateral_type', 'collateral_id']} onSaved={() => setAdding(false)} onCancel={() => setAdding(false)} />}
@@ -367,6 +343,57 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
         </div>
       )}
     </Query>
+  );
+}
+
+/** Current value: record an estimate or price from nearby sales, then accept, reject or edit each valuation. */
+export function ValuationsPanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
+  const q = useWsQuery<Financing>(['collateral', type, id], `collateral/${type}/${id}`);
+  const vals = useResourceList('valuations', { filter: { subject_type: type, subject_id: id }, limit: 50 });
+  const decide = useCommand<{ id: string; decision: string }>((b) => `valuations/${b.id}/decision`);
+  const meta = useMetaFor('valuations');
+  const archive = useArchiveResource('valuations');
+  const [editing, setEditing] = useState<AnyRecord | null>(null);
+  const f = q.data;
+  return (
+    <div className="space-y-6">
+      <EstimatesPanel type={type} id={id} hasValue={!!f && f.value_method !== 'purchase price' && f.value_method !== 'cost' && f.value !== null} />
+      <Card title="Valuations" subtitle={f ? `Current value ${money(f.value)} (${humanize(f.value_method)}${f.value_as_of ? `, ${date(f.value_as_of)}` : ''}). Only accepted market valuations count toward net worth and equity.` : 'Only accepted market valuations count toward net worth and equity.'} pad={false}>
+        <Query q={vals}>
+          {(p) => p.data.length === 0 ? <p className="p-5 text-sm text-muted">No valuations yet. Record an estimate above.</p> : (
+            <table className="data-table">
+              <thead><tr><th>As of</th><th>Purpose</th><th className="text-right">Value</th><th>Range</th><th>Method / source</th><th>Status</th><th /></tr></thead>
+              <tbody>{p.data.map((v) => (
+                <tr key={v.id}>
+                  <td className="num">{date(v.as_of as string)}</td><td>{humanize(String(v.purpose))}</td><td className="text-right"><Money value={v.value as string} /></td>
+                  <td className="text-xs text-muted">{v.low && v.high ? `${money(v.low as string)} – ${money(v.high as string)}` : '—'}</td>
+                  <td className="text-xs">{humanize(String(v.method))}{v.source ? ` · ${v.source}` : ''}</td><td><StatusBadge status={String(v.status)} /></td>
+                  <td><div className="flex justify-end gap-1">
+                    {v.status === 'proposed' && <>
+                      <button className="btn-secondary btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'accept' })}>Accept</button>
+                      <button className="btn-ghost btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'reject' })}>Reject</button>
+                    </>}
+                    <button className="btn-ghost btn-sm" onClick={() => setEditing(v)} aria-label={`Edit valuation of ${date(v.as_of as string)}`}>Edit</button>
+                  </div></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </Query>
+        <div className="px-5 pb-4"><FormError error={decide.error ?? archive.error} /></div>
+      </Card>
+      <Dialog open={!!editing} onClose={() => setEditing(null)} title="Edit valuation" wide>
+        {meta && editing && (
+          <>
+            <ResourceForm meta={meta} record={editing} hidden={['subject_type', 'subject_id']} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
+            <div className="mt-6 flex justify-end border-t border-line pt-4">
+              <button className="btn-danger btn-sm" disabled={archive.isPending}
+                onClick={() => { if (confirm('Archive this valuation? It stays in history and audit trails.')) archive.mutate({ id: editing.id, version: editing.edit_version }, { onSuccess: () => setEditing(null) }); }}>Archive</button>
+            </div>
+          </>
+        )}
+      </Dialog>
+    </div>
   );
 }
 

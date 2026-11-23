@@ -93,7 +93,7 @@ function Outlook({ facts }: { facts: EstateFacts }) {
       </div>}>
       {timing === 'year' && <label className="mb-3 flex items-center gap-3 text-sm">Second death in <input type="range" min={res.start} max={res.end} value={year} onChange={(e) => setCustom(Number(e.target.value))} /><strong className="num">{year}</strong></label>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label={`Estate in ${o.year}`} value={money(d(o.gross + o.outside_total), { compact: true })} hint={`Assets ${money(d(o.gross - o.insurance_in.reduce((t, x) => t + x.amount, 0)), { compact: true })} + life insurance`} />
+        <Stat label={`Estate in ${o.year}`} value={money(d(o.gross + o.outside_total), { compact: true })} hint={`Assets ${money(d(o.gross - o.insurance_in.reduce((t, x) => t + x.amount, 0)), { compact: true })} + life insurance paying ${money(o.insurance_in.reduce((t, x) => t + x.amount, 0) + o.outside_total, { compact: true })}`} />
         <Stat label="Taxes and costs" value={money(d(taxes), { compact: true })} tone={o.federal_tax > 0 ? 'negative' : 'neutral'}
           hint={o.federal_tax > 0 ? `Includes ${money(d(o.federal_tax), { compact: true })} federal estate tax` : `No federal estate tax (exemption ${money(d(o.exemption), { compact: true })})`} />
         <Stat label="To your heirs" value={money(d(o.net_to_heirs), { compact: true })} tone="positive" hint={`${pct(o.net_to_heirs / Math.max(1, o.gross + o.outside_total), 0)} of the estate`} />
@@ -114,6 +114,23 @@ function Outlook({ facts }: { facts: EstateFacts }) {
             { label: 'To heirs', value: d(o.net_to_heirs), total: true }]} />}
           table={<Breakdown o={o} d={d} />} />
       </div>
+      {o.policies.length > 0 && (
+        <div className="mt-5">
+          <h3 className="text-sm font-semibold">Life insurance at these deaths</h3>
+          <div className="table-wrap mt-2">
+            <table className="data-table text-sm">
+              <thead><tr><th>Policy</th><th>Insured</th><th className="text-right">Pays on death</th><th>Counted</th><th>Why</th></tr></thead>
+              <tbody>{o.policies.map((p) => (
+                <tr key={p.id} className={p.status === 'in_estate' || p.status === 'outside' ? '' : 'text-muted'}>
+                  <td>{p.name}</td><td>{p.insured}</td><td className="text-right"><Money value={p.face} /></td>
+                  <td>{p.status === 'in_estate' ? 'Yes, in the estate' : p.status === 'outside' ? 'Yes, outside the estate' : 'No'}</td><td className="text-xs">{p.detail}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {real && o.insurance_in.length > 0 && <p className="mt-1 text-xs text-muted">Death benefits are fixed dollar amounts. Paid in {o.year}, {money(o.insurance_in[0]!.amount)} buys what about {money(o.insurance_in[0]!.amount / o.row.deflator)} buys today, which is how the totals above (in today's dollars) count it.</p>}
+        </div>
+      )}
       <details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Line by line and assumptions</summary>
         <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Breakdown o={o} d={d} />
@@ -138,14 +155,14 @@ function Breakdown({ o, d }: { o: ReturnType<typeof estateAt>; d: (n: number) =>
   return (
     <table className="data-table text-sm"><tbody>
       {o.assets.map((x) => line(x.label, x.amount))}
-      {o.insurance_in.map((x) => line(`${x.label} (life insurance)`, x.amount))}
+      {o.insurance_in.map((x) => line(`${x.label} (pays ${money(x.amount)})`, x.amount))}
       {line('Gross estate', o.gross, 'font-semibold')}
       {line('Debts', -o.debts)}
       {line('Funeral and settlement costs', -o.costs)}
       {line(`Federal estate tax (exemption ${money(d(o.exemption), { compact: true })})`, -o.federal_tax)}
       {line('New Jersey inheritance tax (children are exempt)', -o.state_tax)}
       {line('Heirs\u2019 income tax on inherited pre-tax accounts', -o.heir_income_tax)}
-      {o.insurance_outside.map((x) => line(`${x.label} (trust-owned, outside the estate)`, x.amount))}
+      {o.insurance_outside.map((x) => line(`${x.label} (pays ${money(x.amount)}, trust-owned, outside the estate)`, x.amount))}
       {line('To heirs', o.net_to_heirs, 'font-semibold')}
       {o.step_up > 0 && <tr><td colSpan={2} className="text-xs text-muted">Heirs also get a stepped-up basis: about {money(d(o.step_up), { compact: true })} of capital gains on property is never taxed.</td></tr>}
     </tbody></table>

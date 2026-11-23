@@ -50,8 +50,12 @@ describe('estate outlook', () => {
     expect(o.heirs).toHaveLength(2);
     expect(o.heirs[0]!.amount).toBeCloseTo(o.net_to_heirs / 2, 6);
     expect(o.step_up).toBeCloseTo(600000, 0);
-    // After the term ends the policy is gone.
-    expect(estateAt(seed, c, r, facts(), 2046, 2046).insurance_in).toHaveLength(0);
+    // After the level term ends the policy is gone, even if it could be renewed.
+    const renewable = facts({ policies: [{ ...facts().policies[0]!, renewable_to: '2075-01-01' }] });
+    const later = estateAt(seed, c, r, renewable, 2046, 2046);
+    expect(later.insurance_in).toHaveLength(0);
+    expect(later.policies[0]).toMatchObject({ status: 'expired', face: 2000000 });
+    expect(o.policies[0]).toMatchObject({ status: 'in_estate', face: 2000000, death_year: 2031 });
     // A policy on a child, or group cover after the insured retires, doesn't pay at the parents' deaths.
     const extra = facts({ policies: [...facts().policies, { ...facts().policies[0]!, id: 'kid', insured: ['k1'], term_end: null },
       { ...facts().policies[0]!, id: 'grp', kind: 'group_life', term_end: null, employer_sponsored: true }] });

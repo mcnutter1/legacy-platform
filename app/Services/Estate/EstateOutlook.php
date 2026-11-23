@@ -60,7 +60,7 @@ final class EstateOutlook
                 $insured = collect(json_decode((string) $p->insured, true) ?: [])->pluck('person_id')->filter()->values()->all();
                 $out['policies'][] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'face_amount' => $p->face_amount !== null ? (float) $p->face_amount : null,
                     'insured' => $insured, 'owner_type' => $p->owner_type, 'owner_id' => $p->owner_id, 'owner_is_trust' => $p->owner_type === 'entity' && $trusts->contains('id', $p->owner_id),
-                    'term_end' => $p->extended_term_end ?? $p->term_end, 'employer_sponsored' => (bool) $p->employer_sponsored, 'has_beneficiary' => $hasBen('policy', $p->id)];
+                    'term_end' => $p->term_end, 'renewable_to' => $p->extended_term_end, 'employer_sponsored' => (bool) $p->employer_sponsored, 'has_beneficiary' => $hasBen('policy', $p->id)];
             }
         }
         $out['accounts'] = $this->ctx->canAny('ledger') ? $this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('status', 'open')

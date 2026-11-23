@@ -10,7 +10,7 @@ export interface EstateFacts {
   exemption: { amount: number; year: number; source: string };
   people: { id: string; name: string; birth_date: string | null; role: 'adult' | 'child' | 'other'; married: boolean }[];
   trusts: { id: string; name: string; type: string | null; revocable: boolean; funding_status: string | null }[];
-  policies: { id: string; name: string; kind: string; face_amount: number | null; insured: string[]; owner_type: string | null; owner_id: string | null; owner_is_trust: boolean; term_end: string | null; employer_sponsored: boolean; has_beneficiary: boolean }[];
+  policies: { id: string; name: string; kind: string; face_amount: number | null; insured: string[]; owner_type: string | null; owner_id: string | null; owner_is_trust: boolean; term_end: string | null; renewable_to?: string | null; employer_sponsored: boolean; has_beneficiary: boolean }[];
   accounts: { id: string; name: string; retirement: boolean; owner: string | null; has_beneficiary: boolean }[];
   in_trust: string[];
   documents: { kind: string; person_id: string | null; status: string; review_due_on: string | null; executed_on: string | null }[];
@@ -23,9 +23,10 @@ export interface EstateAssumptions { heir_tax_rate: number; admin_pct: number; f
 export const DEFAULT_ASSUMPTIONS: EstateAssumptions = { heir_tax_rate: 0.3, admin_pct: 0.03, funeral: 15000, portability: true };
 
 export interface EstateLine { label: string; amount: number; probate: boolean }
+export interface PolicyStatus { id: string; name: string; face: number; insured: string; death_year: number | null; status: 'in_estate' | 'outside' | 'expired' | 'group_ended' | 'child'; detail: string }
 export interface EstateOutcome {
   year: number; row: Row; first_death_year: number;
-  assets: EstateLine[]; insurance_in: EstateLine[]; insurance_outside: EstateLine[];
+  assets: EstateLine[]; insurance_in: EstateLine[]; insurance_outside: EstateLine[]; policies: PolicyStatus[];
   gross: number; debts: number; costs: number; exemption: number; taxable: number; federal_tax: number; state_tax: number;
   heir_income_tax: number; net_to_heirs: number; step_up: number; liquid: number; liquidity_gap: number; outside_total: number;
   heirs: { id: string | null; name: string; age: number | null; amount: number }[];
@@ -86,16 +87,26 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
   const deaths = deathYears(seed, cfg);
   const diesIn = (pid: string) => (deaths.length > 1 && deaths[0]!.id === pid ? firstDeathYear : year);
   const insurance_in: EstateLine[] = [], insurance_outside: EstateLine[] = [];
+  const policies: PolicyStatus[] = [];
+  const first = (pid: string) => seed.people.find((x) => x.id === pid)?.name.split(' ')[0] ?? '';
   for (const p of facts.policies) {
     if (!p.face_amount) continue;
     const who = p.insured.find((id) => cfg.participants.includes(id));
+    const base = { id: p.id, name: p.name, face: p.face_amount, insured: p.insured.map(first).join(' & ') };
     // Policies on the children pay on their death, not the parents'.
-    if (p.insured.length && !who) continue;
+    if (p.insured.length && !who) { policies.push({ ...base, death_year: null, status: 'child', detail: 'Pays if a child dies, not at a parent’s death' }); continue; }
     const at = who ? diesIn(who) : year;
     const ends = yearOf(p.term_end);
     const group = p.employer_sponsored || p.kind === 'group_life';
-    if ((ends != null && at > ends) || (group && who && at >= retireYear(who))) continue;
+    // Level term only; renewal past it (annually rising premiums to ~95) is not assumed to be kept.
+    if (ends != null && at > ends) {
+      policies.push({ ...base, death_year: at, status: 'expired', detail: `Level term ends ${p.term_end!.slice(0, 4)}${p.renewable_to ? ` (renewable to ${p.renewable_to.slice(0, 4)} at much higher premiums, not counted)` : ''}` });
+      continue;
+    }
+    if (group && who && at >= retireYear(who)) { policies.push({ ...base, death_year: at, status: 'group_ended', detail: `Employer coverage ends when ${first(who)} retires (${retireYear(who)})` }); continue; }
     (p.owner_is_trust ? insurance_outside : insurance_in).push({ label: p.name, amount: p.face_amount, probate: !p.has_beneficiary });
+    policies.push({ ...base, death_year: at, status: p.owner_is_trust ? 'outside' : 'in_estate',
+      detail: `${ends ? `In force until ${p.term_end!.slice(0, 4)}` : group ? 'In force while employed' : 'Permanent'}; pays at ${who ? `${first(who)}’s` : 'the'} death in ${at}${p.owner_is_trust ? ' to the trust, outside the estate' : ''}` });
   }
   if (insurance_in.length && !insurance_outside.length) notes.push('Life insurance you own counts in your taxable estate; an irrevocable life insurance trust (ILIT) keeps it out.');
 
@@ -126,7 +137,7 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
   if (federal_tax > 0 && insIn > 0) notes.push('Insurance owned by an ILIT instead of you would lower the estate tax by about 40% of the death benefit.');
   if (married && a.portability && taxable > facts.exemption.amount * row.deflator) notes.push('This uses the first spouse\u2019s unused exemption, which only carries over if an estate tax return (Form 706) is filed at the first death.');
 
-  return { year: row.year, row, first_death_year: firstDeathYear, assets, insurance_in, insurance_outside, gross, debts, costs, exemption, taxable, federal_tax, state_tax: 0,
+  return { year: row.year, row, first_death_year: firstDeathYear, assets, insurance_in, insurance_outside, policies, gross, debts, costs, exemption, taxable, federal_tax, state_tax: 0,
     heir_income_tax, net_to_heirs, step_up, liquid, liquidity_gap: Math.max(0, federal_tax + costs + debts - liquid), outside_total: outside, heirs, notes };
 }
 

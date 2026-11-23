@@ -13678,7 +13678,231 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
-            "variants": null,
+            "variants": {
+                "field": "kind",
+                "controls": [
+                    "number_last4",
+                    "issuing_authority",
+                    "issued_on",
+                    "expires_on",
+                    "renew_reminder_days"
+                ],
+                "kinds": {
+                    "passport": {
+                        "number_last4": "Passport no. (last 4)",
+                        "issuing_authority": "Issuing country / authority",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "passport_card": {
+                        "number_last4": "Passport card no. (last 4)",
+                        "issuing_authority": "Issuing country / authority",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "drivers_license": {
+                        "number_last4": "License no. (last 4)",
+                        "issuing_authority": "Issuing state",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "state_id": {
+                        "number_last4": "ID no. (last 4)",
+                        "issuing_authority": "Issuing state",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "real_id": {
+                        "number_last4": "ID no. (last 4)",
+                        "issuing_authority": "Issuing state",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "birth_certificate": {
+                        "number_last4": "Certificate no. (last 4)",
+                        "issuing_authority": "Issuing state / county",
+                        "issued_on": "Date issued"
+                    },
+                    "social_security_card": {
+                        "number_last4": "SSN (last 4)"
+                    },
+                    "global_entry": {
+                        "number_last4": "Known Traveler / PASS ID (last 4)",
+                        "issuing_authority": "Program",
+                        "issued_on": "Approved on",
+                        "expires_on": "Membership expires",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "tsa_precheck": {
+                        "number_last4": "Known Traveler / PASS ID (last 4)",
+                        "issuing_authority": "Program",
+                        "issued_on": "Approved on",
+                        "expires_on": "Membership expires",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "nexus": {
+                        "number_last4": "Known Traveler / PASS ID (last 4)",
+                        "issuing_authority": "Program",
+                        "issued_on": "Approved on",
+                        "expires_on": "Membership expires",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "green_card": {
+                        "number_last4": "USCIS no. (last 4)",
+                        "issued_on": "Resident since",
+                        "expires_on": "Card expires",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "visa": {
+                        "number_last4": "Visa no. (last 4)",
+                        "issuing_authority": "Issuing country",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "naturalization_certificate": {
+                        "number_last4": "Certificate no. (last 4)",
+                        "issued_on": "Date of naturalization"
+                    },
+                    "marriage_certificate": {
+                        "issued_on": "Date of marriage",
+                        "number_last4": "Certificate no. (last 4)",
+                        "issuing_authority": "Issuing state / county"
+                    },
+                    "divorce_decree": {
+                        "number_last4": "Docket no. (last 4)",
+                        "issuing_authority": "Court",
+                        "issued_on": "Date of decree"
+                    },
+                    "adoption_record": {
+                        "number_last4": "Docket no. (last 4)",
+                        "issuing_authority": "Court",
+                        "issued_on": "Date of adoption"
+                    },
+                    "death_certificate": {
+                        "issued_on": "Date of death",
+                        "number_last4": "Certificate no. (last 4)",
+                        "issuing_authority": "Issuing state / county"
+                    },
+                    "military_id": {
+                        "number_last4": "DoD ID (last 4)",
+                        "issuing_authority": "Branch",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "dd214": {
+                        "issuing_authority": "Branch",
+                        "issued_on": "Separation date"
+                    },
+                    "medicare_card": {
+                        "number_last4": "Medicare no. (last 4)",
+                        "issued_on": "Coverage starts"
+                    },
+                    "health_insurance_card": {
+                        "number_last4": "Member ID (last 4)",
+                        "issuing_authority": "Insurer",
+                        "issued_on": "Coverage starts",
+                        "expires_on": "Coverage ends"
+                    },
+                    "vaccination_record": {
+                        "issuing_authority": "Provider",
+                        "issued_on": "Date given"
+                    },
+                    "professional_license": {
+                        "number_last4": "License no. (last 4)",
+                        "issuing_authority": "Issuing agency / state",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "firearm_license": {
+                        "number_last4": "Permit / FID no. (last 4)",
+                        "issuing_authority": "Issuing state",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "hunting_fishing_license": {
+                        "number_last4": "License no. (last 4)",
+                        "issuing_authority": "Issuing agency / state",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    },
+                    "boating_license": {
+                        "number_last4": "Certificate no. (last 4)",
+                        "issuing_authority": "Issuing state",
+                        "issued_on": "Date issued"
+                    },
+                    "school_id": {
+                        "issuing_authority": "School",
+                        "issued_on": "Issue date",
+                        "expires_on": "Valid through"
+                    },
+                    "other": {
+                        "number_last4": "Number (last 4)",
+                        "issuing_authority": "Issued by",
+                        "issued_on": "Issue date",
+                        "expires_on": "Expiration date",
+                        "renew_reminder_days": "Start renewing (days before expiry)"
+                    }
+                },
+                "required": {
+                    "passport": [
+                        "expires_on"
+                    ],
+                    "passport_card": [
+                        "expires_on"
+                    ],
+                    "drivers_license": [
+                        "expires_on"
+                    ],
+                    "state_id": [
+                        "expires_on"
+                    ],
+                    "real_id": [
+                        "expires_on"
+                    ],
+                    "global_entry": [
+                        "expires_on"
+                    ],
+                    "tsa_precheck": [
+                        "expires_on"
+                    ],
+                    "nexus": [
+                        "expires_on"
+                    ],
+                    "green_card": [
+                        "expires_on"
+                    ],
+                    "visa": [
+                        "expires_on"
+                    ]
+                },
+                "hints": {
+                    "passport": {
+                        "renew_reminder_days": "Default 270",
+                        "issuing_authority": "U.S. Department of State"
+                    },
+                    "global_entry": {
+                        "issuing_authority": "U.S. Customs and Border Protection",
+                        "renew_reminder_days": "Default 180"
+                    },
+                    "drivers_license": {
+                        "issuing_authority": "e.g. NJ Motor Vehicle Commission",
+                        "renew_reminder_days": "Default 60"
+                    },
+                    "social_security_card": {
+                        "number_last4": "Only the last 4 digits are kept"
+                    }
+                }
+            },
             "fields": [
                 {
                     "name": "person_id",
@@ -16435,7 +16659,139 @@
             "unscoped": false,
             "searchable": false,
             "date": null,
-            "variants": null,
+            "variants": {
+                "field": "kind",
+                "controls": [
+                    "entity_id",
+                    "executed_on",
+                    "review_due_on",
+                    "original_location",
+                    "witness_status",
+                    "notary_status",
+                    "attorney_contact_id",
+                    "supersedes_id"
+                ],
+                "kinds": {
+                    "will": {
+                        "executed_on": "Signed on",
+                        "witness_status": "Witnesses",
+                        "notary_status": "Self-proving affidavit (notary)",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Replaces"
+                    },
+                    "codicil": {
+                        "executed_on": "Signed on",
+                        "witness_status": "Witnesses",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "supersedes_id": "Amends"
+                    },
+                    "revocable_trust": {
+                        "entity_id": "Trust",
+                        "executed_on": "Signed on",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Restates"
+                    },
+                    "irrevocable_trust": {
+                        "entity_id": "Trust",
+                        "executed_on": "Signed on",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review"
+                    },
+                    "trust_amendment": {
+                        "entity_id": "Trust",
+                        "executed_on": "Signed on",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "supersedes_id": "Amends"
+                    },
+                    "poa_financial": {
+                        "executed_on": "Signed on",
+                        "notary_status": "Notary",
+                        "witness_status": "Witnesses",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Replaces"
+                    },
+                    "healthcare_directive": {
+                        "executed_on": "Signed on",
+                        "witness_status": "Witnesses",
+                        "notary_status": "Notary",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Replaces"
+                    },
+                    "healthcare_proxy": {
+                        "executed_on": "Signed on",
+                        "witness_status": "Witnesses",
+                        "notary_status": "Notary",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Replaces"
+                    },
+                    "guardianship": {
+                        "executed_on": "Signed on",
+                        "witness_status": "Witnesses",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Drafting attorney",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review"
+                    },
+                    "letter_of_instruction": {
+                        "executed_on": "Written on",
+                        "original_location": "Where it is kept",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Replaces"
+                    },
+                    "prenup": {
+                        "executed_on": "Signed on",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Attorney",
+                        "original_location": "Where the signed original is"
+                    },
+                    "postnup": {
+                        "executed_on": "Signed on",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Attorney",
+                        "original_location": "Where the signed original is"
+                    },
+                    "buy_sell": {
+                        "entity_id": "Business",
+                        "executed_on": "Signed on",
+                        "attorney_contact_id": "Attorney",
+                        "original_location": "Where the signed original is",
+                        "review_due_on": "Next review (valuation formula)"
+                    },
+                    "other": {
+                        "entity_id": "Entity",
+                        "executed_on": "Signed on",
+                        "witness_status": "Witnesses",
+                        "notary_status": "Notary",
+                        "attorney_contact_id": "Attorney",
+                        "original_location": "Where the original is",
+                        "review_due_on": "Next review",
+                        "supersedes_id": "Replaces"
+                    }
+                },
+                "hints": {
+                    "will": {
+                        "original_location": "e.g. attorney's vault, home safe"
+                    },
+                    "revocable_trust": {
+                        "original_location": "e.g. attorney's vault, home safe"
+                    }
+                }
+            },
             "fields": [
                 {
                     "name": "kind",
@@ -28071,7 +28427,99 @@
             "unscoped": false,
             "searchable": true,
             "date": null,
-            "variants": null,
+            "variants": {
+                "field": "doc_type",
+                "controls": [
+                    "tax_year",
+                    "original_location"
+                ],
+                "kinds": {
+                    "paystub": {
+                        "tax_year": "Tax year"
+                    },
+                    "w2": {
+                        "tax_year": "Tax year"
+                    },
+                    "1099": {
+                        "tax_year": "Tax year"
+                    },
+                    "k1": {
+                        "tax_year": "Tax year"
+                    },
+                    "tax_return": {
+                        "tax_year": "Tax year"
+                    },
+                    "tax_form": {
+                        "tax_year": "Tax year"
+                    },
+                    "receipt": {
+                        "tax_year": "Tax year"
+                    },
+                    "statement": {
+                        "tax_year": "Tax year"
+                    },
+                    "invoice": {
+                        "tax_year": "Tax year"
+                    },
+                    "deed": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "title": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "will": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "trust": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "poa": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "directive": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "id": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "contract": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "appraisal": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "policy": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "warranty": {
+                        "original_location": "Where the original is kept"
+                    },
+                    "declarations": [],
+                    "insurance_card": [],
+                    "photo": [],
+                    "import_file": [],
+                    "report": [],
+                    "correspondence": [],
+                    "other": {
+                        "tax_year": "Tax year",
+                        "original_location": "Where the original is kept"
+                    }
+                },
+                "required": {
+                    "w2": [
+                        "tax_year"
+                    ],
+                    "1099": [
+                        "tax_year"
+                    ],
+                    "k1": [
+                        "tax_year"
+                    ],
+                    "tax_return": [
+                        "tax_year"
+                    ]
+                }
+            },
             "fields": [
                 {
                     "name": "title",

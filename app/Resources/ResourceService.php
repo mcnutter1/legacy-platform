@@ -436,11 +436,19 @@ final class ResourceService
         return $data;
     }
 
-    /** Formats that depend on the record's kind, e.g. a vehicle's serial number must be a VIN. */
+    /** Kind-specific rules from the Taxonomy: required attributes (e.g. a passport's expiry) and formats (a vehicle's VIN). */
     private function assertVariantPatterns(array $def, array $data, ?object $row): void
     {
         $v = $def['variants'] ?? null;
         $kind = $v ? ($data[$v['field']] ?? $row?->{$v['field']} ?? null) : null;
+        $kindChanged = $row && array_key_exists($v['field'] ?? '', $data);
+        foreach ($kind ? $v['required'][$kind] ?? [] : [] as $name) {
+            $value = array_key_exists($name, $data) ? $data[$name] : ($row && ! $kindChanged ? 'kept' : $row?->{$name});
+            if ($value === null || $value === '') {
+                $label = $v['kinds'][$kind][$name] ?? str_replace('_', ' ', $name);
+                throw new ApiError('validation_failed', "{$label} is required for this kind.", 422, [$name => ["{$label} is required."]]);
+            }
+        }
         foreach ($kind ? $v['patterns'][$kind] ?? [] : [] as $name => [$re, $message]) {
             $value = $data[$name] ?? ($row && array_key_exists($v['field'], $data) ? $row->{$name} : null);
             if ($value !== null && $value !== '' && ! preg_match($re, (string) $value)) {

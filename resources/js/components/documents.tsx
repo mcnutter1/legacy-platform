@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useArchiveResource, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useMeta, useSaveResource, useWsQuery } from '../api/hooks';
 import { ws } from '../api/client';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, Empty, FormError, KeyValue, Loading, StatusBadge } from './ui';
@@ -137,6 +137,12 @@ function AddDocumentDialog({ subjectType, subjectId, scopeId, docType, onClose }
   const [doc, setDoc] = useState('');
   const [role, setRole] = useState('');
   const [type, setType] = useState(docType);
+  const [taxYear, setTaxYear] = useState(String(new Date().getFullYear() - 1));
+  const docMeta = useMeta().data?.resources.documents;
+  const types = docMeta?.fields.find((f) => f.name === 'doc_type')?.values ?? DOC_TYPES;
+  const wantsYear = !!docMeta?.variants?.kinds[type]?.tax_year;
+  const needsYear = !!docMeta?.variants?.required?.[type]?.includes('tax_year');
+  const yearOk = !needsYear || /^\d{4}$/.test(taxYear);
   const [editing, setEditing] = useState<File | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState(0);
@@ -144,19 +150,21 @@ function AddDocumentDialog({ subjectType, subjectId, scopeId, docType, onClose }
   const link = (documentId: string) => save.mutateAsync({ data: { scope_id: scopeId, document_id: documentId, subject_type: subjectType, subject_id: subjectId, role: role || null } });
   const send = async (f: File) => {
     setEditing(null); setErr(null); setBusy(f.name);
-    try { await link(await upload(f, { scopeId, docType: type, title: role || f.name })); setDone((n) => n + 1); } catch (x) { setErr(x); } finally { setBusy(null); }
+    try { await link(await upload(f, { scopeId, docType: type, title: role || f.name, taxYear: wantsYear && /^\d{4}$/.test(taxYear) ? taxYear : undefined })); setDone((n) => n + 1); } catch (x) { setErr(x); } finally { setBusy(null); }
   };
   const take = (fs: File[]) => { for (const f of fs) { if (isEditableImage(f) && fs.length === 1) setEditing(f); else void send(f); } };
   return (
     <Dialog open onClose={onClose} title="Add document" wide>
       <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={`grid grid-cols-1 gap-3 ${wantsYear ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <label className="field"><span>What it is (optional)</span><input value={role} maxLength={32} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Registration, Title, Appraisal" /></label>
           <label className="field"><span>Document type</span>
-            <select value={type} onChange={(e) => setType(e.target.value)}>{DOC_TYPES.map((t) => <option key={t} value={t}>{humanize(t)}</option>)}</select></label>
+            <select value={type} onChange={(e) => setType(e.target.value)}>{types.map((t) => <option key={t} value={t}>{humanize(t)}</option>)}</select></label>
+          {wantsYear && <label className="field"><span>{docMeta?.variants?.kinds[type]?.tax_year ?? 'Tax year'}{needsYear ? ' *' : ''}</span>
+            <input inputMode="numeric" maxLength={4} value={taxYear} onChange={(e) => setTaxYear(e.target.value.replace(/\D/g, ''))} required={needsYear} /></label>}
         </div>
         {busy ? <p className="rounded-lg border border-line px-3 py-6 text-center text-sm" role="status">Uploading {busy}… it's encrypted and scanned before anyone can open it.</p>
-          : <Dropzone onFiles={take} multiple label="Drop scans, photos or PDFs" />}
+          : <Dropzone onFiles={take} multiple label="Drop scans, photos or PDFs" disabled={!yearOk} />}
         {done > 0 && <p className="text-sm text-positive" role="status">{done} document{done === 1 ? '' : 's'} added.</p>}
         <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void link(doc).then(() => { setDoc(''); setDone((n) => n + 1); }).catch(setErr); }}>
           <div className="min-w-56 flex-1"><RecordPicker type="documents" value={doc} onChange={setDoc} label="Or link one already in the Vault" /></div>

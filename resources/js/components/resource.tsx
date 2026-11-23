@@ -188,7 +188,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
           const vl = variantLabel(meta, f.name, vals);
           if (vl === null) return null;
           const hint = meta.variants?.hints?.[String(vals[meta.variants.field] ?? '')]?.[f.name];
-          const required = f.required || (!!f.required_without && !vals[f.required_without]);
+          const required = f.required || (!!f.required_without && !vals[f.required_without]) || !!meta.variants?.required?.[String(vals[meta.variants.field] ?? '')]?.includes(f.name);
           const label = `${vl ?? humanize(f.name.replace(/_id$/, ''))}${f.type === 'r' ? ' (%)' : ''}${required ? ' *' : ''}`;
           const err = fieldErrors[f.name]?.[0];
           const wide = f.type === 'j' || f.type === 't';
@@ -227,16 +227,16 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
           } else if (f.type === 'b') {
             input = <input type="checkbox" className="h-5 w-5 min-h-0" checked={!!v} onChange={(e) => set(f.name, e.target.checked)} />;
           } else if (f.type === 'd') {
-            input = <input type="date" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={f.required} />;
+            input = <input type="date" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={required} />;
           } else if (f.type === 'dt') {
             input = <input type="datetime-local" value={String(v ?? '').slice(0, 16)} onChange={(e) => set(f.name, e.target.value)} required={f.required} />;
           } else if (f.type === 'j' || f.type === 't') {
             input = <textarea value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} rows={f.type === 'j' ? 5 : 3} className={f.type === 'j' ? 'font-mono text-xs' : ''} />;
           } else if (MONEY.has(f.type) || DECIMAL.has(f.type) || f.type === 'i' || f.type === 'y') {
-            input = <input inputMode="decimal" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value.replace(/[$,\s]/g, ''))} required={required}
+            input = <input inputMode="decimal" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value.replace(/[$,\s]/g, ''))} required={required} placeholder={hint}
               pattern={f.type === 'i' || f.type === 'y' ? '-?\\d*' : '-?\\d*(\\.\\d+)?'} />;
           } else {
-            input = <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={f.required} maxLength={f.type === 'cur' ? 3 : 255} placeholder={hint} />;
+            input = <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={required} maxLength={f.type === 'cur' ? 3 : 255} placeholder={hint} />;
           }
           return (
             <label key={f.name} className={`field ${wide ? 'sm:col-span-2' : ''} ${f.type === 'b' ? 'flex-row items-center gap-3' : ''}`}>

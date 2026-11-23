@@ -14,6 +14,11 @@
   step-up timestamp. Verification is now also kept server-side per session id, so it lasts until sign-out or session end.
 
 ### Implemented
+- Standard taxonomy of record kinds (`App\Resources\Taxonomy`): IDs & vital records, estate documents, Vault documents
+  and assets each declare per kind which attributes apply, what they're called ("SSN (last 4)", "Date of marriage",
+  "Witnesses", "VIN"), which are required (a passport's expiry, a W-2's tax year) and input hints. Forms show only the
+  chosen kind's fields; the API enforces required fields and formats; ID cards show the kind's own attributes; the
+  Add document dialog lists every document type and asks for the tax year on tax documents.
 - Review inbox merged into Action items: open review decisions (extracted values to approve, carryforward
   proposals, estate issues, assistant proposals) are action items with approve/confirm/resolve/dismiss in the dialog,
   and a Resolved tab keeps the history; `/review` redirects. Former alert-only rules (equity grant expiry, 83(b)

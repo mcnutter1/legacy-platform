@@ -36,7 +36,7 @@ export interface ResourceMeta {
   searchable: boolean;
   date: string | null;
   /** Attributes that only apply to some kinds, with the kind's own label for each (e.g. serial_number → "VIN" for vehicles). */
-  variants?: { field: string; controls: string[]; kinds: Record<string, Record<string, string>>; hints?: Record<string, Record<string, string>> } | null;
+  variants?: { field: string; controls: string[]; kinds: Record<string, Record<string, string>>; hints?: Record<string, Record<string, string>>; required?: Record<string, string[]> } | null;
   fields: FieldMeta[];
 }
 

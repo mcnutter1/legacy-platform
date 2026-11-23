@@ -6,6 +6,8 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
 - New record types are added to `app/Resources/Registry.php` (field DSL: `s` string, `t` text, `m` money, `d` date,
   `e:a|b` enum, `ref:table`, `j` json, `~` read-only, `!` required) plus a migration using the schema macros
   (`$t->root()`, `$t->wsRef()`, `$t->tracking()`). Then run `php artisan legacy:openapi`.
+- Records with kinds (IDs, estate/Vault documents, assets) take their per-kind fields, labels, required attributes and
+  hints from `app/Resources/Taxonomy.php` (`'variants' => Taxonomy::X`); add new kinds there, not as ad-hoc form logic.
 - All API errors use `App\Support\ApiError` → `{ "error": { "code", "message", "details", "correlation_id" } }`.
 - Mutations require `Idempotency-Key`; updates require `If-Match`. Privileged actions call `$this->privileged()` (fresh SSO + TOTP step-up).
 - Heavy or untrusted work → enqueue a job type in `JobService::HANDLERS` with a handler implementing `JobHandler`

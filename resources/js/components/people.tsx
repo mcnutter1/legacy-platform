@@ -1,4 +1,5 @@
 import type { AnyRecord } from '../api/types';
+import { useMeta } from '../api/hooks';
 import { CardLink, RefLabel, ResourceSection } from './resource';
 import { DocThumb } from './documents';
 import { date, humanize } from '../lib/format';
@@ -48,6 +49,7 @@ function IdRecordCard({ r, showPerson }: { r: AnyRecord; showPerson: boolean }) 
   const kind = humanize(String(r.kind));
   const label = String(r.label || kind);
   const last4 = (r._redacted ?? []).includes('number_last4') ? '•••' : r.number_last4 ? `••••${String(r.number_last4)}` : null;
+  const variants = useMeta().data?.resources.person_documents?.variants;
   return (
     <>
       {r.document_id
@@ -60,10 +62,11 @@ function IdRecordCard({ r, showPerson }: { r: AnyRecord; showPerson: boolean }) 
         <DueChip date={r.expires_on ? String(r.expires_on) : null} status={e.status} />
       </div>
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-        <div className="min-w-0"><dt className="text-muted">Issued by</dt><dd className="truncate">{String(r.issuing_authority ?? '—')}</dd></div>
-        <div><dt className="text-muted">Expires</dt><dd>{r.expires_on ? date(String(r.expires_on)) : 'Never'}</dd></div>
-        <div><dt className="text-muted">Number</dt><dd>{last4 ?? '—'}</dd></div>
-        <div className="min-w-0"><dt className="text-muted">Original kept</dt><dd className="truncate">{String(r.original_location ?? '—')}</dd></div>
+        {[...Object.entries(variants?.kinds[String(r.kind)] ?? { issuing_authority: 'Issued by', expires_on: 'Expires' }).filter(([f]) => f !== 'renew_reminder_days'), ['original_location', 'Original kept'] as [string, string]]
+          .slice(0, 4).map(([f, l]) => (
+            <div key={f} className="min-w-0"><dt className="truncate text-muted">{l.replace(/ \(last 4\)$/, '')}</dt>
+              <dd className="truncate">{f === 'number_last4' ? (last4 ?? '—') : (f === 'issued_on' || f === 'expires_on') ? (r[f] ? date(String(r[f])) : f === 'expires_on' ? 'Never' : '—') : String(r[f as keyof AnyRecord] ?? '—')}</dd></div>
+          ))}
       </dl>
       {e.travelWarning && <p className="mt-2 text-xs text-warning">Under 6 months left: many countries won't admit you on this passport.</p>}
       {e.status === 'expiring' && <p className="mt-2 text-xs text-warning">Renewal window opened {date(e.renewFrom)}.</p>}

@@ -77,6 +77,7 @@ final class Registry
                 'sensitive' => ['number_last4' => 'identity'],
                 'casts' => ['number_last4' => 'encrypted'],
                 'patterns' => ['number_last4' => '/^[A-Za-z0-9]{2,4}$/'],
+                'variants' => Taxonomy::PERSON_DOCUMENTS,
             ],
             'person_medical' => [
                 'domain' => 'household', 'label' => 'Medical & emergency info', 'parent' => 'person_id',
@@ -247,6 +248,7 @@ final class Registry
                     'status' => 'e:draft|executed|superseded|revoked', 'provisions' => 'j',
                 ],
                 'list' => ['title', 'kind', 'person_id', 'executed_on', 'review_due_on', 'status'],
+                'variants' => Taxonomy::ESTATE_DOCUMENTS,
             ],
             'estate_scenarios' => [
                 'domain' => 'estate', 'label' => 'Estate scenarios', 'title' => 'name',
@@ -403,37 +405,8 @@ final class Registry
                 'list' => ['name', 'kind', 'make', 'model', 'model_year', 'acquired_on', 'cost', 'status'],
                 'search' => ['name', 'serial_number', 'license_plate', 'registration_number'],
                 'sensitive' => ['serial_number' => 'identity', 'location' => 'identity', 'license_plate' => 'identity', 'registration_number' => 'identity'],
-                // Which attributes each kind tracks, and what they are called for that kind (a vehicle's serial number is its VIN).
-                'variants' => [
-                    'field' => 'kind',
-                    'controls' => ['make', 'model', 'model_year', 'serial_number', 'license_plate', 'registration_number', 'registration_state', 'registration_expires_on',
-                        'color', 'odometer', 'odometer_as_of', 'engine_hours', 'length_ft', 'materials', 'dimensions', 'condition', 'quantity', 'unfunded_commitment'],
-                    'kinds' => [
-                        'vehicle' => ['make' => 'Make', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'VIN', 'license_plate' => 'License plate', 'registration_state' => 'Registration state',
-                            'registration_expires_on' => 'Registration expires', 'color' => 'Color', 'odometer' => 'Odometer (miles)', 'odometer_as_of' => 'Odometer read on'],
-                        'boat' => ['make' => 'Manufacturer', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Hull ID (HIN)', 'registration_number' => 'Registration number',
-                            'registration_state' => 'Registration state', 'registration_expires_on' => 'Registration expires', 'length_ft' => 'Length (ft)', 'engine_hours' => 'Engine hours', 'color' => 'Hull color'],
-                        'trailer' => ['make' => 'Make', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'VIN', 'license_plate' => 'License plate', 'registration_state' => 'Registration state',
-                            'registration_expires_on' => 'Registration expires'],
-                        'aircraft' => ['make' => 'Manufacturer', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'registration_number' => 'Tail number',
-                            'registration_expires_on' => 'Registration expires', 'engine_hours' => 'Airframe hours'],
-                        'jewelry' => ['make' => 'Designer / brand', 'materials' => 'Metal & stones', 'serial_number' => 'Certificate / grading report no.', 'condition' => 'Condition'],
-                        'art' => ['make' => 'Artist', 'model' => 'Title of work', 'model_year' => 'Year created', 'materials' => 'Medium', 'dimensions' => 'Dimensions',
-                            'serial_number' => 'Catalogue / inventory no.', 'condition' => 'Condition'],
-                        'collectible' => ['make' => 'Maker / issuer', 'model' => 'Item', 'model_year' => 'Year', 'serial_number' => 'Serial / certificate no.', 'condition' => 'Condition / grade', 'quantity' => 'Quantity'],
-                        'wine' => ['make' => 'Producer', 'model' => 'Wine', 'model_year' => 'Vintage', 'quantity' => 'Bottles', 'dimensions' => 'Bottle size'],
-                        'private_fund' => ['unfunded_commitment' => 'Unfunded commitment'],
-                        'business_interest' => ['unfunded_commitment' => 'Unfunded commitment'],
-                        'digital_asset' => ['serial_number' => 'Wallet / identifier'],
-                        'intellectual_property' => ['serial_number' => 'Registration / patent no.', 'registration_expires_on' => 'Expires'],
-                        'other' => ['make' => 'Make / maker', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'condition' => 'Condition'],
-                    ],
-                    'hints' => ['vehicle' => ['serial_number' => '17 characters (no I, O or Q)'], 'trailer' => ['serial_number' => 'Up to 17 characters'], 'boat' => ['serial_number' => '12 characters, e.g. ABC12345D404']],
-                    'patterns' => [
-                        'vehicle' => ['serial_number' => ['/^[A-HJ-NPR-Z0-9]{17}$/i', 'A VIN is 17 letters and digits (never I, O or Q).']],
-                        'trailer' => ['serial_number' => ['/^[A-HJ-NPR-Z0-9]{5,17}$/i', 'A trailer VIN is up to 17 letters and digits (never I, O or Q).']],
-                    ],
-                ],
+                // Which attributes each kind tracks and what they're called (a vehicle's serial number is its VIN): see Taxonomy.
+                'variants' => Taxonomy::ASSETS,
             ],
             'valuations' => [
                 'domain' => 'assets', 'label' => 'Valuations', 'order' => ['as_of', 'desc'],
@@ -826,6 +799,7 @@ final class Registry
                 'list' => ['title', 'doc_type', 'status', 'tax_year', 'created_at'],
                 'search' => ['title'],
                 'no_create' => true,
+                'variants' => Taxonomy::VAULT_DOCUMENTS,
             ],
             'document_links' => [
                 'domain' => 'vault', 'label' => 'Linked documents', 'parent' => 'document_id',

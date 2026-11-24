@@ -1,15 +1,14 @@
 import { useState, type ReactNode } from 'react';
-import { Dialog, Money } from './ui';
+import { DecimalInput, Dialog, Money } from './ui';
 import { CLASS_LABEL, DEFAULT_GROWTH, DEFAULT_ORDER, EVENT_GROUPS, EVENT_META, PRESETS, eventYear, initialConfig, newEvent, presetEvent, type AccountSettings, type DebtSettings, type EventType, type ForecastConfig,
   type ForecastEvent, type Growth, type IncomeSource, type Seed, type When, type WithdrawCls } from '../lib/forecast';
 import { humanize, money } from '../lib/format';
 
-const num = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/[$,%\s]/g, '')));
 const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
   <label className="field"><span>{label}</span>{children}{hint && <small className="text-xs text-muted">{hint}</small>}</label>
 );
 const NumIn = ({ value, onChange, suffix }: { value: number | undefined | null; onChange: (v: number | undefined) => void; suffix?: string }) => (
-  <div className="flex items-center gap-1"><input inputMode="decimal" className="w-full" value={value ?? ''} onChange={(e) => onChange(num(e.target.value))} />{suffix && <span className="text-xs text-muted">{suffix}</span>}</div>
+  <div className="flex items-center gap-1"><DecimalInput className="w-full" value={value} onChange={onChange} />{suffix && <span className="text-xs text-muted">{suffix}</span>}</div>
 );
 const Pct = ({ value, onChange }: { value: number | undefined; onChange: (v: number | undefined) => void }) => (
   <NumIn value={value == null ? undefined : Math.round(value * 10000) / 100} onChange={(v) => onChange(v == null ? undefined : v / 100)} suffix="%" />

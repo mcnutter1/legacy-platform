@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useArchiveResource, useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, DecimalInput, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { RefLabel, ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { BarChart, ChartFrame, StackedBarChart, color } from '../components/charts';
 import { Avatar, IdDocumentsSection, Readiness } from '../components/people';
@@ -329,12 +329,12 @@ function CollegeTab({ d, c }: { d: Detail; c: College }) {
             <label className="field"><span>Years</span><input type="number" min={1} max={8} value={f.years} onChange={(e) => set('years', Number(e.target.value))} /></label>
             <label className="field col-span-2"><span>School</span><select value={f.school} onChange={(e) => pickSchool(e.target.value)}>
               <option value="in_state_public">Public, in state</option><option value="out_of_state_public">Public, out of state</option><option value="private">Private</option><option value="custom">Custom</option></select></label>
-            <label className="field"><span>Cost per year (today)</span><input inputMode="decimal" value={f.annualCost} onChange={(e) => setF({ ...f, annualCost: Number(e.target.value) || 0, school: 'custom' })} /></label>
-            <label className="field"><span>Aid per year (today)</span><input inputMode="decimal" value={f.aid} onChange={(e) => set('aid', Number(e.target.value) || 0)} /></label>
-            <label className="field"><span>Cost inflation %</span><input inputMode="decimal" value={+(f.inflation * 100).toFixed(2)} onChange={(e) => set('inflation', (Number(e.target.value) || 0) / 100)} /></label>
-            <label className="field"><span>Return %</span><input inputMode="decimal" value={+(f.returnRate * 100).toFixed(2)} onChange={(e) => set('returnRate', (Number(e.target.value) || 0) / 100)} /></label>
-            <label className="field"><span>Saving per month</span><input inputMode="decimal" value={f.monthly} onChange={(e) => set('monthly', Number(e.target.value) || 0)} /></label>
-            <label className="field"><span>Cover % of cost</span><input inputMode="decimal" value={+(f.goal * 100).toFixed(0)} onChange={(e) => set('goal', (Number(e.target.value) || 0) / 100)} /></label>
+            <label className="field"><span>Cost per year (today)</span><DecimalInput value={f.annualCost} onChange={(v) => setF({ ...f, annualCost: v ?? 0, school: 'custom' })} /></label>
+            <label className="field"><span>Aid per year (today)</span><DecimalInput value={f.aid} onChange={(v) => set('aid', v ?? 0)} /></label>
+            <label className="field"><span>Cost inflation %</span><DecimalInput value={+(f.inflation * 100).toFixed(4)} onChange={(v) => set('inflation', (v ?? 0) / 100)} /></label>
+            <label className="field"><span>Return %</span><DecimalInput value={+(f.returnRate * 100).toFixed(4)} onChange={(v) => set('returnRate', (v ?? 0) / 100)} /></label>
+            <label className="field"><span>Saving per month</span><DecimalInput value={f.monthly} onChange={(v) => set('monthly', v ?? 0)} /></label>
+            <label className="field"><span>Cover % of cost</span><DecimalInput value={+(f.goal * 100).toFixed(4)} onChange={(v) => set('goal', (v ?? 0) / 100)} /></label>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button className="btn-primary btn-sm" disabled={save.isPending} onClick={() => save.mutate(plan ? { id: String(plan.id), version: Number(plan.edit_version), data } : { data: { ...data, scope_id: d.scope_id } })}>{plan ? 'Save plan' : 'Create plan'}</button>

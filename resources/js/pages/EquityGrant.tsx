@@ -4,7 +4,7 @@ import { useCommand, useResource, useResourceList } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { ResourceSection } from '../components/resource';
-import { date, humanize, money, num } from '../lib/format';
+import { date, humanize, num, sharePrice } from '../lib/format';
 
 export default function EquityGrant() {
   const { path } = useWorkspace();
@@ -26,7 +26,7 @@ export default function EquityGrant() {
         <div className="space-y-6">
           <PageHeader eyebrow={`${humanize(String(grant.grant_type))} grant`} title={String(grant.company_name)}
             crumbs={grant.employment_id ? [{ label: 'Job equity', to: `employment/${grant.employment_id}?tab=equity` }] : undefined}
-            description={<>Granted {date(grant.grant_date as string)} · {num(grant.units as string, 0)} units{grant.strike_price ? ` · strike ${money(grant.strike_price as string, { cents: true })}` : ''} · <Link className="link" to={path(grant.employment_id ? `employment/${grant.employment_id}?tab=equity` : 'employment')}>{grant.employment_id ? 'Back to the job' : 'Employment'}</Link></>}
+            description={<>Granted {date(grant.grant_date as string)} · {num(grant.units as string, 0)} units{grant.strike_price ? ` · strike ${sharePrice(grant.strike_price as string)}` : ''} · <Link className="link" to={path(grant.employment_id ? `employment/${grant.employment_id}?tab=equity` : 'employment')}>{grant.employment_id ? 'Back to the job' : 'Employment'}</Link></>}
             actions={<>
               <StatusBadge status={String(grant.status)} />
               <button className="btn-secondary btn-sm" onClick={() => gen.mutate({})}>{t.length ? 'Regenerate schedule' : 'Generate vesting schedule'}</button>

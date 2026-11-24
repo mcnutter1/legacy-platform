@@ -158,6 +158,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
       let v = vals[f.name];
       if (v === undefined) continue;
       if (v === '' && !f.required) v = null;
+      if ((MONEY.has(f.type) || DECIMAL.has(f.type)) && typeof v === 'string') v = v.replace(/\.$/, '').replace(/^(-?)\./, '$10.');
       if (f.type === 'j' && typeof v === 'string' && v.trim() !== '') {
         try { v = JSON.parse(v); } catch { setJsonErr(`${humanize(f.name)} must be valid JSON.`); return; }
       }
@@ -234,7 +235,7 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
             input = <textarea value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} rows={f.type === 'j' ? 5 : 3} className={f.type === 'j' ? 'font-mono text-xs' : ''} />;
           } else if (MONEY.has(f.type) || DECIMAL.has(f.type) || f.type === 'i' || f.type === 'y') {
             input = <input inputMode="decimal" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value.replace(/[$,\s]/g, ''))} required={required} placeholder={hint}
-              pattern={f.type === 'i' || f.type === 'y' ? '-?\\d*' : '-?\\d*(\\.\\d+)?'} />;
+              pattern={f.type === 'i' || f.type === 'y' ? '-?\\d*' : '-?\\d*\\.?\\d*'} />;
           } else {
             input = <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={required} maxLength={f.type === 'cur' ? 3 : 255} placeholder={hint} />;
           }

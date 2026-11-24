@@ -8,7 +8,7 @@ import { ChartFrame, StackedBarChart, color } from '../components/charts';
 import { TrendChart } from '../components/trendChart';
 import { PaystubUpload, PendingPaychecks } from '../components/payroll';
 import { EquityScenarios, ExitModelPanel, type ExitModel } from '../components/equity';
-import { date, humanize, money, num, pct } from '../lib/format';
+import { date, humanize, money, num, pct, sharePrice } from '../lib/format';
 import { tenure, type GrantSummary, type JobSummary } from './Employment';
 import { DocumentsSection } from '../components/documents';
 
@@ -295,7 +295,7 @@ function GrantCard({ g }: { g: GrantSummary }) {
           <dd className="text-xs text-muted">{num(Number(g.contingent_units) > 0 ? g.contingent_units : g.unvested_units, 0)} units</dd></div>
         <div><dt className="text-xs text-muted">Next vest</dt><dd className="num font-semibold">{g.next_vest ? date(g.next_vest.date) : '—'}</dd></div>
       </dl>
-      <p className="mt-2 text-xs text-muted">{g.price != null ? `${money(g.price, { cents: true })}/share · ${g.price_source}` : 'No price yet: add a company valuation'}{g.strike_price ? ` · strike ${money(g.strike_price, { cents: true })}` : ''}</p>
+      <p className="mt-2 text-xs text-muted">{g.price != null ? `${sharePrice(g.price)}/share · ${g.price_source}` : 'No price yet: add a company valuation'}{g.strike_price ? ` · strike ${sharePrice(g.strike_price)}` : ''}</p>
     </Link>
   );
 }

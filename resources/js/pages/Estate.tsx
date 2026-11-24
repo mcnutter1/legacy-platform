@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord, Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, FormError, Money, Notice, PageHeader, Stat, Tabs } from '../components/ui';
+import { Card, DecimalInput, Dialog, FormError, Money, Notice, PageHeader, Stat, Tabs } from '../components/ui';
 import { ChartFrame, StackedBarChart, Waterfall } from '../components/charts';
 import { ResourceSection } from '../components/resource';
 import { JobStatus } from '../components/security';
@@ -136,8 +136,8 @@ function Outlook({ facts }: { facts: EstateFacts }) {
           <Breakdown o={o} d={d} />
           <div className="space-y-3 text-sm">
             <div className="grid grid-cols-2 gap-3">
-              <label className="field"><span>Heirs' income tax on pre-tax accounts</span><input inputMode="decimal" value={Math.round(a.heir_tax_rate * 100)} onChange={(e) => setA({ ...a, heir_tax_rate: Number(e.target.value) / 100 || 0 })} /></label>
-              <label className="field"><span>Settlement costs (% of probate assets)</span><input inputMode="decimal" value={a.admin_pct * 100} onChange={(e) => setA({ ...a, admin_pct: Number(e.target.value) / 100 || 0 })} /></label>
+              <label className="field"><span>Heirs' income tax on pre-tax accounts</span><DecimalInput value={+(a.heir_tax_rate * 100).toFixed(4)} onChange={(v) => setA({ ...a, heir_tax_rate: (v ?? 0) / 100 })} /></label>
+              <label className="field"><span>Settlement costs (% of probate assets)</span><DecimalInput value={+(a.admin_pct * 100).toFixed(4)} onChange={(v) => setA({ ...a, admin_pct: (v ?? 0) / 100 })} /></label>
             </div>
             <label className="flex items-center gap-2"><input type="checkbox" checked={a.portability} onChange={(e) => setA({ ...a, portability: e.target.checked })} /> File Form 706 at the first death to keep the unused exemption (portability)</label>
             <p className="text-xs text-muted">Federal exemption {money(facts.exemption.amount)} in {facts.exemption.year}, indexed with the forecast's inflation ({facts.exemption.source}). New Jersey has no estate tax; its inheritance tax doesn't apply to a spouse, children or grandchildren (Class A). Heirs must empty inherited IRAs and 401(k)s within 10 years and pay income tax on them. Planning estimate, not legal or tax advice.</p>

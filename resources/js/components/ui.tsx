@@ -224,6 +224,28 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warning' 
   return <div className={`rounded-lg border px-4 py-3 text-sm ${c}`}>{children}</div>;
 }
 
+/** Numeric text input that keeps what's typed ("12.", "0.0") while reporting the parsed number; resyncs when the value changes elsewhere. */
+export function DecimalInput({ value, onChange, className, ...rest }: { value: number | null | undefined; onChange: (v: number | undefined) => void; className?: string; 'aria-label'?: string; placeholder?: string }) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  const last = useRef(value);
+  if (last.current !== value && Number(text.replace(/[$,%\s]/g, '')) !== value) {
+    last.current = value;
+    setText(value == null ? '' : String(value));
+  }
+  return (
+    <input inputMode="decimal" className={className} value={text} {...rest}
+      onChange={(e) => {
+        const t = e.target.value;
+        if (!/^-?[\d,$\s]*\.?\d*%?$/.test(t)) return;
+        setText(t);
+        const clean = t.replace(/[$,%\s]/g, '');
+        const n = clean === '' || clean === '-' || clean === '.' ? undefined : Number(clean);
+        last.current = n;
+        onChange(n);
+      }} />
+  );
+}
+
 export function KeyValue({ items }: { items: [string, ReactNode][] }) {
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">

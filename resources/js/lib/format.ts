@@ -22,6 +22,13 @@ export function money(value: string | number | null | undefined, opts: { currenc
   return f.format(n);
 }
 
+/** Per-share price: always cents, up to 4 decimals for sub-dollar or fractional prices ($0.0425, $12.375). */
+export function sharePrice(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '—';
+}
+
 export function num(value: string | number | null | undefined, digits = 2): string {
   if (value === null || value === undefined || value === '') return '—';
   const n = Number(value);

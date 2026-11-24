@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useCommand, useJob, useSaveResource } from '../api/hooks';
 import type { Job } from '../api/types';
-import { Card, FormError, Money } from './ui';
+import { Card, DecimalInput, FormError, Money } from './ui';
 import { JobStatus } from './security';
 import { ChartFrame, StackedBarChart, color } from './charts';
 import { Segmented } from './trendChart';
-import { date, humanize, money, num, pct } from '../lib/format';
+import { date, humanize, money, num, pct, sharePrice } from '../lib/format';
 import type { GrantSummary } from '../pages/Employment';
 
 export interface ExitModel {
@@ -87,7 +87,7 @@ export function ExitModelPanel({ model, grants }: { model: ExitModel; grants: Gr
   }, [grants, price, moic, hurdle, below, today]);
   const steps = [2, 2.5, 3, 3.5, 4, 5].map((x) => x * B);
   return (
-    <Card title={`If ${model.company_name} exited`} subtitle={`Entry ${money(model.entry_share_price, { cents: false })}/share on ${money(model.invested_capital, { compact: true })} invested; value per share = entry × MOIC`}
+    <Card title={`If ${model.company_name} exited`} subtitle={`Entry ${sharePrice(model.entry_share_price)}/share on ${money(model.invested_capital, { compact: true })} invested; value per share = entry × MOIC`}
       actions={<Segmented value={mode} onChange={setMode} options={[['value', 'Company value'], ['arr', 'ARR × multiple']]} label="Value by" />}>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">
@@ -96,15 +96,15 @@ export function ExitModelPanel({ model, grants }: { model: ExitModel; grants: Gr
               <input type="range" min={1 * B} max={8 * B} step={0.05 * B} value={value} onChange={(e) => setValue(Number(e.target.value))} className="accent-pine" /></label>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              <label className="field"><span>ARR ($M)</span><input inputMode="decimal" value={arr / 1e6} onChange={(e) => setArr(Number(e.target.value) * 1e6 || 0)} /></label>
-              <label className="field"><span>Revenue multiple</span><input inputMode="decimal" value={multiple} onChange={(e) => setMultiple(Number(e.target.value) || 0)} /></label>
+              <label className="field"><span>ARR ($M)</span><DecimalInput value={arr / 1e6} onChange={(v) => setArr((v ?? 0) * 1e6)} /></label>
+              <label className="field"><span>Revenue multiple</span><DecimalInput value={multiple} onChange={(v) => setMultiple(v ?? 0)} /></label>
             </div>
           )}
-          <label className="field"><span>Net debt ($M), subtracted from company value</span><input inputMode="decimal" value={debt / 1e6} onChange={(e) => setDebt(Number(e.target.value) * 1e6 || 0)} /></label>
+          <label className="field"><span>Net debt ($M), subtracted from company value</span><DecimalInput value={debt / 1e6} onChange={(v) => setDebt((v ?? 0) * 1e6)} /></label>
           <dl className="grid grid-cols-2 gap-3 rounded-lg bg-sunken/60 p-3 text-sm">
             <div><dt className="text-xs text-muted">Company value</dt><dd className="num font-semibold">{money(companyValue, { compact: true })}</dd></div>
             <div><dt className="text-xs text-muted">MOIC</dt><dd className="num font-semibold">{num(moic, 2)}×</dd></div>
-            <div><dt className="text-xs text-muted">Value per share</dt><dd className="num font-semibold">{money(price)}</dd></div>
+            <div><dt className="text-xs text-muted">Value per share</dt><dd className="num font-semibold">{sharePrice(price)}</dd></div>
             <div><dt className="text-xs text-muted">Performance vesting</dt><dd className="num font-semibold">{hurdle != null ? `${pct(now.perfShare, 0)} ${moic >= hurdle ? `(≥ ${num(hurdle, 1)}×)` : `(below ${num(hurdle, 1)}×)`}` : '100%'}</dd></div>
           </dl>
           <div className="flex flex-wrap gap-2">
@@ -146,7 +146,7 @@ export function ExitModelPanel({ model, grants }: { model: ExitModel; grants: Gr
               <tr key={k} className={k === 'total' ? 'font-semibold' : ''}><td>{{ vestedNet: 'Vested', unvestedNet: 'Unvested', perfNet: 'Performance', total: 'Total' }[k]}</td>
                 {steps.map((s) => { const p = exitSharePrice(m, s); return <td key={s} className="text-right"><Money value={exitValueOn(grants, p.price, p.moic, today, hurdle, below)[k]} /></td>; })}</tr>
             ))}
-            <tr className="text-xs text-muted"><td>Per share</td>{steps.map((s) => <td key={s} className="num text-right">{money(exitSharePrice(m, s).price)}</td>)}</tr>
+            <tr className="text-xs text-muted"><td>Per share</td>{steps.map((s) => <td key={s} className="num text-right">{sharePrice(exitSharePrice(m, s).price)}</td>)}</tr>
           </tbody>
         </table></div>
         <p className="mt-2 text-xs text-muted">Before tax. Option value is the spread over each tranche's own strike (earlier tranches can carry a higher pre-repricing strike).

@@ -260,6 +260,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/exports/{grant}/send', [WorkflowController::class, 'sendExport']);
         Route::post('/exports/{grant}/revoke', [WorkflowController::class, 'revokeExport']);
         Route::post('/review/{item}/resolve', [WorkflowController::class, 'resolveReview']);
+        Route::post('/review/{item}/apply', [WorkflowController::class, 'applyReview']);
         Route::get('/jobs', [WorkflowController::class, 'jobs']);
         Route::get('/jobs/{job}', [WorkflowController::class, 'job']);
         Route::post('/jobs/{job}/cancel', [WorkflowController::class, 'cancelJob']);

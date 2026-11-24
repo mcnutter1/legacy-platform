@@ -81,9 +81,53 @@ final class McpServer
                 'description' => 'Status of a paystub intake draft and its review link.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['draft_id' => ['type' => 'string']], 'required' => ['draft_id'], 'additionalProperties' => false]],
             ['name' => 'propose_record_change', 'scope' => 'records.propose', 'title' => 'Propose a change', 'readOnly' => false,
-                'description' => 'Create a proposal in Action items. Nothing changes until a family member approves it in the app.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['domain' => ['type' => 'string', 'enum' => OAuthService::SCOPES['records.propose']['domains']], 'title' => ['type' => 'string', 'maxLength' => 200],
-                    'details' => ['type' => 'object'], 'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string']], 'required' => ['domain', 'title', 'details'], 'additionalProperties' => false]],
+                'description' => 'Propose creating, updating or archiving a record. It lands in Action items with a field-by-field diff; a family member applies it with one click (or dismisses it). '
+                    .'Use describe_record_types for the record types and fields, and get_record for the current values. Send `change` for anything that maps to a record; '
+                    .'use only `details` for free-form requests. Nothing changes until it is applied in the app.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['domain' => ['type' => 'string', 'enum' => OAuthService::SCOPES['records.propose']['domains'], 'description' => 'Optional when `change` is given (taken from the record type).'],
+                    'title' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Short summary shown in Action items, e.g. "Record Q3 cash value for the whole life policy".'],
+                    'details' => ['type' => 'object', 'description' => 'Why, sources, or free-form request.'],
+                    'change' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['action', 'type'], 'properties' => [
+                        'action' => ['type' => 'string', 'enum' => ['create', 'update', 'archive']],
+                        'type' => ['type' => 'string', 'description' => 'Record type from describe_record_types, e.g. policy_values, valuations, accounts, persons.'],
+                        'record_id' => ['type' => 'string', 'description' => 'Required for update and archive.'],
+                        'fields' => ['type' => 'object', 'description' => 'Field values to set (create/update). Money and quantities as decimal strings, dates as YYYY-MM-DD.'],
+                    ]],
+                    'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string']], 'required' => ['title'], 'additionalProperties' => false]],
+            ['name' => 'get_daily_briefing', 'scope' => 'wealth.read', 'title' => 'Daily briefing', 'readOnly' => true,
+                'description' => 'The Home heads-up: net worth and its 30-day change, liquidity, liabilities, the current-year tax position (federal and state), what is due now, what is coming up, and data gaps.',
+                'inputSchema' => ['type' => 'object', 'properties' => [], 'additionalProperties' => false]],
+            ['name' => 'get_holdings', 'scope' => 'wealth.read', 'title' => 'Real estate, assets or debts', 'readOnly' => true,
+                'description' => 'Real estate, personal/business assets or debts with value, cost, secured loans, equity, loan-to-value, rates and payments, plus totals and a breakdown by kind.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string', 'enum' => ['property', 'asset', 'liability']]], 'required' => ['type'], 'additionalProperties' => false]],
+            ['name' => 'get_insurance_overview', 'scope' => 'wealth.read', 'title' => 'Insurance overview', 'readOnly' => true,
+                'description' => 'Every policy with kind, carrier, term, yearly premium, key limits, what and who it covers, cash value for permanent life, documents and open claims, plus coverage-review flags (gaps, umbrella minimums, overlaps).',
+                'inputSchema' => ['type' => 'object', 'properties' => [], 'additionalProperties' => false]],
+            ['name' => 'get_market_today', 'scope' => 'investments.read', 'title' => 'Markets and the portfolio today', 'readOnly' => true,
+                'description' => 'Today\'s (or the last session\'s) move in held securities from delayed quotes, the biggest movers in dollars, index futures before the open, and headlines behind significant movers.',
+                'inputSchema' => ['type' => 'object', 'properties' => [], 'additionalProperties' => false]],
+            ['name' => 'get_earnings_and_tax', 'scope' => 'tax.read', 'title' => 'Earnings and tax for a year', 'readOnly' => true,
+                'description' => 'Income by source as the tax engine sees it, federal and state tax, withholding and estimates paid to date, and the projected refund or balance due (combined and per jurisdiction).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['year' => ['type' => 'integer']], 'additionalProperties' => false]],
+            ['name' => 'list_action_items', 'scope' => 'alerts.read', 'title' => 'Action items', 'readOnly' => true,
+                'description' => 'Renewals, expirations, payments, filings, decisions and missing information that need someone to act, with urgency (now, soon, info) and a link to resolve it in the app.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['urgency' => ['type' => 'string', 'enum' => ['now', 'soon', 'info']]], 'additionalProperties' => false]],
+            ['name' => 'list_upcoming', 'scope' => 'alerts.read', 'title' => 'Coming up', 'readOnly' => true,
+                'description' => 'Things happening soon that need no action: equity vests, paydays, scheduled loan payments, rental stays and birthdays.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90]], 'additionalProperties' => false]],
+            ['name' => 'describe_record_types', 'scope' => 'records.read', 'title' => 'Record types and fields', 'readOnly' => true,
+                'description' => 'The record types you can read (and propose changes to), with each field\'s type, whether it is required, allowed values and references. Call with `type` for one type.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string']], 'additionalProperties' => false]],
+            ['name' => 'search_records', 'scope' => 'records.read', 'title' => 'Search records', 'readOnly' => true,
+                'description' => 'Find people, accounts, properties, assets, policies, contacts and other records by name.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 80]], 'required' => ['query'], 'additionalProperties' => false]],
+            ['name' => 'list_records', 'scope' => 'records.read', 'title' => 'List records', 'readOnly' => true,
+                'description' => 'List records of one type, optionally filtered by reference, enum or status fields (e.g. {"policy_id": "…"} or {"kind": "vehicle"}) or a name search. Identifiers such as account numbers are never included.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string'], 'filter' => ['type' => 'object'], 'query' => ['type' => 'string', 'maxLength' => 80],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'required' => ['type'], 'additionalProperties' => false]],
+            ['name' => 'get_record', 'scope' => 'records.read', 'title' => 'Get a record', 'readOnly' => true,
+                'description' => 'One record with all its fields (identifiers omitted) and its edit_version, plus the titles of documents attached to it when document access is granted.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string'], 'id' => ['type' => 'string']], 'required' => ['type', 'id'], 'additionalProperties' => false]],
         ];
         $out = [];
         foreach ($all as $t) {
@@ -125,6 +169,17 @@ final class McpServer
             'submit_paystub_values' => $this->paystubValues($args),
             'get_intake_status' => $this->intakeStatus((string) $args['draft_id']),
             'propose_record_change' => $this->propose($args),
+            'get_daily_briefing' => $this->briefing(),
+            'get_holdings' => (new \App\Services\HoldingsOverviewService($ctx))->build((string) $args['type']),
+            'get_insurance_overview' => $this->insurance(),
+            'get_market_today' => $this->marketToday(),
+            'get_earnings_and_tax' => $this->earnings((int) ($args['year'] ?? now()->year)),
+            'list_action_items' => $this->actionItems($args['urgency'] ?? null),
+            'list_upcoming' => ['items' => (new \App\Services\UpcomingService($ctx))->items(max(1, min(90, (int) ($args['days'] ?? 45))))],
+            'describe_record_types' => $this->describeTypes($args['type'] ?? null),
+            'search_records' => ['results' => array_values(array_filter((new \App\Services\InsightService($ctx))->search((string) $args['query']), fn ($r) => $this->exposable($r['type'])))],
+            'list_records' => $this->listRecords($args),
+            'get_record' => $this->getRecord((string) $args['type'], (string) $args['id']),
         };
     }
 
@@ -416,19 +471,255 @@ final class McpServer
 
     private function propose(array $a): array
     {
-        $domain = (string) $a['domain'];
+        $change = isset($a['change']) && is_array($a['change']) ? $this->checkedChange($a['change']) : null;
+        $domain = $change['domain'] ?? (string) ($a['domain'] ?? '');
+        if ($domain === '' || ! in_array($domain, OAuthService::SCOPES['records.propose']['domains'], true)) {
+            throw new ApiError('validation_failed', 'Give a domain, or a `change` whose record type belongs to one.', 422);
+        }
         $scopes = $this->ctx->scopeIds($domain, 'write');
-        if (! $scopes) {
+        $scope = $change['scope_id'] ?? ($scopes[0] ?? null);
+        if (! $scope || ! $this->ctx->can($domain, 'write', $scope)) {
             throw ApiError::forbidden('You cannot propose changes in that area.');
         }
         $id = (string) Str::ulid();
-        DB::table('review_items')->insert(['id' => $id, 'workspace_id' => $this->ctx->workspace->id, 'scope_id' => $scopes[0], 'domain' => $domain, 'kind' => 'proposal',
-            'subject_type' => isset($a['subject_type']) ? mb_substr((string) $a['subject_type'], 0, 32) : null, 'subject_id' => isset($a['subject_id']) && Str::isUlid($a['subject_id']) ? $a['subject_id'] : null,
-            'title' => mb_substr((string) $a['title'], 0, 200), 'reason' => 'Proposed via '.($this->ctx->clientId ?? 'connected app').'. Review before applying.',
-            'evidence' => json_encode(['details' => $a['details'], 'client' => $this->ctx->clientId]), 'severity' => 'normal', 'status' => 'open',
-            'created_by' => $this->ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $subjectType = $change['subject_type'] ?? (isset($a['subject_type']) ? mb_substr((string) $a['subject_type'], 0, 32) : null);
+        $subjectId = $change['subject_id'] ?? (isset($a['subject_id']) && Str::isUlid($a['subject_id']) ? $a['subject_id'] : null);
+        DB::table('review_items')->insert(['id' => $id, 'workspace_id' => $this->ctx->workspace->id, 'scope_id' => $scope, 'domain' => $domain, 'kind' => 'proposal',
+            'subject_type' => $subjectType, 'subject_id' => $subjectId,
+            'title' => mb_substr((string) $a['title'], 0, 200), 'reason' => 'Proposed via '.($this->ctx->clientId ?? 'connected app').($change ? '. Apply to make the change, or dismiss.' : '. Review before applying.'),
+            'evidence' => json_encode(['details' => $a['details'] ?? null, 'client' => $this->ctx->clientId] + ($change ? ['change' => array_diff_key($change, ['domain' => 1, 'subject_type' => 1, 'subject_id' => 1])] : [])),
+            'severity' => 'normal', 'status' => 'open', 'created_by' => $this->ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
 
-        return ['proposal_id' => $id, 'status' => 'pending_review', 'review_url' => url('/w/'.$this->ctx->workspace->id.'/actions?item=review:'.$id)];
+        return ['proposal_id' => $id, 'status' => 'pending_review', 'review_url' => url('/w/'.$this->ctx->workspace->id.'/actions?item=review:'.$id),
+            'note' => $change ? 'A family member can apply this with one click; it is checked again (and against later edits) when applied.' : 'Free-form request; someone will act on it in the app.'];
+    }
+
+    /** Validate a structured change against the registry now, so the reviewer sees a clean diff and apply is predictable. */
+    private function checkedChange(array $c): array
+    {
+        $type = (string) ($c['type'] ?? '');
+        $def = $this->exposable($type) ? Registry::get($type) : null;
+        if (! $def || ($def['readonly'] ?? false)) {
+            throw new ApiError('validation_failed', "Unknown or read-only record type: {$type}. Use describe_record_types.", 422);
+        }
+        $action = (string) ($c['action'] ?? '');
+        $fields = is_array($c['fields'] ?? null) ? $c['fields'] : [];
+        $bad = [];
+        foreach ($fields as $k => $v) {
+            $spec = $def['fields'][$k] ?? null;
+            if (! $spec || Registry::field($spec)['readonly'] || isset($def['sensitive'][$k]) || (! is_scalar($v) && $v !== null && Registry::field($spec)['type'] !== 'j')) {
+                $bad[] = $k;
+            }
+        }
+        if ($bad) {
+            throw new ApiError('validation_failed', 'These fields cannot be set here: '.implode(', ', $bad).'. Use describe_record_types.', 422);
+        }
+        $out = ['action' => $action, 'type' => $type, 'domain' => $def['domain'], 'fields' => $fields];
+        if ($action === 'create') {
+            if (! $fields) {
+                throw new ApiError('validation_failed', 'Give the fields for the new record.', 422);
+            }
+            $missing = array_keys(array_filter($def['fields'], fn ($s, $k) => Registry::field($s)['required'] && ! array_key_exists($k, $fields) && empty($def['derived_from'][$k]), ARRAY_FILTER_USE_BOTH));
+            if ($missing) {
+                throw new ApiError('validation_failed', 'Missing required fields: '.implode(', ', $missing).'.', 422);
+            }
+            // A child record (e.g. a cash value on a policy) belongs to its parent's scope.
+            if (($parent = $def['parent'] ?? null) && ($ref = Registry::field($def['fields'][$parent])['ref']) && isset($fields[$parent])) {
+                $p = (new ResourceService($this->ctx))->find($ref, (string) $fields[$parent]);
+                $out += ['scope_id' => $p->scope_id, 'subject_type' => array_search($ref, Registry::SUBJECT_MAP, true) ?: null, 'subject_id' => $p->id];
+            }
+
+            return $out;
+        }
+        if (! in_array($action, ['update', 'archive'], true) || ! Str::isUlid((string) ($c['record_id'] ?? ''))) {
+            throw new ApiError('validation_failed', 'update and archive need a record_id.', 422);
+        }
+        if ($action === 'update' && ! $fields) {
+            throw new ApiError('validation_failed', 'Give the fields to change.', 422);
+        }
+        $svc = new ResourceService($this->ctx);
+        $row = $svc->find($type, (string) $c['record_id']);
+        $current = $svc->present($def, $row);
+
+        return $out + ['record_id' => $row->id, 'base_version' => (int) $row->edit_version, 'scope_id' => $row->scope_id, 'title' => $current['_title'] ?? null,
+            'current' => array_intersect_key($current, $fields), 'subject_type' => array_search($type, Registry::SUBJECT_MAP, true) ?: null, 'subject_id' => $row->id];
+    }
+
+    /** Record types the records.* scopes cover: scoped data in their domains, never access, vault or system tables. */
+    private function exposable(string $type): bool
+    {
+        $def = Registry::get($type);
+
+        return $def && ! ($def['unscoped'] ?? false) && in_array($def['domain'], OAuthService::SCOPES['records.read']['domains'], true);
+    }
+
+    /** Drop identifiers and anything sensitive; the connector never carries them. */
+    private function clean(array $def, array $row): array
+    {
+        $drop = array_merge(array_keys($def['sensitive'] ?? []), $def['heavy'] ?? [], ['_redacted']);
+        foreach (array_keys($row) as $k) {
+            if (in_array($k, $drop, true) || preg_match('/last4|mask|serial|license_plate|registration_number|account_number|routing|ssn|_hash$|token|secret/', $k)) {
+                unset($row[$k]);
+            }
+        }
+
+        return $row;
+    }
+
+    private function describeTypes(?string $only): array
+    {
+        $types = [];
+        foreach (Registry::all() as $type => $def) {
+            if (($only && $type !== $only) || ! $this->exposable($type) || ! $this->ctx->canAny($def['domain'])) {
+                continue;
+            }
+            $fields = [];
+            foreach ($def['fields'] as $name => $spec) {
+                if (isset($def['sensitive'][$name])) {
+                    continue;
+                }
+                $f = Registry::field($spec);
+                $fields[$name] = array_filter(['type' => self::TYPE_NAMES[$f['type']] ?? $f['type'], 'required' => $f['required'] ?: null, 'read_only' => $f['readonly'] ?: null,
+                    'values' => $f['values'] ?: null, 'ref' => $f['ref'], 'ref_type_field' => $def['poly'][$name] ?? null], fn ($v) => $v !== null);
+            }
+            $types[] = ['type' => $type, 'label' => $def['label'], 'domain' => $def['domain'], 'parent' => $def['parent'] ?? null, 'read_only' => (bool) ($def['readonly'] ?? false),
+                'can_propose' => ! ($def['readonly'] ?? false) && in_array('records.propose', $this->scopes, true), 'fields' => $only ? $fields : array_keys($fields)];
+        }
+        if ($only && ! $types) {
+            throw ApiError::notFound('Unknown record type.');
+        }
+
+        return ['types' => $types, 'note' => $only ? 'Money, rates and quantities are decimal strings; dates YYYY-MM-DD; rates as fractions (0.065 = 6.5%).' : 'Call with `type` for field details.'];
+    }
+
+    private const TYPE_NAMES = ['s' => 'string', 't' => 'text', 'm' => 'money', 'd' => 'date', 'dt' => 'datetime', 'e' => 'enum', 'j' => 'json', 'b' => 'boolean', 'i' => 'integer',
+        'y' => 'year', 'r' => 'rate (fraction)', 'pct' => 'number', 'q' => 'quantity', 'p' => 'price', 'cur' => 'currency', 'ref' => 'reference', 'poly' => 'reference'];
+
+    private function listRecords(array $a): array
+    {
+        $type = (string) $a['type'];
+        if (! $this->exposable($type)) {
+            throw ApiError::notFound('Unknown record type.');
+        }
+        $def = Registry::get($type);
+        $svc = new ResourceService($this->ctx);
+        $page = $svc->list($type, ['filter' => is_array($a['filter'] ?? null) ? $a['filter'] : [], 'q' => $a['query'] ?? null, 'limit' => max(1, min(50, (int) ($a['limit'] ?? 25)))]);
+
+        return ['type' => $type, 'records' => collect($page->items())->map(fn ($r) => $this->clean($def, $svc->present($def, $r, false)))->values()->all(),
+            'more' => $page->hasMorePages(), 'note' => 'List view; use get_record for every field.'];
+    }
+
+    private function getRecord(string $type, string $id): array
+    {
+        if (! $this->exposable($type)) {
+            throw ApiError::notFound('Unknown record type.');
+        }
+        $def = Registry::get($type);
+        $svc = new ResourceService($this->ctx);
+        $out = $this->clean($def, $svc->present($def, $svc->find($type, $id)));
+        $subject = array_search($type, Registry::SUBJECT_MAP, true);
+        if ($subject && isset(\App\Services\SubjectDocuments::SUBJECTS[$subject]) && $this->ctx->canAny('vault')) {
+            $out['documents'] = array_map(fn ($d) => ['title' => $d['title'], 'type' => $d['doc_type'], 'role' => $d['role'], 'added' => $d['created_at']],
+                (new \App\Services\SubjectDocuments($this->ctx))->list($subject, $id));
+        }
+
+        return $out + ['app_url' => url('/w/'.$this->ctx->workspace->id)];
+    }
+
+    private function briefing(): array
+    {
+        $h = (new \App\Services\InsightService($this->ctx))->home();
+        $past = app(NetWorthService::class)->compute($this->ctx, now()->subDays(30)->toDateString());
+        $due = collect($h['due']);
+
+        return ['as_of' => $h['as_of'], 'net_worth' => $h['net_worth'], 'net_worth_change_30d' => \App\Support\Dec::round(\App\Support\Dec::sub($h['net_worth'], $past['net_worth']), 2),
+            'liquid_assets' => $h['liquid_assets'], 'total_liabilities' => $h['total_liabilities'],
+            'tax' => $h['tax'] ? array_intersect_key($h['tax'], array_flip(['year', 'status', 'net', 'federal_net', 'state_net', 'state'])) + ['sign' => 'net is refund positive, balance due negative'] : null,
+            'due_now' => $due->where('urgency', 'now')->map(fn ($i) => $this->item($i))->values()->all(),
+            'due_soon' => $due->where('urgency', 'soon')->take(10)->map(fn ($i) => $this->item($i))->values()->all(),
+            'missing_info' => $due->where('urgency', 'info')->count(),
+            'upcoming' => array_slice($h['upcoming'] ?? [], 0, 15),
+            'not_in_totals' => array_map(fn ($u) => ['label' => $u['label'], 'category' => $u['category']], $h['unvalued_items'] ?? []),
+            'stale_sources' => array_values(array_map(fn ($s) => $s['label'], array_filter($h['sources'], fn ($s) => $s['stale'])))];
+    }
+
+    private function item(array $i): array
+    {
+        return array_filter(['key' => $i['key'], 'kind' => $i['kind'], 'title' => $i['title'], 'detail' => $i['detail'], 'due_on' => $i['due_on'], 'urgency' => $i['urgency'],
+            'amount' => $i['amount'], 'about' => $i['subject']['label'] ?? null, 'app_url' => url('/w/'.$this->ctx->workspace->id.'/actions?item='.$i['key'])], fn ($v) => $v !== null);
+    }
+
+    private function actionItems(?string $urgency): array
+    {
+        $items = (new \App\Services\ActionItemService($this->ctx))->items();
+
+        return ['items' => array_values(array_map(fn ($i) => $this->item($i), array_filter($items, fn ($i) => ! $urgency || $i['urgency'] === $urgency)))];
+    }
+
+    private function insurance(): array
+    {
+        $svc = app(\App\Services\InsuranceService::class);
+        $perYear = ['annual' => 1, 'semiannual' => 2, 'quarterly' => 4, 'monthly' => 12, 'single' => 0];
+
+        return ['policies' => array_map(function ($p) use ($perYear) {
+            $lines = collect($p['coverages'])->where('placeholder', false)->where('line_kind', 'coverage')->whereNotNull('limit_amount')->sortByDesc(fn ($c) => (float) $c['limit_amount'])->take(5);
+
+            return array_filter(['id' => $p['id'], 'name' => $p['name'], 'kind' => $p['kind'], 'carrier' => $p['carrier'], 'status' => $p['status'], 'term_end' => $p['term_end'],
+                'premium_per_year' => $p['premium'] !== null ? \App\Support\Dec::round(\App\Support\Dec::mul((string) $p['premium'], (string) ($perYear[$p['premium_frequency']] ?? 1)), 2) : null,
+                'death_benefit' => in_array($p['kind'], \App\Services\InsuranceService::LIFE_KINDS, true) ? $p['face_amount'] : null,
+                'key_limits' => $lines->map(fn ($c) => ['coverage' => $c['coverage'], 'limit' => $c['limit_amount'], 'item' => $c['subject_name']])->values()->all(),
+                'covers' => collect($p['coverages'])->whereNotNull('subject_name')->whereIn('subject_type', ['property', 'asset', 'vehicle'])->pluck('subject_name')->unique()->values()->all(),
+                'insured' => array_values(array_filter(array_column($p['insured'], 'name'))), 'cash_value' => $p['cash'] ?? null,
+                'through_employer' => $p['employer'], 'documents' => $p['document_count'], 'open_claims' => $p['open_claims']], fn ($v) => $v !== null && $v !== []);
+        }, $svc->schedule($this->ctx)), 'review' => $svc->analysis($this->ctx)['flags']];
+    }
+
+    private function earnings(int $year): array
+    {
+        $d = (new \App\Services\EarningsOverviewService($this->ctx))->build($year);
+        $r = $d['run'];
+
+        return ['year' => $year, 'tax_unit' => $d['unit']['name'] ?? null, 'paid_to_date' => $d['paid'], 'filed' => $d['filed'],
+            'forecast' => $r ? ['status' => $r['status'], 'calculated_at' => $r['created_at'], 'stale' => $r['stale'] ?? false, 'combined' => $r['combined'],
+                'federal' => $r['federal'], 'state' => $r['nj'], 'income' => array_map(fn ($g) => ['group' => $g['label'] ?? null, 'items' => array_map(fn ($i) => ['label' => $i['label'], 'amount' => $i['amount']], $g['items'] ?? [])], $r['income'])] : null,
+            'note' => $r ? 'combined.refund and combined.balance_due are after withholding and estimates through year end.' : 'No forecast yet for this year; run one in the app.'];
+    }
+
+    private function marketToday(): array
+    {
+        $positions = app(PortfolioService::class)->summary($this->ctx)['positions'];
+        $symbols = [];
+        foreach ($positions as $p) {
+            if ($p['symbol']) {
+                $symbols[$p['symbol']] = $p['asset_class'] === 'crypto' ? 'crypto' : 'security';
+            }
+        }
+        $q = app(\App\Services\MarketQuotes::class)->quotes($symbols);
+        $by = [];
+        $gain = 0.0;
+        $value = 0.0;
+        foreach ($positions as $p) {
+            $sym = strtoupper((string) $p['symbol']);
+            if (! isset($q['quotes'][$sym])) {
+                continue;
+            }
+            $x = $q['quotes'][$sym];
+            $g = (float) $p['quantity'] * $x['change'];
+            $gain += $g;
+            $value += (float) $p['quantity'] * $x['price'];
+            $by[$sym] ??= ['symbol' => $sym, 'name' => $p['name'], 'change_pct' => $x['change_pct'], 'gain' => 0.0];
+            $by[$sym]['gain'] += $g;
+        }
+        usort($by, fn ($a, $b) => abs($b['gain']) <=> abs($a['gain']));
+        $movers = array_map(fn ($m) => $m + ['gain' => round($m['gain'], 2)], $by);
+        $futures = app(\App\Services\MarketFutures::class)->snapshot();
+        $significant = array_values(array_filter($movers, fn ($m) => abs($m['change_pct']) >= 0.01));
+
+        return ['session' => $q['session'] ?? null, 'as_of' => $q['as_of'] ?? null, 'day_gain' => round($gain, 2), 'day_gain_pct' => $value - $gain ? round($gain / ($value - $gain), 6) : null,
+            'quoted_value' => round($value, 2), 'movers' => array_slice($movers, 0, 10),
+            'futures' => $futures['active'] ? array_map(fn ($f) => array_intersect_key($f, array_flip(['index', 'price', 'change_pct'])), $futures['quotes']) : null,
+            'news' => app(\App\Services\MarketNews::class)->digest($significant ?: array_slice($movers, 0, 2)),
+            'note' => 'Delayed, unofficial quotes; dollar moves use current share counts. Funds that price once a day are not included.'];
     }
 
     public function resources(?string $cursor): array

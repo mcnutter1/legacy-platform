@@ -3,6 +3,13 @@
 ## Unreleased — forecasting
 
 ### Added
+- MCP connector for Claude/ChatGPT as a front end: new read tools (`get_daily_briefing`, `get_holdings`,
+  `get_insurance_overview`, `get_market_today`, `get_earnings_and_tax`, `list_action_items`, `list_upcoming`) and a
+  `records.read` scope with `describe_record_types`, `search_records`, `list_records`, `get_record` over every scoped record
+  type (sensitive fields and identifiers never returned). `propose_record_change` takes a structured create/update/archive
+  that is validated against the registry and applied from Action items with one click (`POST review/{id}/apply`, as the
+  approving member, with an edit-version conflict check). `alerts.read` now covers every area's action items; clients
+  that request no scopes are offered all of them at consent.
 - Home is now a daily heads-up: a briefing (today's investment move or the futures outlook before the open, the headline
   behind the biggest mover, net worth change and its main driver, what needs you, tax projection moves, stale sources),
   trend lines and month-over-month change on the four headline numbers, today's portfolio line with the holdings moving

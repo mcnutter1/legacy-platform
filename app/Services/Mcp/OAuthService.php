@@ -23,8 +23,10 @@ final class OAuthService
         'tax.read' => ['domains' => ['tax'], 'actions' => ['read'], 'label' => 'Tax estimates and run status'],
         'docs.search' => ['domains' => ['vault'], 'actions' => ['read'], 'label' => 'Search document titles and reviewed fields'],
         'payroll.intake.write' => ['domains' => ['compensation', 'vault'], 'actions' => ['read', 'write'], 'label' => 'Submit paystubs for your review'],
-        'records.propose' => ['domains' => ['household', 'ledger', 'portfolio', 'compensation', 'real_estate', 'assets', 'debt', 'tax', 'planning', 'insurance', 'governance'], 'actions' => ['read', 'write'], 'label' => 'Propose changes for your approval'],
-        'alerts.read' => ['domains' => ['governance', 'tax', 'insurance'], 'actions' => ['read'], 'label' => 'Reminders and due dates'],
+        'records.propose' => ['domains' => ['household', 'ledger', 'portfolio', 'compensation', 'real_estate', 'assets', 'debt', 'tax', 'planning', 'insurance', 'governance', 'estate'], 'actions' => ['read', 'write'], 'label' => 'Propose new records and changes for your one-click approval'],
+        'records.read' => ['domains' => ['household', 'ledger', 'portfolio', 'compensation', 'real_estate', 'assets', 'debt', 'tax', 'planning', 'insurance', 'governance', 'estate'], 'actions' => ['read'],
+            'label' => 'Read your records (people, accounts, properties, assets, debts, policies, jobs, tax, estate) — identifiers are never shared'],
+        'alerts.read' => ['domains' => ['household', 'ledger', 'compensation', 'real_estate', 'assets', 'debt', 'governance', 'tax', 'insurance', 'estate'], 'actions' => ['read'], 'label' => 'Action items, reminders and what\'s coming up'],
     ];
 
     public function resource(): string
@@ -90,7 +92,8 @@ final class OAuthService
         $req = array_values(array_unique(array_filter(explode(' ', (string) $scope))));
         $valid = array_values(array_intersect($req, array_keys(self::SCOPES)));
 
-        return $valid ?: ['wealth.read', 'alerts.read'];
+        // A client that asks for nothing specific is offered everything; the member unticks what they don't want at consent.
+        return $valid ?: array_keys(self::SCOPES);
     }
 
     public function issueCode(object $client, Membership $m, array $scopes, string $redirectUri, string $challenge, ?string $resource): string

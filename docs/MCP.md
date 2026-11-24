@@ -1,27 +1,54 @@
-# MCP connector (ChatGPT)
+# MCP connector (Claude, ChatGPT)
 
 Endpoint: `https://legacy.mcnutt.cloud/mcp` (Streamable HTTP, JSON responses). Discovery:
 `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`.
 
-Connect: ChatGPT → Settings → Connectors → Add custom connector → URL above → sign in with McNutt Cloud → confirm with your
-authenticator → choose the workspace and permissions. Disconnect any time in Legacy → Settings → Privacy & apps.
+Connect: Claude → Settings → Connectors → Add custom connector (or ChatGPT → Settings → Connectors) → URL above → sign in
+with McNutt Cloud → confirm with your authenticator → choose the workspace and untick any permissions you don't want.
+A client that doesn't ask for specific scopes is offered all of them. To pick up new permissions on an existing
+connection, disconnect and connect again. Disconnect any time in Legacy → Settings → Privacy & apps.
 
 ## Scopes
 | Scope | Grants (intersected with your own access) |
 | --- | --- |
-| `wealth.read` | Net worth, accounts and balances (ledger, portfolio, debt, real estate, assets, insurance — read) |
-| `investments.read` | Positions and allocation |
+| `wealth.read` | Daily briefing, net worth, accounts, real estate / assets / debts, insurance |
+| `investments.read` | Positions, allocation, today's market move, futures and headlines |
 | `plans.read` / `plans.run` | Plan summaries / run saved scenarios (results are projections) |
-| `tax.read` | Tax estimates and run status |
+| `tax.read` | Tax runs, earnings and tax for a year, paid to date |
 | `docs.search` | Document titles and *reviewed* fields only (never raw text) |
 | `payroll.intake.write` | Submit paystubs for your review |
-| `records.propose` | Propose changes that land in Action items |
-| `alerts.read` | Reminders and due dates |
+| `records.read` | Read any record type in the household, ledger, investments, payroll, real estate, assets, debt, tax, planning, insurance, governance and estate areas — identifiers omitted |
+| `records.propose` | Propose creates, updates and archives that you apply with one click |
+| `alerts.read` | Action items, reminders and what's coming up |
 
 ## Tools
-`get_net_worth`, `list_accounts`, `get_portfolio`, `get_tax_estimate`, `get_plan_summary`, `run_plan_scenario`,
-`get_job_status`, `search_documents`, `list_alerts`, `list_employments`, `start_paystub_intake`, `submit_paystub_values`,
-`get_intake_status`, `propose_record_change`. Tools outside the granted scopes are not listed and cannot be called. Every call is audited.
+| Area | Tools |
+| --- | --- |
+| Daily | `get_daily_briefing`, `list_action_items`, `list_upcoming`, `list_alerts` |
+| Wealth | `get_net_worth`, `list_accounts`, `get_holdings` (property · asset · liability), `get_insurance_overview` |
+| Investments | `get_portfolio`, `get_market_today` |
+| Tax & planning | `get_tax_estimate`, `get_earnings_and_tax`, `get_plan_summary`, `run_plan_scenario`, `get_job_status` |
+| Records | `describe_record_types`, `search_records`, `list_records`, `get_record` |
+| Writing back | `propose_record_change`, `submit_paystub_values`, `start_paystub_intake`, `get_intake_status`, `list_employments` |
+| Documents | `search_documents` (+ `legacy://document/{id}` resources) |
+
+Tools outside the granted scopes are not listed and cannot be called. Every call is audited with the client id.
+
+### Writing back (pull → propose → apply)
+The assistant reads with `describe_record_types` / `get_record`, then calls `propose_record_change` with a structured
+`change`:
+
+```json
+{ "title": "Record Q3 cash value", "details": { "source": "Q3 statement" },
+  "change": { "action": "create", "type": "policy_values",
+              "fields": { "policy_id": "01…", "as_of": "2026-09-30", "cash_value": "41250.17", "surrender_value": "39000" } } }
+```
+
+Fields are checked against the registry when proposed (known, writable, required present, never sensitive fields).
+Updates and archives record the record's `edit_version` and current values. The proposal appears in Action items as a
+field-by-field diff with **Apply change**; applying runs as the approving member with their own access and normal
+validation, and fails with a conflict if the record was edited after the proposal. Free-form requests (no `change`) still
+land as a decision to resolve by hand.
 
 ### Paystubs from an assistant
 When the assistant can read a paystub the user shared, `submit_paystub_values` sends the pay date, period and each line's

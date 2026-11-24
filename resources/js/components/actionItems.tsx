@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useCommand, useResource, useSaveResource, useWsQuery } from '../api/hooks';
+import { useCommand, useMeta, useResource, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, FormError, Money } from './ui';
@@ -140,12 +140,38 @@ function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void })
   }
 }
 
+interface ProposedChange { action: 'create' | 'update' | 'archive'; type: string; record_id?: string; fields?: Record<string, unknown>; current?: Record<string, unknown>; title?: string | null }
+
+/** A connected assistant's proposed create/update/archive, shown as a diff and applied with one click. */
+function ProposedChangeView({ change }: { change: ProposedChange }) {
+  const meta = useMeta();
+  const def = meta.data?.resources[change.type];
+  const label = (f: string) => humanize(f);
+  const show = (v: unknown) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const rows = Object.entries(change.fields ?? {});
+  return (
+    <div className="rounded-lg border border-line">
+      <p className="border-b border-line bg-sunken/50 px-3 py-2 text-sm"><strong>{humanize(change.action)}</strong> {def?.label.replace(/s$/, '').toLowerCase() ?? humanize(change.type)}{change.title ? `: ${change.title}` : ''}</p>
+      {change.action === 'archive' ? <p className="px-3 py-2 text-sm text-ink-soft">The record will be archived (kept in history and audit trails).</p> : (
+        <table className="data-table text-sm">
+          <thead><tr><th>Field</th>{change.action === 'update' && <th>Now</th>}<th>{change.action === 'update' ? 'Proposed' : 'Value'}</th></tr></thead>
+          <tbody>{rows.map(([k, v]) => (
+            <tr key={k}><td>{label(k)}</td>{change.action === 'update' && <td className="text-muted">{show(change.current?.[k])}</td>}<td className="font-medium">{show(v)}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 /** Decisions raised by extraction, tax, estate runs and MCP proposals: approve in place, confirm, resolve or dismiss. */
 function ReviewAction({ item, onDone }: { item: ActionItem; onDone: () => void }) {
   const { path } = useWorkspace();
   const resolve = useCommand<{ status: string; note?: string }>(`review/${item.record.id}/resolve`);
+  const apply = useCommand<Record<string, never>>(`review/${item.record.id}/apply`);
   const [note, setNote] = useState('');
   const r = item.review;
+  const change = (r?.evidence as { change?: ProposedChange } | null)?.change;
   const target = item.subject.type && item.subject.id ? recordPath(item.subject.type, item.subject.id) : null;
   const extraction = r?.kind === 'extraction_review';
   const go = (status: string) => resolve.mutate({ status, note: note || undefined }, { onSuccess: onDone });
@@ -153,14 +179,18 @@ function ReviewAction({ item, onDone }: { item: ActionItem; onDone: () => void }
     <div className="space-y-4">
       {r?.reason && <p className="text-sm text-ink-soft">{r.reason}</p>}
       <p className="text-xs text-muted">{[r ? humanize(r.domain) : null, r ? humanize(r.kind) : null, r ? `raised ${date(r.created_at)}` : null].filter(Boolean).join(' · ')}</p>
+      {change && <ProposedChangeView change={change} />}
       {r?.evidence && Object.keys(r.evidence).length > 0 && (
         <details className="text-xs"><summary className="cursor-pointer text-pine">Evidence</summary><pre className="mt-1 max-h-48 overflow-auto rounded bg-sunken p-2">{JSON.stringify(r.evidence, null, 2)}</pre></details>
       )}
       <label className="field"><span>Note (optional)</span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={extraction ? 'Why discard this draft?' : 'Why resolve or dismiss?'} /></label>
-      <FormError error={resolve.error} />
+      <FormError error={resolve.error ?? apply.error} />
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className="btn-ghost" disabled={resolve.isPending} onClick={() => go('dismissed')}>{extraction ? 'Discard draft' : 'Dismiss'}</button>
-        {extraction ? (target && <Link className="btn-primary" to={path(target)} onClick={onDone}>Review &amp; approve</Link>) : <>
+        {extraction ? (target && <Link className="btn-primary" to={path(target)} onClick={onDone}>Review &amp; approve</Link>) : change ? <>
+          {target && <Link className="btn-secondary" to={path(target)} onClick={onDone}>Open</Link>}
+          <button type="button" className="btn-primary" disabled={apply.isPending} onClick={() => apply.mutate({}, { onSuccess: onDone })}>Apply change</button>
+        </> : <>
           {target && <Link className="btn-secondary" to={path(target)} onClick={onDone}>Open</Link>}
           <button type="button" className="btn-primary" disabled={resolve.isPending} onClick={() => go('resolved')}>{r?.kind === 'carryforward_proposal' ? 'Confirm' : 'Resolve'}</button>
         </>}

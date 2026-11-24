@@ -204,6 +204,64 @@ class OAuthMcpTest extends TestCase
         $this->assertStringNotContainsString('"properties":[]', $raw);
     }
 
+    public function test_assistant_reads_every_area_without_identifiers(): void
+    {
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response([], 200)]);
+        [$tokens, , $ws, $joint] = $this->connect(array_keys(\App\Services\Mcp\OAuthService::SCOPES));
+        $person = (string) Str::ulid();
+        DB::table('persons')->insert(['id' => $person, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'display_name' => 'Alex Example', 'birth_date' => '1980-05-01',
+            'ssn_last4' => encrypt('1234'), 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $call = fn (string $name, array $args = []) => $this->rpc($tokens['access_token'], 'tools/call', ['name' => $name, 'arguments' => (object) $args])
+            ->assertOk()->assertJsonPath('result.isError', false)->json('result.structuredContent');
+
+        foreach (['get_daily_briefing', 'get_insurance_overview', 'get_market_today', 'list_action_items', 'list_upcoming'] as $t) {
+            $this->assertIsArray($call($t), $t);
+        }
+        $this->assertArrayHasKey('totals', $call('get_holdings', ['type' => 'property']));
+        $this->assertSame(now()->year, $call('get_earnings_and_tax')['year']);
+        $types = array_column($call('describe_record_types')['types'], 'type');
+        $this->assertContains('policy_values', $types);
+        $this->assertNotContains('documents', $types, 'documents only via docs.search');
+        $this->assertNotContains('ssn_last4', array_keys($call('describe_record_types', ['type' => 'persons'])['types'][0]['fields']));
+        $this->assertSame('Alex Example', $call('search_records', ['query' => 'Alex'])['results'][0]['title']);
+        $rec = $call('get_record', ['type' => 'persons', 'id' => $person]);
+        $this->assertSame('1980-05-01', $rec['birth_date']);
+        $this->assertArrayNotHasKey('ssn_last4', $rec);
+        $this->assertCount(1, $call('list_records', ['type' => 'persons'])['records']);
+        $this->rpc($tokens['access_token'], 'tools/call', ['name' => 'get_record', 'arguments' => ['type' => 'oauth_clients', 'id' => $person]])->assertJsonPath('result.isError', true);
+    }
+
+    public function test_structured_proposals_apply_with_one_click_and_detect_later_edits(): void
+    {
+        [$tokens, , $ws, $joint] = $this->connect(['records.read', 'records.propose']);
+        $u = \App\Models\User::first();
+        $pol = (string) Str::ulid();
+        DB::table('insurance_policies')->insert(['id' => $pol, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'name' => 'Example whole life', 'kind' => 'permanent_life',
+            'status' => 'active', 'premium_frequency' => 'annual', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $propose = fn (array $args) => $this->rpc($tokens['access_token'], 'tools/call', ['name' => 'propose_record_change', 'arguments' => $args])->assertOk();
+
+        $propose(['title' => 'Bad field', 'change' => ['action' => 'create', 'type' => 'policy_values', 'fields' => ['policy_id' => $pol, 'as_of' => '2026-09-30', 'nope' => 1]]])
+            ->assertJsonPath('result.isError', true);
+        $created = $propose(['title' => 'Record Q3 cash value', 'details' => ['source' => 'Q3 statement'],
+            'change' => ['action' => 'create', 'type' => 'policy_values', 'fields' => ['policy_id' => $pol, 'as_of' => '2026-09-30', 'cash_value' => '41250.17', 'surrender_value' => '39000']]])
+            ->json('result.structuredContent.proposal_id');
+        $rename = $propose(['title' => 'Rename policy', 'change' => ['action' => 'update', 'type' => 'insurance_policies', 'record_id' => $pol, 'fields' => ['carrier' => 'Example Life Co']]])
+            ->json('result.structuredContent.proposal_id');
+        $item = DB::table('review_items')->find($rename);
+        $this->assertSame(['insurance', 'policy', $pol], [$item->domain, $item->subject_type, $item->subject_id]);
+        $this->assertSame(['carrier' => null], json_decode($item->evidence, true)['change']['current']);
+
+        $this->signIn($u);
+        $this->send('POST', $this->wsUrl($ws, "review/{$created}/apply"))->assertOk()->assertJsonPath('data.status', 'applied');
+        $this->assertEquals('41250.17', \App\Support\Dec::round((string) DB::table('policy_values')->where('policy_id', $pol)->value('cash_value'), 2));
+        $this->send('POST', $this->wsUrl($ws, "review/{$created}/apply"))->assertStatus(409);
+
+        // Someone edited the policy after the proposal: applying it now would overwrite their change.
+        DB::table('insurance_policies')->where('id', $pol)->update(['edit_version' => 2]);
+        $this->send('POST', $this->wsUrl($ws, "review/{$rename}/apply"))->assertStatus(409);
+        $this->assertSame('open', DB::table('review_items')->where('id', $rename)->value('status'));
+    }
+
     public function test_refresh_tokens_rotate_and_reuse_revokes_the_family(): void
     {
         [$tokens, $client] = $this->connect(['wealth.read']);

@@ -96,6 +96,35 @@ class WorkflowController extends ApiController
         return $this->ok(['status' => $status]);
     }
 
+    /** Apply a structured proposal (e.g. from a connected assistant) as the approving member, with their own access and an edit-version check. */
+    public function applyReview(string $item): JsonResponse
+    {
+        $ctx = $this->ctx();
+        $row = DB::table('review_items')->where('workspace_id', $ctx->workspace->id)->where('id', $item)->first();
+        if (! $row || ! $ctx->can($row->domain, 'write', $row->scope_id)) {
+            throw ApiError::notFound();
+        }
+        $c = (json_decode((string) $row->evidence, true) ?: [])['change'] ?? null;
+        if ($row->kind !== 'proposal' || $row->status !== 'open' || ! is_array($c) || ! in_array($c['action'] ?? null, ['create', 'update', 'archive'], true)) {
+            throw new ApiError('not_applicable', 'This item has no change to apply.', 409);
+        }
+        $svc = new \App\Resources\ResourceService($ctx);
+        $recordId = DB::transaction(function () use ($svc, $c, $row, $ctx) {
+            $id = match ($c['action']) {
+                'create' => $svc->create($c['type'], (array) $c['fields'] + ['scope_id' => $c['scope_id'] ?? $row->scope_id])->id,
+                'update' => $svc->update($c['type'], (string) $c['record_id'], (array) $c['fields'], (int) $c['base_version'])->id,
+                'archive' => tap((string) $c['record_id'], fn ($id) => $svc->archive($c['type'], $id, (int) $c['base_version'])),
+            };
+            DB::table('review_items')->where('id', $row->id)->update(['status' => 'resolved', 'resolved_by' => $ctx->user->id, 'resolved_at' => now(),
+                'resolution' => json_encode(['applied' => true, 'record_id' => $id]), 'updated_at' => now()]);
+
+            return $id;
+        });
+        \App\Support\Audit::log('review.applied', 'review_item', $row->id, ['type' => $c['type'], 'action' => $c['action'], 'record_id' => $recordId], scopeId: $row->scope_id);
+
+        return $this->ok(['status' => 'applied', 'type' => $c['type'], 'record_id' => $recordId]);
+    }
+
     public function job(JobService $jobs, string $job): JsonResponse
     {
         return $this->ok($jobs->visible($this->ctx(), $job)->present());

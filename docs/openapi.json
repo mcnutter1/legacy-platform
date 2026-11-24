@@ -4711,6 +4711,43 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/review/{item}/apply": {
+            "post": {
+                "operationId": "post_workspaces_workspace_review_item_apply",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "item",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/review/{item}/resolve": {
             "post": {
                 "operationId": "post_workspaces_workspace_review_item_resolve",

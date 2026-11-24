@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Schedules: every scheduled puller has an Edit dialog (interval, fire time in Eastern, pause) and a "Last status" with
+  what the run changed (the counts each sync reports) plus an expandable list of the last 10 runs. Property tax-portal
+  refreshes moved here as their own schedules (job `property.tax_portal`, default daily 06:00 ET; `PATCH
+  schedules/tax-portals/{id}`, `POST schedules/tax-portals/{id}/run`); the portal link and "Refresh now" stay on the
+  property, and manual refreshes appear in the run history. Data sources gain `sync_at` and `schedule_paused`. Both
+  schedulers now tick every 5 minutes. Implemented and tested; fire-time timing verified only in tests.
 - MCP connector for Claude/ChatGPT as a front end: new read tools (`get_daily_briefing`, `get_holdings`,
   `get_insurance_overview`, `get_market_today`, `get_earnings_and_tax`, `list_action_items`, `list_upcoming`) and a
   `records.read` scope with `describe_record_types`, `search_records`, `list_records`, `get_record` over every scoped record

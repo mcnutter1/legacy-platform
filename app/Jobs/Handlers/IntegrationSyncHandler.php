@@ -41,7 +41,7 @@ class IntegrationSyncHandler implements JobHandler
                 return ['_done' => $svc->preview($c)];
             }
             $out = $svc->sync($c);
-            DB::table('source_connections')->where('id', $c->id)->update(['next_sync_at' => now()->addHours(max(1, (int) $c->sync_interval_hours))]);
+            DB::table('source_connections')->where('id', $c->id)->update(['next_sync_at' => \App\Support\Cadence::next((int) $c->sync_interval_hours, $c->sync_at, now())]);
 
             return ['_done' => $out];
         } catch (IntegrationError $e) {

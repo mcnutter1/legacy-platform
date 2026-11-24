@@ -303,10 +303,15 @@ final class IntegrationService
             $cfg['entity_id'] = FinanceSyncService::assertTarget($this->ctx, $data['entity_id']);
             $set = ['config' => json_encode($cfg), 'approved_at' => null, 'approved_by' => null, 'last_preview' => null, 'status' => 'needs_review'];
         }
-        if (isset($data['sync_interval_hours'])) {
-            $set['sync_interval_hours'] = max(1, min(720, (int) $data['sync_interval_hours']));
-            $from = $c->last_success_at ? strtotime((string) $c->last_success_at) : time();
-            $set['next_sync_at'] = now()->setTimestamp(max(time(), $from + 3600 * $set['sync_interval_hours']));
+        if (isset($data['schedule_paused'])) {
+            $set['schedule_paused'] = (bool) $data['schedule_paused'];
+        }
+        if (array_key_exists('sync_at', $data)) {
+            $set['sync_at'] = $data['sync_at'] ?: null;
+        }
+        if (isset($data['sync_interval_hours']) || array_key_exists('sync_at', $data) || isset($data['schedule_paused'])) {
+            $set['sync_interval_hours'] = max(1, min(720, (int) ($data['sync_interval_hours'] ?? $c->sync_interval_hours)));
+            $set['next_sync_at'] = \App\Support\Cadence::next($set['sync_interval_hours'], array_key_exists('sync_at', $set) ? $set['sync_at'] : $c->sync_at, $c->last_success_at);
         }
         if (isset($data['label']) && trim((string) $data['label']) !== '') {
             $set['label'] = mb_substr(trim((string) $data['label']), 0, 120);

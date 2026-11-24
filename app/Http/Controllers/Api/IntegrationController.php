@@ -51,6 +51,7 @@ class IntegrationController extends ApiController
         }
         $d = $this->validated($r, ['label' => 'nullable|string|max:120', 'import_transactions' => 'nullable|boolean', 'auto_commit_transactions' => 'nullable|boolean',
             'transactions_days' => 'nullable|integer|min:1|max:730', 'sync_interval_hours' => 'nullable|integer|min:1|max:720',
+            'sync_at' => ['nullable', 'string', 'regex:'.\App\Support\Cadence::AT], 'schedule_paused' => 'nullable|boolean',
             'property_id' => 'nullable|string|max:26', 'entity_id' => 'nullable|string|max:26']);
 
         return $this->ok($this->present($this->svc()->updateOptions($connection, $d), true));

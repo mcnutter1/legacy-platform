@@ -506,6 +506,8 @@ export interface SourceConnections {
   sync_interval_hours?: number | null;
   last_job_id?: string | null;
   next_sync_at?: string | null;
+  sync_at?: string | null;
+  schedule_paused?: boolean | null;
 }
 
 export interface BusinessLedgerLines {
@@ -1391,6 +1393,10 @@ export interface Properties {
   tax_portal_synced_at?: string | null;
   tax_portal_status?: string | null;
   tax_portal_error?: string | null;
+  tax_portal_interval_hours?: number | null;
+  tax_portal_at?: string | null;
+  tax_portal_paused?: boolean | null;
+  tax_portal_next_at?: string | null;
 }
 
 export interface PropertyLookups {

@@ -11,10 +11,10 @@ final class Heartbeat
     public const TASKS = [
         'work:interactive' => ['Interactive job worker', 'Every minute', 'Runs quick jobs: tax runs, projections, amortization.'],
         'work:bulk' => ['Bulk job worker', 'Every minute', 'Runs long jobs: data-source syncs, county records, document scans and extraction, reports.'],
-        'tick:integrations' => ['Data-source scheduler', 'Every 15 minutes', 'Queues a sync for each approved connection that is due.'],
+        'tick:integrations' => ['Data-source scheduler', 'Every 5 minutes', 'Queues a sync for each approved connection that is due.'],
         'tick:outbox' => ['Outbox dispatch', 'Every minute', 'Delivers queued events to notification channels.'],
         'tick:notify' => ['Notification delivery', 'Every 2 minutes', 'Sends pending email notifications.'],
-        'tick:property_taxes' => ['Property tax portals', 'Daily 06:00 ET', 'Refreshes bills, balances and payments from linked municipal tax portals.'],
+        'tick:property_taxes' => ['Tax-portal scheduler', 'Every 5 minutes', 'Queues a refresh for each property tax portal that is due.'],
         'tick:alerts' => ['Action-item notifications', 'Hourly at :15', 'Emails and in-app notifications for new and now-due action items (renewals, payments, reviews).'],
         'tick:prune' => ['Housekeeping', 'Daily 03:40', 'Removes expired keys, tokens, sessions and finished jobs older than 30 days.'],
     ];

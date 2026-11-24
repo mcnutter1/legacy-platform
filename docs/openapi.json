@@ -4845,6 +4845,83 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/schedules/tax-portals/{property}": {
+            "patch": {
+                "operationId": "patch_workspaces_workspace_schedules_tax_portals_property",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/schedules/tax-portals/{property}/run": {
+            "post": {
+                "operationId": "post_workspaces_workspace_schedules_tax_portals_property_run",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/search": {
             "get": {
                 "operationId": "get_workspaces_workspace_search",
@@ -8066,6 +8143,14 @@
                     "next_sync_at": {
                         "type": "string",
                         "format": "date-time",
+                        "readOnly": true
+                    },
+                    "sync_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "schedule_paused": {
+                        "type": "boolean",
                         "readOnly": true
                     }
                 },
@@ -11381,6 +11466,23 @@
                     },
                     "tax_portal_error": {
                         "type": "string",
+                        "readOnly": true
+                    },
+                    "tax_portal_interval_hours": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "tax_portal_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "tax_portal_paused": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "tax_portal_next_at": {
+                        "type": "string",
+                        "format": "date-time",
                         "readOnly": true
                     }
                 },
@@ -17684,6 +17786,30 @@
                 {
                     "name": "next_sync_at",
                     "type": "dt",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "sync_at",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "schedule_paused",
+                    "type": "b",
                     "required": false,
                     "readonly": true,
                     "values": null,
@@ -24897,6 +25023,54 @@
                 {
                     "name": "tax_portal_error",
                     "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "tax_portal_interval_hours",
+                    "type": "i",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "tax_portal_at",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "tax_portal_paused",
+                    "type": "b",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "tax_portal_next_at",
+                    "type": "dt",
                     "required": false,
                     "readonly": true,
                     "values": null,

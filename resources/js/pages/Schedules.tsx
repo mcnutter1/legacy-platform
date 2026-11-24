@@ -1,31 +1,52 @@
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { providerName, SourceIcon } from '../components/sources';
-import { Card, Empty, FormError, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
+import { Card, Dialog, Empty, FormError, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { date, humanize, relative } from '../lib/format';
 
 interface Run { id: string; type: string; subject_id: string | null; status: string; attempts: number; trigger: 'scheduled' | 'manual'; dry_run: boolean; created_at: string | null;
-  started_at: string | null; finished_at: string | null; duration_s: number | null; error: string | null; subject?: string | null }
-interface Source { id: string; provider: string; label: string; status: string; approved: boolean; authorized: boolean; interval_hours: number; scheduled: boolean; next_run_at: string | null;
-  last_success_at: string | null; last_attempt_at: string | null; last_error: string | null; edit_version: number; can_run: boolean; blocked_reason: string | null; runs: Run[] }
+  started_at: string | null; finished_at: string | null; duration_s: number | null; error: string | null; changes: Record<string, number | string> | null; subject?: string | null }
+interface Scheduled { id: string; label: string; interval_hours: number; at: string | null; paused: boolean; scheduled: boolean; next_run_at: string | null; last_success_at: string | null;
+  last_error: string | null; edit_version: number; can_edit: boolean; can_run: boolean; blocked_reason: string | null; runs: Run[] }
+interface Source extends Scheduled { provider: string; status: string; approved: boolean; authorized: boolean; last_attempt_at: string | null }
+interface TaxPortal extends Scheduled { status: string | null }
 interface OnDemand { kind: string; label: string; subject_id: string; subject: string; county: string | null; can_run: boolean; blocked_reason: string | null; runs: Run[] }
 interface SystemTask { task: string; label: string; cadence: string; description: string; last_started_at: string | null; last_finished_at: string | null; last_status: string | null;
   last_duration_ms: number | null; failures: number }
-interface Data { now: string; sources: Source[]; on_demand: OnDemand[]; system: SystemTask[]; queue: { queued: number; running: number }; history: Run[] }
+interface Data { now: string; sources: Source[]; tax_portals: TaxPortal[]; on_demand: OnDemand[]; system: SystemTask[]; queue: { queued: number; running: number }; history: Run[] }
 interface RunDetail extends Run { params: Record<string, unknown>; result: unknown; metrics: Record<string, unknown> | null; max_attempts: number; available_at: string | null; initiated_by_you: boolean }
 
 const ACTIVE = ['queued', 'leased', 'retryable'];
-const INTERVALS = [1, 3, 6, 12, 24, 48, 168];
-const TYPE_LABEL: Record<string, string> = { 'integration.sync': 'Data-source sync', 'property.county_records': 'County records' };
+const INTERVALS = [1, 3, 6, 12, 24, 48, 168, 336, 720];
+const TYPE_LABEL: Record<string, string> = { 'integration.sync': 'Data-source sync', 'property.county_records': 'County records', 'property.tax_portal': 'Tax portal refresh' };
+
+const hoursLabel = (h: number) => (h < 24 || h % 24 !== 0 ? `${h} h` : h === 24 ? 'day' : h === 168 ? 'week' : `${h / 24} days`);
+
+function cadence(s: Scheduled): string {
+  const every = s.interval_hours === 24 ? 'Daily' : s.interval_hours === 168 ? 'Weekly' : `Every ${hoursLabel(s.interval_hours)}`;
+  if (!s.at) return every;
+  return s.interval_hours >= 24 ? `${every} at ${s.at} ET` : `${every} from ${s.at} ET`;
+}
+
+/** "3 balances · 2 holdings" from a run's reported counts. */
+function changeText(c: Record<string, number | string> | null | undefined): string {
+  if (!c) return '';
+  return Object.entries(c).map(([k, v]) => `${v} ${humanize(k).toLowerCase()}`).join(' · ');
+}
 
 function when(iso: string | null, future = false): string {
   if (!iso) return '—';
   const t = new Date(iso).getTime();
   if (future && t <= Date.now()) return 'due now';
+  if (future) {
+    const mins = Math.round((t - Date.now()) / 60000);
+    const at = new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    return `${at} (in ${mins < 60 ? `${mins} min` : mins < 2880 ? `${Math.round(mins / 60)} h` : `${Math.round(mins / 1440)} d`})`;
+  }
   return relative(iso);
 }
 
@@ -40,13 +61,14 @@ export default function Schedules() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Operations" title="Schedules"
-        description="Every automated puller in one place: scheduled data-source syncs, on-demand public-record pulls and the system tasks that run them. Run anything now and inspect the full output of each run." />
+        description="Every automated puller in one place: scheduled data-source syncs and tax-portal refreshes, on-demand public-record pulls and the system tasks that run them. Edit each schedule, run anything now and check what each run changed." />
       {openRun && <RunPanel key={openRun} id={openRun} onClose={() => setOpenRun(null)} />}
       <Query q={q}>
         {(d) => (
           <>
             {d.queue.queued + d.queue.running > 0 && <Notice>{d.queue.running} running · {d.queue.queued} waiting in this workspace's job queue. This page refreshes automatically.</Notice>}
             <SourcesCard d={d} onOpen={setOpenRun} />
+            <TaxPortalsCard items={d.tax_portals} onOpen={setOpenRun} />
             <OnDemandCard items={d.on_demand} onOpen={setOpenRun} />
             <SystemCard tasks={d.system} />
             <HistoryCard runs={d.history} onOpen={setOpenRun} />
@@ -84,52 +106,142 @@ function RunBadge({ r, onOpen }: { r: Run | undefined; onOpen: (id: string) => v
 }
 
 function SourcesCard({ d, onOpen }: { d: Data; onOpen: (id: string) => void }) {
-  const { id: wsId, path } = useWorkspace();
-  const qc = useQueryClient();
-  const { busy, err, run } = useRun();
-  const [saveErr, setSaveErr] = useState<unknown>(null);
-  const setInterval_ = async (s: Source, hours: number) => {
-    setSaveErr(null);
-    try {
-      await api(ws(wsId, `integrations/${s.id}`), { method: 'PATCH', body: { sync_interval_hours: hours }, ifMatch: s.edit_version });
-      await qc.invalidateQueries({ queryKey: [wsId, 'schedules'] });
-    } catch (e) { setSaveErr(e); }
-  };
+  const { path } = useWorkspace();
   return (
-    <Card title="Data sources" subtitle="Synced automatically on their interval; the scheduler checks every 15 minutes." pad={false}
+    <Card title="Data sources" subtitle="Synced automatically on their schedule; the scheduler checks every 5 minutes." pad={false}
       actions={<Link className="btn-secondary btn-sm" to={path('integrations')}>Manage connections</Link>}>
       {d.sources.length === 0 ? <div className="card-pad"><Empty title="No connections">Add Monarch, Snowball, the PMS or McNutt Finance on the Integrations page.</Empty></div> : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <caption className="sr-only">Scheduled data-source syncs</caption>
-            <thead><tr><th>Source</th><th>Every</th><th>Last success</th><th>Next run</th><th>Last run</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{d.sources.map((s) => {
-              const running = s.runs.some((r) => ACTIVE.includes(r.status));
-              return (
-                <tr key={s.id}>
-                  <td><span className="flex items-center gap-2"><SourceIcon provider={s.provider} size={20} /><span>{s.label}<span className="block text-xs text-muted">{providerName(s.provider)} · {humanize(s.status)}</span></span></span>
-                    {s.last_error && <span className="mt-1 block max-w-md text-xs text-negative">{s.last_error}</span>}</td>
-                  <td>
-                    <label className="sr-only" htmlFor={`int-${s.id}`}>Sync interval for {s.label}</label>
-                    <select id={`int-${s.id}`} value={s.interval_hours} disabled={!s.can_run} onChange={(e) => void setInterval_(s, Number(e.target.value))}>
-                      {[...new Set([...INTERVALS, s.interval_hours])].sort((a, b) => a - b).map((h) => <option key={h} value={h}>{h < 24 ? `${h} h` : h % 24 === 0 ? `${h / 24} d` : `${h} h`}</option>)}
-                    </select>
+        <ScheduleTable caption="Scheduled data-source syncs" items={d.sources} onOpen={onOpen} runPath={(s) => `integrations/${s.id}/sync`}
+          name={(s) => <span className="flex items-center gap-2"><SourceIcon provider={s.provider} size={20} /><span>{s.label}<span className="block text-xs text-muted">{providerName(s.provider)} · {humanize(s.status)}</span></span></span>}
+          save={(s, v) => ({ path: `integrations/${s.id}`, body: { sync_interval_hours: v.interval_hours, sync_at: v.at, schedule_paused: v.paused } })} />
+      )}
+    </Card>
+  );
+}
+
+function TaxPortalsCard({ items, onOpen }: { items: TaxPortal[]; onOpen: (id: string) => void }) {
+  const { path } = useWorkspace();
+  if (items.length === 0) return null;
+  return (
+    <Card title="Property tax portals" subtitle="Bills, balances and payments from each property's municipal tax portal. The portal link is set on the property." pad={false}>
+      <ScheduleTable caption="Scheduled property tax portal refreshes" items={items} onOpen={onOpen} runPath={(p) => `schedules/tax-portals/${p.id}/run`}
+        name={(p) => <span>{p.label}<span className="block text-xs text-muted"><Link className="link" to={path(`real-estate/${p.id}?tab=taxes`)}>Portal link &amp; details</Link></span></span>}
+        save={(p, v) => ({ path: `schedules/tax-portals/${p.id}`, body: { interval_hours: v.interval_hours, at: v.at, paused: v.paused } })} />
+    </Card>
+  );
+}
+
+interface ScheduleValues { interval_hours: number; at: string | null; paused: boolean }
+
+function ScheduleTable<T extends Scheduled>({ caption, items, name, runPath, save, onOpen }: {
+  caption: string; items: T[]; name: (s: T) => ReactNode; runPath: (s: T) => string;
+  save: (s: T, v: ScheduleValues) => { path: string; body: Record<string, unknown> }; onOpen: (id: string) => void;
+}) {
+  const { busy, err, run } = useRun();
+  const [editing, setEditing] = useState<T | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="data-table">
+          <caption className="sr-only">{caption}</caption>
+          <thead><tr><th>Source</th><th>Schedule</th><th>Last status</th><th>Next run</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{items.map((s) => {
+            const running = s.runs.some((r) => ACTIVE.includes(r.status));
+            const last = s.runs.find((r) => !ACTIVE.includes(r.status));
+            const open = expanded === s.id;
+            return (
+              <Fragment key={s.id}>
+                <tr>
+                  <td>{name(s)}{s.last_error && <span className="mt-1 block max-w-md text-xs text-negative">{s.last_error}</span>}</td>
+                  <td className="text-xs">{s.paused ? <span className="text-warning">Paused</span> : cadence(s)}</td>
+                  <td className="text-xs">
+                    <LastStatus r={last} onOpen={onOpen} />
+                    {s.last_success_at && last?.status !== 'succeeded' ? <span className="block text-muted">Last success {relative(s.last_success_at)}</span> : null}
+                    {s.runs.length > 0 && <button type="button" className="link mt-1 block" aria-expanded={open} onClick={() => setExpanded(open ? null : s.id)}>{open ? 'Hide runs' : `Last ${s.runs.length} runs`}</button>}
                   </td>
-                  <td className="text-xs">{s.last_success_at ? <span title={date(s.last_success_at)}>{relative(s.last_success_at)}</span> : 'Never'}</td>
-                  <td className="text-xs">{s.scheduled ? when(s.next_run_at, true) : <span className="text-warning">{s.blocked_reason ?? 'Paused'}</span>}</td>
-                  <td><RunBadge r={s.runs[0]} onOpen={onOpen} /></td>
+                  <td className="text-xs">{running ? 'Running…' : s.scheduled ? when(s.next_run_at, true) : <span className="text-warning">{s.paused ? 'Paused' : s.blocked_reason ?? 'Not scheduled'}</span>}</td>
                   <td className="text-right">
-                    <button className="btn-primary btn-sm" disabled={!s.can_run || running || busy !== null} onClick={() => void run(s.id, `integrations/${s.id}/sync`, onOpen)}>
-                      {running ? 'Running…' : busy === s.id ? 'Starting…' : 'Run now'}</button>
+                    <span className="inline-flex gap-2">
+                      <button className="btn-secondary btn-sm" disabled={!s.can_edit} onClick={() => setEditing(s)}>Edit<span className="sr-only"> schedule for {s.label}</span></button>
+                      <button className="btn-primary btn-sm" disabled={!s.can_run || running || busy !== null} onClick={() => void run(s.id, runPath(s), onOpen)}>
+                        {running ? 'Running…' : busy === s.id ? 'Starting…' : 'Run now'}</button>
+                    </span>
                   </td>
                 </tr>
-              );
-            })}</tbody>
-          </table>
-        </div>
-      )}
-      <div className="card-pad pt-0"><FormError error={err ?? saveErr} /></div>
-    </Card>
+                {open && (
+                  <tr><td colSpan={5} className="bg-sunken">
+                    <table className="w-full text-xs">
+                      <caption className="sr-only">Recent runs for {s.label}</caption>
+                      <thead><tr><th className="text-left">When</th><th className="text-left">Trigger</th><th className="text-left">Status</th><th className="text-left">Changes</th><th className="text-right">Duration</th></tr></thead>
+                      <tbody>{s.runs.map((r) => (
+                        <tr key={r.id}>
+                          <td><button type="button" className="link" onClick={() => onOpen(r.id)} title={r.created_at ? date(r.created_at) : ''}>{when(r.created_at)}</button></td>
+                          <td>{r.dry_run ? 'preview' : r.trigger}</td>
+                          <td><StatusBadge status={r.status} label={humanize(r.status)} /></td>
+                          <td className="whitespace-normal">{r.error ? <span className="text-negative">{r.error}</span> : changeText(r.changes) || (r.status === 'succeeded' ? 'No changes' : '—')}</td>
+                          <td className="num text-right">{r.duration_s != null ? `${r.duration_s}s` : '—'}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </td></tr>
+                )}
+              </Fragment>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      <div className="card-pad pt-0"><FormError error={err} /></div>
+      {editing && <EditSchedule s={editing} save={(v) => save(editing, v)} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+function LastStatus({ r, onOpen }: { r: Run | undefined; onOpen: (id: string) => void }) {
+  if (!r) return <span className="text-muted">Never run</span>;
+  const changes = changeText(r.changes);
+  return (
+    <button type="button" className="link text-left" onClick={() => onOpen(r.id)}>
+      <StatusBadge status={r.status} label={humanize(r.status)} /> {r.dry_run ? 'preview' : r.trigger} {when(r.finished_at ?? r.created_at)}
+      <span className="block whitespace-normal text-muted">{r.status === 'succeeded' ? changes || 'No changes' : r.error ? r.error.slice(0, 120) : ''}</span>
+      <span className="sr-only"> — show output</span>
+    </button>
+  );
+}
+
+function EditSchedule({ s, save, onClose }: { s: Scheduled; save: (v: ScheduleValues) => { path: string; body: Record<string, unknown> }; onClose: () => void }) {
+  const { id: wsId } = useWorkspace();
+  const qc = useQueryClient();
+  const [hours, setHours] = useState(s.interval_hours);
+  const [at, setAt] = useState(s.at ?? '');
+  const [paused, setPaused] = useState(s.paused);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const submit = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const { path, body } = save({ interval_hours: hours, at: at || null, paused });
+      await api(ws(wsId, path), { method: 'PATCH', body, ifMatch: s.edit_version });
+      await qc.invalidateQueries({ queryKey: [wsId, 'schedules'] });
+      onClose();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onClose={onClose} title={`Schedule: ${s.label}`}>
+      <form className="space-y-4 text-sm" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <label className="field"><span>Run every</span>
+          <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+            {[...new Set([...INTERVALS, s.interval_hours])].sort((a, b) => a - b).map((h) => <option key={h} value={h}>{hoursLabel(h)}</option>)}
+          </select></label>
+        <label className="field"><span>Fire time (Eastern)</span>
+          <input type="time" value={at} step={300} onChange={(e) => setAt(e.target.value)} />
+          <span className="text-xs text-muted">{hours >= 24 ? 'Runs at this time of day.' : 'First run of the day; later runs follow every interval after it.'} Leave blank to run on the interval from the last run.</span></label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} /> Pause scheduled runs (Run now still works)</label>
+        <FormError error={err} />
+        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save schedule'}</button></div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -199,7 +311,8 @@ function HistoryCard({ runs, onOpen }: { runs: Run[]; onOpen: (id: string) => vo
                 <td>{TYPE_LABEL[r.type] ?? r.type}{r.dry_run ? ' (preview)' : ''}<span className="block text-xs text-muted">{r.subject ?? '—'}</span></td>
                 <td className="text-xs">{humanize(r.trigger)}</td>
                 <td><StatusBadge status={r.status} label={humanize(r.status)} />{r.attempts > 1 ? <span className="block text-xs text-muted">{r.attempts} attempts</span> : null}
-                  {r.error && <span className="block max-w-sm truncate text-xs text-negative" title={r.error}>{r.error}</span>}</td>
+                  {r.error && <span className="block max-w-sm truncate text-xs text-negative" title={r.error}>{r.error}</span>}
+                  {r.changes && <span className="block max-w-sm text-xs text-muted">{changeText(r.changes) || 'No changes'}</span>}</td>
                 <td className="num text-right">{r.duration_s != null ? `${r.duration_s}s` : '—'}</td>
                 <td className="text-right"><button className="btn-secondary btn-sm" onClick={() => onOpen(r.id)}>Output</button></td>
               </tr>
@@ -237,6 +350,7 @@ function RunPanel({ id, onClose }: { id: string; onClose: () => void }) {
               <div><dt className="eyebrow">Duration</dt><dd>{r.duration_s != null ? `${r.duration_s}s` : '—'}</dd></div>
             </dl>
             {r.error && <Notice tone="danger">{r.error}</Notice>}
+            {r.status === 'succeeded' && <p className="text-sm"><span className="font-semibold">Changes:</span> {changeText(r.changes) || 'No changes reported'}</p>}
             {r.status === 'retryable' && r.available_at && <Notice tone="warning">Will retry {when(r.available_at, true)}.</Notice>}
             <Output title="Result" value={r.result} />
             <Output title="Metrics" value={r.metrics} />

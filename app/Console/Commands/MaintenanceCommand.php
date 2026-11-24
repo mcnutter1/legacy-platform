@@ -10,6 +10,7 @@ use App\Services\Notifications\AlertService;
 use App\Services\Notifications\NotificationService;
 use App\Services\OutboxProcessor;
 use App\Support\AccessContext;
+use App\Support\Cadence;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -38,36 +39,34 @@ class MaintenanceCommand extends Command
         return self::SUCCESS;
     }
 
-    /** Refresh every property linked to a municipal tax portal, as the member who set it up. */
+    /** Queue a tax-portal refresh for each linked property that is due, as the member who set it up. */
     private function propertyTaxes(): array
     {
-        $ok = 0;
-        $failed = 0;
-        foreach (DB::table('properties')->whereNotNull('tax_portal_url')->whereNotNull('tax_portal_membership_id')->whereNull('archived_at')->where('status', 'owned')->get() as $p) {
+        $queued = 0;
+        $skipped = 0;
+        $due = DB::table('properties')->whereNotNull('tax_portal_url')->whereNotNull('tax_portal_membership_id')->whereNull('archived_at')->where('status', 'owned')
+            ->where('tax_portal_paused', false)->where(fn ($q) => $q->whereNull('tax_portal_next_at')->orWhere('tax_portal_next_at', '<=', now()))->get();
+        foreach ($due as $p) {
             $m = Membership::where('workspace_id', $p->workspace_id)->find($p->tax_portal_membership_id);
             $u = $m ? User::find($m->user_id) : null;
-            if (! $m || ! $u || ! $m->isActive() || $u->disabled_at) {
-                $failed++;
+            $pending = DB::table('compute_jobs')->where('type', 'property.tax_portal')->where('subject_id', $p->id)->whereIn('status', ['queued', 'leased', 'retryable'])->exists();
+            if (! $m || ! $u || ! $m->isActive() || $u->disabled_at || $pending) {
+                $skipped++;
 
                 continue;
             }
             $ctx = new AccessContext($u, Workspace::findOrFail($p->workspace_id), $m);
             app()->instance(AccessContext::class, $ctx);
             try {
-                if (! $ctx->can('real_estate', 'write', $p->scope_id)) {
-                    throw new \RuntimeException('no longer permitted');
-                }
-                (new \App\Services\RealEstate\PropertyTaxService($ctx))->syncPortal($p);
-                $ok++;
-            } catch (\Throwable $e) {
-                report($e);
-                $failed++;
+                app(JobService::class)->enqueue($ctx, 'property.tax_portal', ['property_id' => $p->id, 'scheduled' => true], 'property', $p->id, $p->scope_id, 150);
             } finally {
                 app()->forgetInstance(AccessContext::class);
             }
+            DB::table('properties')->where('id', $p->id)->update(['tax_portal_next_at' => Cadence::next((int) $p->tax_portal_interval_hours, $p->tax_portal_at, $p->tax_portal_next_at ?? now())]);
+            $queued++;
         }
 
-        return ['property_tax_portals_synced' => $ok, 'property_tax_portals_failed' => $failed];
+        return ['property_tax_portals_queued' => $queued, 'property_tax_portals_skipped' => $skipped];
     }
 
     private function integrations(): array
@@ -75,7 +74,7 @@ class MaintenanceCommand extends Command
         $queued = 0;
         $skipped = 0;
         $due = DB::table('source_connections')->whereIn('mode', ['mcp', 'api'])->whereIn('status', ['active', 'error'])->whereNotNull('approved_at')->whereNotNull('credential_encrypted')
-            ->whereNull('archived_at')->where(fn ($q) => $q->whereNull('next_sync_at')->orWhere('next_sync_at', '<=', now()))->get();
+            ->whereNull('archived_at')->where('schedule_paused', false)->where(fn ($q) => $q->whereNull('next_sync_at')->orWhere('next_sync_at', '<=', now()))->get();
         foreach ($due as $c) {
             $m = Membership::where('workspace_id', $c->workspace_id)->find($c->owner_membership_id);
             $u = $m ? User::find($m->user_id) : null;
@@ -93,7 +92,7 @@ class MaintenanceCommand extends Command
             } finally {
                 app()->forgetInstance(AccessContext::class);
             }
-            DB::table('source_connections')->where('id', $c->id)->update(['next_sync_at' => now()->addHours(max(1, (int) $c->sync_interval_hours))]);
+            DB::table('source_connections')->where('id', $c->id)->update(['next_sync_at' => Cadence::next((int) $c->sync_interval_hours, $c->sync_at, $c->next_sync_at ?? now())]);
             $queued++;
         }
 

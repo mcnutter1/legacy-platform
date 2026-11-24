@@ -106,8 +106,17 @@ class PropertyController extends ApiController
         $row = (new ResourceService($ctx))->find('properties', $property, 'write');
         // The scheduled refresh runs as the member who last refreshed it by hand.
         DB::table('properties')->where('id', $row->id)->update(['tax_portal_membership_id' => $ctx->membership->id]);
+        $started = now();
+        $jobs = app(\App\Jobs\JobService::class);
+        try {
+            $res = (new PropertyTaxService($ctx))->syncPortal($row);
+        } catch (\Throwable $e) {
+            $jobs->recordInline($ctx, 'property.tax_portal', ['property_id' => $row->id], 'property', $row->id, $row->scope_id, $started, null, $e->getMessage());
+            throw $e;
+        }
+        $jobs->recordInline($ctx, 'property.tax_portal', ['property_id' => $row->id], 'property', $row->id, $row->scope_id, $started, $res);
 
-        return $this->ok((new PropertyTaxService($ctx))->syncPortal($row));
+        return $this->ok($res);
     }
 
     public function payTaxInstallment(Request $r, string $installment): JsonResponse

@@ -215,6 +215,20 @@ class BusinessAndRentalSourcesTest extends TestCase
         $run = $this->signIn($u)->getJson($this->wsUrl($ws, 'schedules/runs/'.$src['runs'][0]['id']))->assertOk()->json('data');
         $this->assertArrayHasKey('stays_updated', $run['result']);
         $this->assertSame(['connection_id' => $id, 'dry_run' => false, 'scheduled' => true], $run['params']);
+        $this->assertArrayHasKey('changes', $run);
+
+        // Edit: daily at 05:45 Eastern, then pause; a paused connection is not queued even when due.
+        $ver = fn () => '"'.DB::table('source_connections')->where('id', $id)->value('edit_version').'"';
+        $this->send('PATCH', $this->wsUrl($ws, "integrations/{$id}"), ['sync_interval_hours' => 24, 'sync_at' => '25:00'], ['If-Match' => $ver()])->assertStatus(422);
+        $this->send('PATCH', $this->wsUrl($ws, "integrations/{$id}"), ['sync_interval_hours' => 24, 'sync_at' => '05:45'], ['If-Match' => $ver()])->assertOk();
+        $src = $this->getJson($this->wsUrl($ws, 'schedules'))->json('data.sources.0');
+        $this->assertSame(['05:45', false], [$src['at'], $src['paused']]);
+        $this->assertSame('05:45', now()->parse($src['next_run_at'])->setTimezone('America/New_York')->format('H:i'));
+        $this->send('PATCH', $this->wsUrl($ws, "integrations/{$id}"), ['schedule_paused' => true], ['If-Match' => $ver()])->assertOk();
+        DB::table('source_connections')->where('id', $id)->update(['next_sync_at' => now()->subMinute()]);
+        $this->artisan('legacy:tick integrations')->assertSuccessful();
+        $this->assertCount(3, $syncs(), 'paused');
+        $this->assertSame([false, null], [$this->getJson($this->wsUrl($ws, 'schedules'))->json('data.sources.0.scheduled'), $this->getJson($this->wsUrl($ws, 'schedules'))->json('data.sources.0.next_run_at')]);
 
         $other = $this->makeUser('member-without-grants');
         $this->addMember($ws, $other);

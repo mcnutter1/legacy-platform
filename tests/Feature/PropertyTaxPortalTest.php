@@ -74,7 +74,33 @@ class PropertyTaxPortalTest extends TestCase
         $this->send('POST', $this->wsUrl($ws, "properties/{$home}/tax-portal/sync"))->assertOk();
         $this->assertSame(7, DB::table('property_expenses')->where('property_id', $home)->count());
         $this->artisan('legacy:tick property_taxes')->assertSuccessful();
+        $this->artisan('legacy:tick property_taxes')->assertSuccessful();
+        $jobs = app(\App\Jobs\JobService::class);
+        $this->assertSame(1, DB::table('compute_jobs')->where('type', 'property.tax_portal')->where('status', 'queued')->count(), 'due portal queued once');
+        while ($job = $jobs->claim('bulk')) {
+            $jobs->execute($job, app(\App\Jobs\RunnerClient::class));
+        }
         $this->assertSame(7, DB::table('property_expenses')->where('property_id', $home)->count());
+
+        // Schedules lists the portal with each run's changes; editing sets the fire time and pausing stops the scheduler.
+        $sched = $this->getJson($this->wsUrl($ws, 'schedules'))->assertOk()->json('data.tax_portals.0');
+        $runs = collect($sched['runs']);
+        $this->assertSame([$home, 24, '06:00', 3], [$sched['id'], $sched['interval_hours'], $sched['at'], $runs->count()]);
+        $this->assertSame(['succeeded', 8], [$runs->firstWhere('trigger', 'scheduled')['status'], $runs->firstWhere('trigger', 'scheduled')['changes']['installments']]);
+        $this->assertSame(1, $runs->where('trigger', 'manual')->filter(fn ($r) => ($r['changes']['newly_paid'] ?? 0) === 7)->count());
+        $this->assertSame('06:00', now()->parse($sched['next_run_at'])->setTimezone('America/New_York')->format('H:i'));
+        $this->send('PATCH', $this->wsUrl($ws, "schedules/tax-portals/{$home}"), ['interval_hours' => 48, 'at' => '07:30', 'paused' => true], ['If-Match' => '"1"'])->assertStatus(409);
+        $res = $this->send('PATCH', $this->wsUrl($ws, "schedules/tax-portals/{$home}"), ['interval_hours' => 48, 'at' => '07:30', 'paused' => true], ['If-Match' => $v()])->assertOk()->json('data');
+        $this->assertSame('07:30', now()->parse($res['next_run_at'])->setTimezone('America/New_York')->format('H:i'));
+        DB::table('properties')->where('id', $home)->update(['tax_portal_next_at' => now()->subMinute()]);
+        $this->artisan('legacy:tick property_taxes')->assertSuccessful();
+        $this->assertSame(0, DB::table('compute_jobs')->where('type', 'property.tax_portal')->where('status', 'queued')->count(), 'paused');
+        $this->assertSame([null, true], [$this->getJson($this->wsUrl($ws, 'schedules'))->json('data.tax_portals.0.next_run_at'), $this->getJson($this->wsUrl($ws, 'schedules'))->json('data.tax_portals.0.paused')]);
+        $this->send('POST', $this->wsUrl($ws, "schedules/tax-portals/{$home}/run"))->assertStatus(202);
+        $this->assertSame(1, DB::table('compute_jobs')->where('type', 'property.tax_portal')->where('status', 'queued')->count(), 'run now still works while paused');
+        while ($job = $jobs->claim('bulk')) {
+            $jobs->execute($job, app(\App\Jobs\RunnerClient::class));
+        }
 
         // Paid by hand before the portal posts it: the payment stays, the overdue warning stops.
         $this->send('POST', $this->wsUrl($ws, "property-tax-installments/{$inst["{$y}Q4"]->id}/pay"), ['paid_on' => "{$y}-11-20", 'amount' => '3340.50'])->assertOk();

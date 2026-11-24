@@ -37,9 +37,10 @@ final class JobService
         'yearclose.build' => Handlers\YearCloseHandler::class,
         'integration.sync' => Handlers\IntegrationSyncHandler::class,
         'property.county_records' => Handlers\CountyRecordsHandler::class,
+        'property.tax_portal' => Handlers\TaxPortalHandler::class,
     ];
 
-    public const BULK = ['plan.montecarlo', 'plan.stress', 'import.normalize', 'document.extract', 'document.scan', 'report.build', 'yearclose.build', 'tax.strategies', 'integration.sync', 'property.county_records'];
+    public const BULK = ['plan.montecarlo', 'plan.stress', 'import.normalize', 'document.extract', 'document.scan', 'report.build', 'yearclose.build', 'tax.strategies', 'integration.sync', 'property.county_records', 'property.tax_portal'];
 
     /** Job-local directory for the job being executed (runner file paths must stay inside it). */
     public static ?string $currentWorkDir = null;
@@ -72,6 +73,18 @@ final class JobService
         Audit::log('job.enqueued', 'compute_job', $job->id, ['type' => $type]);
 
         return $job;
+    }
+
+    /** Log a run that already happened inline (e.g. a "Refresh now" button) so it shows in the run history. */
+    public function recordInline(AccessContext $ctx, string $type, array $params, string $subjectType, string $subjectId, ?string $scopeId, \DateTimeInterface $startedAt, ?array $result, ?string $error = null): ComputeJob
+    {
+        return ComputeJob::create([
+            'workspace_id' => $ctx->workspace->id, 'scope_id' => $scopeId, 'type' => $type, 'queue' => 'interactive', 'priority' => 100,
+            'initiator_user_id' => $ctx->user->id, 'initiator_membership_id' => $ctx->membership->id, 'initiator_kind' => $ctx->actorType,
+            'subject_type' => $subjectType, 'subject_id' => $subjectId, 'schema_version' => RunnerClient::SCHEMA_VERSION, 'params' => $params,
+            'available_at' => $startedAt, 'started_at' => $startedAt, 'finished_at' => now(), 'attempts' => 1,
+            'status' => $error === null ? 'succeeded' : 'failed', 'result' => $result, 'error' => $error === null ? null : mb_substr($error, 0, 1000),
+        ]);
     }
 
     public function cancel(AccessContext $ctx, string $jobId): ComputeJob

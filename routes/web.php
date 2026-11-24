@@ -267,6 +267,8 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/jobs/{job}/retry', [WorkflowController::class, 'retryJob']);
         Route::get('/schedules', [ScheduleController::class, 'index']);
         Route::get('/schedules/runs/{job}', [ScheduleController::class, 'job'])->where('job', $ulid);
+        Route::patch('/schedules/tax-portals/{property}', [ScheduleController::class, 'updateTaxPortal'])->where('property', $ulid);
+        Route::post('/schedules/tax-portals/{property}/run', [ScheduleController::class, 'runTaxPortal'])->where('property', $ulid);
         Route::get('/notifications', [WorkflowController::class, 'notifications']);
         Route::post('/notifications/{notification}', [WorkflowController::class, 'markNotification']);
         Route::get('/notification-preferences', [WorkflowController::class, 'preferences']);

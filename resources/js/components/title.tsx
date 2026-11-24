@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
 import { useWsQuery, useResourceList, useSaveResource } from '../api/hooks';
@@ -126,9 +127,9 @@ function TitleDialog({ t, type, id, onClose }: { t: Title; type: string; id: str
 
 interface PortalResult { installments: number; newly_paid: number; payment_dates_matched: number; interest_paid: string; overdue: { year: number; quarter: number; due_on: string; balance: string; interest: string }[] }
 
-/** Link to the town's online tax account; refreshed daily and on demand. */
+/** Link to the town's online tax account; the refresh schedule and run history live on Schedules. */
 function TaxPortalCard({ property }: { property: AnyRecord }) {
-  const { id: wsId } = useWorkspace();
+  const { id: wsId, path } = useWorkspace();
   const qc = useQueryClient();
   const save = useSaveResource('properties');
   const [url, setUrl] = useState(String(property.tax_portal_url ?? ''));
@@ -145,7 +146,8 @@ function TaxPortalCard({ property }: { property: AnyRecord }) {
   };
   const linked = !!property.tax_portal_url;
   return (
-    <Card title="Municipal tax portal" subtitle="Link the town's online tax account (Edmunds GovTech WIPP) to bring in bills, balances and payments automatically every morning.">
+    <Card title="Municipal tax portal" subtitle="Link the town's online tax account (Edmunds GovTech WIPP) to bring in bills, balances and payments automatically."
+      actions={linked ? <Link className="btn-secondary btn-sm" to={path('schedules')}>Schedule &amp; run history</Link> : undefined}>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: property.id, version: property.edit_version as number, data: { tax_portal_url: url.trim() || null } }); }}>
         <label className="field min-w-[20rem] flex-1"><span>“View taxes” link</span>
           <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://wipp.edmundsgovtech.cloud/view/wippTaxes/…?wippId=…" /></label>
@@ -156,6 +158,7 @@ function TaxPortalCard({ property }: { property: AnyRecord }) {
       {linked && (
         <p className="mt-3 text-sm text-muted">
           {property.tax_portal_synced_at ? <>Last refreshed {date(property.tax_portal_synced_at as string)}.</> : 'Not refreshed yet.'}
+          {property.tax_portal_paused ? ' Scheduled refreshes are paused.' : property.tax_portal_next_at ? ` Next scheduled refresh ${date(property.tax_portal_next_at as string)}.` : ''}
           {property.tax_portal_status === 'error' && <span className="text-negative"> Last attempt failed: {String(property.tax_portal_error ?? '')}</span>}
         </p>
       )}

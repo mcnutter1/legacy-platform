@@ -60,9 +60,10 @@ function TrendStat({ label, badge, value, change, changeLabel, upIsGood = true, 
       <div className="flex-1 px-5 pt-4">
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm text-ink-soft">{label}</p>
-          {(to || badge) && <div className="flex shrink-0 flex-col items-end gap-1">
-            {to && <Link className="whitespace-nowrap text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link>}
-            {badge}
+          {/* The badge hangs below "Details" without pushing the value down, so values line up across cards. */}
+          {(to || badge) && <div className="relative shrink-0 text-right">
+            {to ? <Link className="whitespace-nowrap text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link> : <span className="text-xs">&nbsp;</span>}
+            {badge && <div className="absolute right-0 top-full mt-1">{badge}</div>}
           </div>}
         </div>
         <p className="num mt-1 text-2xl font-semibold">{value}</p>

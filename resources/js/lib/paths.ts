@@ -20,6 +20,8 @@ const DETAIL: Record<string, (id: string) => string> = {
   document_extractions: (id) => `extractions/${id}`,
   import_batches: (id) => `imports/${id}`,
   import_batch: (id) => `imports/${id}`,
+  security: (id) => `portfolio/securities/${id}`,
+  instruments: (id) => `portfolio/securities/${id}`,
 };
 
 const SECTION: Record<string, string> = {

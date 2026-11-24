@@ -183,7 +183,7 @@ final class PortfolioService
                 'dividends_received' => $sum($rows->pluck('dividends_received')->all()), 'dividend_forecast_1y' => $sum($rows->pluck('dividend_forecast_1y')->all()), 'accounts' => count($accounts)],
             'accounts_performance' => $accounts,
             'dividends' => ['monthly' => $months($hist, fn () => true), 'forecast' => $months($fc, fn () => true),
-                'by_ticker' => array_map(fn ($t, $v) => ['symbol' => $t, 'amount' => Dec::round($v, 2)], array_slice(array_keys($tick), 0, 25), array_slice(array_values($tick), 0, 25)),
+                'by_ticker' => array_map(fn ($t, $v) => ['symbol' => $t, 'amount' => Dec::round($v, 2)], array_slice(array_keys($tick), 0, 200), array_slice(array_values($tick), 0, 200)),
                 'trailing_12m' => ['taxable' => $side($hist, 'taxable', $recent), 'sheltered' => $side($hist, 'sheltered', $recent)],
                 'next_12m' => ['taxable' => $side($fc, 'taxable', fn () => true), 'sheltered' => $side($fc, 'sheltered', fn () => true)]],
         ];

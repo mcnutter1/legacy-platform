@@ -9,6 +9,7 @@ import { ActionList, type ActionItem } from '../components/actionItems';
 import { PreOpen, type ImpactPosition } from '../components/futures';
 import { accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type MarketHistory, type QuotedPosition } from '../components/movers';
 import { date, money, pct, relative } from '../lib/format';
+import { SecurityLink } from '../components/investments';
 
 interface HomeData {
   as_of: string; net_worth: string; total_assets: string; total_liabilities: string; liquid_assets: string;
@@ -164,7 +165,7 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
           <ul className="mt-1 max-h-60 divide-y divide-line overflow-y-auto pr-1 text-sm">
             {movers.map((m) => (
               <li key={m.symbol} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="min-w-0"><span className="font-medium">{m.symbol}</span><span className="block truncate text-xs text-muted">{m.name}</span></span>
+                <span className="min-w-0"><SecurityLink symbol={m.symbol} /><span className="block truncate text-xs text-muted">{m.name}</span></span>
                 <span className="text-right"><span className={`num block ${tone(m.gain)}`}>{signedMoney(m.gain)}</span><span className={`text-xs ${tone(m.change_pct)}`}>{signedPct(m.change_pct, 2)}</span></span>
               </li>
             ))}
@@ -239,7 +240,7 @@ function WhatsMoving({ news }: { news: News | undefined }) {
       <div className="space-y-3">
         {news.movers.map((m) => (
           <div key={m.symbol}>
-            <p className="flex items-baseline justify-between gap-2 text-sm"><span className="font-semibold">{m.symbol}</span>
+            <p className="flex items-baseline justify-between gap-2 text-sm"><SecurityLink symbol={m.symbol} className="font-semibold hover:text-pine hover:underline" />
               <span className={`num text-xs ${tone(m.gain)}`}>{signedPct(m.change_pct, 1)} · {signedMoney(m.gain)}</span></p>
             <ul className="mt-1 space-y-1.5">{m.headlines.slice(0, 2).map(item)}</ul>
           </div>

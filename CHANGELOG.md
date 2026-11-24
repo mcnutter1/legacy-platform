@@ -3,6 +3,16 @@
 ## Unreleased — forecasting
 
 ### Added
+- Investments drill-downs. Every holding (Positions, Largest holdings, movers on Home and Investments, an account's
+  Holdings tab, Top payers, search) opens a security page (`GET portfolio/securities/{symbol|id}`, owner-scoped):
+  value, live day change, unrealized and total return, price chart (1M–Max) with your average cost, price and
+  total returns (1M–5Y), position value over time, every account holding it, tax lots (short/long-term, date each turns
+  long-term), activity, and dividends (per-share history by year, payments, frequency, growth, raise streak, next
+  estimated ex-date). New Dividends page (`GET portfolio/dividends`): next/last 12 months, yield and yield on cost, YTD
+  vs last year, income-weighted growth, monthly/yearly income chart, estimated upcoming payments, income by sector, asset
+  class, holding and account. Holdings are searchable from the top bar with suggestions as you type. Per-share dividend
+  and price data are delayed, unofficial Yahoo Finance data; growth and upcoming dates are estimates (implemented and
+  tested with fixtures; not verified against statements).
 - Equity grant type "Common Stock" (shares held outright): all units count as vested unless tranches are entered, value
   is units × price, the strike field is the price paid (lot basis), and the equity model estimates tax on the gain at the
   long-term rate (implemented, pytest golden case; not verified against a filed return). Coded values now show proper

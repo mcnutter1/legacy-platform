@@ -58,7 +58,7 @@ export const LABELS: Record<string, string> = {
   carry: 'Carried Interest', sar: 'Stock Appreciation Rights (SAR)', phantom: 'Phantom Stock', common_stock: 'Common Stock',
   rsu_vest: 'Restricted stock unit vest', option_exercise: 'Option exercise',
   single: 'Single', mfj: 'Married Filing Jointly', mfs: 'Married Filing Separately', hoh: 'Head of Household', qss: 'Qualifying Surviving Spouse',
-  w2: 'W-2 employee', k1_partner: 'K-1 partner',
+  w2: 'W-2 employee', k1_partner: 'K-1 partner', etf: 'ETF', reit: 'REIT',
 };
 
 export function humanize(s: string | null | undefined): string {

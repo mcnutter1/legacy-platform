@@ -96,6 +96,108 @@ final class MarketQuotes
         return ['enabled' => true, 'range' => $range, 'series' => $series, 'source' => 'Yahoo Finance, delayed and unofficial'];
     }
 
+    public const CHART_RANGES = ['1m' => ['1mo', '1d'], '6m' => ['6mo', '1d'], 'ytd' => ['ytd', '1d'], '1y' => ['1y', '1d'], '5y' => ['5y', '1wk'], 'max' => ['max', '1mo']];
+
+    /** Daily/weekly closes for one held security plus quote facts (52-week range, previous close). Only the symbol leaves the server. */
+    public function chart(string $symbol, string $kind, string $range): array
+    {
+        $remote = $this->remoteSymbols([$symbol => $kind])[strtoupper(trim($symbol))] ?? null;
+        if (! config('legacy.market.quotes_enabled') || ! $remote) {
+            return ['enabled' => (bool) config('legacy.market.quotes_enabled') && $remote !== null, 'range' => $range, 'times' => [], 'closes' => [], 'meta' => null];
+        }
+        [$yr, $interval] = self::CHART_RANGES[$range] ?? self::CHART_RANGES['1y'];
+        $key = "market:chart:{$range}:{$remote}";
+        if (($hit = Cache::get($key)) !== null) {
+            return ['enabled' => true, 'range' => $range] + $hit;
+        }
+        $data = (function () use ($remote, $yr, $interval) {
+            $res = $this->chartCall($remote, ['range' => $yr, 'interval' => $interval]);
+            $times = [];
+            $closes = [];
+            foreach ((array) ($res['timestamp'] ?? []) as $i => $t) {
+                $c = $res['indicators']['quote'][0]['close'][$i] ?? null;
+                if (is_numeric($t) && is_numeric($c)) {
+                    $times[] = (int) $t * 1000;
+                    $closes[] = round((float) $c, 4);
+                }
+            }
+            $m = (array) ($res['meta'] ?? []);
+            $n = fn (string $k) => is_numeric($m[$k] ?? null) ? round((float) $m[$k], 4) : null;
+
+            return ['times' => $times, 'closes' => $closes, 'source' => 'Yahoo Finance, delayed and unofficial',
+                'meta' => $m ? ['price' => $n('regularMarketPrice'), 'previous_close' => $n('chartPreviousClose') ?? $n('previousClose'), 'high_52w' => $n('fiftyTwoWeekHigh'),
+                    'low_52w' => $n('fiftyTwoWeekLow'), 'currency' => is_string($m['currency'] ?? null) ? $m['currency'] : null,
+                    'exchange' => is_string($m['fullExchangeName'] ?? null) ? mb_substr($m['fullExchangeName'], 0, 40) : null,
+                    'name' => is_string($m['longName'] ?? $m['shortName'] ?? null) ? mb_substr((string) ($m['longName'] ?? $m['shortName']), 0, 120) : null] : null];
+        })();
+        if ($data['times']) {
+            Cache::put($key, $data, $range === '1m' ? 900 : 3600);
+        }
+
+        return ['enabled' => true, 'range' => $range] + $data;
+    }
+
+    /**
+     * Per-share dividend history (ex-dates, last 10 years) for held symbols, fetched in parallel and cached for 12 hours.
+     *
+     * @param array<string, string> $symbols holding symbol => instrument kind
+     * @return array<string, list<array{date: string, amount: float}>>
+     */
+    public function dividendHistory(array $symbols): array
+    {
+        $wanted = $this->remoteSymbols($symbols);
+        if (! config('legacy.market.quotes_enabled') || ! $wanted) {
+            return [];
+        }
+        $out = [];
+        $missing = [];
+        foreach ($wanted as $sym => $remote) {
+            $hit = Cache::get("market:divs:v2:{$remote}");
+            $hit === null ? $missing[$sym] = $remote : $out[$sym] = $hit;
+        }
+        foreach (array_chunk($missing, 10, true) as $chunk) {
+            try {
+                $responses = Http::pool(fn ($pool) => array_map(fn ($remote) => $pool->as($remote)->timeout((int) config('legacy.market.timeout', 4))
+                    ->withHeaders(['User-Agent' => 'Mozilla/5.0 (McNutt Legacy)', 'Accept' => 'application/json'])->withoutRedirecting()
+                    ->get(config('legacy.market.futures_url').rawurlencode($remote), ['range' => '10y', 'interval' => '1wk', 'events' => 'div']), array_values($chunk)));
+            } catch (\Throwable $e) {
+                Log::warning('dividend history failed', ['count' => count($chunk), 'error' => $e->getMessage()]);
+                $responses = [];
+            }
+            foreach ($chunk as $sym => $remote) {
+                $r = $responses[$remote] ?? null;
+                if (! $r instanceof \Illuminate\Http\Client\Response || ! $r->successful()) {
+                    continue;
+                }
+                $events = [];
+                foreach ((array) ($r->json('chart.result.0.events.dividends') ?? []) as $e) {
+                    if (is_numeric($e['date'] ?? null) && is_numeric($e['amount'] ?? null) && (float) $e['amount'] > 0) {
+                        $events[] = ['date' => gmdate('Y-m-d', (int) $e['date']), 'amount' => round((float) $e['amount'], 6)];
+                    }
+                }
+                usort($events, fn ($a, $b) => strcmp($a['date'], $b['date']));
+                Cache::put("market:divs:v2:{$remote}", $events, 43200);
+                $out[$sym] = $events;
+            }
+        }
+
+        return $out;
+    }
+
+    private function chartCall(string $remote, array $query): array
+    {
+        try {
+            $r = Http::timeout((int) config('legacy.market.timeout', 4))->withHeaders(['User-Agent' => 'Mozilla/5.0 (McNutt Legacy)', 'Accept' => 'application/json'])
+                ->withoutRedirecting()->get(config('legacy.market.futures_url').rawurlencode($remote), $query);
+
+            return $r->successful() ? (array) ($r->json('chart.result.0') ?? []) : [];
+        } catch (\Throwable $e) {
+            Log::warning('market chart failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
     /** Held symbol => the symbol the quote source uses; cash and money-market funds are skipped. */
     private function remoteSymbols(array $symbols): array
     {

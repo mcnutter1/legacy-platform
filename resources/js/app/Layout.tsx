@@ -8,6 +8,7 @@ import { SecurityPrompts } from '../components/security';
 import { ErrorState, Loading } from '../components/ui';
 import { useWsQuery } from '../api/hooks';
 import { NAV } from './nav';
+import { GlobalSearch } from '../components/globalSearch';
 
 export function useMe() {
   return useQuery<Me>({ queryKey: ['me'], queryFn: () => api<{ data: Me }>('me').then((r) => r.data), staleTime: 30_000 });
@@ -90,16 +91,12 @@ function WorkspaceSwitcher({ current, me, onPick }: { current: string; me: Me; o
 }
 
 function TopBar({ onMenu }: { onMenu: () => void }) {
-  const nav = useNavigate();
   const { workspace } = useParams();
-  const [q, setQ] = useState('');
   const notes = useWsQuery<{ unread: number }>(['notifications', 'count'], 'notifications', { query: { unread: true }, refetchInterval: 60_000 });
   return (
     <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur sm:px-8">
       <button className="btn-ghost btn-sm lg:hidden" onClick={onMenu} aria-label="Open menu">☰</button>
-      <form role="search" className="flex-1" onSubmit={(e) => { e.preventDefault(); if (q.trim().length > 1) nav(`/w/${workspace}/search?q=${encodeURIComponent(q.trim())}`); }}>
-        <input className="input max-w-md" type="search" placeholder="Search people, accounts, documents…" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      </form>
+      <GlobalSearch />
       <NavLink to={`/w/${workspace}/notifications`} className="btn-ghost btn-sm relative" aria-label={`Notifications${notes.data?.unread ? `, ${notes.data.unread} unread` : ''}`}>
         <span aria-hidden="true">🔔</span>
         {!!notes.data?.unread && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-white">{notes.data.unread}</span>}

@@ -9,10 +9,11 @@ import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts'
 import { Segmented, TrendChart } from '../components/trendChart';
 import { Movers, accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type LiveQuote, type MarketHistory } from '../components/movers';
 import { ResourceSection } from '../components/resource';
+import { SecurityLink } from '../components/investments';
 import { date, humanize, money, num, pct } from '../lib/format';
 
 interface HoldingMetrics { avg_price?: string; day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string; expense_ratio?: string }
-interface Position { account_id: string; account: string; symbol: string | null; name: string | null; quantity: string; price: string | null; value: string; cost_basis: string | null; unrealized: string | null; price_as_of: string; asset_class: string; tax_bucket: string; sector: string | null; sheltered: boolean; share?: string; metrics: HoldingMetrics | null }
+interface Position { account_id: string; account: string; instrument_id?: string; symbol: string | null; name: string | null; quantity: string; price: string | null; value: string; cost_basis: string | null; unrealized: string | null; price_as_of: string; asset_class: string; tax_bucket: string; sector: string | null; sheltered: boolean; share?: string; metrics: HoldingMetrics | null }
 interface PeriodReturn { start_date: string | null; return: string | null; return_pct: string | null; dividends: string | null }
 interface AccountPerf { account_id: string; name: string; sheltered: boolean; market_value: string | null; cost_basis: string | null; total_return: string | null; total_return_pct: string | null; dividends_received: string | null; dividend_forecast_1y: string | null; dividend_yield: string | null; daily_change: string | null; daily_change_pct: string | null; cash: string | null; returns: Record<string, PeriodReturn> | null }
 interface Month { month: string; taxable: string; sheltered: string }
@@ -108,7 +109,7 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
           hint={quotesPending ? 'Loading live quotes…' : dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <span className="block text-muted">{live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</span>}</> : undefined} />
         <Stat label="Return this year" value={signedPct(ytd)} tone={ytd == null ? 'neutral' : ytd >= 0 ? 'positive' : 'negative'} hint={`1 year ${signedPct(oneYear)} · value-weighted, with dividends`} />
         <Stat label="Unrealized gain" value={signedMoney(unreal)} tone={unreal >= 0 ? 'positive' : 'negative'} hint={basis ? `${signedPct(unreal / basis)} on ${money(basis, { compact: true })} cost` : 'No cost basis on file'} />
-        <Stat label="Dividends" value={`${money(n12, { compact: true })}/yr`} hint={`${total ? pct(n12 / total, 2) : '—'} forward yield · ${money(t12, { compact: true })} last 12 months`} />
+        <Stat label="Dividends" value={<Link className="hover:underline" to={path('portfolio/dividends')}>{money(n12, { compact: true })}/yr</Link>} hint={<>{total ? pct(n12 / total, 2) : '—'} forward yield · {money(t12, { compact: true })} last 12 months · <Link className="link" to={path('portfolio/dividends')}>Breakdown</Link></>} />
       </div>
       {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
       <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
@@ -223,7 +224,7 @@ function TopHoldings({ positions, total }: { positions: Position[]; total: numbe
       <p className="text-sm font-medium">Largest holdings</p>
       <ul className="mt-2 space-y-1.5 text-sm">{top.map((h) => (
         <li key={h.symbol ?? h.name} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2">
-          <span className="truncate font-medium" title={h.name ?? ''}>{h.symbol ?? h.name}</span>
+          <span className="truncate" title={h.name ?? ''}><SecurityLink symbol={h.symbol} id={h.instrument_id}>{h.symbol ?? h.name}</SecurityLink></span>
           <span className="h-2 rounded-full bg-sunken"><span className="block h-2 rounded-full bg-pine" style={{ width: `${(Number(h.value) / max) * 100}%` }} /></span>
           <span className="num text-right text-xs"><Money value={h.value} /> <span className="text-muted">{pct(Number(h.value) / (total || 1), 1)}</span></span>
         </li>
@@ -311,7 +312,7 @@ function Positions({ d, quotes, pending }: { d: PortfolioData; quotes: Record<st
               return (
                 <Fragment key={k}>
                   <tr>
-                    <td><span className="font-medium">{p.symbol}</span><span className="block max-w-56 truncate text-xs text-muted">{p.name}{p.sector ? ` · ${p.sector}` : ''}</span></td>
+                    <td><SecurityLink symbol={p.symbol} id={p.lines[0]?.instrument_id} /><span className="block max-w-56 truncate text-xs text-muted">{p.name}{p.sector ? ` · ${p.sector}` : ''}</span></td>
                     <td className="text-sm text-muted">{multi ? <button className="link" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{p.lines.length} accounts</button>
                       : <Link className="hover:underline" to={path(`accounts/${p.account_id}`)}>{p.lines[0]!.account}</Link>}</td>
                     <td className="num text-right">{num(p.quantity, 4)}</td>
@@ -347,7 +348,8 @@ function Dividends({ d }: { d: PortfolioData }) {
   const months = [...hist.map((m) => ({ ...m, f: false })), ...d.dividends.forecast.filter((m) => !hist.some((h) => h.month === m.month)).map((m) => ({ ...m, f: true }))];
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-      <Card title="Dividend income" className="xl:col-span-2" subtitle="Paid by month and forecast for the next 12 months; taxable vs. tax-advantaged accounts.">
+      <Card title="Dividend income" className="xl:col-span-2" subtitle="Paid by month and forecast for the next 12 months; taxable vs. tax-advantaged accounts."
+        actions={<Link className="btn-secondary btn-sm" to={path('portfolio/dividends')}>Full breakdown →</Link>}>
         {months.length ? (
           <ChartFrame title="Dividends by month"
             chart={<StackedBarChart labels={months.map((m) => MONTH(m.month))} series={[
@@ -360,10 +362,10 @@ function Dividends({ d }: { d: PortfolioData }) {
         ) : <p className="text-sm text-muted">No dividend history yet.</p>}
         <p className="mt-2 text-xs">Taxable dividends flow to <Link className="link" to={path('tax/income')}>Tax › Dividends &amp; income</Link> and the tax forecast.</p>
       </Card>
-      <Card title="Top payers · last 12 months" pad={false}>
+      <Card title="Top payers · last 12 months" pad={false} actions={<Link className="link text-sm" to={path('portfolio/dividends')}>All →</Link>}>
         {d.dividends.by_ticker.length ? (
           <div className="table-wrap max-h-96 overflow-y-auto">
-            <table className="data-table"><tbody>{d.dividends.by_ticker.slice(0, 15).map((t) => <tr key={t.symbol}><td className="font-medium">{t.symbol}</td><td className="text-right"><Money value={t.amount} cents /></td></tr>)}</tbody></table>
+            <table className="data-table"><tbody>{d.dividends.by_ticker.slice(0, 15).map((t) => <tr key={t.symbol}><td><SecurityLink symbol={t.symbol} /></td><td className="text-right"><Money value={t.amount} cents /></td></tr>)}</tbody></table>
           </div>
         ) : <p className="px-5 py-4 text-sm text-muted">None yet.</p>}
       </Card>

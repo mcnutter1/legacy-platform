@@ -2,6 +2,7 @@ import { useWsQuery } from '../api/hooks';
 import { Sparkline } from './charts';
 import { Card } from './ui';
 import { money, pct } from '../lib/format';
+import { SecurityLink } from './investments';
 
 export interface LiveQuote { price: number; previous_close: number; change: number; change_pct: number; time: number; spark: number[] }
 export interface LiveQuotes { enabled: boolean; session: { cash_open: boolean; futures_open: boolean; window: boolean; next_cash_open: string }; as_of: string | null; quotes: Record<string, LiveQuote>; source?: string }
@@ -105,7 +106,7 @@ function Row({ m, emphasis }: { m: Mover; emphasis: 'pct' | 'gain' }) {
   const up = m.change_pct >= 0;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2">
-      <span className="min-w-0"><span className="font-medium">{m.symbol}</span><span className="block truncate text-xs text-muted" title={m.name}>{m.name}</span></span>
+      <span className="min-w-0"><SecurityLink symbol={m.symbol} /><span className="block truncate text-xs text-muted" title={m.name}>{m.name}</span></span>
       {m.spark.length > 1 ? <Sparkline values={m.spark} width={64} height={22} positive={up} /> : <span />}
       <span className="text-right">
         {emphasis === 'pct'

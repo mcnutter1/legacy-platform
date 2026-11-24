@@ -228,6 +228,32 @@ class WealthController extends ApiController
         return $this->ok($svc->performance($this->ctx(), $account, $from, $to));
     }
 
+    /** One security across accounts: positions, lots, holding history, activity and dividends. */
+    public function security(Request $r, string $key): JsonResponse
+    {
+        return $this->ok((new \App\Services\SecurityService($this->ctx()))->detail($key, $this->owners($r), $this->date($r)));
+    }
+
+    /** Price history, quote facts and per-share dividends for one held security. */
+    public function securityChart(Request $r, \App\Services\MarketQuotes $quotes, string $key): JsonResponse
+    {
+        $svc = new \App\Services\SecurityService($this->ctx());
+        $i = $svc->instruments($key)->first();
+        $range = array_key_exists((string) $r->query('range'), \App\Services\MarketQuotes::CHART_RANGES) ? (string) $r->query('range') : '1y';
+        $kind = $i->kind === 'crypto' || $i->asset_class === 'crypto' ? 'crypto' : 'security';
+        if (in_array($i->kind, ['cash', 'money_market', 'private', 'cd', 'treasury', 'bond', 'other'], true)) {
+            return $this->ok(['enabled' => false, 'range' => $range, 'times' => [], 'closes' => [], 'meta' => null, 'dividends' => [], 'stats' => null]);
+        }
+        $divs = $quotes->dividendHistory([$i->symbol => $kind])[strtoupper(trim((string) $i->symbol))] ?? [];
+
+        return $this->ok($quotes->chart((string) $i->symbol, $kind, $range) + ['dividends' => $divs, 'stats' => $divs ? array_diff_key(\App\Services\SecurityService::dividendStats($divs, now()->getTimestamp()), ['history' => 1]) : null]);
+    }
+
+    public function dividends(Request $r): JsonResponse
+    {
+        return $this->ok((new \App\Services\SecurityService($this->ctx()))->dividends($this->owners($r), $this->date($r)));
+    }
+
     public function ownershipValidation(Request $r): JsonResponse
     {
         if (! $this->ctx()->canAny('household')) {

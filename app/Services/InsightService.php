@@ -66,7 +66,8 @@ final class InsightService
             return [];
         }
         $svc = new ResourceService($this->ctx);
-        $out = [];
+        $out = $this->securityHits($q);
+        $held = array_column($out, 'id');
         foreach (Registry::all() as $type => $def) {
             if (empty($def['search'])) {
                 continue;
@@ -79,11 +80,39 @@ final class InsightService
                 }
             })->limit(5)->get();
             foreach ($rows as $r) {
+                if ($type === 'instruments' && in_array($r->id, $held, true)) {
+                    continue;
+                }
                 $out[] = ['type' => $type, 'label' => $def['label'], 'id' => $r->id, 'title' => (string) ($r->{$def['title'] ?? 'id'} ?? $r->id)];
             }
         }
 
         return array_slice($out, 0, 40);
+    }
+
+    /** Securities currently held (family view) whose symbol or name matches, with the value held. */
+    private function securityHits(string $q): array
+    {
+        if (! $this->ctx->canAny('portfolio')) {
+            return [];
+        }
+        $needle = mb_strtolower($q);
+        $by = [];
+        foreach (app(PortfolioService::class)->summary($this->ctx)['positions'] as $p) {
+            $sym = (string) ($p['symbol'] ?? '');
+            if ($sym === 'CASH' || $p['asset_class'] === 'cash' || (! str_contains(mb_strtolower($sym), $needle) && ! str_contains(mb_strtolower((string) $p['name']), $needle))) {
+                continue;
+            }
+            $k = strtoupper($sym ?: (string) $p['instrument_id']);
+            $by[$k] ??= ['type' => 'security', 'label' => 'Holding', 'id' => $p['instrument_id'], 'title' => trim($sym.($p['name'] ? ' · '.$p['name'] : '')),
+                'symbol' => $sym ?: null, 'value' => '0', 'accounts' => 0, 'exact' => strtolower($sym) === $needle];
+            $by[$k]['value'] = Dec::add($by[$k]['value'], $p['value']);
+            $by[$k]['accounts']++;
+        }
+        $hits = array_values($by);
+        usort($hits, fn ($a, $b) => [$b['exact'], (float) $b['value']] <=> [$a['exact'], (float) $a['value']]);
+
+        return array_map(fn ($h) => ['value' => Dec::round($h['value'], 2)] + array_diff_key($h, ['exact' => 1]), array_slice($hits, 0, 8));
     }
 
     /** Typed edges; both endpoints must be visible to create or view a link. */

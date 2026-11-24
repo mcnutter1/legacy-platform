@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
+import { securityPath } from '../components/investments';
+import { useWorkspace } from '../app/workspace';
 import { useResource, useResourceList, useWsQuery } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
@@ -31,6 +33,8 @@ function BalanceChart({ accountId }: { accountId: string }) {
 
 export default function AccountDetail() {
   const { id = '' } = useParams();
+  const nav = useNavigate();
+  const { path } = useWorkspace();
   const q = useResource('accounts', id);
   const meta = useMetaFor('accounts');
   const [tab, setTab] = useState('activity');
@@ -51,7 +55,8 @@ export default function AccountDetail() {
           {tab === 'sources' && <><AccountSources accountId={id} /><DuplicatesPanel accountId={id} /></>}
           {tab === 'activity' && <ResourceSection type="transactions" filter={{ account_id: id }} />}
           {tab === 'balances' && <><BalanceChart accountId={id} /><ResourceSection type="balance_snapshots" filter={{ account_id: id }} description="Statement balances are the reconciliation anchor for imports." /></>}
-          {tab === 'holdings' && <ResourceSection type="holdings" filter={{ account_id: id }} />}
+          {tab === 'holdings' && <ResourceSection type="holdings" filter={{ account_id: id }} onOpen={(r) => nav(path(securityPath(String(r.instrument_id))))}
+            description="Select a holding for its full drill-down: performance, lots, dividends and every account that holds it." />}
           {tab === 'lots' && <ResourceSection type="lots" filter={{ account_id: id }} description="Lot provenance is preserved; custodian statements take precedence in basis disputes." />}
           {tab === 'beneficiaries' && <ResourceSection type="beneficiary_designations" filter={{ subject_type: 'account', subject_id: id }} />}
           {tab === 'ownership' && <TitlePanel type="account" id={id} />}

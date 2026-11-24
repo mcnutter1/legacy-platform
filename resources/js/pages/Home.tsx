@@ -58,8 +58,11 @@ function TrendStat({ label, badge, value, change, changeLabel, upIsGood = true, 
     <div className="card flex flex-col overflow-hidden">
       <div className="flex-1 px-5 pt-4">
         <div className="flex items-start justify-between gap-2">
-          <p className="flex items-center gap-2 text-sm text-ink-soft">{label}{badge}</p>
-          {to && <Link className="shrink-0 whitespace-nowrap text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link>}
+          <p className="text-sm text-ink-soft">{label}</p>
+          {(to || badge) && <div className="flex shrink-0 flex-col items-end gap-1">
+            {to && <Link className="whitespace-nowrap text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link>}
+            {badge}
+          </div>}
         </div>
         <p className="num mt-1 text-2xl font-semibold">{value}</p>
         <p className="mt-0.5 text-xs">{change != null ? <><span className={good == null ? 'text-muted' : good ? 'text-positive' : 'text-negative'}>{signedMoney(change)}</span>

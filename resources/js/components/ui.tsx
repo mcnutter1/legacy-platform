@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError } from '../api/client';
 import { WorkspaceContext } from '../app/workspace';
@@ -7,10 +7,20 @@ import { humanize, money } from '../lib/format';
 
 export interface Crumb { label: string; to?: string }
 
-/** Home › section › (parents) › this page, derived from the URL; pages pass `crumbs` for parents in between. */
-export function Breadcrumbs({ current, trail = [] }: { current: string; trail?: Crumb[] }) {
+/** The current page's title and parent crumbs, published by PageHeader and shown in the top bar. */
+let page: { title: string; trail: Crumb[]; path: string } | null = null;
+const listeners = new Set<() => void>();
+const pageStore = {
+  set(v: typeof page) { page = v; listeners.forEach((l) => l()); },
+  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  get: () => page,
+};
+
+/** Home › section › (parents) › this page, derived from the URL; pages pass `crumbs` to PageHeader for parents in between. */
+export function Breadcrumbs() {
   const ws = useContext(WorkspaceContext);
   const loc = useLocation();
+  const p = useSyncExternalStore(pageStore.subscribe, pageStore.get);
   if (!ws) return null;
   const rel = loc.pathname.replace(/^\/w\/[^/]+\/?/, '').replace(/\/$/, '');
   if (!rel || rel === 'home') return null;
@@ -20,28 +30,37 @@ export function Breadcrumbs({ current, trail = [] }: { current: string; trail?: 
     const parent = sectionOf(sec.to.split('/')[0]!);
     if (parent) items.push({ label: parent.label, to: parent.to });
   }
+  const current = p?.path === loc.pathname ? p : null;
   if (sec && sec.to !== rel) items.push({ label: sec.label, to: sec.to });
-  items.push(...trail);
+  items.push(...(current?.trail ?? []));
+  const title = current?.title ?? (sec && sec.to === rel ? sec.label : '');
+  const parent = [...items].reverse().find((c) => c.to);
   return (
-    <nav aria-label="Breadcrumb" className="mb-1.5 min-w-0">
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+    <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+      {parent && <Link className="inline-flex items-center gap-1 text-sm text-ink-soft hover:text-pine sm:hidden" to={ws.path(parent.to!)}><span aria-hidden="true">‹</span>{parent.label}</Link>}
+      <ol className="hidden min-w-0 items-center gap-1.5 text-sm text-muted sm:flex">
         {items.map((c, i) => (
-          <li key={i} className="flex items-center gap-1.5">
-            {c.to ? <Link className="whitespace-nowrap hover:text-pine hover:underline" to={ws.path(c.to)}>{c.label}</Link> : <span className="whitespace-nowrap">{c.label}</span>}
-            <span aria-hidden="true">›</span>
+          <li key={i} className="flex shrink-0 items-center gap-1.5">
+            {c.to ? <Link className="whitespace-nowrap rounded px-1 py-0.5 hover:bg-sunken hover:text-pine" to={ws.path(c.to)}>{c.label}</Link> : <span className="whitespace-nowrap">{c.label}</span>}
+            <span aria-hidden="true" className="text-line-strong">/</span>
           </li>
         ))}
-        <li aria-current="page" className="truncate font-medium text-ink-soft">{current}</li>
+        {title && <li aria-current="page" className="min-w-0 truncate px-1 font-medium text-ink">{title}</li>}
       </ol>
     </nav>
   );
 }
 
 export function PageHeader({ eyebrow, title, description, actions, crumbs }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[] }) {
+  const loc = useLocation();
+  const trailKey = JSON.stringify(crumbs ?? []);
+  useEffect(() => {
+    pageStore.set({ title, trail: JSON.parse(trailKey) as Crumb[], path: loc.pathname });
+    return () => pageStore.set(null);
+  }, [title, trailKey, loc.pathname]);
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <Breadcrumbs current={title} trail={crumbs} />
         {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
         <h1 className="text-2xl leading-tight sm:text-3xl">{title}</h1>
         {description && <div className="mt-2 max-w-2xl text-sm text-muted">{description}</div>}

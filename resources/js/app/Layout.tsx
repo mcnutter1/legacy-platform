@@ -5,7 +5,7 @@ import { api } from '../api/client';
 import type { Me } from '../api/types';
 import { WorkspaceContext } from './workspace';
 import { SecurityPrompts } from '../components/security';
-import { ErrorState, Loading } from '../components/ui';
+import { Breadcrumbs, ErrorState, Loading } from '../components/ui';
 import { useWsQuery } from '../api/hooks';
 import { NAV } from './nav';
 import { GlobalSearch } from '../components/globalSearch';
@@ -94,11 +94,12 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const { workspace } = useParams();
   const notes = useWsQuery<{ unread: number }>(['notifications', 'count'], 'notifications', { query: { unread: true }, refetchInterval: 60_000 });
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur sm:px-8">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-3 sm:px-8">
       <button className="btn-ghost btn-sm lg:hidden" onClick={onMenu} aria-label="Open menu">☰</button>
+      <div className="flex min-w-0 flex-1 items-center"><Breadcrumbs /></div>
       <GlobalSearch />
-      <NavLink to={`/w/${workspace}/notifications`} className="btn-ghost btn-sm relative" aria-label={`Notifications${notes.data?.unread ? `, ${notes.data.unread} unread` : ''}`}>
-        <span aria-hidden="true">🔔</span>
+      <NavLink to={`/w/${workspace}/notifications`} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-sunken" aria-label={`Notifications${notes.data?.unread ? `, ${notes.data.unread} unread` : ''}`}>
+        <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8Z" strokeLinejoin="round" /><path d="M8.5 16.5a1.6 1.6 0 0 0 3 0" strokeLinecap="round" /></svg>
         {!!notes.data?.unread && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-white">{notes.data.unread}</span>}
       </NavLink>
     </header>

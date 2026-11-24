@@ -32,6 +32,11 @@ class EmploymentTest extends TestCase
             'units' => '400', 'vest_start_date' => '2023-03-01', 'vesting' => ['cliff_months' => 12, 'total_months' => 48, 'frequency_months' => 12]]);
         $this->send('POST', $this->wsUrl($ws, "equity/grants/{$grant['id']}/tranches"), [])->assertOk();
         $post('company_valuations', ['company_name' => 'Example Works Inc', 'as_of' => now()->subMonth()->toDateString(), 'kind' => '409a', 'price_per_share' => '10']);
+        $post('company_valuations', ['company_name' => 'Other Example Co', 'as_of' => now()->subMonth()->toDateString(), 'kind' => '409a', 'price_per_share' => '3']);
+        $post('equity_exit_models', ['company_name' => 'Other Example Co', 'invested_capital' => '1000000', 'entry_share_price' => '1']);
+        $only = fn (string $type) => $this->getJson($this->wsUrl($ws, "r/{$type}?filter[company_name]=Example%20Works%20Inc"))->assertOk()->json('data');
+        $this->assertSame(['Example Works Inc'], array_column($only('company_valuations'), 'company_name'), 'an employer page lists only its own company');
+        $this->assertSame([], $only('equity_exit_models'));
 
         $list = $this->getJson($this->wsUrl($ws, 'employment'))->assertOk()->json('data');
         $row = $list['employments'][0];

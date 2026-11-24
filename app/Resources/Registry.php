@@ -491,6 +491,7 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Company valuations', 'title' => 'company_name', 'order' => ['as_of', 'desc'],
                 'fields' => ['company_name' => 's!', 'as_of' => 'd!', 'kind' => 'e:409a|preferred|tender|public|secondary|board!', 'price_per_share' => 'p!', 'fully_diluted_shares' => 'q', 'cap_table' => 'j', 'source' => 's'],
                 'list' => ['company_name', 'as_of', 'kind', 'price_per_share'],
+                'filters' => ['company_name'],
             ],
             'equity_exit_models' => [
                 'domain' => 'compensation', 'label' => 'Exit value models', 'title' => 'company_name',
@@ -499,6 +500,7 @@ final class Registry
                     'revenue_multiple' => 'q', 'company_value' => 'm', 'performance_hurdle_moic' => 'q', 'below_hurdle_vesting' => 'r', 'expected_exit_on' => 'd', 'notes' => 't',
                 ],
                 'list' => ['company_name', 'invested_capital', 'entry_share_price', 'company_value', 'arr', 'revenue_multiple', 'net_debt'],
+                'filters' => ['company_name'],
             ],
 
             // ---------------- Tax ----------------

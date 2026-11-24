@@ -369,7 +369,7 @@ function SyncStats({ s }: { s: Record<string, unknown> }) {
   return (
     <div className="space-y-1 text-sm">
       <p className="text-xs text-muted">{keys.filter((k) => Number(s[k] ?? 0) > 0).map((k) => `${humanize(k)}: ${num(Number(s[k]), 0)}`).join(' · ') || 'No changes in the last sync.'}</p>
-      {typeof s.import_batch_id === 'string' && <Link className="link text-xs" to={path(`imports/${s.import_batch_id}`)}>Review staged transactions →</Link>}
+      {typeof s.import_batch_id === 'string' && <Link className="link whitespace-nowrap text-xs" to={path(`imports/${s.import_batch_id}`)}>Review staged transactions →</Link>}
       {Array.isArray(s.issues) && s.issues.length > 0 && <ul className="list-disc pl-5 text-xs text-warning">{(s.issues as string[]).map((i) => <li key={i}>{i}</li>)}</ul>}
     </div>
   );

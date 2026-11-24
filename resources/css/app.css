@@ -43,7 +43,7 @@
 
 @layer components {
     .btn, .btn-primary, .btn-secondary, .btn-ghost, .btn-danger {
-        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+        @apply inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
     }
     .btn-primary { @apply bg-pine text-white hover:bg-pine-soft; }
     .btn-secondary { @apply border border-line-strong bg-surface text-ink hover:bg-sunken; }
@@ -59,7 +59,7 @@
     }
     .field textarea { @apply min-h-24; }
     .eyebrow { @apply text-xs font-medium uppercase tracking-[0.08em] text-muted; }
-    .badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium; }
+    .badge { @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium; }
     .table-wrap { @apply -mx-5 overflow-x-auto sm:mx-0; }
     .data-table { @apply w-full border-collapse text-sm; }
     .data-table th { @apply border-b border-line bg-sunken/60 px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted; }

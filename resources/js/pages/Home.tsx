@@ -59,7 +59,7 @@ function TrendStat({ label, badge, value, change, changeLabel, upIsGood = true, 
       <div className="flex-1 px-5 pt-4">
         <div className="flex items-start justify-between gap-2">
           <p className="flex items-center gap-2 text-sm text-ink-soft">{label}{badge}</p>
-          {to && <Link className="text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link>}
+          {to && <Link className="shrink-0 whitespace-nowrap text-xs text-muted hover:text-pine" to={path(to)} aria-label={`${label} details`}>Details →</Link>}
         </div>
         <p className="num mt-1 text-2xl font-semibold">{value}</p>
         <p className="mt-0.5 text-xs">{change != null ? <><span className={good == null ? 'text-muted' : good ? 'text-positive' : 'text-negative'}>{signedMoney(change)}</span>

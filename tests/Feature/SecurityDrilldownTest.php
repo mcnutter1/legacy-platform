@@ -80,6 +80,8 @@ class SecurityDrilldownTest extends TestCase
         $this->assertEquals(0.64 * 150, $v['upcoming'][0]['amount']);
         $this->assertEquals(100, $v['summary']['forward_12m']);
         $this->assertSame([2025, 2026, 2027], array_column($v['annual'], 'year'));
+        $this->assertEquals([['taxable', 200.0, 185.0], ['pretax', 100.0, 0.0]], array_map(fn ($b) => [$b['key'], $b['forecast_1y'], $b['received_12m']], $v['tax_buckets']));
+        $this->assertEquals([200, 100, 2500], [$row['forecast_taxable'], $row['forecast_sheltered'], $row['value_sheltered']]);
 
         $hits = $this->getJson($this->wsUrl($ws, 'search?q=exdv'))->assertOk()->json('data');
         $this->assertSame(['security', 'EXDV', '7500.00', 2], [$hits[0]['type'], $hits[0]['symbol'], $hits[0]['value'], $hits[0]['accounts']]);

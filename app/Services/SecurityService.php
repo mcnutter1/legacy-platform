@@ -108,6 +108,26 @@ final class SecurityService
         foreach ($d['by_ticker'] as $t) {
             $received12[strtoupper($t['symbol'])] = (float) $t['amount'];
         }
+        $acctIds = array_unique(array_merge(array_column($sum['positions'], 'account_id'), array_column($sum['accounts_performance'], 'account_id')));
+        $acct = DB::table('accounts')->where('workspace_id', $this->ctx->workspace->id)->whereIn('id', $acctIds ?: ['-'])->get(['id', 'kind', 'tax_bucket'])->keyBy('id');
+        $bucketOf = fn (string $id) => self::taxBucket($acct[$id]->tax_bucket ?? null, $acct[$id]->kind ?? null);
+        $scope = new OwnershipScope($this->ctx, $personIds, $sum['as_of']);
+        $shares = [];
+        $byAcct = $this->trackerDividends(array_keys($received12), function (string $a) use ($scope, &$shares): float {
+            $issues = [];
+
+            return $shares[$a] ??= (float) $scope->share('account', $a, $issues)[0];
+        });
+        $received12Sheltered = [];
+        $bucketReceived = [];
+        foreach ($byAcct as $sym => $accts) {
+            foreach ($accts as $a => $amt) {
+                $b = $bucketOf($a);
+                $bucketReceived[$b] = ($bucketReceived[$b] ?? 0) + $amt;
+                $received12Sheltered[$sym] = ($received12Sheltered[$sym] ?? 0) + ($b === 'taxable' ? 0 : $amt);
+            }
+        }
+        $buckets = [];
         $h = [];
         foreach ($sum['positions'] as $p) {
             if ($p['symbol'] === 'CASH' || $p['asset_class'] === 'cash') {
@@ -117,12 +137,17 @@ final class SecurityService
             $fc = (float) ($p['metrics']['dividend_forecast_1y'] ?? 0);
             $h[$k] ??= ['symbol' => $p['symbol'], 'instrument_id' => $p['instrument_id'], 'name' => $p['name'], 'sector' => $p['sector'], 'asset_class' => $p['asset_class'],
                 'kind' => $p['asset_class'] === 'crypto' ? 'crypto' : 'security', 'value' => 0.0, 'cost_basis' => 0.0, 'cost_known' => true, 'quantity' => 0.0,
-                'forecast_1y' => 0.0, 'forecast_taxable' => 0.0, 'received_all_time' => 0.0, 'accounts' => []];
+                'forecast_1y' => 0.0, 'forecast_taxable' => 0.0, 'value_sheltered' => 0.0, 'received_all_time' => 0.0, 'accounts' => []];
+            $b = $bucketOf($p['account_id']);
+            $buckets[$b]['value'] = ($buckets[$b]['value'] ?? 0) + (float) $p['value'];
+            $buckets[$b]['forecast_1y'] = ($buckets[$b]['forecast_1y'] ?? 0) + $fc;
+            $buckets[$b]['accounts'][$p['account_id']] = true;
+            $h[$k]['value_sheltered'] += $b === 'taxable' ? 0 : (float) $p['value'];
             $h[$k]['value'] += (float) $p['value'];
             $h[$k]['quantity'] += (float) $p['quantity'];
             $p['cost_basis'] === null ? $h[$k]['cost_known'] = false : $h[$k]['cost_basis'] += (float) $p['cost_basis'];
             $h[$k]['forecast_1y'] += $fc;
-            $h[$k]['forecast_taxable'] += $p['sheltered'] ? 0 : $fc;
+            $h[$k]['forecast_taxable'] += $b === 'taxable' ? $fc : 0;
             $h[$k]['received_all_time'] += (float) ($p['metrics']['dividends_received'] ?? 0);
             $h[$k]['accounts'][] = $p['account'];
         }
@@ -147,6 +172,8 @@ final class SecurityService
                 'yield' => $x['value'] > 0 ? round($x['forecast_1y'] / $x['value'], 6) : null,
                 'yield_on_cost' => $x['cost_known'] && $x['cost_basis'] > 0 ? round($x['forecast_1y'] / $x['cost_basis'], 6) : null,
                 'share_of_income' => $byHolding > 0 ? round($x['forecast_1y'] / $byHolding, 6) : null, 'taxable_share' => $x['forecast_1y'] > 0 ? round($x['forecast_taxable'] / $x['forecast_1y'], 4) : null,
+                'forecast_taxable' => round($x['forecast_taxable'], 2), 'forecast_sheltered' => round($x['forecast_1y'] - $x['forecast_taxable'], 2),
+                'value_sheltered' => round($x['value_sheltered'], 2), 'received_12m_sheltered' => round($received12Sheltered[$k] ?? 0, 2),
                 'accounts' => count(array_unique($x['accounts']))] + array_diff_key($stats, ['next' => 1]);
         }
         usort($upcoming, fn ($a, $b) => strcmp($a['ex_date'], $b['ex_date']));
@@ -164,10 +191,12 @@ final class SecurityService
         foreach ($d['monthly'] as $mo) {
             $y = substr($mo['month'], 0, 4);
             $years[$y]['received'] = ($years[$y]['received'] ?? 0) + $total12($mo);
+            $years[$y]['received_sheltered'] = ($years[$y]['received_sheltered'] ?? 0) + (float) $mo['sheltered'];
         }
         foreach ($d['forecast'] as $mo) {
             $y = substr($mo['month'], 0, 4);
             $years[$y]['forecast'] = ($years[$y]['forecast'] ?? 0) + $total12($mo);
+            $years[$y]['forecast_sheltered'] = ($years[$y]['forecast_sheltered'] ?? 0) + (float) $mo['sheltered'];
         }
         ksort($years);
         $ytd = fn (string $y) => array_sum(array_map($total12, array_filter($d['monthly'], fn ($mo) => str_starts_with($mo['month'], $y) && substr($mo['month'], 5) <= date('m', $today))));
@@ -189,16 +218,35 @@ final class SecurityService
                 'growth_1y' => $wSum > 0 ? round(array_sum(array_map(fn ($r) => $r['growth_1y'] * $r['forecast_1y'], $weighted)) / $wSum, 6) : null,
             ],
             'monthly' => $d['monthly'], 'forecast' => $d['forecast'],
-            'annual' => array_map(fn ($y, $v) => ['year' => (int) $y, 'received' => round($v['received'] ?? 0, 2), 'forecast' => round($v['forecast'] ?? 0, 2)], array_keys($years), $years),
+            'annual' => array_map(fn ($y, $v) => ['year' => (int) $y, 'received' => round($v['received'] ?? 0, 2), 'forecast' => round($v['forecast'] ?? 0, 2),
+                'received_sheltered' => round($v['received_sheltered'] ?? 0, 2), 'forecast_sheltered' => round($v['forecast_sheltered'] ?? 0, 2)], array_keys($years), $years),
             'holdings' => $rows,
             'sectors' => $group('sector'), 'asset_classes' => $group('asset_class'),
-            'accounts' => array_values(array_map(fn ($a) => ['account_id' => $a['account_id'], 'name' => $a['name'], 'sheltered' => $a['sheltered'], 'market_value' => $a['market_value'],
+            'tax_buckets' => array_values(array_map(fn ($b) => ['key' => $b, 'sheltered' => $b !== 'taxable', 'value' => round($buckets[$b]['value'] ?? 0, 2),
+                'forecast_1y' => round($buckets[$b]['forecast_1y'] ?? 0, 2), 'received_12m' => round($bucketReceived[$b] ?? 0, 2), 'accounts' => count($buckets[$b]['accounts'] ?? [])],
+                array_filter(self::BUCKETS, fn ($b) => ($buckets[$b]['forecast_1y'] ?? 0) > 0 || ($bucketReceived[$b] ?? 0) > 0))),
+            'accounts' => array_values(array_map(fn ($a) => ['account_id' => $a['account_id'], 'name' => $a['name'], 'sheltered' => $a['sheltered'], 'tax_bucket' => $bucketOf($a['account_id']), 'market_value' => $a['market_value'],
                 'dividend_forecast_1y' => $a['dividend_forecast_1y'], 'dividends_received' => $a['dividends_received'], 'dividend_yield' => $a['dividend_yield']],
                 array_filter($sum['accounts_performance'], fn ($a) => (float) $a['dividend_forecast_1y'] > 0 || (float) $a['dividends_received'] > 0))),
             'upcoming' => array_slice($upcoming, 0, 60),
             'methodology' => 'Received and forecast income come from the portfolio tracker (Snowball), scaled by the selected owners\' share. Per-share history, growth, frequency and '
                 .'upcoming ex-dates are estimated from delayed, unofficial Yahoo Finance data: the next date repeats the usual gap and the amount repeats the last dividend at today\'s share count.',
         ];
+    }
+
+    public const BUCKETS = ['taxable', 'pretax', 'roth', 'hsa', 'education', 'tax_exempt'];
+
+    /** How an account's income is taxed: its tax bucket, or one inferred from a retirement/HSA/529 account kind. */
+    public static function taxBucket(?string $bucket, ?string $kind): string
+    {
+        if ($bucket && $bucket !== 'taxable' && in_array($bucket, self::BUCKETS, true)) {
+            return $bucket;
+        }
+        if (in_array($kind, \App\Services\Integrations\Providers\Provider::SHELTERED_KINDS, true)) {
+            return str_starts_with((string) $kind, 'roth') ? 'roth' : ($kind === 'hsa' ? 'hsa' : ($kind === '529' ? 'education' : 'pretax'));
+        }
+
+        return 'taxable';
     }
 
     /** Frequency, growth, streak and the next estimated ex-dates (12 months) from a per-share dividend history. */

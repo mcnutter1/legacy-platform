@@ -12,16 +12,44 @@ import { date, humanize, money, pct } from '../lib/format';
 interface Month { month: string; taxable: string; sheltered: string }
 interface Holding { symbol: string | null; instrument_id: string; name: string | null; sector: string | null; asset_class: string; value: number; quantity: number; cost_basis: number | null;
   forecast_1y: number; received_12m: number; received_all_time: number; yield: number | null; yield_on_cost: number | null; share_of_income: number | null; taxable_share: number | null; accounts: number;
+  forecast_taxable: number; forecast_sheltered: number; value_sheltered: number; received_12m_sheltered: number;
   frequency: string | null; per_year: number | null; last_ex_date: string | null; last_amount: number; ttm_per_share: number | null; growth_1y: number | null; cagr_5y: number | null; streak: number | null }
 interface Upcoming { symbol: string | null; instrument_id: string; name: string | null; ex_date: string; per_share: number; amount: number; taxable_share: number | null }
 interface Data {
   as_of: string; scope: { all: boolean; assumed_accounts: number } | null; quotes_enabled: boolean;
   summary: { forward_12m: number; forward_taxable: number; forward_sheltered: number; trailing_12m: number; trailing_taxable: number; trailing_sheltered: number; ytd: number; last_year_same_period: number;
     received_all_time: number | null; yield: number | null; yield_on_cost: number | null; monthly_average: number; payers: number; holdings: number; growth_1y: number | null };
-  monthly: Month[]; forecast: Month[]; annual: { year: number; received: number; forecast: number }[]; holdings: Holding[];
+  monthly: Month[]; forecast: Month[]; annual: { year: number; received: number; forecast: number; received_sheltered: number; forecast_sheltered: number }[]; holdings: Holding[];
   sectors: { key: string; forecast_1y: number }[]; asset_classes: { key: string; forecast_1y: number }[];
-  accounts: { account_id: string; name: string; sheltered: boolean; market_value: string | null; dividend_forecast_1y: string | null; dividends_received: string | null; dividend_yield: string | null }[];
+  tax_buckets: { key: string; sheltered: boolean; value: number; forecast_1y: number; received_12m: number; accounts: number }[];
+  accounts: { account_id: string; name: string; sheltered: boolean; tax_bucket: string; market_value: string | null; dividend_forecast_1y: string | null; dividends_received: string | null; dividend_yield: string | null }[];
   upcoming: Upcoming[]; methodology: string;
+}
+
+const BUCKET: Record<string, [string, string]> = {
+  taxable: ['Taxable', 'Taxed in the year paid: qualified dividends at capital-gain rates, the rest as ordinary income.'],
+  pretax: ['Tax-deferred (IRA, 401(k))', 'Not taxed now; withdrawals are taxed as ordinary income.'],
+  roth: ['Roth', 'Tax-free, including qualified withdrawals.'],
+  hsa: ['HSA', 'Tax-free when spent on qualified medical costs.'],
+  education: ['529 / education', 'Tax-free when spent on qualified education.'],
+  tax_exempt: ['Tax-exempt', 'Not taxed.'],
+};
+const bucketLabel = (k: string) => BUCKET[k]?.[0] ?? humanize(k);
+type Side = 'all' | 'taxable' | 'sheltered';
+
+/** A holding's figures for one tax side (taxable or tax-advantaged accounts). */
+function sideOf(h: Holding, side: Side) {
+  if (side === 'all') return { value: h.value, forecast: h.forecast_1y, received: h.received_12m };
+  const s = side === 'sheltered';
+  return { value: s ? h.value_sheltered : h.value - h.value_sheltered, forecast: s ? h.forecast_sheltered : h.forecast_taxable,
+    received: s ? h.received_12m_sheltered : h.received_12m - h.received_12m_sheltered };
+}
+
+function TaxBadge({ share }: { share: number | null }) {
+  if (share == null) return <span className="text-muted">—</span>;
+  if (share >= 0.999) return <span className="badge bg-gold-tint text-warning">Taxable</span>;
+  if (share <= 0.001) return <span className="badge bg-positive/10 text-positive">Tax-advantaged</span>;
+  return <span className="badge bg-sunken text-ink-soft" title={`${pct(share, 0)} of the income is in taxable accounts`}>Mixed · {pct(share, 0)} taxable</span>;
 }
 
 const FREQ: Record<string, string> = { monthly: 'Monthly', quarterly: 'Quarterly', semiannual: 'Semiannual', annual: 'Annual', irregular: 'Irregular' };
@@ -50,7 +78,7 @@ function Body({ d }: { d: Data }) {
     <>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Next 12 months" value={money(s.forward_12m)} hint={`${money(s.monthly_average)} a month · ${s.forward_12m ? pct(s.forward_taxable / s.forward_12m, 0) : '—'} taxable`} />
-        <Stat label="Last 12 months" value={money(s.trailing_12m)} hint={s.received_all_time != null ? `${money(s.received_all_time, { compact: true })} received all time` : undefined} />
+        <Stat label="Last 12 months" value={money(s.trailing_12m)} hint={`${money(s.trailing_taxable, { compact: true })} taxable · ${money(s.trailing_sheltered, { compact: true })} tax-advantaged${s.received_all_time != null ? ` · ${money(s.received_all_time, { compact: true })} all time` : ''}`} />
         <Stat label="Yield" value={s.yield != null ? pct(s.yield, 2) : '—'} hint={s.yield_on_cost != null ? `${pct(s.yield_on_cost, 2)} on cost` : 'Forward income ÷ invested value'} />
         <Stat label="This year so far" value={money(s.ytd)} tone="neutral" hint={ytdChange != null ? <span className={tone(ytdChange)}>{signedPct(ytdChange)} vs the same months last year</span> : undefined} />
         <Stat label="Dividend growth" value={s.growth_1y != null ? signedPct(s.growth_1y) : '—'} tone={s.growth_1y == null ? 'neutral' : s.growth_1y >= 0 ? 'positive' : 'negative'}
@@ -58,6 +86,7 @@ function Body({ d }: { d: Data }) {
       </div>
       {!d.quotes_enabled && <Notice>Market data is off, so payment schedules, growth and upcoming ex-dates aren't shown.</Notice>}
       <IncomeChart d={d} />
+      <TaxTreatment d={d} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <UpcomingCard d={d} />
         <Breakdown d={d} />
@@ -68,14 +97,27 @@ function Body({ d }: { d: Data }) {
           <div className="table-wrap">
             <table className="data-table">
               <caption className="sr-only">Dividend income by account</caption>
-              <thead><tr><th>Account</th><th className="text-right">Value</th><th className="text-right">Yield</th><th className="text-right">Income / yr</th><th className="text-right">Received, all time</th></tr></thead>
-              <tbody>{[...d.accounts].sort((a, b) => Number(b.dividend_forecast_1y) - Number(a.dividend_forecast_1y)).map((a) => (
-                <tr key={a.account_id}>
-                  <td><Link className="link" to={path(`accounts/${a.account_id}`)}>{a.name}</Link><span className="block text-xs text-muted">{a.sheltered ? 'Tax-advantaged' : 'Taxable'}</span></td>
-                  <td className="text-right"><Money value={a.market_value} /></td><td className="num text-right">{a.dividend_yield != null ? pct(a.dividend_yield, 2) : '—'}</td>
-                  <td className="text-right"><Money value={a.dividend_forecast_1y} /></td><td className="text-right"><Money value={a.dividends_received} /></td>
-                </tr>
-              ))}</tbody>
+              <thead><tr><th>Account</th><th>Tax treatment</th><th className="text-right">Value</th><th className="text-right">Yield</th><th className="text-right">Income / yr</th><th className="text-right">Received, all time</th></tr></thead>
+              {([['Taxable accounts', false], ['Tax-advantaged accounts', true]] as const).map(([label, sheltered]) => {
+                const rows = d.accounts.filter((a) => (a.tax_bucket !== 'taxable') === sheltered).sort((a, b) => Number(b.dividend_forecast_1y) - Number(a.dividend_forecast_1y));
+                if (!rows.length) return null;
+                const tot = (k: 'market_value' | 'dividend_forecast_1y' | 'dividends_received') => rows.reduce((s, a) => s + Number(a[k] ?? 0), 0);
+                return (
+                  <tbody key={label}>
+                    <tr className="bg-sunken/50"><th colSpan={2} scope="colgroup" className="text-left text-xs font-semibold uppercase tracking-wide">{label}</th>
+                      <td className="text-right text-xs font-semibold"><Money value={tot('market_value')} /></td><td />
+                      <td className="text-right text-xs font-semibold"><Money value={tot('dividend_forecast_1y')} /></td><td className="text-right text-xs font-semibold"><Money value={tot('dividends_received')} /></td></tr>
+                    {rows.map((a) => (
+                      <tr key={a.account_id}>
+                        <td><Link className="link" to={path(`accounts/${a.account_id}`)}>{a.name}</Link></td>
+                        <td className="text-sm text-muted">{bucketLabel(a.tax_bucket)}</td>
+                        <td className="text-right"><Money value={a.market_value} /></td><td className="num text-right">{a.dividend_yield != null ? pct(a.dividend_yield, 2) : '—'}</td>
+                        <td className="text-right"><Money value={a.dividend_forecast_1y} /></td><td className="text-right"><Money value={a.dividends_received} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                );
+              })}
             </table>
           </div>
         </Card>
@@ -90,7 +132,7 @@ function IncomeChart({ d }: { d: Data }) {
   const hist = d.monthly.slice(-24);
   const months = [...hist.map((m) => ({ ...m, f: false })), ...d.forecast.filter((m) => !hist.some((h) => h.month === m.month)).map((m) => ({ ...m, f: true }))];
   return (
-    <Card title="Income over time" subtitle={view === 'month' ? 'Paid by month and forecast for the next 12; taxable vs. tax-advantaged accounts.' : 'Received and forecast by calendar year.'}
+    <Card title="Income over time" subtitle={view === 'month' ? 'Paid by month and forecast for the next 12; taxable vs. tax-advantaged accounts.' : 'Received and forecast by calendar year; taxable vs. tax-advantaged accounts.'}
       actions={<Segmented value={view} onChange={setView} options={[['month', 'Monthly'], ['year', 'Yearly']]} label="Group by" />}>
       {view === 'month' ? (
         <ChartFrame title="Dividends by month"
@@ -104,15 +146,63 @@ function IncomeChart({ d }: { d: Data }) {
               <td className="text-right"><Money value={Number(m.taxable) + Number(m.sheltered)} cents /></td><td className="text-xs text-muted">{m.f ? 'forecast' : ''}</td></tr>)}</tbody></table>} />
       ) : (
         <ChartFrame title="Dividends by year"
-          chart={<StackedBarChart labels={d.annual.map((y) => y.year)} series={[{ label: 'Received', values: d.annual.map((y) => y.received), color: color(0) },
-            { label: 'Forecast', values: d.annual.map((y) => y.forecast), color: color(1), dashed: true }]} />}
-          table={<table className="data-table"><thead><tr><th>Year</th><th className="text-right">Received</th><th className="text-right">Forecast</th><th className="text-right">Total</th></tr></thead>
-            <tbody>{d.annual.map((y) => <tr key={y.year}><td className="num">{y.year}</td><td className="text-right"><Money value={y.received} /></td><td className="text-right"><Money value={y.forecast} /></td><td className="text-right"><Money value={y.received + y.forecast} /></td></tr>)}</tbody></table>} />
+          chart={<StackedBarChart labels={d.annual.map((y) => y.year)} series={[{ label: 'Received, taxable', values: d.annual.map((y) => y.received - y.received_sheltered), color: color(1) },
+            { label: 'Received, tax-advantaged', values: d.annual.map((y) => y.received_sheltered), color: color(0) },
+            { label: 'Forecast, taxable', values: d.annual.map((y) => y.forecast - y.forecast_sheltered), color: color(1), dashed: true },
+            { label: 'Forecast, tax-advantaged', values: d.annual.map((y) => y.forecast_sheltered), color: color(0), dashed: true }]} />}
+          table={<table className="data-table"><thead><tr><th>Year</th><th className="text-right">Received</th><th className="text-right">of which tax-advantaged</th><th className="text-right">Forecast</th><th className="text-right">Total</th></tr></thead>
+            <tbody>{d.annual.map((y) => <tr key={y.year}><td className="num">{y.year}</td><td className="text-right"><Money value={y.received} /></td><td className="text-right"><Money value={y.received_sheltered} /></td><td className="text-right"><Money value={y.forecast} /></td><td className="text-right"><Money value={y.received + y.forecast} /></td></tr>)}</tbody></table>} />
       )}
       <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted">
-        <span><span aria-hidden className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color(view === 'month' ? 1 : 0) }} />{view === 'month' ? 'Taxable' : 'Received'}</span>
-        <span><span aria-hidden className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color(view === 'month' ? 0 : 1) }} />{view === 'month' ? 'Tax-advantaged' : 'Forecast'}</span>
-        {view === 'month' && <span>Lighter bars are forecast</span>}
+        <span><span aria-hidden className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color(1) }} />Taxable</span>
+        <span><span aria-hidden className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color(0) }} />Tax-advantaged</span>
+        <span>Lighter bars are forecast</span>
+      </div>
+    </Card>
+  );
+}
+
+/** How much income lands in taxable vs. tax-advantaged accounts, by account type, with what that means for tax. */
+function TaxTreatment({ d }: { d: Data }) {
+  const { path } = useWorkspace();
+  const s = d.summary;
+  const fwdBuckets = d.tax_buckets.reduce((t, b) => t + b.forecast_1y, 0) || 1;
+  const bar = (label: string, taxable: number, sheltered: number) => {
+    const total = taxable + sheltered || 1;
+    return (
+      <div>
+        <div className="flex justify-between text-sm"><span className="font-medium">{label}</span><span className="num">{money(taxable + sheltered)}</span></div>
+        <div className="mt-1 flex h-3 overflow-hidden rounded-full bg-sunken" role="img" aria-label={`${label}: ${money(taxable)} taxable, ${money(sheltered)} tax-advantaged`}>
+          <span style={{ width: `${(taxable / total) * 100}%`, background: color(1) }} /><span style={{ width: `${(sheltered / total) * 100}%`, background: color(0) }} />
+        </div>
+        <div className="mt-1 flex justify-between text-xs text-muted"><span>{money(taxable)} taxable · {pct(taxable / total, 0)}</span><span>{money(sheltered)} tax-advantaged · {pct(sheltered / total, 0)}</span></div>
+      </div>
+    );
+  };
+  return (
+    <Card title="Taxable vs. tax-advantaged" subtitle="Where the income lands decides when it's taxed. Only the taxable share counts toward this year's tax.">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <div className="space-y-5 lg:col-span-2">
+          {bar('Next 12 months', s.forward_taxable, s.forward_sheltered)}
+          {bar('Last 12 months', s.trailing_taxable, s.trailing_sheltered)}
+          <p className="text-xs text-muted">Taxable dividends flow to <Link className="link" to={path('tax/income')}>Tax › Dividends &amp; income</Link>, where the qualified share and 1099-DIVs set the tax.</p>
+        </div>
+        <div className="table-wrap lg:col-span-3">
+          <table className="data-table">
+            <caption className="sr-only">Dividend income by account type</caption>
+            <thead><tr><th>Account type</th><th className="text-right">Accounts</th><th className="text-right">Value</th><th className="text-right">Income / yr</th><th className="text-right">Received, 12 mo</th></tr></thead>
+            <tbody>{d.tax_buckets.map((b) => (
+              <tr key={b.key}>
+                <td><span className="inline-flex items-center gap-2"><span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: color(b.sheltered ? 0 : 1) }} /><span className="font-medium">{bucketLabel(b.key)}</span></span>
+                  <span className="block min-w-56 text-xs text-muted">{BUCKET[b.key]?.[1]}</span></td>
+                <td className="num text-right">{b.accounts}</td>
+                <td className="text-right"><Money value={b.value} /></td>
+                <td className="text-right"><Money value={b.forecast_1y} /><span className="block text-xs text-muted">{pct(b.forecast_1y / fwdBuckets, 0)}</span></td>
+                <td className="text-right"><Money value={b.received_12m} /></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       </div>
     </Card>
   );
@@ -133,7 +223,7 @@ function UpcomingCard({ d }: { d: Data }) {
               <ul className="divide-y divide-line text-sm">{us.map((u) => (
                 <li key={`${u.symbol}${u.ex_date}`} className="flex items-center justify-between gap-3 px-5 py-2">
                   <span className="min-w-0"><SecurityLink symbol={u.symbol} id={u.instrument_id} /><span className="block truncate text-xs text-muted">Ex {date(u.ex_date)} · {money(u.per_share, { cents: true })}/share</span></span>
-                  <span className="num shrink-0 text-right"><Money value={u.amount} />{u.taxable_share === 0 && <span className="block text-xs text-muted">sheltered</span>}</span>
+                  <span className="num shrink-0 text-right"><Money value={u.amount} />{u.taxable_share != null && u.taxable_share < 0.999 && <span className="block text-xs text-positive">{u.taxable_share <= 0.001 ? 'tax-advantaged' : `${pct(1 - u.taxable_share, 0)} tax-advantaged`}</span>}</span>
                 </li>
               ))}</ul>
             </section>
@@ -144,12 +234,13 @@ function UpcomingCard({ d }: { d: Data }) {
   );
 }
 
-const DIMS: [string, string][] = [['sector', 'Sector'], ['asset_class', 'Asset class'], ['holding', 'Holding']];
+const DIMS: [string, string][] = [['sector', 'Sector'], ['asset_class', 'Asset class'], ['holding', 'Holding'], ['tax', 'Account type']];
 
 function Breakdown({ d }: { d: Data }) {
   const [dim, setDim] = useState('sector');
   const items = dim === 'holding'
     ? d.holdings.map((h) => ({ key: h.symbol ?? h.name ?? '?', value: h.forecast_1y }))
+    : dim === 'tax' ? d.tax_buckets.map((b) => ({ key: bucketLabel(b.key), value: b.forecast_1y })).sort((a, b) => b.value - a.value)
     : (dim === 'sector' ? d.sectors : d.asset_classes).map((x) => ({ key: humanize(x.key), value: x.forecast_1y }));
   const total = items.reduce((s, x) => s + x.value, 0) || 1;
   const top = items.filter((x) => x.value > 0).slice(0, 8);
@@ -176,38 +267,50 @@ type Sort = 'forecast_1y' | 'yield' | 'yield_on_cost' | 'received_12m' | 'growth
 function HoldingsTable({ d }: { d: Data }) {
   const [sort, setSort] = useState<Sort>('forecast_1y');
   const [search, setSearch] = useState('');
-  const rows = useMemo(() => d.holdings.filter((h) => !search || `${h.symbol} ${h.name} ${h.sector}`.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity)), [d.holdings, sort, search]);
-  const maxShare = Math.max(...d.holdings.map((h) => h.share_of_income ?? 0), 0.0001);
+  const [side, setSide] = useState<Side>('all');
+  const rows = useMemo(() => d.holdings.filter((h) => (!search || `${h.symbol} ${h.name} ${h.sector}`.toLowerCase().includes(search.toLowerCase()))
+      && (side === 'all' || sideOf(h, side).value > 0.5 || sideOf(h, side).received > 0))
+    .sort((a, b) => {
+      const pick = (h: Holding) => (sort === 'forecast_1y' ? sideOf(h, side).forecast : sort === 'value' ? sideOf(h, side).value : sort === 'received_12m' ? sideOf(h, side).received : h[sort]);
+      return (pick(b) ?? -Infinity) - (pick(a) ?? -Infinity);
+    }), [d.holdings, sort, search, side]);
+  const sideTotal = rows.reduce((s, h) => s + sideOf(h, side).forecast, 0) || 1;
+  const maxShare = Math.max(...rows.map((h) => sideOf(h, side).forecast / sideTotal), 0.0001);
   const th = (k: Sort, label: string) => (
     <th className="text-right" aria-sort={sort === k ? 'descending' : undefined}><button className={sort === k ? 'font-semibold text-ink' : ''} onClick={() => setSort(k)}>{label}{sort === k ? ' ↓' : ''}</button></th>
   );
   return (
-    <Card title="Income by holding" pad={false} actions={<span className="text-sm text-muted">{rows.length} paying holdings</span>}>
-      <div className="border-b border-line px-5 py-3">
-        <label className="field max-w-sm"><span className="sr-only">Search holdings</span><input type="search" placeholder="Search symbol, name or sector" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+    <Card title="Income by holding" pad={false} actions={<span className="text-sm text-muted">{rows.length} paying holdings{side !== 'all' ? ` · ${money(rows.reduce((s, h) => s + sideOf(h, side).forecast, 0))}/yr in ${side === 'taxable' ? 'taxable' : 'tax-advantaged'} accounts` : ''}</span>}>
+      <div className="flex flex-wrap items-end gap-3 border-b border-line px-5 py-3">
+        <label className="field min-w-56 max-w-sm flex-1"><span className="sr-only">Search holdings</span><input type="search" placeholder="Search symbol, name or sector" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <Segmented value={side} onChange={setSide} options={[['all', 'All accounts'], ['taxable', 'Taxable'], ['sheltered', 'Tax-advantaged']]} label="Accounts" />
       </div>
       <div className="table-wrap">
         <table className="data-table">
           <caption className="sr-only">Dividend income by holding</caption>
-          <thead><tr><th>Holding</th>{th('value', 'Value')}{th('yield', 'Yield')}{th('yield_on_cost', 'Yield on cost')}{th('forecast_1y', 'Income / yr')}<th className="text-right">Share of income</th>
+          <thead><tr><th>Holding</th><th>Held in</th>{th('value', 'Value')}{th('yield', 'Yield')}{th('yield_on_cost', 'Yield on cost')}{th('forecast_1y', 'Income / yr')}<th className="text-right">Share of income</th>
             {th('received_12m', 'Received, 12 mo')}<th>Paid</th><th className="text-right">Last ex-date</th>{th('growth_1y', '1Y growth')}{th('cagr_5y', '5Y growth / yr')}{th('streak', 'Raise streak')}</tr></thead>
-          <tbody>{rows.map((h) => (
+          <tbody>{rows.map((h) => {
+            const v = sideOf(h, side);
+            const share = v.forecast / sideTotal;
+            return (
             <tr key={h.instrument_id}>
               <td><SecurityLink symbol={h.symbol} id={h.instrument_id} /><span className="block max-w-52 truncate text-xs text-muted" title={h.name ?? ''}>{h.name}{h.sector ? ` · ${h.sector}` : ''}</span></td>
-              <td className="text-right"><Money value={h.value} /></td>
+              <td><TaxBadge share={h.forecast_1y > 0 ? h.taxable_share : h.value ? 1 - h.value_sheltered / h.value : null} /></td>
+              <td className="text-right"><Money value={v.value} /></td>
               <td className="num text-right">{h.yield != null ? pct(h.yield, 2) : '—'}</td>
               <td className="num text-right">{h.yield_on_cost != null ? pct(h.yield_on_cost, 2) : '—'}</td>
-              <td className="text-right font-medium"><Money value={h.forecast_1y} /></td>
-              <td className="text-right"><span className="inline-flex items-center gap-2"><span className="hidden h-1.5 w-16 rounded-full bg-sunken sm:inline-block"><span className="block h-1.5 rounded-full bg-pine" style={{ width: `${((h.share_of_income ?? 0) / maxShare) * 100}%` }} /></span><span className="num">{h.share_of_income != null ? pct(h.share_of_income, 1) : '—'}</span></span></td>
-              <td className="text-right"><Money value={h.received_12m} /></td>
+              <td className="text-right font-medium"><Money value={v.forecast} /></td>
+              <td className="text-right"><span className="inline-flex items-center gap-2"><span className="hidden h-1.5 w-16 rounded-full bg-sunken sm:inline-block"><span className="block h-1.5 rounded-full bg-pine" style={{ width: `${(share / maxShare) * 100}%` }} /></span><span className="num">{pct(share, 1)}</span></span></td>
+              <td className="text-right"><Money value={v.received} /></td>
               <td className="text-sm">{h.frequency ? FREQ[h.frequency] ?? humanize(h.frequency) : '—'}</td>
               <td className="num text-right">{h.last_ex_date ? <>{date(h.last_ex_date)}<span className="block text-xs text-muted">{money(h.last_amount, { cents: true })}/sh</span></> : '—'}</td>
               <td className={`num text-right ${tone(h.growth_1y)}`}>{signedPct(h.growth_1y)}</td>
               <td className={`num text-right ${tone(h.cagr_5y)}`}>{signedPct(h.cagr_5y)}</td>
               <td className="num text-right">{h.streak ? `${h.streak} yr` : '—'}</td>
             </tr>
-          ))}</tbody>
+            );
+          })}</tbody>
         </table>
       </div>
     </Card>

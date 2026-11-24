@@ -76,7 +76,7 @@ export function PreOpen({ positions, scopeLabel }: { positions: ImpactPosition[]
         <span className="text-xs text-muted">Delayed quotes{f.as_of ? ` · ${new Date(f.as_of).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}</span>
       </div>
       <div className="grid grid-cols-1 gap-0 lg:grid-cols-[1fr_20rem]">
-        <ul className="grid grid-cols-3 divide-x divide-line">
+        <ul className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           {f.quotes.map((x) => (
             <li key={x.code} className="px-5 py-4">
               <p className="text-xs text-ink-soft">{x.index} <span className="text-muted">({x.code})</span></p>

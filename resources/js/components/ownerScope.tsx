@@ -34,12 +34,12 @@ export function ScopeControls({ asOf, onAsOf, owners, onOwners, assumed }: {
   asOf?: string; onAsOf?: (d: string) => void; owners: string[]; onOwners: (ids: string[]) => void; assumed?: number;
 }) {
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className="flex w-full flex-nowrap items-end justify-between gap-2 sm:w-auto sm:justify-end">
       {asOf !== undefined && onAsOf && (
-        <label className="field"><span className="sr-only">As of</span>
+        <label className="field w-40 shrink-0"><span className="sr-only">As of</span>
           <input type="date" value={asOf} max={today()} onChange={(e) => e.target.value && onAsOf(e.target.value)} /></label>
       )}
-      <OwnerScope value={owners} onChange={onOwners} assumed={assumed} />
+      <div className="ml-auto shrink-0"><OwnerScope value={owners} onChange={onOwners} assumed={assumed} /></div>
     </div>
   );
 }

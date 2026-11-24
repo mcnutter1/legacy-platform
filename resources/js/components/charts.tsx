@@ -158,7 +158,7 @@ export function Sparkline({ values, width = 120, height = 32, positive }: { valu
   const d = pts.map(([i, v], k) => `${k === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   const c = up ? '#2f7a4f' : '#9b3b2e';
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" className="inline-block">
+    <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" className="inline-block h-auto max-w-full">
       <path d={`${d} L${x(pts[pts.length - 1]![0]).toFixed(1)},${height} L${x(pts[0]![0]).toFixed(1)},${height} Z`} fill={c} opacity={0.08} />
       <path d={d} fill="none" stroke={c} strokeWidth={1.5} strokeLinejoin="round" />
     </svg>

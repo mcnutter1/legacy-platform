@@ -60,6 +60,8 @@
     }
     .field textarea { @apply min-h-24; }
     .eyebrow { @apply text-xs font-medium uppercase tracking-[0.08em] text-muted; }
+    /* In a grid of only stat cards, label / value / hint rows line up across each row even when a label wraps. */
+    .grid:has(> .stat):not(:has(> :not(.stat))) > .stat { grid-row: span 3; display: grid; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
     .badge { @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium; }
     .table-wrap { @apply relative max-w-full overflow-x-auto overscroll-x-contain; -webkit-overflow-scrolling: touch; }
     .data-table { @apply w-full min-w-full border-collapse text-sm; }

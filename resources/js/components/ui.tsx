@@ -1,11 +1,47 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
 import { ApiError } from '../api/client';
+import { WorkspaceContext } from '../app/workspace';
+import { sectionOf } from '../app/nav';
 import { humanize, money } from '../lib/format';
 
-export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode }) {
+export interface Crumb { label: string; to?: string }
+
+/** Home › section › (parents) › this page, derived from the URL; pages pass `crumbs` for parents in between. */
+export function Breadcrumbs({ current, trail = [] }: { current: string; trail?: Crumb[] }) {
+  const ws = useContext(WorkspaceContext);
+  const loc = useLocation();
+  if (!ws) return null;
+  const rel = loc.pathname.replace(/^\/w\/[^/]+\/?/, '').replace(/\/$/, '');
+  if (!rel || rel === 'home') return null;
+  const items: Crumb[] = [{ label: 'Home', to: 'home' }];
+  const sec = sectionOf(rel);
+  if (sec?.to.includes('/')) {
+    const parent = sectionOf(sec.to.split('/')[0]!);
+    if (parent) items.push({ label: parent.label, to: parent.to });
+  }
+  if (sec && sec.to !== rel) items.push({ label: sec.label, to: sec.to });
+  items.push(...trail);
+  return (
+    <nav aria-label="Breadcrumb" className="mb-1.5 min-w-0">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+        {items.map((c, i) => (
+          <li key={i} className="flex items-center gap-1.5">
+            {c.to ? <Link className="whitespace-nowrap hover:text-pine hover:underline" to={ws.path(c.to)}>{c.label}</Link> : <span className="whitespace-nowrap">{c.label}</span>}
+            <span aria-hidden="true">›</span>
+          </li>
+        ))}
+        <li aria-current="page" className="truncate font-medium text-ink-soft">{current}</li>
+      </ol>
+    </nav>
+  );
+}
+
+export function PageHeader({ eyebrow, title, description, actions, crumbs }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[] }) {
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
+        <Breadcrumbs current={title} trail={crumbs} />
         {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
         <h1 className="text-2xl leading-tight sm:text-3xl">{title}</h1>
         {description && <div className="mt-2 max-w-2xl text-sm text-muted">{description}</div>}

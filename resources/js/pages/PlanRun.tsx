@@ -24,7 +24,7 @@ export default function PlanRunPage() {
         const defl = (y: Row) => (real ? n(y.deflator) || 1 : 1);
         return (
           <div className="space-y-6">
-            <PageHeader eyebrow={`Plan run · ${humanize(r.kind)}`} title="Projection results" description={`${date(r.created_at)} · engine ${r.engine_version ?? '—'}${r.seed !== null ? ` · seed ${r.seed}` : ''}${r.paths ? ` · ${r.paths} paths` : ''}`}
+            <PageHeader eyebrow={`Plan run · ${humanize(r.kind)}`} title="Projection results" crumbs={[{ label: 'Scenario', to: `planning/scenarios/${r.scenario_id}` }]} description={`${date(r.created_at)} · engine ${r.engine_version ?? '—'}${r.seed !== null ? ` · seed ${r.seed}` : ''}${r.paths ? ` · ${r.paths} paths` : ''}`}
               actions={<><StatusBadge status={r.status} /><Link className="btn-secondary btn-sm" to={path(`planning/scenarios/${r.scenario_id}`)}>Scenario</Link></>} />
             {r.status === 'pending' && <Notice>Running…</Notice>}
             {(r.issues ?? []).length > 0 && <Notice tone="warning"><ul className="list-disc pl-5">{(r.issues ?? []).map((i, k) => <li key={k}>{i.message}</li>)}</ul></Notice>}

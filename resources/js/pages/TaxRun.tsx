@@ -65,7 +65,7 @@ export default function TaxRun() {
         const comb = (r.summary?.combined ?? {}) as Record<string, string>;
         return (
           <div className="space-y-6">
-            <PageHeader eyebrow={`${r.tax_year} · ${humanize(r.kind)} · ${r.scenario}`} title="Tax calculation"
+            <PageHeader eyebrow={`${r.tax_year} · ${humanize(r.kind)} · ${r.scenario}`} title="Tax calculation" crumbs={[{ label: `${r.tax_year} tax unit`, to: `tax/units/${r.tax_unit_id}` }]}
               description={<span>Run {r.id.slice(-6)} · {date(r.created_at)} · engine {r.engine_version ?? '—'}</span>}
               actions={<>
                 <StatusBadge status={r.status} />

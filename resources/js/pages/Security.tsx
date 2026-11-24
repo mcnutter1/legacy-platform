@@ -145,12 +145,7 @@ function Overview({ d, five }: { d: Detail; five: Chart | null }) {
           </div>
         </Card>
       )}
-      {d.history.length > 1 && (
-        <Card title="Your position over time" subtitle="Value and cost of the shares held, from each sync.">
-          <TrendChart title={`${d.instrument.symbol} position value`} summary={`${money(d.history[d.history.length - 1]!.value)} now`} times={d.history.map((h) => new Date(`${h.date}T12:00:00Z`).getTime())}
-            lines={[{ label: 'Value', values: d.history.map((h) => h.value) }, { label: 'Cost basis', values: d.history.map((h) => h.cost_basis || null), dashed: true }]} height={220} />
-        </Card>
-      )}
+      {d.history.length > 1 && <PositionHistory d={d} />}
       <Card title="By account" pad={false}>
         {d.positions.length === 0 ? <p className="p-5 text-sm text-muted">No current positions in this view.</p> : (
           <div className="table-wrap">
@@ -178,6 +173,36 @@ function Overview({ d, five }: { d: Detail; five: Chart | null }) {
         )}
       </Card>
     </div>
+  );
+}
+
+type HistRange = '1m' | '3m' | '6m' | 'ytd' | '1y' | 'all';
+const HIST_RANGES: [HistRange, string][] = [['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'YTD'], ['1y', '1Y'], ['all', 'All']];
+
+function PositionHistory({ d }: { d: Detail }) {
+  const [range, setRange] = useState<HistRange>('1y');
+  const since = (() => {
+    const t = new Date();
+    if (range === 'all') return '';
+    if (range === 'ytd') return `${t.getFullYear()}-01-01`;
+    t.setMonth(t.getMonth() - { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[range]);
+    return t.toISOString().slice(0, 10);
+  })();
+  const pts = d.history.filter((h) => h.date >= since);
+  const first = pts[0], last = pts[pts.length - 1];
+  const change = first && last && first !== last ? last.value - first.value : null;
+  return (
+    <Card title="Your position over time" subtitle="Value and cost of the shares held, from each sync. Changes include buys and sells, so they aren't a return.">
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+        <Segmented value={range} onChange={setRange} options={HIST_RANGES} label="Range" />
+        {change != null && <span className={`ml-auto ${tone(change)}`}>{signedMoney(change)}{first!.value ? ` (${signedPct(change / first!.value)})` : ''} since {date(first!.date)}
+          {Math.abs(last!.quantity - first!.quantity) > 1e-6 ? ` · shares ${num(first!.quantity, 4)} → ${num(last!.quantity, 4)}` : ''}</span>}
+      </div>
+      {pts.length < 2 ? <p className="py-10 text-center text-sm text-muted">Not enough syncs in this range{d.history[0] ? `; history starts ${date(d.history[0].date)}` : ''}.</p> : (
+        <TrendChart title={`${d.instrument.symbol} position value`} summary={`${money(last!.value)} now`} times={pts.map((h) => new Date(`${h.date}T12:00:00Z`).getTime())}
+          lines={[{ label: 'Value', values: pts.map((h) => h.value) }, { label: 'Cost basis', values: pts.map((h) => h.cost_basis || null), dashed: true }]} height={220} />
+      )}
+    </Card>
   );
 }
 

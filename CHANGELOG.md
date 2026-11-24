@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Added
+- Equity grant type "Common Stock" (shares held outright): all units count as vested unless tranches are entered, value
+  is units × price, the strike field is the price paid (lot basis), and the equity model estimates tax on the gain at the
+  long-term rate (implemented, pytest golden case; not verified against a filed return). Coded values now show proper
+  names everywhere (e.g. "Restricted Stock Units (RSU)", "Married Filing Jointly") instead of abbreviations.
 - Schedules: every scheduled puller has an Edit dialog (interval, fire time in Eastern, pause) and a "Last status" with
   what the run changed (the counts each sync reports) plus an expandable list of the last 10 runs. Property tax-portal
   refreshes moved here as their own schedules (job `property.tax_portal`, default daily 06:00 ET; `PATCH

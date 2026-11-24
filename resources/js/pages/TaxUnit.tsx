@@ -109,7 +109,7 @@ export default function TaxUnit() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <label className="field"><span>Scenario name</span><input value={scenario} onChange={(e) => setScenario(e.target.value)} maxLength={64} /></label>
                 <label className="field"><span>Filing status</span>
-                  <select value={filing} onChange={(e) => setFiling(e.target.value)}><option value="">As recorded</option>{['single', 'mfj', 'mfs', 'hoh', 'qss'].map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}</select>
+                  <select value={filing} onChange={(e) => setFiling(e.target.value)}><option value="">As recorded</option>{['single', 'mfj', 'mfs', 'hoh', 'qss'].map((f) => <option key={f} value={f}>{humanize(f)}</option>)}</select>
                 </label>
                 {WHAT_IF.map((w) => (
                   <label key={w.key} className="field"><span>{w.label} (set to)</span><input inputMode="decimal" value={whatIf[w.key] ?? ''} onChange={(e) => setWhatIf({ ...whatIf, [w.key]: e.target.value })} placeholder="As recorded" /></label>

@@ -76,7 +76,7 @@ export default function Employment() {
                     <thead><tr><th>Company</th><th>Type</th><th>Granted</th><th className="text-right">Vested</th><th className="text-right">Unvested</th><th className="text-right">Value</th></tr></thead>
                     <tbody>{d.unlinked_grants.map((g) => (
                       <tr key={g.id}>
-                        <td><Link className="link" to={path(`employment/grants/${g.id}`)}>{g.company}</Link></td><td>{g.type.toUpperCase()}</td><td>{date(g.grant_date)}</td>
+                        <td><Link className="link" to={path(`employment/grants/${g.id}`)}>{g.company}</Link></td><td>{humanize(g.type)}</td><td>{date(g.grant_date)}</td>
                         <td className="num text-right">{num(g.vested_units, 0)}</td><td className="num text-right">{num(g.unvested_units, 0)}</td>
                         <td className="text-right"><Money value={g.vested_value != null || g.unvested_value != null ? Number(g.vested_value ?? 0) + Number(g.unvested_value ?? 0) : null} /></td>
                       </tr>

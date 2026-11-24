@@ -136,3 +136,12 @@ def test_waterfall_non_participating_converts():
     high = equity.waterfall(equity.Waterfall.model_validate(wf), Decimal(200000000))
     assert Decimal(low["common_per_share"]) == 0
     assert "A" in high["converting"] and Decimal(high["common_per_share"]) == Decimal("20.00")
+
+
+def test_common_stock_held_outright_taxed_on_gain_over_basis():
+    out = equity.run({"as_of": "2026-06-30", "ltcg_rate": "0.20", "price_scenarios": ["10"],
+                      "grants": [{"id": "g", "company": "Example Co", "grant_type": "common_stock", "units": "1000", "strike": "2"}]})
+    g = out["grants"][0]
+    assert g["state"]["vested"] == "1000" and g["state"]["exercisable"] == "0"
+    s = g["scenarios"][0]
+    assert (s["gross_value"], s["capital_gain"], s["estimated_tax"], s["net_after_tax"]) == ("10000.00", "8000.00", "1600.00", "8400.00")

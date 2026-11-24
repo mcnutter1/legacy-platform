@@ -39,7 +39,7 @@ final class UpcomingService
                 $px = $prices[$g->id];
                 $strike = $t->strike_price ?? $g->strike_price;
                 $value = $px !== null ? max(0, $px - (float) ($strike ?? 0)) * (float) $t->units : null;
-                $add('vest', substr((string) $t->vest_date, 0, 10), "{$g->company_name} ".strtoupper($g->grant_type).' vest',
+                $add('vest', substr((string) $t->vest_date, 0, 10), "{$g->company_name} ".(\App\Services\EquityService::TYPE_LABELS[$g->grant_type] ?? strtoupper($g->grant_type)).' vest',
                     rtrim(rtrim(number_format((float) $t->units, 4, '.', ','), '0'), '.').' units'.($t->condition && $t->condition !== 'time' ? ' · '.str_replace('_', ' ', $t->condition).' condition' : ''),
                     $value !== null ? Dec::round((string) $value, 2) : null, "employment/grants/{$g->id}");
             }

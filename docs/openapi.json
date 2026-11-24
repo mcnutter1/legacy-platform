@@ -10043,6 +10043,7 @@
                     "grant_type": {
                         "type": "string",
                         "enum": [
+                            "common_stock",
                             "iso",
                             "nso",
                             "rsu",
@@ -21938,6 +21939,7 @@
                     "required": true,
                     "readonly": false,
                     "values": [
+                        "common_stock",
                         "iso",
                         "nso",
                         "rsu",

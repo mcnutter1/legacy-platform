@@ -12,6 +12,12 @@ use Illuminate\Support\Str;
 /** Equity compensation lifecycle: tranche generation, exercise/vest/settle events and share conservation. */
 final class EquityService
 {
+    public const TYPE_LABELS = [
+        'common_stock' => 'Common Stock', 'iso' => 'Incentive Stock Options', 'nso' => 'Non-Qualified Stock Options', 'rsu' => 'Restricted Stock Units',
+        'psu' => 'Performance Stock Units', 'rsa' => 'Restricted Stock Award', 'miu' => 'Management Incentive Units', 'profits_interest' => 'Profits Interest',
+        'espp' => 'Employee Stock Purchase Plan', 'carry' => 'Carried Interest', 'sar' => 'Stock Appreciation Rights', 'phantom' => 'Phantom Stock',
+    ];
+
     /**
      * Price per share for a grant: market price (public symbol), latest company valuation, last event FMV, or FMV at grant.
      *
@@ -251,8 +257,8 @@ final class EquityService
                 }
                 $withheld = Dec::norm($data['units_withheld'] ?? '0', 10);
                 $netUnits = bcsub($units, $withheld, 10);
-                // Basis: FMV at vest/exercise for RSU and NSO (income already in W-2); strike for ISO.
-                $basisPerShare = $g->grant_type === 'iso' ? Dec::norm($g->strike_price ?? '0', 8) : ($fmv ?? Dec::norm($g->strike_price ?? '0', 8));
+                // Basis: FMV at vest/exercise for RSU and NSO (income already in W-2); strike for ISO; price paid for common stock.
+                $basisPerShare = in_array($g->grant_type, ['iso', 'common_stock'], true) ? Dec::norm($g->strike_price ?? '0', 8) : ($fmv ?? Dec::norm($g->strike_price ?? '0', 8));
                 $lotId = (string) Str::ulid();
                 DB::table('lots')->insert(['id' => $lotId, 'workspace_id' => $g->workspace_id, 'scope_id' => $acct->scope_id, 'account_id' => $acct->id, 'instrument_id' => $instr,
                     'acquired_on' => $date, 'quantity' => $netUnits, 'remaining_quantity' => $netUnits, 'cost_basis' => Dec::mul($netUnits, $basisPerShare),

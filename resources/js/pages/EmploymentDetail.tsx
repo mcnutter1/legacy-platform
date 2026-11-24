@@ -284,7 +284,7 @@ function GrantCard({ g }: { g: GrantSummary }) {
   return (
     <Link to={path(`employment/grants/${g.id}`)} className="card card-pad block transition hover:border-pine/40 hover:shadow-sm">
       <div className="flex items-start justify-between gap-3">
-        <div><p className="eyebrow">{g.type.toUpperCase()} · granted {date(g.grant_date)}</p><p className="mt-1 font-serif text-lg">{g.company}{g.symbol ? <span className="ml-1 text-sm text-muted">{g.symbol}</span> : null}</p></div>
+        <div><p className="eyebrow">{humanize(g.type)} · granted {date(g.grant_date)}</p><p className="mt-1 font-serif text-lg">{g.company}{g.symbol ? <span className="ml-1 text-sm text-muted">{g.symbol}</span> : null}</p></div>
         <StatusBadge status={g.status} />
       </div>
       <div className="mt-3 h-2 rounded-full bg-sunken" role="img" aria-label={`${pct(vestedPct, 0)} vested`}><div className="h-2 rounded-full bg-pine" style={{ width: `${vestedPct * 100}%` }} /></div>

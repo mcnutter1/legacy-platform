@@ -1011,7 +1011,7 @@ export interface EquityGrants {
   employment_id?: Ulid | null;
   company_name: string;
   symbol?: string | null;
-  grant_type: 'iso' | 'nso' | 'rsu' | 'psu' | 'rsa' | 'miu' | 'profits_interest' | 'espp' | 'carry' | 'sar' | 'phantom';
+  grant_type: 'common_stock' | 'iso' | 'nso' | 'rsu' | 'psu' | 'rsa' | 'miu' | 'profits_interest' | 'espp' | 'carry' | 'sar' | 'phantom';
   grant_ref?: string | null;
   grant_date: ISODate;
   units: Decimal;

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Dialog, Money } from './ui';
 import { CLASS_LABEL, DEFAULT_GROWTH, DEFAULT_ORDER, EVENT_GROUPS, EVENT_META, PRESETS, eventYear, initialConfig, newEvent, presetEvent, type AccountSettings, type DebtSettings, type EventType, type ForecastConfig,
   type ForecastEvent, type Growth, type IncomeSource, type Seed, type When, type WithdrawCls } from '../lib/forecast';
-import { money } from '../lib/format';
+import { humanize, money } from '../lib/format';
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/[$,%\s]/g, '')));
 const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
@@ -236,7 +236,7 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
             <Field label="Grant"><select value={e.grant_id ?? ''} onChange={(x) => {
               const g = seed.equity?.find((z) => z.id === x.target.value);
               set(g ? { grant_id: g.id, company: g.company, owner: g.person_id, price: g.price ?? e.price, strike: g.strike ?? 0, shares: Math.round(g.vested_unexercised + g.tranches.reduce((t, z) => t + z.units, 0)) } : { grant_id: null });
-            }}><option value="">Not linked (enter below)</option>{(seed.equity ?? []).map((g) => <option key={g.id} value={g.id}>{g.company} {g.type.toUpperCase()}</option>)}</select></Field>
+            }}><option value="">Not linked (enter below)</option>{(seed.equity ?? []).map((g) => <option key={g.id} value={g.id}>{g.company} {humanize(g.type)}</option>)}</select></Field>
             <Field label="Company"><input value={e.company} onChange={(x) => set({ company: x.target.value })} /></Field>
             <Field label="Shares or options"><NumIn value={e.shares} onChange={(v) => set({ shares: v ?? 0 })} /></Field>
             <Field label="Price per share today"><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
@@ -295,7 +295,7 @@ function EquityVestingFields({ seed, e, set }: { seed: Seed; e: Extract<Forecast
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Grant"><select value={e.grant_id} onChange={(x) => { const n = grants.find((z) => z.id === x.target.value); set({ grant_id: x.target.value, owner: n?.person_id ?? e.owner, price: n?.price ?? e.price }); }}>
-          {grants.map((z) => <option key={z.id} value={z.id}>{z.company} {z.type.toUpperCase()}</option>)}</select></Field>
+          {grants.map((z) => <option key={z.id} value={z.id}>{z.company} {humanize(z.type)}</option>)}</select></Field>
         <Field label="Share price" hint={g?.price_source ?? undefined}><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
         <Field label="Price growth" hint="Yearly"><Pct value={e.price_growth} onChange={(v) => set({ price_growth: v ?? 0 })} /></Field>
         <Field label="Tax withheld and owed" hint="Ordinary income: ~22-37% federal + FICA + state"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0.4 })} /></Field>

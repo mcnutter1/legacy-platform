@@ -4,6 +4,8 @@
  * reuses the same simulation with random returns and inflation.
  */
 
+import { humanize } from './format';
+
 export type Cls = 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education' | 'real_estate' | 'vehicle';
 export type WithdrawCls = 'extra' | 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education';
 
@@ -337,7 +339,7 @@ export function equityEvents(s: Seed, existing: ForecastEvent[]): ForecastEvent[
     const option = ['iso', 'nso', 'sar'].includes(g.type);
     const timeVesting = g.tranches.filter((t) => t.condition === 'time' || !t.condition);
     if (!option && timeVesting.length && !has('equity_vesting')) {
-      out.push({ id: uid(), source: `equity:${g.id}`, type: 'equity_vesting', name: `${g.company} ${g.type.toUpperCase()} vesting`, grant_id: g.id, owner: g.person_id,
+      out.push({ id: uid(), source: `equity:${g.id}`, type: 'equity_vesting', name: `${g.company} ${humanize(g.type)} vesting`, grant_id: g.id, owner: g.person_id,
         price: g.price, price_growth: 0, tax_rate: 0.4, stops_at_retirement: true });
     }
     const liquidity = g.tranches.filter((t) => t.condition && t.condition !== 'time').reduce((t, x) => t + x.units, 0);

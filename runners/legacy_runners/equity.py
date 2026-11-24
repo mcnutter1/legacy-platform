@@ -58,6 +58,8 @@ class Waterfall(BaseModel):
 
 def state(g: Grant, as_of: date) -> dict[str, str]:
     vested = sum((t.units for t in g.tranches if t.vest_date <= as_of and t.status != "forfeited" and t.condition == "time"), ZERO)
+    if g.grant_type == "common_stock" and not g.tranches:
+        vested = g.units  # shares held outright
     pending_liq = sum((t.units for t in g.tranches if t.condition in ("liquidity", "double_trigger") and t.status != "forfeited" and t.vest_date <= as_of), ZERO)
     forfeited = sum((t.units for t in g.tranches if t.status == "forfeited"), ZERO)
     exercised = sum((t.units_exercised for t in g.tranches), ZERO)
@@ -144,6 +146,12 @@ def run(inp: dict[str, Any]) -> dict[str, Any]:
                              "max_amt_exposure": str(q(pref * amt_rate)), "qualifying_sale_tax": str(q(pref * cg_rate)),
                              "disqualifying_sale_tax": str(q(pref * ordinary_rate)),
                              "note": "Qualifying disposition requires holding 2 years from grant and 1 year from exercise; AMT exposure depends on the full return."})
+            elif g.grant_type == "common_stock":
+                gross = vested * px
+                gain = max(ZERO, px - g.strike) * vested
+                tax = gain * cg_rate
+                scen.append({"price": str(px), "gross_value": str(q(gross)), "capital_gain": str(q(gain)), "estimated_tax": str(q(tax)), "net_after_tax": str(q(gross - tax)),
+                             "note": "Strike is the price paid per share (basis); gain taxed at the long-term rate if held over a year."})
             elif g.grant_type in ("miu", "profits_interest", "carry"):
                 value = max(ZERO, px - g.participation_threshold) * vested
                 scen.append({"price": str(px), "gross_value": str(q(value)), "estimated_tax": str(q(value * cg_rate)),

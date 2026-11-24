@@ -464,7 +464,7 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Equity grants', 'title' => 'company_name',
                 'fields' => [
                     'person_id' => 'ref:persons!', 'employment_id' => 'ref:employments', 'company_name' => 's!', 'symbol' => 's',
-                    'grant_type' => 'e:iso|nso|rsu|psu|rsa|miu|profits_interest|espp|carry|sar|phantom!', 'grant_ref' => 's', 'grant_date' => 'd!',
+                    'grant_type' => 'e:common_stock|iso|nso|rsu|psu|rsa|miu|profits_interest|espp|carry|sar|phantom!', 'grant_ref' => 's', 'grant_date' => 'd!',
                     'units' => 'q!', 'strike_price' => 'p', 'fmv_at_grant' => 'p', 'expiration_date' => 'd', 'vest_start_date' => 'd', 'vesting' => 'j',
                     'acceleration' => 'j', 'separation_terms' => 'j', 'settlement' => 'e:shares|cash|either', 'election_83b_deadline' => 'd',
                     'election_83b_filed' => 'b', 'lockup_until' => 'd', 'participation_threshold' => 'p', 'currency' => 'cur',

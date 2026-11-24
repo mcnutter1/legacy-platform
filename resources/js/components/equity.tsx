@@ -175,7 +175,7 @@ export function EquityScenarios({ grantIds }: { grantIds?: string[] }) {
       </div>
       {grants.map((g) => (
         <div key={g.grant_id} className="mt-6">
-          <h3 className="text-base">{g.company} · {g.type.toUpperCase()} {g.expiring_within_90_days && <span className="badge bg-negative/10 text-negative">Expires within 90 days</span>}</h3>
+          <h3 className="text-base">{g.company} · {humanize(g.type)} {g.expiring_within_90_days && <span className="badge bg-negative/10 text-negative">Expires within 90 days</span>}</h3>
           <p className="mt-1 text-xs text-muted">{Object.entries(g.state).map(([k, v]) => `${humanize(k)} ${num(v, 0)}`).join(' · ')}</p>
           <div className="table-wrap mt-2">
             <table className="data-table">

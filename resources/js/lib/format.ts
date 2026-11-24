@@ -51,8 +51,19 @@ export function relative(value: string | null | undefined): string {
   return date(value);
 }
 
+/** Proper names for coded values that humanize() can't spell out. */
+export const LABELS: Record<string, string> = {
+  iso: 'Incentive Stock Options (ISO)', nso: 'Non-Qualified Stock Options (NSO)', rsu: 'Restricted Stock Units (RSU)', psu: 'Performance Stock Units (PSU)',
+  rsa: 'Restricted Stock Award (RSA)', miu: 'Management Incentive Units (MIU)', profits_interest: 'Profits Interest', espp: 'Employee Stock Purchase Plan (ESPP)',
+  carry: 'Carried Interest', sar: 'Stock Appreciation Rights (SAR)', phantom: 'Phantom Stock', common_stock: 'Common Stock',
+  rsu_vest: 'Restricted stock unit vest', option_exercise: 'Option exercise',
+  single: 'Single', mfj: 'Married Filing Jointly', mfs: 'Married Filing Separately', hoh: 'Head of Household', qss: 'Qualifying Surviving Spouse',
+  w2: 'W-2 employee', k1_partner: 'K-1 partner',
+};
+
 export function humanize(s: string | null | undefined): string {
   if (!s) return '';
+  if (LABELS[s]) return LABELS[s];
   return s.replace(/_/g, ' ').replace(/\b(\w)/, (c) => c.toUpperCase()).replace(/\bnj\b/gi, 'NJ').replace(/\bus\b/g, 'US').replace(/\b(\d+)k\b/i, '$1(k)');
 }
 

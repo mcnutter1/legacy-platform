@@ -8,7 +8,7 @@ import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut } from '../components/charts';
 import { TrendChart } from '../components/trendChart';
 import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
-import { date, money, pct, today } from '../lib/format';
+import { date, humanize, money, pct, today } from '../lib/format';
 
 const LINK: Record<string, string> = { account: 'accounts', property: 'real-estate', asset: 'assets', liability: 'debts', policy: 'insurance' };
 interface Point { date: string; net_worth: string; assets: string; liabilities: string; categories: Record<string, string> }
@@ -113,7 +113,7 @@ function Body({ d, history, personal }: { d: NW; history: Point[] | null; person
         <Card title="Not in the total">
           <div className="grid grid-cols-1 gap-6 text-sm md:grid-cols-3">
             <div><p className="font-medium">Missing a value</p>{d.unvalued.length ? <ul className="mt-1 space-y-0.5 text-ink-soft">{d.unvalued.map((u) => <li key={u.type + u.id}>{u.label} <span className="text-muted">· {u.category}</span></li>)}</ul> : <p className="text-muted">Everything has a value.</p>}</div>
-            <div><p className="font-medium">Vested equity compensation</p>{d.equity_compensation.length ? <ul className="mt-1 space-y-0.5">{d.equity_compensation.map((g) => <li key={g.grant_id} className="flex justify-between"><span>{g.company} {g.type.toUpperCase()}</span><Money value={g.intrinsic_value} /></li>)}</ul> : <p className="text-muted">No grants.</p>}</div>
+            <div><p className="font-medium">Vested equity compensation</p>{d.equity_compensation.length ? <ul className="mt-1 space-y-0.5">{d.equity_compensation.map((g) => <li key={g.grant_id} className="flex justify-between"><span>{g.company} {humanize(g.type)}</span><Money value={g.intrinsic_value} /></li>)}</ul> : <p className="text-muted">No grants.</p>}</div>
             <div><p className="font-medium">Contingent liabilities</p>{d.contingent_liabilities.length ? <ul className="mt-1 space-y-0.5">{d.contingent_liabilities.map((c, i) => <li key={i} className="flex justify-between"><span>{c.label}</span><Money value={c.amount} /></li>)}</ul> : <p className="text-muted">None recorded.</p>}</div>
           </div>
         </Card>

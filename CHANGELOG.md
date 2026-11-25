@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Estate debts: the outlook lists each debt it deducts (projected balances, plus today's balance of debts left out of the
+  forecast, such as credit cards). The survivor view has a "pay off debts" option (on by default): the year after the
+  death the forecast pays off the mortgage and other loans from the insurance and savings, and the payments stop.
 - Jobs that haven't started yet show as upcoming ("Starts …") and stay out of current pay, the forecast seed and the
   current-jobs totals until their start date.
 - Life policies show their coverage schedule and coverage summary like other policies (riders and conversion or renewal

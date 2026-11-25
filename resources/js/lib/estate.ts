@@ -19,15 +19,25 @@ export interface EstateFacts {
   latest_run: { id: string; scenario_id: string; created_at: string; total_transfer_taxes: string | null; unresolved: number } | null;
 }
 
-export interface EstateAssumptions { heir_tax_rate: number; admin_pct: number; funeral: number; portability: boolean }
-export const DEFAULT_ASSUMPTIONS: EstateAssumptions = { heir_tax_rate: 0.3, admin_pct: 0.03, funeral: 15000, portability: true };
+export interface EstateAssumptions { heir_tax_rate: number; admin_pct: number; funeral: number; portability: boolean; pay_debts: boolean }
+export const DEFAULT_ASSUMPTIONS: EstateAssumptions = { heir_tax_rate: 0.3, admin_pct: 0.03, funeral: 15000, portability: true, pay_debts: true };
+
+export interface DebtLine { id: string; name: string; amount: number; in_forecast: boolean }
+/** Every debt owed at the end of the row's year: projected balances, plus today's balance of debts the forecast leaves out (an estate still owes them). */
+export function debtsAt(seed: Seed, cfg: ForecastConfig, row: Row): DebtLine[] {
+  const out: DebtLine[] = row.debts.filter((d) => d.balance > 0.5).map((d) => ({ id: d.id, name: d.name, amount: d.balance, in_forecast: true }));
+  for (const d of seed.debts) {
+    if (!(cfg.debts[d.id]?.include ?? d.default_include) && d.balance > 0.5 && !row.debts.some((x) => x.id === d.id)) out.push({ id: d.id, name: d.name, amount: d.balance, in_forecast: false });
+  }
+  return out;
+}
 
 export interface EstateLine { label: string; amount: number; probate: boolean }
 export interface PolicyStatus { id: string; name: string; face: number; insured: string; death_year: number | null; status: 'in_estate' | 'outside' | 'expired' | 'group_ended' | 'child' | 'surrendered' | 'paid'; detail: string }
 export interface EstateOutcome {
   year: number; row: Row; first_death_year: number;
   assets: EstateLine[]; insurance_in: EstateLine[]; insurance_outside: EstateLine[]; policies: PolicyStatus[];
-  gross: number; debts: number; costs: number; exemption: number; taxable: number; federal_tax: number; state_tax: number;
+  gross: number; debts: number; debt_lines: DebtLine[]; costs: number; exemption: number; taxable: number; federal_tax: number; state_tax: number;
   heir_income_tax: number; net_to_heirs: number; step_up: number; liquid: number; liquidity_gap: number; outside_total: number;
   heirs: { id: string | null; name: string; age: number | null; amount: number }[];
   notes: string[];
@@ -75,7 +85,9 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
   if (edu > 0.5) notes.push('529 balances are completed gifts and stay outside the estate; they pass to the successor owner named on each plan.');
   for (const p of row.all_property) add(p.name, p.value, !inTrust.has(`property:${p.id}`) && !inTrust.has(`asset:${p.id}`));
   // A forecast shortfall is money that ran out, not a debt the estate owes.
-  const debts = row.liabilities - row.shortfall_debt;
+  const debt_lines = debtsAt(seed, cfg, row);
+  const debts = debt_lines.reduce((t, d) => t + d.amount, 0);
+  if (debt_lines.some((d) => !d.in_forecast)) notes.push(`${debt_lines.filter((d) => !d.in_forecast).map((d) => d.name).join(', ')}: left out of the forecast, so counted at today\u2019s balance; the estate still has to pay it.`);
   if (row.shortfall_debt > 1) notes.push(`The forecast runs out of money before ${row.year}, so savings are exhausted by then; see Forecasting for the year it starts.`);
 
   // Life insurance in force at each death: term ends, group cover ends at retirement.
@@ -142,7 +154,7 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
   if (federal_tax > 0 && insIn > 0) notes.push('Insurance owned by an ILIT instead of you would lower the estate tax by about 40% of the death benefit.');
   if (married && a.portability && taxable > facts.exemption.amount * row.deflator) notes.push('This uses the first spouse\u2019s unused exemption, which only carries over if an estate tax return (Form 706) is filed at the first death.');
 
-  return { year: row.year, row, first_death_year: firstDeathYear, assets, insurance_in, insurance_outside, policies, gross, debts, costs, exemption, taxable, federal_tax, state_tax: 0,
+  return { year: row.year, row, first_death_year: firstDeathYear, assets, insurance_in, insurance_outside, policies, gross, debts, debt_lines, costs, exemption, taxable, federal_tax, state_tax: 0,
     heir_income_tax, net_to_heirs, step_up, liquid, liquidity_gap: Math.max(0, federal_tax + costs + debts - liquid), outside_total: outside, heirs, notes };
 }
 
@@ -157,7 +169,7 @@ export function survivorConfig(seed: Seed, cfg: ForecastConfig, deceased: string
 
 export interface SurvivorOutcome {
   deceased: string; survivor: string; year: number; config: ForecastConfig; result: Result; row: Row; next: Row | null;
-  inherited: EstateLine[]; inherited_total: number; rollover: number;
+  inherited: EstateLine[]; inherited_total: number; rollover: number; debts: DebtLine[]; debts_paid: number; payments_stopped: number;
   insurance: { id: string; name: string; amount: number; to_household: boolean }[]; insurance_total: number;
   exemption: number; first_shortfall: number | null; survivor_end: number; heirs_at_end: EstateOutcome; notes: string[];
 }
@@ -169,7 +181,12 @@ export interface SurvivorOutcome {
  */
 export function survivorAt(seed: Seed, cfg: ForecastConfig, facts: EstateFacts, deceased: string, year: number, a: EstateAssumptions = DEFAULT_ASSUMPTIONS): SurvivorOutcome {
   const survivor = cfg.participants.find((p) => p !== deceased) ?? deceased;
-  const config = survivorConfig(seed, cfg, deceased, year);
+  const base = survivorConfig(seed, cfg, deceased, year);
+  // Paying off debts happens the year after the death, when the insurance arrives; payments stop after that.
+  const forecastDebts = seed.debts.filter((d) => cfg.debts[d.id]?.include ?? d.default_include);
+  const config: ForecastConfig = a.pay_debts
+    ? { ...base, events: [...base.events, ...forecastDebts.map((d) => ({ id: `survivor-payoff-${d.id}`, type: 'pay_off_debt' as const, name: `Pay off ${d.name}`, debt_id: d.id, when: { year: year + 1 } }))] }
+    : base;
   const result = simulate(seed, config);
   const row = result.rows.find((r) => r.year === year) ?? result.rows[result.rows.length - 1]!;
   const next = result.rows.find((r) => r.year === year + 1) ?? null;
@@ -186,8 +203,12 @@ export function survivorAt(seed: Seed, cfg: ForecastConfig, facts: EstateFacts, 
   for (const p of row.all_property) add(p.name, p.value);
   // Cash value of policies that stay in force; a policy on the decedent pays its death benefit instead.
   for (const p of row.policies.filter((x) => x.state === 'in_force' && x.value > 0 && seed.policies?.find((s) => s.id === x.id)?.insured_id !== deceased)) add(`${p.name} cash value`, p.value);
-  const debts = row.liabilities - row.shortfall_debt;
-  if (debts > 0.5) inherited.push({ label: 'Less debts', amount: -debts, probate: false });
+  const debts = debtsAt(seed, config, row);
+  for (const d of debts) inherited.push({ label: `Less ${d.name}${d.in_forecast ? '' : ' (not in the forecast)'}`, amount: -d.amount, probate: false });
+  const paidLines = next ? next.expenses.filter((x) => x.label.startsWith('Pay off ')) : [];
+  const debtsPaid = a.pay_debts ? paidLines.reduce((t, x) => t + x.amount, 0) : 0;
+  const paidIds = new Set(a.pay_debts ? forecastDebts.filter((d) => debts.some((x) => x.id === d.id && x.in_forecast)).map((d) => d.id) : []);
+  const paymentsStopped = seed.debts.filter((d) => paidIds.has(d.id)).reduce((t, d) => t + (cfg.debts[d.id]?.monthly_payment ?? d.monthly_payment) * 12, 0);
   const insurance = (seed.policies ?? []).filter((p) => p.insured_id === deceased).flatMap((p) => {
     const st = next?.policies.find((x) => x.id === p.id);
     if (st?.state !== 'paid') return [];
@@ -205,9 +226,12 @@ export function survivorAt(seed: Seed, cfg: ForecastConfig, facts: EstateFacts, 
   notes.push(`${first(deceased)}\u2019s share of property gets a stepped-up basis (half of anything held jointly), so gains to date on it are never taxed.`);
   if (minors.length) notes.push(`${first(survivor)} files jointly for ${year}, then can file as a qualifying surviving spouse for ${year + 1}\u2013${year + 2} with a dependent child at home (joint brackets and standard deduction), then as head of household.`);
   if (insurance.some((i) => !i.to_household)) notes.push('Some insurance names a trust or other beneficiaries, so it isn\u2019t added to the survivor\u2019s savings here.');
+  if (a.pay_debts && debtsPaid > 0.5) notes.push(`${first(survivor)} pays off ${paidLines.map((x) => x.label.replace(/^Pay off /, '')).join(', ')} in ${year + 1} (${Math.round(debtsPaid).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}) from the insurance and savings, so about ${Math.round(paymentsStopped).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })} a year in loan payments stop; property taxes and insurance carry on.`);
+  else if (debts.length) notes.push(`Debts are kept: ${first(survivor)} keeps making the payments from one income. Turn on "pay off debts" to clear them with the insurance instead.`);
+  if (debts.some((d) => !d.in_forecast)) notes.push(`${debts.filter((d) => !d.in_forecast).map((d) => d.name).join(', ')} isn't in the forecast, so it's counted at today's balance and isn't paid off here.`);
   notes.push(`Retitle accounts and update ${first(survivor)}\u2019s own beneficiary designations, will and guardianship nominations, which likely name ${first(deceased)} first.`);
   return {
-    deceased, survivor, year, config, result, row, next, inherited, inherited_total: inherited.reduce((t, x) => t + x.amount, 0), rollover,
+    deceased, survivor, year, config, result, row, next, inherited, inherited_total: inherited.reduce((t, x) => t + x.amount, 0), rollover, debts, debts_paid: debtsPaid, payments_stopped: paymentsStopped,
     insurance, insurance_total: insurance.filter((i) => i.to_household).reduce((t, x) => t + x.amount, 0), exemption,
     first_shortfall: result.rows.find((r) => r.year > year && r.shortfall > 1)?.year ?? null, survivor_end: survivorEnd,
     heirs_at_end: estateAt(seed, config, result, facts, survivorEnd, year, a), notes,

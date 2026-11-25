@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fitCoiGrowth, missingTerms, projectPolicy, surrenderIn, type PolicyTerms } from '../lib/cashValue';
 import { defaultConfig, simulate, type ForecastConfig, type Seed, type SeedPolicy } from '../lib/forecast';
-import { estateAt, survivorAt, type EstateFacts } from '../lib/estate';
+import { DEFAULT_ASSUMPTIONS, estateAt, survivorAt, type EstateFacts } from '../lib/estate';
 
 // A fictional universal life policy; every charge off unless a test turns it on.
 const terms = (over: Partial<PolicyTerms> = {}): PolicyTerms => ({
@@ -159,5 +159,25 @@ describe('survivor outlook', () => {
     // Without the death, the same year counts the policy in the estate.
     const both = estateAt(s, c, simulate(s, c), facts, 2032, 2032);
     expect(both.insurance_in).toHaveLength(1);
+  });
+
+  it('pays off debts after the death when asked, and itemizes debts left out of the forecast', () => {
+    const mortgage = { id: 'm', name: 'Example mortgage', kind: 'mortgage', balance: 200000, rate: 0, monthly_payment: 2000, escrow_monthly: 0, collateral_id: null, default_include: true, note: null };
+    const card = { ...mortgage, id: 'cc', name: 'Example card', kind: 'credit_card', balance: 5000, monthly_payment: 0, default_include: false };
+    const s = seed({ debts: [mortgage, card], policies: [policy({ id: 'term', name: 'Example term', kind: 'term_life', terms: null, term_end: '2050-01-01', face: 1000000 })] });
+    const c = flat(s);
+    c.debts = { m: { include: true }, cc: { include: false } };
+    const paid = survivorAt(s, c, facts, 'a', 2032);
+    // 200,000 less 24,000 a year for 2030-2032 = 128,000 owed at the end of 2032, paid in 2033.
+    expect(paid.debts.map((d) => [d.name, d.amount, d.in_forecast])).toEqual([['Example mortgage', 128000, true], ['Example card', 5000, false]]);
+    expect(paid.debts_paid).toBeCloseTo(128000, 6);
+    expect(paid.payments_stopped).toBe(24000);
+    expect(paid.next!.debts.find((d) => d.id === 'm')!.balance).toBe(0);
+    const kept = survivorAt(s, c, facts, 'a', 2032, { ...DEFAULT_ASSUMPTIONS, pay_debts: false });
+    expect(kept.debts_paid).toBe(0);
+    expect(kept.next!.debts.find((d) => d.id === 'm')!.balance).toBeCloseTo(104000, 6);
+    // The both-die estate deducts each debt, including the card left out of the forecast.
+    const o = estateAt(s, c, simulate(s, c), facts, 2032, 2032);
+    expect(o.debts).toBeCloseTo(133000, 6);
   });
 });

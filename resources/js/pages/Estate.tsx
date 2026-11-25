@@ -94,6 +94,8 @@ function Outlook({ facts }: { facts: EstateFacts }) {
         <label className="mb-3 flex items-center gap-3 text-sm">{name(only)} dies in <input type="range" min={res.start} max={planned} value={dies} onChange={(e) => setCustom(Number(e.target.value))} /><strong className="num">{dies}</strong>
           <span className="text-muted">(planned age {dies - Number(seed.people.find((p) => p.id === only)?.birth_date?.slice(0, 4) ?? dies)})</span></label>
         <SurvivorView seed={seed} cfg={cfg} base={res} facts={facts} deceased={only} year={dies} a={a} real={real} />
+        <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={a.pay_debts} onChange={(e) => setA({ ...a, pay_debts: e.target.checked })} />
+          Pay off the mortgage and other debts after the death, from the insurance and savings</label>
       </Card>
     );
   }
@@ -182,11 +184,13 @@ function SurvivorView({ seed, cfg, base, facts, deceased, year, a, real }: { see
   const survAge = s.survivor_end - Number(seed.people.find((p) => p.id === s.survivor)?.birth_date?.slice(0, 4) ?? s.survivor_end);
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-4 ${s.debts.length ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
         <Stat label={`${surv} keeps or inherits`} value={money(d(s.inherited_total), { compact: true })} hint={`Everything the household owns at the end of ${year}, less debts`} />
         <Stat label={`Life insurance on ${dec}`} value={money(s.insurance_total, { compact: true })} tone={s.insurance_total > 0 ? 'positive' : 'neutral'}
           hint={s.insurance.length ? `${s.insurance.map((i) => `${i.name} ${money(i.amount, { compact: true })}${i.to_household ? '' : ' (to others)'}`).join(', ')}${real && s.row.deflator > 1.005 ? ` · full face amounts; about ${money(d(s.insurance_total), { compact: true })} in today\u2019s dollars` : ''}` : 'No policy on file would pay'} />
         <Stat label="Estate tax now" value={money(0)} hint={`Marital deduction; ${money(d(s.exemption), { compact: true })} of unused exemption can pass to ${surv}`} />
+        {s.debts.length > 0 && <Stat label={a.pay_debts ? 'Debts paid off' : 'Debts kept'} value={money(d(s.debts.reduce((t, x) => t + x.amount, 0)), { compact: true })} tone={a.pay_debts ? 'positive' : 'neutral'}
+          hint={a.pay_debts ? `In ${year + 1}; ${money(s.payments_stopped)} a year of loan payments stop` : `${surv} keeps paying ${s.debts.map((x) => x.name).join(', ')}`} />}
         {s.first_shortfall
           ? <Stat label="Money lasts until" value={String(s.first_shortfall)} tone="negative" hint={`The forecast runs short in ${s.first_shortfall}, before ${surv}'s plan ends (${s.survivor_end})`} />
           : <Stat label="Money lasts" value={`To ${survAge}`} tone="positive" hint={`${surv}'s plan age (${s.survivor_end}) with ${money(nwOf(s.result.rows[s.result.rows.length - 1]) ?? 0, { compact: true })} left`} />}
@@ -254,7 +258,7 @@ function Breakdown({ o, d }: { o: ReturnType<typeof estateAt>; d: (n: number) =>
       {o.assets.map((x) => line(x.label, x.amount))}
       {o.insurance_in.map((x) => line(`${x.label} (death benefit)`, x.amount))}
       {line('Gross estate', o.gross, 'font-semibold')}
-      {line('Debts', -o.debts)}
+      {o.debt_lines.length ? o.debt_lines.map((x) => line(`Less ${x.name}${x.in_forecast ? '' : ' (not in the forecast; today\u2019s balance)'}`, -x.amount)) : line('Debts', 0)}
       {line('Funeral and settlement costs', -o.costs)}
       {line(`Federal estate tax (exemption ${money(d(o.exemption), { compact: true })})`, -o.federal_tax)}
       {line('New Jersey inheritance tax (children are exempt)', -o.state_tax)}

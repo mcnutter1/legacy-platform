@@ -68,7 +68,7 @@ describe('estate outlook', () => {
     const c = flat();
     const r = simulate(seed, c);
     const big = facts({ exemption: { amount: 1000000, year: 2030, source: 'test' }, policies: [{ ...facts().policies[0]!, owner_type: 'entity', owner_id: 'ilit', owner_is_trust: true }] });
-    const o = estateAt(seed, c, r, big, 2031, 2031, { heir_tax_rate: 0.3, admin_pct: 0, funeral: 0, portability: false });
+    const o = estateAt(seed, c, r, big, 2031, 2031, { heir_tax_rate: 0.3, admin_pct: 0, funeral: 0, portability: false, pay_debts: false });
     expect(o.insurance_outside).toHaveLength(1);
     expect(o.gross).toBeCloseTo(4000000, 0);
     expect(o.federal_tax).toBeCloseTo(tentativeTax(4000000) - tentativeTax(1000000), 0);

@@ -16,6 +16,7 @@ class DonationsAndRentalUseTest extends TestCase
 
     public function test_donated_goods_are_valued_flagged_and_feed_the_forecast(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-03-01'));
         $u = $this->makeUser('owner');
         [$ws, $m, $joint] = $this->makeWorkspace($u);
         $this->signIn($u);
@@ -46,6 +47,12 @@ class DonationsAndRentalUseTest extends TestCase
         $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
         $this->assertSame('572.50', $in['itemized']['charitable_noncash']);
 
+        // Before filing, the missing Form 8283 details are a tax action item due on the filing date.
+        $todo = collect($this->getJson($this->wsUrl($ws, 'action-items'))->assertOk()->json('data'))->keyBy('key');
+        $this->assertSame(['donation_details', 'tax', '2026-04-15', 'tax/deductions'], [$todo["donation_8283:{$big['id']}"]['kind'], $todo["donation_8283:{$big['id']}"]['category'],
+            $todo["donation_8283:{$big['id']}"]['due_on'], $todo["donation_8283:{$big['id']}"]['link']]);
+        $this->assertFalse($todo->has("donation_receipt:{$big['id']}"), 'acknowledged');
+
         $this->send('PUT', $this->wsUrl($ws, "tax/donations/{$big['id']}"), ['donated_on' => '2025-09-01', 'charity_name' => 'Example Thrift', 'items' => [$item('Furniture', 'Sofa', 'good', 1, '35')]],
             ['If-Match' => '"9"'])->assertStatus(409);
         $this->send('POST', $this->wsUrl($ws, "tax/donations/{$big['id']}/remove"))->assertOk();
@@ -58,6 +65,7 @@ class DonationsAndRentalUseTest extends TestCase
 
     public function test_family_at_fair_rent_maintenance_and_overlaps_count_by_the_280a_rules(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-03-01'));
         $u = $this->makeUser('owner');
         [$ws, $m, $joint] = $this->makeWorkspace($u);
         $this->signIn($u);
@@ -88,5 +96,10 @@ class DonationsAndRentalUseTest extends TestCase
         $in = (new TaxInputBuilder(new AccessContext($u, $ws, $m)))->build($unit);
         $r = collect($in['income']['rentals'])->firstWhere('name', 'Example Shore');
         $this->assertSame([31, 13, '8200', 'bolton', false, 365], [$r['fair_rental_days'], $r['personal_days'], rtrim(rtrim($r['rents'], '0'), '.'), $r['allocation_method'], $r['active_participation'], $r['days_in_year']]);
+
+        $this->send('POST', $this->wsUrl($ws, 'r/property_expenses'), ['scope_id' => $joint->id, 'property_id' => $p['id'], 'incurred_on' => '2025-08-01', 'category' => 'repairs',
+            'amount' => '1200', 'treatment' => 'undetermined'])->assertCreated();
+        $todo = collect($this->getJson($this->wsUrl($ws, 'action-items'))->json('data'))->firstWhere('key', "classify_expenses:{$p['id']}");
+        $this->assertSame(['classify_expense', 'tax', "real-estate/{$p['id']}?tab=expenses", '1200'], [$todo['kind'], $todo['category'], $todo['link'], rtrim(rtrim($todo['amount'], '0'), '.')]);
     }
 }

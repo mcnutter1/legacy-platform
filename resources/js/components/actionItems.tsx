@@ -11,7 +11,7 @@ import { recordPath } from '../lib/paths';
 export interface ActionItem {
   key: string; kind: string; title: string; detail: string | null; due_on: string | null; days_left: number | null; urgency: 'now' | 'soon' | 'info';
   subject: { type: string; id: string | null; label: string }; record: { type: string; id: string; version: number | null; scope_id: string | null };
-  amount: string | null; snoozed_until: string | null; context?: Record<string, string | null>; link?: string;
+  amount: string | null; snoozed_until: string | null; context?: Record<string, string | null>; link?: string; category?: string;
   review?: { kind: string; domain: string; severity: string; reason: string | null; evidence: Record<string, unknown> | null; created_at: string };
 }
 
@@ -20,7 +20,11 @@ export function useActionItems(params: { subject_type?: string; subject_id?: str
   return useWsQuery<ActionItem[]>(['action-items', query], 'action-items', { query });
 }
 
+export const CATEGORY_LABEL: Record<string, string> = { tax: 'Tax', property: 'Property & assets', insurance: 'Insurance', family: 'Family & IDs', estate: 'Estate & entities',
+  work: 'Work & equity', accounts: 'Accounts & data', tasks: 'Tasks & decisions' };
+
 const SUBJECT_PATH: Record<string, (id: string) => string> = {
+  deductions: () => 'tax/deductions',
   person: (id) => `family/people/${id}`, entity: (id) => `family/entities/${id}`, asset: (id) => `assets/${id}`, property: (id) => `real-estate/${id}`,
   policy: (id) => `insurance/${id}`, tax: (id) => `tax/units/${id}`, governance: () => 'governance', grant: (id) => `employment/grants/${id}`, account: (id) => `accounts/${id}`,
   source: () => 'integrations',
@@ -58,7 +62,7 @@ export function ActionList({ items, empty, limit }: { items: ActionItem[]; empty
             <button type="button" onClick={() => setOpen(i)} className="flex w-full items-center gap-3 rounded-md px-1 py-2.5 text-left text-sm hover:bg-sunken/50">
               <WhenChip item={i} />
               <span className="min-w-0 flex-1"><span className="block truncate font-medium">{i.title}</span>
-                <span className="block truncate text-xs text-muted">{[i.detail, i.due_on ? date(i.due_on) : null, i.snoozed_until ? `snoozed until ${date(i.snoozed_until)}` : null].filter(Boolean).join(' · ')}</span></span>
+                <span className="block truncate text-xs text-muted">{[i.category ? CATEGORY_LABEL[i.category] : null, i.detail, i.due_on ? date(i.due_on) : null, i.snoozed_until ? `snoozed until ${date(i.snoozed_until)}` : null].filter(Boolean).join(' · ')}</span></span>
               {i.amount && <span className="num shrink-0"><Money value={i.amount} /></span>}
               <span aria-hidden className="text-muted">›</span>
             </button>

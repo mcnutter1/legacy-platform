@@ -84,6 +84,50 @@ final class ActionItemService
                 $add("tax_payment:{$t->id}", 'tax_payment', "Estimated tax due ({$t->jurisdiction}".($t->installment ? " Q{$t->installment}" : '').')', $t->due_on,
                     ['type' => 'tax', 'id' => $t->tax_unit_id, 'label' => 'Tax'], $rec('tax_payments', $t), ['amount' => Dec::norm($t->amount)]);
             }
+            $years = now()->month <= 4 ? [now()->year - 1, now()->year] : [now()->year];
+            // Things to finish before filing are due on the filing date; until then they're missing information.
+            $filing = fn (int $y) => ($d = ($y + 1).'-04-15') <= $horizon ? $d : null;
+            foreach ($ctx->constrain(DB::table('charitable_donations'), 'tax')->whereNull('archived_at')->whereIn('tax_year', $years)->get() as $g) {
+                $v = (float) $g->total_value;
+                $subject = ['type' => 'deductions', 'id' => null, 'label' => 'Deductions'];
+                if ($v >= 250 && ! $g->acknowledgment) {
+                    $add("donation_receipt:{$g->id}", 'donation_receipt', "Get a receipt from {$g->charity_name}", $filing((int) $g->tax_year), $subject, $rec('charitable_donations', $g),
+                        ['amount' => Dec::norm((string) $g->total_value), 'detail' => 'Donations of $250 or more need a written acknowledgment before you file', 'link' => 'tax/deductions']);
+                }
+                if ($v > 500 && (! $g->how_acquired || ! $g->acquired_on || $g->cost_basis === null)) {
+                    $add("donation_8283:{$g->id}", 'donation_details', "Add Form 8283 details: {$g->charity_name} donation", $filing((int) $g->tax_year), $subject, $rec('charitable_donations', $g),
+                        ['amount' => Dec::norm((string) $g->total_value), 'detail' => 'How and when you got the items, and what you paid', 'link' => 'tax/deductions']);
+                }
+            }
+            foreach ($ctx->constrain(DB::table('deductible_items'), 'tax')->whereNull('archived_at')->whereIn('tax_year', $years)->where('bucket', 'vehicle_registration')
+                ->where('status', 'included')->whereNull('amount_override')->get() as $di) {
+                $add("deduction_review:{$di->id}", 'deduction_review', 'Set the deductible part of a registration fee: '.($di->merchant ?: $di->description ?: 'registration'), $filing((int) $di->tax_year),
+                    ['type' => 'deductions', 'id' => null, 'label' => 'Deductions'], $rec('deductible_items', $di),
+                    ['amount' => Dec::norm((string) $di->amount), 'detail' => 'Only the value-based part counts (usually $0 in New Jersey); set it or exclude the item', 'link' => 'tax/deductions']);
+            }
+            foreach ($ctx->constrain(DB::table('tax_units'), 'tax')->whereNull('archived_at')->whereIn('tax_year', $years)->get() as $u) {
+                $run = DB::table('tax_runs')->where('tax_unit_id', $u->id)->where('kind', '!=', 'strategy')->whereIn('status', ['estimate', 'calculated', 'reconciled', 'cpa_reviewed'])
+                    ->orderByDesc('created_at')->first(['input_manifest']);
+                $missing = $run ? (json_decode((string) $run->input_manifest, true)['missing_inputs'] ?? []) : [];
+                foreach (array_slice($missing, 0, 12) as $m) {
+                    if (str_contains($m, 'not yet classified as repair or improvement')) {
+                        continue;
+                    }
+                    $add('tax_input:'.$u->id.':'.substr(md5($m), 0, 12), 'tax_missing_input', "{$u->tax_year} tax: ".mb_strimwidth($m, 0, 110, '…'), $filing((int) $u->tax_year),
+                        ['type' => 'tax', 'id' => $u->id, 'label' => "{$u->tax_year} tax"], $rec('tax_units', $u), ['detail' => mb_substr($m, 0, 300), 'link' => "tax/units/{$u->id}"]);
+                }
+            }
+            if ($ctx->canAny('real_estate')) {
+                foreach ($ctx->constrain(DB::table('property_expenses'), 'real_estate', 'read', null, 'property_expenses')->join('properties as p', 'p.id', '=', 'property_expenses.property_id')
+                    ->whereNull('property_expenses.archived_at')->where('property_expenses.treatment', 'undetermined')->where('property_expenses.incurred_on', '>=', min($years).'-01-01')
+                    ->groupBy('property_expenses.property_id', 'p.name', 'p.scope_id', 'p.edit_version')
+                    ->selectRaw('property_expenses.property_id as id, p.name, p.scope_id, p.edit_version, COUNT(*) as n, SUM(property_expenses.amount) as total, MIN(property_expenses.incurred_on) as first')->get() as $x) {
+                    $add("classify_expenses:{$x->id}", 'classify_expense', "Classify {$x->n} expense".($x->n == 1 ? '' : 's')." as repair or improvement: {$x->name}", $filing((int) substr((string) $x->first, 0, 4)),
+                        ['type' => 'property', 'id' => $x->id, 'label' => $x->name], ['type' => 'properties', 'id' => $x->id, 'version' => (int) $x->edit_version, 'scope_id' => $x->scope_id],
+                        ['amount' => Dec::norm((string) $x->total), 'detail' => 'Repairs are deducted on Schedule E; improvements are depreciated. The tax forecast stays an estimate until these are classified.',
+                            'link' => "real-estate/{$x->id}?tab=expenses"]);
+                }
+            }
         }
         if ($ctx->canAny('governance')) {
             foreach ($ctx->constrain(DB::table('legal_obligations'), 'governance')->whereNull('archived_at')->where('status', 'open')->where('due_on', '<=', $horizon)->get() as $o) {
@@ -162,6 +206,7 @@ final class ActionItemService
 
         foreach ($items as &$i) {
             $i['urgency'] = $i['urgency_override'] ?? $i['urgency'];
+            $i['category'] = self::category($i);
             unset($i['urgency_override']);
         }
         unset($i);
@@ -181,6 +226,29 @@ final class ActionItemService
         usort($out, fn ($a, $b) => [$rank[$a['urgency']], $a['due_on'] ?? '9999', $a['title']] <=> [$rank[$b['urgency']], $b['due_on'] ?? '9999', $b['title']]);
 
         return $out;
+    }
+
+    /** Category => label, in display order. */
+    public const CATEGORIES = ['tax' => 'Tax', 'property' => 'Property & assets', 'insurance' => 'Insurance', 'family' => 'Family & IDs', 'estate' => 'Estate & entities',
+        'work' => 'Work & equity', 'accounts' => 'Accounts & data', 'tasks' => 'Tasks & decisions'];
+
+    private const KIND_CATEGORY = [
+        'tax_payment' => 'tax', 'tax_missing_input' => 'tax', 'donation_receipt' => 'tax', 'donation_details' => 'tax', 'deduction_review' => 'tax', 'classify_expense' => 'tax',
+        'election_83b' => 'tax', 'rmd' => 'tax', 'property_tax' => 'property', 'missing_value' => 'property', 'registration_renewal' => 'property',
+        'policy_renewal' => 'insurance', 'missing_document' => 'insurance', 'id_renewal' => 'family', 'estate_review' => 'estate', 'filing' => 'estate',
+        'grant_expiring' => 'work', 'stale_source' => 'accounts', 'task' => 'tasks',
+    ];
+
+    private const DOMAIN_CATEGORY = ['tax' => 'tax', 'real_estate' => 'property', 'assets' => 'property', 'insurance' => 'insurance', 'household' => 'family', 'estate' => 'estate',
+        'governance' => 'estate', 'compensation' => 'work', 'ledger' => 'accounts', 'portfolio' => 'accounts', 'debt' => 'accounts'];
+
+    private static function category(array $i): string
+    {
+        if ($i['kind'] === 'review') {
+            return self::DOMAIN_CATEGORY[$i['review']['domain'] ?? ''] ?? 'tasks';
+        }
+
+        return self::KIND_CATEGORY[$i['kind']] ?? 'tasks';
     }
 
     /** Hide an item for this member until a date; it comes back then if still unresolved. */

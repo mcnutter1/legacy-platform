@@ -3,6 +3,11 @@
 ## Unreleased — forecasting
 
 ### Added
+- Action items gain categories (Tax, Property & assets, Insurance, Family & IDs, Estate & entities, Work & equity,
+  Accounts & data, Tasks & decisions; decisions use their domain) with a filter on the Action items page. New tax
+  to-dos, due on the filing date (missing information until then): donation receipts for $250+, Form 8283 details over
+  $500, registration fees whose deductible part isn't set, property expenses still "undetermined", and each missing
+  input from the latest tax run for the year being prepared.
 - Donated goods (Tax › Deductions): record Goodwill-style drop-offs item by item — category, item, condition, quantity —
   with a built-in thrift-store value guide (editable), worn items at $0, and the Form 8283 / $250 acknowledgment / $5,000
   appraisal checks. The year's total feeds Schedule A non-cash gifts (`GET/POST tax/donations`, `PUT/remove`).

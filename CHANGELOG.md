@@ -8,6 +8,9 @@
   Overview, Investment & other income, Deductions and Returns & filings (`tax/returns`: tax units, runs, residency, rule
   packs). `earnings` redirects to `tax`. The income page always shows the Dividends / Interest / Other income tiles, and
   the overview's investment and other-income rows link to it.
+- The Deductions and income tabs drop their "Sync Monarch" buttons and show when each connection last synced, with a
+  link to Integrations. Scheduled and manual syncs run the same job, which already ingests deductions and income and
+  reconciles dividends.
 - Action items gain categories (Tax, Property & assets, Insurance, Family & IDs, Estate & entities, Work & equity,
   Accounts & data, Tasks & decisions; decisions use their domain) with a filter on the Action items page. New tax
   to-dos, due on the filing date (missing information until then): donation receipts for $250+, Form 8283 details over

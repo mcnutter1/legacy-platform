@@ -5,7 +5,6 @@ import { api, ws } from '../api/client';
 import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, FormError, Money, Notice, PageHeader, Query } from '../components/ui';
-import { JobStatus } from '../components/security';
 import { DonatedGoods } from '../components/donations';
 import { TaxNav } from '../components/taxNav';
 import { date, money, pct, relative } from '../lib/format';
@@ -44,25 +43,13 @@ function MonarchLink({ i, children }: { i: Item; children?: React.ReactNode }) {
 }
 
 function SyncBar({ conns }: { conns: Conn[] }) {
-  const { id: wsId } = useWorkspace();
-  const [job, setJob] = useState<string | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const qc = useQueryClient();
+  const { path } = useWorkspace();
   if (!conns.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {conns.map((c) => (
-        <Fragment key={c.id}>
-          <button className="btn-secondary" disabled={!!job} onClick={async () => {
-            setErr(null);
-            try { const r = await api<{ data: { job: { id: string } } }>(ws(wsId, `integrations/${c.id}/sync`), { body: {} }); setJob(r.data.job.id); } catch (e) { setErr(e); }
-          }}>Sync {c.label}</button>
-          <span className="text-xs text-muted">{c.last_success_at ? `Last synced ${relative(c.last_success_at)}` : 'Not synced yet'}</span>
-        </Fragment>
-      ))}
-      <JobStatus jobId={job} label="Monarch sync" onDone={() => { void qc.invalidateQueries({ queryKey: [wsId] }); setTimeout(() => setJob(null), 4000); }} />
-      <FormError error={err} />
-    </div>
+    <p className="text-xs text-muted">
+      {conns.map((c) => `${c.label} ${c.last_success_at ? `last synced ${relative(c.last_success_at)}` : 'not synced yet'}`).join(' · ')} ·{' '}
+      <Link className="link" to={path('integrations')}>Sync schedule in Integrations</Link>
+    </p>
   );
 }
 

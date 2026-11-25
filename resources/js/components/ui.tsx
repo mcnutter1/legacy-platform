@@ -90,9 +90,9 @@ export function Card({ title, actions, children, className = '', pad = true, sub
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative' | 'neutral' }) {
   const color = tone === 'positive' ? 'text-positive' : tone === 'negative' ? 'text-negative' : 'text-ink';
   return (
-    <div className="stat card card-pad">
+    <div className="stat card card-pad min-w-0">
       <p className="eyebrow">{label}</p>
-      <p className={`num mt-2 font-serif text-2xl sm:text-3xl ${color}`}>{value}</p>
+      <p className={`num mt-2 font-serif text-2xl sm:text-3xl ${typeof value === 'string' && /[a-z]{3}/i.test(value) ? 'whitespace-normal break-words' : ''} ${color}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );

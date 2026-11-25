@@ -106,7 +106,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
   const taxableYield = taxable && taxable.value > 0 ? taxable.forecast_1y / taxable.value : null;
   const first = (p: PlanPerson) => p.name.split(' ')[0];
   const success = mc?.summary.probability_success;
-  const lasts = s ? (s.funded_through_end_of_life ? 'Through end of plan' : `Until ${s.money_lasts_through}`) : '—';
+  const lasts = s ? (s.funded_through_end_of_life ? 'Whole plan' : `Until ${s.money_lasts_through}`) : '—';
   return (
     <div className="space-y-6">
       {pending && <Notice>Running the projection{d.runs.montecarlo_pending ? ' and market simulations' : ''}… results refresh automatically.</Notice>}
@@ -120,7 +120,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
             <Stat label="Chance of success" value={success != null ? pct(success, 0) : '—'} tone={success == null ? 'neutral' : success >= 0.85 ? 'positive' : success >= 0.7 ? 'neutral' : 'negative'}
               hint={mc ? `${mc.paths ?? 1000} market simulations; 75-90% is a common target` : 'Monte Carlo not run'} />
             <Stat label="Money lasts" value={lasts} tone={s.funded_through_end_of_life ? 'positive' : 'negative'}
-              hint={d.people.map((p) => `${first(p)} ${s.money_lasts_ages[p.id]}`).join(' · ')} />
+              hint={`${s.funded_through_end_of_life ? 'To end of plan: ' : 'Ages '}${d.people.map((p) => `${first(p)} ${s.money_lasts_ages[p.id]}`).join(' · ')}`} />
             <Stat label="Retirement spending" value={s.at_retirement ? `${money(s.at_retirement.spending_real, { compact: true })}/yr` : '—'}
               hint={s.sustainable_spending_real != null ? `Living costs the plan can sustain: ${money(s.sustainable_spending_real, { compact: true })}${s.sustainable_spending_capped ? '+' : ''} vs ${money(s.planned_spending_real, { compact: true })} planned` : "Today's dollars"} />
             <Stat label="Left at end of plan" value={money(s.legacy_after_tax_real, { compact: true })} hint="After heirs' income tax on pre-tax accounts; today's dollars" />

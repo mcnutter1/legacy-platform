@@ -5,7 +5,14 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, Money, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { ResourceForm, useMetaFor } from '../components/resource';
 import { PendingPaychecks } from '../components/payroll';
-import { date, humanize, money, num } from '../lib/format';
+import { date, humanize, money, num, pct } from '../lib/format';
+
+/** Bonus target as dollars, then the percent of base: "$225,000 (51.7%)". */
+export function bonusTarget(base: string | number | null | undefined, rate: string | number, compact = false) {
+  const r = Number(rate);
+  const p = pct(r, Math.abs(r * 100 - Math.round(r * 100)) < 0.05 ? 0 : 1);
+  return base ? `${money(Number(base) * r, { compact })} (${p})` : p;
+}
 
 export interface Tranche { id: string; vest_date: string; units: string; strike_price: string | null; condition: string; status: string; done_units: string; bucket: 'vested' | 'unvested' | 'contingent' }
 export interface GrantSummary {
@@ -111,7 +118,8 @@ function JobCard({ j }: { j: JobSummary }) {
         <StatusBadge status="active" label="Current" />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-        <div><dt className="text-xs text-muted">Base salary</dt><dd className="num font-semibold">{money(j.base_salary, { compact: true })}</dd></div>
+        <div><dt className="text-xs text-muted">Base salary</dt><dd className="num font-semibold">{money(j.base_salary, { compact: true })}</dd>
+          {j.bonus_target_pct && <dd className="text-xs text-muted">{bonusTarget(j.base_salary, j.bonus_target_pct, true)} bonus</dd>}</div>
         <div><dt className="text-xs text-muted">Paid this year</dt><dd className="num font-semibold">{money(j.pay.ytd_gross, { compact: true })}</dd></div>
         <div><dt className="text-xs text-muted">Last paycheck</dt><dd className="num font-semibold">{j.pay.last_net ? money(j.pay.last_net) : '—'}</dd>{j.pay.last_pay_date && <dd className="text-xs text-muted">{date(j.pay.last_pay_date)}</dd>}</div>
         <div><dt className="text-xs text-muted">Equity</dt><dd className="num font-semibold">{j.equity.grants ? money(equity, { compact: true }) : '—'}</dd>

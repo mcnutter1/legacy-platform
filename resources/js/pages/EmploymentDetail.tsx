@@ -9,7 +9,7 @@ import { TrendChart } from '../components/trendChart';
 import { PaystubUpload, PendingPaychecks } from '../components/payroll';
 import { EquityScenarios, ExitModelPanel, type ExitModel } from '../components/equity';
 import { date, humanize, money, num, pct, sharePrice } from '../lib/format';
-import { tenure, type GrantSummary, type JobSummary } from './Employment';
+import { bonusTarget, tenure, type GrantSummary, type JobSummary } from './Employment';
 import { DocumentsSection } from '../components/documents';
 
 interface Role { id: string; title: string; level: string | null; department: string | null; effective_on: string; end_on: string | null; base_salary: string | null; bonus_target_pct: string | null; change_reason: string | null }
@@ -47,7 +47,7 @@ export default function EmploymentDetail() {
             <button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button>
           </>} />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Stat label="Base salary" value={money(d.base_salary, { compact: true })} hint={d.bonus_target_pct ? `${rate(d.bonus_target_pct)} bonus target` : humanize(d.pay_frequency ?? '')} />
+          <Stat label="Base salary" value={money(d.base_salary, { compact: true })} hint={d.bonus_target_pct ? `${bonusTarget(d.base_salary, d.bonus_target_pct, true)} bonus target` : humanize(d.pay_frequency ?? '')} />
           <Stat label="Paid this year" value={money(d.pay.ytd_gross, { compact: true })} hint={`${money(d.pay.ytd_net, { compact: true })} take-home · ${d.pay.paychecks_this_year} paycheck${d.pay.paychecks_this_year === 1 ? '' : 's'}`} />
           <Stat label="Equity" value={d.equity.grants ? money(Number(d.equity.vested_value) + Number(d.equity.unvested_value) + Number(d.equity.contingent_value), { compact: true }) : '—'}
             hint={d.equity.grants ? `${money(d.equity.vested_value, { compact: true })} vested${Number(d.equity.contingent_value) > 0 ? ` · ${money(d.equity.contingent_value, { compact: true })} performance` : ''}${d.equity.next_vest ? ` · next vest ${date(d.equity.next_vest.date)}` : ''}` : 'No grants'} />
@@ -98,7 +98,7 @@ function OverviewTab({ d }: { d: Detail }) {
           : <p className="text-sm text-muted">Add roles under Job history (promotions, raises) to see salary over time.</p>}
       </Card>
       <Card title="Compensation" className="xl:col-span-2">
-        <KeyValue items={[['Base salary', money(d.base_salary)], ['Bonus target', rate(d.bonus_target_pct)], ['Pay frequency', humanize(d.pay_frequency ?? '—')],
+        <KeyValue items={[['Base salary', money(d.base_salary)], ['Bonus target', d.bonus_target_pct ? bonusTarget(d.base_salary, d.bonus_target_pct) : '—'], ['Pay frequency', humanize(d.pay_frequency ?? '—')],
           ['Work state', d.work_state ?? '—'], ['401(k) deferral', rate(d.retirement_deferral_pct)], ['Employer match', rate(d.employer_match_pct)]]} />
         {pp && <div className="mt-4 rounded-lg bg-sunken/60 p-3 text-sm">
           <p className="font-medium">Pay today</p>
@@ -126,7 +126,7 @@ function HistoryTab({ d }: { d: Detail }) {
                   <span className={`absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-surface ${i === 0 && d.current ? 'bg-pine' : 'bg-line-strong'}`} aria-hidden />
                   <p className="text-xs text-muted">{date(r.effective_on)}{r.end_on ? ` – ${date(r.end_on)}` : i === 0 && d.current ? ' – today' : ''}{r.change_reason ? ` · ${humanize(r.change_reason)}` : ''}</p>
                   <p className="font-medium">{r.title}{r.level ? <span className="font-normal text-muted"> · {r.level}</span> : null}{r.department ? <span className="font-normal text-muted"> · {r.department}</span> : null}</p>
-                  <p className="text-sm text-ink-soft">{r.base_salary ? money(r.base_salary) : 'Salary not set'}{r.bonus_target_pct ? ` · ${rate(r.bonus_target_pct)} bonus target` : ''}
+                  <p className="text-sm text-ink-soft">{r.base_salary ? money(r.base_salary) : 'Salary not set'}{r.bonus_target_pct ? ` · ${bonusTarget(r.base_salary, r.bonus_target_pct)} bonus target` : ''}
                     {raise != null && Math.abs(raise) > 0.0005 && <span className={`ml-2 text-xs ${raise >= 0 ? 'text-positive' : 'text-negative'}`}>{raise >= 0 ? '+' : ''}{pct(raise, 1)}</span>}</p>
                 </li>
               );

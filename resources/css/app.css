@@ -65,8 +65,13 @@
     .badge { @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium; }
     .table-wrap { @apply relative max-w-full overflow-x-auto overscroll-x-contain; -webkit-overflow-scrolling: touch; }
     .data-table { @apply w-full min-w-full border-collapse text-sm; }
-    .data-table th { @apply whitespace-nowrap border-b border-line bg-sunken/60 px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted; }
+    .data-table th { @apply border-b border-line bg-sunken/60 px-3 py-2 text-left align-bottom text-xs font-medium uppercase tracking-wide text-muted; }
     .data-table td.text-right, .data-table th.text-right { @apply whitespace-nowrap; }
+    /* Headers wrap by word so columns shrink to their numbers; wide tables tighten padding and type to fit. */
+    .data-table th.text-right { white-space: normal; }
+    .data-table:has(th:nth-child(8)) th, .data-table:has(th:nth-child(8)) td { @apply px-2 py-1.5 text-xs; }
+    .data-table:has(th:nth-child(8)) th { @apply tracking-normal normal-case; }
+    .data-table:has(th:nth-child(10)) th, .data-table:has(th:nth-child(10)) td { @apply px-1.5 text-[11px]; }
     /* On phones a table that isn't in a .table-wrap scrolls itself instead of widening the page. */
     @media (max-width: 639px) {
         .data-table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }

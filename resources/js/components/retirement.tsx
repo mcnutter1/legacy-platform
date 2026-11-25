@@ -79,6 +79,9 @@ export function DollarToggle({ real, onChange }: { real: boolean; onChange: (v: 
 }
 
 const agesLabel = (r: Row, people: PlanPerson[]) => people.map((p) => (r.ages[p.id] != null ? `${p.name.split(' ')[0]} ${r.ages[p.id]}` : null)).filter(Boolean).join(' · ');
+const agesShort = (r: Row, people: PlanPerson[]) => people.map((p) => r.ages[p.id] ?? '—').join('/');
+const agesHead = (people: PlanPerson[]) => (people.length > 1 ? <abbr title={`Ages: ${people.map((p) => p.name.split(' ')[0]).join(' / ')}`}>Ages</abbr> : 'Age');
+const SHORT: Record<string, string> = { wages: 'Pay', ss: 'Soc. Sec.', pension: 'Pension', other: 'Other', windfall: 'Windfalls', dividends: 'Dividends', taxable: 'Taxable sales', pretax: '401(k)/IRA', roth: 'Roth', hsa: 'HSA', cash: 'Cash' };
 
 /** Liquid savings through the end of the plan: projection, Monte Carlo median and the 10th-90th percentile range. */
 export function SavingsChart({ years, mc, people, real }: { years: Row[]; mc: McRow[] | null; people: PlanPerson[]; real: boolean }) {
@@ -102,9 +105,9 @@ export function SavingsChart({ years, mc, people, real }: { years: Row[]; mc: Mc
       </>}
       table={
         <table className="data-table">
-          <thead><tr><th>Year</th><th>Ages</th><th className="text-right">Savings</th>{mc && <><th className="text-right">Low (10th)</th><th className="text-right">Median</th><th className="text-right">High (90th)</th></>}<th className="text-right">Net worth</th></tr></thead>
+          <thead><tr><th>Year</th><th>{agesHead(people)}</th><th className="text-right">Savings</th>{mc && <><th className="text-right">Low (10th)</th><th className="text-right">Median</th><th className="text-right">High (90th)</th></>}<th className="text-right">Net worth</th></tr></thead>
           <tbody>{years.map((r) => (
-            <tr key={r.year}><td className="num">{r.year}</td><td className="text-xs">{agesLabel(r, people)}</td><td className="text-right"><Money value={realize(r.ending_liquid, r, real)} /></td>
+            <tr key={r.year}><td className="num">{r.year}</td><td className="num">{agesShort(r, people)}</td><td className="text-right"><Money value={realize(r.ending_liquid, r, real)} /></td>
               {mc && <><td className="text-right"><Money value={mcVal(r.year, 'p10')} /></td><td className="text-right"><Money value={mcVal(r.year, 'p50')} /></td><td className="text-right"><Money value={mcVal(r.year, 'p90')} /></td></>}
               <td className="text-right"><Money value={realize(r.net_worth, r, real)} /></td></tr>
           ))}</tbody>
@@ -150,12 +153,13 @@ export function CashFlowChart({ years, real, people, taxableYield = null }: { ye
   const v = (r: Row, x: number) => realize(x, r, real) ?? 0;
   const split = years.map((r, i) => incomeSources(r, years[i - 1], taxableYield).sources);
   const keys = (split[0] ?? []).map((s) => s.key).filter((k) => k !== 'short' && split.some((row) => (row.find((s) => s.key === k)?.amount ?? 0) > 0.5));
-  const series = keys.map((k) => { const s0 = split[0]!.find((s) => s.key === k)!; return { label: s0.key === 'taxable' && taxableYield != null ? 'Selling taxable investments' : s0.label, color: s0.color, values: years.map((r, i) => v(r, split[i]!.find((s) => s.key === k)!.amount)) }; });
+  const series = keys.map((k) => { const s0 = split[0]!.find((s) => s.key === k)!; return { key: k, label: s0.key === 'taxable' && taxableYield != null ? 'Selling taxable investments' : s0.label, color: s0.color, values: years.map((r, i) => v(r, split[i]!.find((s) => s.key === k)!.amount)) }; });
   const lines = [
     { label: 'Spending (incl. debt payments)', color: '#9b3b2e', values: years.map((r) => v(r, r.spending_total)) },
     { label: 'Spending + taxes', color: '#9b3b2e', dashed: true, values: years.map((r) => v(r, r.spending_total + r.total_tax + r.payroll_tax)) },
   ];
   const lineKey = (l: { color: string; dashed?: boolean }) => <span className="inline-block w-4 border-t-2 align-middle" style={{ borderColor: l.color, borderStyle: l.dashed ? 'dashed' : 'solid' }} />;
+  const c = (n: number | null | undefined) => (n == null || Math.abs(n) < 0.5 ? '—' : money(n, { compact: true }));
   return (
     <ChartFrame title={`Income sources vs. spending by year${real ? " · today's dollars" : ''}`} summary="Stacked annual income by source with spending, and spending plus taxes, as lines."
       chart={<><StackedBarChart labels={years.map((r) => r.year)} series={series} lines={lines} height={260} /><Legend items={series.map((s) => [s.label, s.color])} />
@@ -163,11 +167,11 @@ export function CashFlowChart({ years, real, people, taxableYield = null }: { ye
           <li className="text-muted">Bars above the lines are saved and invested; below them, savings make up the difference.</li></ul></>}
       table={
         <table className="data-table">
-          <thead><tr><th>Year</th><th>Ages</th>{series.map((s) => <th key={s.label} className="text-right">{s.label}</th>)}<th className="text-right">Spending</th><th className="text-right">Taxes</th><th className="text-right">Saved & invested</th></tr></thead>
+          <thead><tr><th>Year</th><th>{agesHead(people)}</th>{series.map((s) => <th key={s.label} className="text-right" title={s.label}>{SHORT[s.key] ?? s.label}</th>)}<th className="text-right">Spending</th><th className="text-right">Taxes</th><th className="text-right" title="Saved & invested">Saved</th></tr></thead>
           <tbody>{years.map((r, i) => (
-            <tr key={r.year}><td className="num">{r.year}</td><td className="text-xs">{agesLabel(r, people)}</td>{series.map((s) => <td key={s.label} className="text-right"><Money value={s.values[i]} /></td>)}
-              <td className="text-right"><Money value={v(r, r.spending_total)} /></td><td className="text-right"><Money value={v(r, r.total_tax + r.payroll_tax)} /></td>
-              <td className="text-right"><Money value={v(r, r.contributions + (r.invested_surplus ?? 0))} /></td></tr>
+            <tr key={r.year}><td className="num">{r.year}</td><td className="num">{agesShort(r, people)}</td>{series.map((s) => <td key={s.label} className="num text-right">{c(s.values[i])}</td>)}
+              <td className="num text-right">{c(v(r, r.spending_total))}</td><td className="num text-right">{c(v(r, r.total_tax + r.payroll_tax))}</td>
+              <td className="num text-right">{c(v(r, r.contributions + (r.invested_surplus ?? 0)))}</td></tr>
           ))}</tbody>
         </table>
       } />

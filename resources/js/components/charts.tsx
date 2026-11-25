@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
 import { money } from '../lib/format';
 
 export interface Series {
@@ -41,10 +41,37 @@ function ticks(min: number, max: number, n = 4): number[] {
   return out;
 }
 
+export interface TipRow { label: string; value: string; color?: string; dashed?: boolean; strong?: boolean }
+
+/** Hover card for charts; `pos` is the hovered point's x as a fraction of the chart width. */
+export function ChartTip({ pos, title, rows }: { pos: number; title: ReactNode; rows: TipRow[] }) {
+  return (
+    <div className="pointer-events-none absolute top-1 z-10 w-max max-w-72 rounded-lg border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
+      style={pos > 0.55 ? { right: `calc(${(1 - pos) * 100}% + 10px)` } : { left: `calc(${pos * 100}% + 10px)` }}>
+      <p className="mb-1 font-semibold">{title}</p>
+      {rows.map((r) => (
+        <p key={r.label} className={`flex items-center justify-between gap-4 ${r.strong ? 'mt-1 border-t border-line pt-1 font-semibold' : ''}`}>
+          <span className="flex items-center gap-1.5 text-ink-soft">{r.color && (r.dashed !== undefined
+            ? <span className="inline-block w-3 border-t-2" style={{ borderColor: r.color, borderStyle: r.dashed ? 'dashed' : 'solid' }} />
+            : <span className="inline-block h-2 w-2 rounded-sm" style={{ background: r.color }} />)}{r.label}</span>
+          <span className="num">{r.value}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Index of the column under the pointer for charts laid out on a W-wide viewBox. */
+function pointerX(ev: PointerEvent<SVGSVGElement>, W: number) {
+  const rect = ev.currentTarget.getBoundingClientRect();
+  return ((ev.clientX - rect.left) / rect.width) * W;
+}
+
 export function LineChart({ labels, series, band, height = 240, format = (v: number) => money(v, { compact: true }) }: {
   labels: (string | number)[]; series: Series[]; band?: { low: (number | null)[]; high: (number | null)[]; color?: string; label?: string }; height?: number; format?: (v: number) => string;
 }) {
   const id = useId();
+  const [hover, setHover] = useState<number | null>(null);
   const W = 720;
   const H = height;
   const P = { l: 64, r: 12, t: 12, b: 28 };
@@ -55,8 +82,11 @@ export function LineChart({ labels, series, band, height = 240, format = (v: num
   const y = scale(min, max, H - P.b, P.t);
   const path = (vals: (number | null)[]) => vals.map((v, i) => (v === null ? '' : `${i === 0 || vals[i - 1] === null ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`)).join(' ');
   const every = Math.max(1, Math.ceil(labels.length / 8));
+  const step = (W - P.l - P.r) / Math.max(1, labels.length - 1);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-labelledby={`${id}-t`}>
+    <div className="relative">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-labelledby={`${id}-t`}
+      onPointerMove={(ev) => setHover(Math.min(labels.length - 1, Math.max(0, Math.round((pointerX(ev, W) - P.l) / step))))} onPointerLeave={() => setHover(null)}>
       <title id={`${id}-t`}>{series.map((s) => s.label).join(', ')}</title>
       {ticks(min, max).map((t) => (
         <g key={t}>
@@ -74,7 +104,16 @@ export function LineChart({ labels, series, band, height = 240, format = (v: num
       {series.map((s) => (
         <path key={s.label} d={path(s.values)} fill="none" stroke={s.color} strokeWidth={2} strokeDasharray={s.dashed ? '5 4' : undefined} strokeLinejoin="round" />
       ))}
+      {hover != null && <g pointerEvents="none">
+        <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="#1f3a33" strokeOpacity={0.3} />
+        {series.map((s) => s.values[hover] != null && <circle key={s.label} cx={x(hover)} cy={y(s.values[hover]!)} r={3.5} fill={s.color} stroke="#fff" strokeWidth={1.5} />)}
+      </g>}
     </svg>
+    {hover != null && <ChartTip pos={x(hover) / W} title={labels[hover]} rows={[
+      ...series.filter((s) => s.values[hover] != null).map((s) => ({ label: s.label, value: format(s.values[hover]!), color: s.color, dashed: !!s.dashed })),
+      ...(band && band.low[hover] != null && band.high[hover] != null ? [{ label: band.label ?? 'Range', value: `${format(band.low[hover]!)} – ${format(band.high[hover]!)}`, color: band.color ?? '#a8823a' }] : []),
+    ]} />}
+    </div>
   );
 }
 
@@ -87,8 +126,12 @@ export function BarChart({ items, format = (v: number) => money(v, { compact: tr
   const max = Math.max(0, ...vals, 1);
   const y = scale(min, max, H - P.b, P.t);
   const bw = (W - P.l - P.r) / Math.max(1, items.length);
+  const [hover, setHover] = useState<number | null>(null);
+  const hi = hover != null ? items[hover] : null;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img">
+    <div className="relative">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img"
+      onPointerMove={(ev) => setHover(Math.min(items.length - 1, Math.max(0, Math.floor((pointerX(ev, W) - P.l) / bw))))} onPointerLeave={() => setHover(null)}>
       {ticks(min, max).map((t) => (
         <g key={t}>
           <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#e3e0d8" />
@@ -100,12 +143,15 @@ export function BarChart({ items, format = (v: number) => money(v, { compact: tr
         const bottom = y(Math.min(0, it.value));
         return (
           <g key={it.label}>
+            {hover === i && <rect x={P.l + i * bw} y={P.t} width={bw} height={H - P.b - P.t} fill="#00000008" />}
             <rect x={P.l + i * bw + bw * 0.15} y={top} width={bw * 0.7} height={Math.max(1, bottom - top)} rx={3} fill={it.color ?? (it.value < 0 ? '#9b3b2e' : '#1f3a33')} />
             <text x={P.l + i * bw + bw / 2} y={H - 22} textAnchor="middle" fontSize="10" fill="#6b716c">{it.label.length > 14 ? `${it.label.slice(0, 13)}…` : it.label}</text>
           </g>
         );
       })}
     </svg>
+    {hi && <ChartTip pos={(P.l + (hover! + 0.5) * bw) / W} title={hi.label} rows={[{ label: 'Value', value: format(hi.value), color: hi.color ?? (hi.value < 0 ? '#9b3b2e' : '#1f3a33') }]} />}
+    </div>
   );
 }
 
@@ -118,8 +164,12 @@ export function StackedBarChart({ labels, series, lines = [], format = (v: numbe
   const y = scale(0, max, H - P.b, P.t);
   const bw = (W - P.l - P.r) / Math.max(1, labels.length);
   const every = Math.max(1, Math.ceil(labels.length / 12));
+  const [hover, setHover] = useState<number | null>(null);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img">
+    <div className="relative">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img"
+      onPointerMove={(ev) => setHover(Math.min(labels.length - 1, Math.max(0, Math.floor((pointerX(ev, W) - P.l) / bw))))} onPointerLeave={() => setHover(null)}>
+      {hover != null && <rect x={P.l + hover * bw} y={P.t} width={bw} height={H - P.b - P.t} fill="#00000010" />}
       {ticks(0, max).map((t) => (
         <g key={t}>
           <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#e3e0d8" />
@@ -146,6 +196,12 @@ export function StackedBarChart({ labels, series, lines = [], format = (v: numbe
           fill="none" stroke={s.color} strokeWidth={2.25} strokeDasharray={s.dashed ? '5 4' : undefined} strokeLinejoin="round" />
       ))}
     </svg>
+    {hover != null && <ChartTip pos={(P.l + (hover + 0.5) * bw) / W} title={labels[hover]} rows={[
+      ...series.filter((s) => Math.abs(s.values[hover] ?? 0) >= 0.5).reverse().map((s) => ({ label: s.label, value: format(s.values[hover]!), color: s.color })),
+      ...(series.length > 1 ? [{ label: 'Total', value: format(totals[hover]!), strong: true }] : []),
+      ...lines.filter((l) => l.values[hover] != null).map((l) => ({ label: l.label, value: format(l.values[hover]!), color: l.color, dashed: !!l.dashed })),
+    ]} />}
+    </div>
   );
 }
 
@@ -174,14 +230,17 @@ export function Donut({ items, size = 180, mode = 'pct', format = (v: number) =>
   const r = size / 2 - 14;
   const c = 2 * Math.PI * r;
   let offset = 0;
+  const [hover, setHover] = useState<number | null>(null);
+  const hi = hover != null ? items[hover] : null;
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row">
+      <div className="relative" onPointerLeave={() => setHover(null)}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Allocation">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#efece4" strokeWidth={22} />
         {items.map((it, i) => {
           const frac = Math.max(0, it.value) / total;
           const el = (
-            <circle key={it.label} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color(i)} strokeWidth={22}
+            <circle key={it.label} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color(i)} strokeWidth={hover === i ? 28 : 22} onPointerEnter={() => setHover(i)}
               strokeDasharray={`${frac * c} ${c}`} strokeDashoffset={-offset * c} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
           );
           offset += frac;
@@ -189,6 +248,8 @@ export function Donut({ items, size = 180, mode = 'pct', format = (v: number) =>
         })}
         {mode === 'amount' && <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize="15" fontWeight="600" fill="#1f3a33">{format(total)}</text>}
       </svg>
+      {hi && <ChartTip pos={0.5} title={hi.label} rows={[{ label: 'Value', value: format(hi.value), color: color(hover!) }, { label: 'Share', value: `${((Math.max(0, hi.value) / total) * 100).toFixed(1)}%` }]} />}
+      </div>
       <ul className="space-y-1.5 text-sm">
         {items.map((it, i) => (
           <li key={it.label} className="flex items-center gap-2">
@@ -220,8 +281,13 @@ export function Waterfall({ steps }: { steps: { label: string; value: number; to
   const max = Math.max(1, ...all);
   const y = scale(min, max, H - P.b, P.t);
   const bw = (W - P.l - P.r) / Math.max(1, items.length);
+  const [hover, setHover] = useState<number | null>(null);
+  const hi = hover != null ? items[hover] : null;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img">
+    <div className="relative">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img"
+      onPointerMove={(ev) => setHover(Math.min(items.length - 1, Math.max(0, Math.floor((pointerX(ev, W) - P.l) / bw))))} onPointerLeave={() => setHover(null)}>
+      {hover != null && <rect x={P.l + hover * bw} y={P.t} width={bw} height={H - P.b - P.t} fill="#00000008" />}
       {ticks(min, max).map((t) => (
         <g key={t}>
           <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#e3e0d8" />
@@ -236,5 +302,8 @@ export function Waterfall({ steps }: { steps: { label: string; value: number; to
         </g>
       ))}
     </svg>
+    {hi && <ChartTip pos={(P.l + (hover! + 0.5) * bw) / W} title={hi.label} rows={hi.total ? [{ label: 'Total', value: money(hi.end), strong: false, color: '#1f3a33' }]
+      : [{ label: hi.value >= 0 ? 'Adds' : 'Subtracts', value: money(Math.abs(hi.value)), color: hi.value >= 0 ? '#2f6b4f' : '#9b3b2e' }, { label: 'Running total', value: money(hi.end) }]} />}
+    </div>
   );
 }

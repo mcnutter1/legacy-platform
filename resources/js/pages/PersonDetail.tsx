@@ -193,7 +193,7 @@ function MoneyTab({ d }: { d: Detail }) {
           <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
             <div><dt className="text-xs text-muted">Base salary</dt><dd className="num font-semibold">{money(j.base_salary, { compact: true })}</dd></div>
             <div><dt className="text-xs text-muted">Paid this year</dt><dd className="num font-semibold">{money(j.pay.ytd_gross, { compact: true })}</dd></div>
-            <div><dt className="text-xs text-muted">Equity</dt><dd className="num font-semibold">{j.equity.grants ? money(Number(j.equity.vested_value) + Number(j.equity.unvested_value), { compact: true }) : '—'}</dd></div>
+            <div><dt className="text-xs text-muted">Equity</dt><dd className="num font-semibold">{j.equity.grants ? money(Number(j.equity.vested_value) + Number(j.equity.unvested_value) + Number(j.equity.contingent_value ?? 0), { compact: true }) : '—'}</dd></div>
           </dl>
           {j.benefits.length > 0 && <p className="mt-2 text-xs text-muted">Benefits: {j.benefits.map((b) => b.name).join(', ')}</p>}
         </Link>

@@ -41,7 +41,7 @@ export default function Employment() {
       <Query q={q}>{(d) => {
         const current = d.employments.filter((e) => e.current || e.upcoming);
         const past = d.employments.filter((e) => !e.current && !e.upcoming);
-        const equity = Number(d.totals.equity_vested) + Number(d.totals.equity_unvested);
+        const equity = Number(d.totals.equity_vested) + Number(d.totals.equity_unvested) + Number(d.totals.equity_contingent);
         return (
           <>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -63,7 +63,7 @@ export default function Employment() {
                         <td><Link className="font-medium hover:underline" to={path(`employment/${j.id}`)} onClick={(e) => e.stopPropagation()}>{j.employer_name}</Link></td>
                         <td>{j.person ?? '—'}</td><td>{j.title ?? '—'}</td><td className="text-sm text-muted">{tenure(j)}</td>
                         <td className="text-right"><Money value={j.base_salary} /></td>
-                        <td className="text-right">{j.equity.grants ? <Money value={Number(j.equity.vested_value) + Number(j.equity.unvested_value)} /> : <span className="text-muted">—</span>}</td>
+                        <td className="text-right">{j.equity.grants ? <Money value={Number(j.equity.vested_value) + Number(j.equity.unvested_value) + Number(j.equity.contingent_value)} /> : <span className="text-muted">—</span>}</td>
                       </tr>
                     ))}</tbody>
                   </table>
@@ -79,7 +79,7 @@ export default function Employment() {
                       <tr key={g.id}>
                         <td><Link className="link" to={path(`employment/grants/${g.id}`)}>{g.company}</Link></td><td>{humanize(g.type)}</td><td>{date(g.grant_date)}</td>
                         <td className="num text-right">{num(g.vested_units, 0)}</td><td className="num text-right">{num(g.unvested_units, 0)}</td>
-                        <td className="text-right"><Money value={g.vested_value != null || g.unvested_value != null ? Number(g.vested_value ?? 0) + Number(g.unvested_value ?? 0) : null} /></td>
+                        <td className="text-right"><Money value={g.vested_value != null || g.unvested_value != null ? Number(g.vested_value ?? 0) + Number(g.unvested_value ?? 0) + Number(g.contingent_value ?? 0) : null} /></td>
                       </tr>
                     ))}</tbody>
                   </table>
@@ -98,7 +98,7 @@ export default function Employment() {
 
 function JobCard({ j }: { j: JobSummary }) {
   const { path } = useWorkspace();
-  const equity = Number(j.equity.vested_value) + Number(j.equity.unvested_value);
+  const equity = Number(j.equity.vested_value) + Number(j.equity.unvested_value) + Number(j.equity.contingent_value);
   return (
     <Link to={path(`employment/${j.id}`)} className="card card-pad group block transition hover:border-pine/40 hover:shadow-sm">
       <div className="flex items-start justify-between gap-3">

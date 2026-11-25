@@ -49,8 +49,8 @@ export default function EmploymentDetail() {
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat label="Base salary" value={money(d.base_salary, { compact: true })} hint={d.bonus_target_pct ? `${rate(d.bonus_target_pct)} bonus target` : humanize(d.pay_frequency ?? '')} />
           <Stat label="Paid this year" value={money(d.pay.ytd_gross, { compact: true })} hint={`${money(d.pay.ytd_net, { compact: true })} take-home · ${d.pay.paychecks_this_year} paycheck${d.pay.paychecks_this_year === 1 ? '' : 's'}`} />
-          <Stat label="Equity" value={d.equity.grants ? money(Number(d.equity.vested_value) + Number(d.equity.unvested_value), { compact: true }) : '—'}
-            hint={d.equity.grants ? `${money(d.equity.vested_value, { compact: true })} vested${d.equity.next_vest ? ` · next vest ${date(d.equity.next_vest.date)}` : ''}` : 'No grants'} />
+          <Stat label="Equity" value={d.equity.grants ? money(Number(d.equity.vested_value) + Number(d.equity.unvested_value) + Number(d.equity.contingent_value), { compact: true }) : '—'}
+            hint={d.equity.grants ? `${money(d.equity.vested_value, { compact: true })} vested${Number(d.equity.contingent_value) > 0 ? ` · ${money(d.equity.contingent_value, { compact: true })} performance` : ''}${d.equity.next_vest ? ` · next vest ${date(d.equity.next_vest.date)}` : ''}` : 'No grants'} />
           <Stat label="Benefits" value={String(d.benefits.length + d.policies.length)} hint={`${d.policies.length} insurance · ${d.benefits.length} other`} />
         </div>
         <Tabs value={tab} onChange={setTab} tabs={TABS.map(([k, l]) => ({ id: k, label: l, count: k === 'history' ? d.roles.length || undefined : k === 'w2' ? d.w2s.linked.length || undefined

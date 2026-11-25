@@ -497,7 +497,7 @@ final class Registry
                 'domain' => 'compensation', 'label' => 'Exit value models', 'title' => 'company_name',
                 'fields' => [
                     'company_name' => 's!', 'invested_capital' => 'm!', 'entry_share_price' => 'p!', 'net_debt' => 'm', 'arr' => 'm', 'arr_as_of' => 'd', 'arr_plan' => 'j',
-                    'revenue_multiple' => 'q', 'company_value' => 'm', 'performance_hurdle_moic' => 'q', 'below_hurdle_vesting' => 'r', 'expected_exit_on' => 'd', 'notes' => 't',
+                    'revenue_multiple' => 'q', 'ebitda' => 'm', 'ebitda_multiple' => 'q', 'company_value' => 'm', 'performance_hurdle_moic' => 'q', 'below_hurdle_vesting' => 'r', 'expected_exit_on' => 'd', 'notes' => 't',
                 ],
                 'list' => ['company_name', 'invested_capital', 'entry_share_price', 'company_value', 'arr', 'revenue_multiple', 'net_debt'],
                 'filters' => ['company_name'],

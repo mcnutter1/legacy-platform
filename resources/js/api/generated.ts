@@ -1114,6 +1114,8 @@ export interface EquityExitModels {
   arr_as_of?: ISODate | null;
   arr_plan?: unknown | null;
   revenue_multiple?: Decimal | null;
+  ebitda?: Decimal | null;
+  ebitda_multiple?: Decimal | null;
   company_value?: Decimal | null;
   performance_hurdle_moic?: Decimal | null;
   below_hurdle_vesting?: Decimal | null;

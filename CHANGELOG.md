@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Exit value models can value the company as EBITDA × multiple (new `ebitda`, `ebitda_multiple`; used ahead of
+  ARR × multiple when no company value is stated). The exit panel adds an EBITDA mode with enterprise value, equity
+  value, MOIC and implied ARR multiple, a payout sensitivity across ±2 turns of multiple, and value ranges that scale to
+  the company (previously fixed at $1–8B). Profits interests (MIU, profits interest) are valued above their
+  participation threshold, and in Forecasting pay out only at the exit (model's expected exit year), net of the
+  threshold, taxed as capital gains. *Implemented; unit-tested with fictional figures.*
 - Retirement › Cash flow: income by source for any year (paychecks, Social Security, pensions, other income, windfalls,
   dividends and interest, sales of taxable investments, 401(k)/IRA including RMDs, Roth, HSA, cash savings, shortfall),
   with monthly amounts and shares, in today's or future dollars; the chart stacks the same sources. The projection now

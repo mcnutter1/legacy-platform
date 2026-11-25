@@ -68,6 +68,7 @@ final class EmploymentService
         $out['exit_models'] = collect($companies)->map(fn ($c) => EquityService::exitModel($this->ctx, $c))->filter()->map(fn ($m) => [
             'id' => $m->id, 'company_name' => $m->company_name, 'invested_capital' => $m->invested_capital, 'entry_share_price' => $m->entry_share_price, 'net_debt' => $m->net_debt,
             'arr' => $m->arr, 'arr_as_of' => $m->arr_as_of, 'arr_plan' => json_decode((string) $m->arr_plan, true) ?: [], 'revenue_multiple' => $m->revenue_multiple,
+            'ebitda' => $m->ebitda, 'ebitda_multiple' => $m->ebitda_multiple,
             'company_value' => $m->company_value, 'performance_hurdle_moic' => $m->performance_hurdle_moic, 'below_hurdle_vesting' => $m->below_hurdle_vesting,
             'expected_exit_on' => $m->expected_exit_on, 'notes' => $m->notes, 'edit_version' => $m->edit_version,
             'value' => EquityService::exitValue($m), 'share_price' => EquityService::exitPrice($m)])->values()->all();
@@ -158,6 +159,7 @@ final class EmploymentService
 
             return ['id' => $g->id, 'employment_id' => $g->employment_id, 'person_id' => $g->person_id, 'company' => $g->company_name, 'symbol' => $g->symbol, 'type' => $g->grant_type,
                 'status' => $g->status, 'grant_date' => $g->grant_date, 'expiration_date' => $g->expiration_date, 'units' => Dec::norm($g->units, 10), 'strike_price' => $g->strike_price,
+                'participation_threshold' => EquityService::isProfitsInterest($g->grant_type) ? $g->participation_threshold : null,
                 'vested_units' => $v['vested_units'], 'unvested_units' => $v['unvested_units'], 'contingent_units' => $v['contingent_units'], 'exercised_units' => $v['exercised_units'],
                 'settled_units' => $v['settled_units'], 'held_units' => Dec::cmp($held, '0') < 0 ? '0' : $held, 'price' => $price, 'price_source' => $source,
                 'vested_value' => $live ? $v['vested_value'] : null, 'unvested_value' => $g->status === 'active' ? $v['unvested_value'] : null,

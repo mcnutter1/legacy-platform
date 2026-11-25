@@ -52,11 +52,19 @@ final class EquityService
         return $ctx->constrain(DB::table('equity_exit_models'), 'compensation', 'read')->whereNull('archived_at')->where('company_name', $company)->orderByDesc('updated_at')->first();
     }
 
-    /** Company value for an exit model: the stated value, else ARR × revenue multiple. */
+    public static function isProfitsInterest(?string $type): bool
+    {
+        return in_array($type, ['miu', 'profits_interest'], true);
+    }
+
+    /** Company value for an exit model: the stated value, else EBITDA × multiple, else ARR × revenue multiple. */
     public static function exitValue(object $m): ?string
     {
         if ($m->company_value !== null && Dec::cmp(Dec::norm($m->company_value), '0') > 0) {
             return Dec::norm($m->company_value);
+        }
+        if (($m->ebitda ?? null) !== null && ($m->ebitda_multiple ?? null) !== null) {
+            return Dec::mul(Dec::norm($m->ebitda), Dec::norm($m->ebitda_multiple, 8));
         }
         if ($m->arr !== null && $m->revenue_multiple !== null) {
             return Dec::mul(Dec::norm($m->arr), Dec::norm($m->revenue_multiple, 8));
@@ -99,20 +107,22 @@ final class EquityService
     /**
      * Units and value of one grant on a date. Time-based tranches are vested or unvested by date; performance, liquidity
      * and double-trigger tranches are contingent until marked vested. Options are valued at the spread over each
-     * tranche's own strike (repricings), and exercised options and settled shares no longer count as held.
+     * tranche's own strike (repricings), profits interests (MIUs) above their participation threshold, and exercised
+     * options and settled shares no longer count as held.
      */
     public static function grantValue(object $g, $tranches, ?float $price, string $asOf, string $contingentShare = '1'): array
     {
         $isOption = in_array($g->grant_type, ['iso', 'nso', 'sar'], true);
+        $threshold = self::isProfitsInterest($g->grant_type) && ($g->participation_threshold ?? null) !== null ? Dec::norm($g->participation_threshold, 8) : null;
         $px = $price === null ? null : Dec::norm(number_format($price, 8, '.', ''), 8);
         $out = ['vested_units' => '0', 'unvested_units' => '0', 'contingent_units' => '0', 'exercised_units' => '0', 'settled_units' => '0',
             'vested_value' => $px === null ? null : '0', 'unvested_value' => $px === null ? null : '0', 'contingent_value' => $px === null ? null : '0',
             'vested_exercise_cost' => '0', 'next_vest' => null, 'tranches' => []];
-        $each = function (string $units, ?string $strike) use ($isOption, $px): ?string {
+        $each = function (string $units, ?string $strike) use ($isOption, $px, $threshold): ?string {
             if ($px === null) {
                 return null;
             }
-            $per = $isOption ? Dec::sub($px, $strike ?? '0') : $px;
+            $per = $isOption ? Dec::sub($px, $strike ?? '0') : Dec::sub($px, $threshold ?? '0');
 
             return Dec::cmp($per, '0') > 0 ? Dec::mul($units, $per) : '0';
         };

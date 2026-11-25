@@ -10,7 +10,7 @@ import { date, humanize, money, num } from '../lib/format';
 export interface Tranche { id: string; vest_date: string; units: string; strike_price: string | null; condition: string; status: string; done_units: string; bucket: 'vested' | 'unvested' | 'contingent' }
 export interface GrantSummary {
   id: string; employment_id: string | null; person_id: string; company: string; symbol: string | null; type: string; status: string; grant_date: string; expiration_date: string | null;
-  units: string; strike_price: string | null; vested_units: string; unvested_units: string; contingent_units: string; exercised_units: string; settled_units: string; held_units: string;
+  units: string; strike_price: string | null; participation_threshold?: string | null; vested_units: string; unvested_units: string; contingent_units: string; exercised_units: string; settled_units: string; held_units: string;
   price: number | null; price_source: string | null; vested_value: string | null; unvested_value: string | null; contingent_value: string | null; vested_exercise_cost: string;
   next_vest: { date: string; units: string; value: string | null } | null; tranches: Tranche[];
 }

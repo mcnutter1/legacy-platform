@@ -37,4 +37,15 @@ class EquityValueTest extends TestCase
         $this->assertEquals(500 * 0.83 * 679, (float) $v['contingent_value']);
         $this->assertSame('2027-03-31', $v['next_vest']['date']);
     }
+
+    public function test_ebitda_multiple_and_profits_interest_threshold(): void
+    {
+        $m = (object) ['company_value' => null, 'ebitda' => '20000000', 'ebitda_multiple' => '20', 'arr' => '50000000', 'revenue_multiple' => '5',
+            'net_debt' => '-10000000', 'invested_capital' => '100000000', 'entry_share_price' => '1000000'];
+        $this->assertSame('400000000.0000', EquityService::exitValue($m), 'EBITDA × multiple wins over ARR × multiple');
+        $this->assertSame('4100000.0000', EquityService::exitPrice($m), 'net cash adds to equity: (400M + 10M) ÷ 100M × entry');
+        $g = (object) ['grant_type' => 'miu', 'units' => '2', 'strike_price' => null, 'participation_threshold' => '900000'];
+        $v = EquityService::grantValue($g, [$this->tranche('2030-01-01', 2, null)], 4100000.0, '2026-11-23');
+        $this->assertEquals(2 * 3200000, (float) $v['unvested_value'], 'units are worth the value above the threshold');
+    }
 }

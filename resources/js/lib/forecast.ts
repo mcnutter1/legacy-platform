@@ -19,7 +19,7 @@ export interface SeedProperty {
 }
 export interface SeedGrant {
   id: string; person_id: string; company: string; symbol: string | null; type: string; strike: number | null; price: number | null; price_source: string | null;
-  expiration_date: string | null; vested_unexercised: number; tranches: { date: string; units: number; condition: string }[];
+  expiration_date: string | null; vested_unexercised: number; tranches: { date: string; units: number; condition: string }[]; exit_on?: string | null;
 }
 export interface RetirementPlanEvent { kind: string; amount: number; year?: number | null; age?: number | null; person?: string | null; label?: string | null; tax?: 'ordinary' | 'qualified' | 'none' | null; repeat_years?: number | null; today_dollars?: boolean | null }
 export interface SeedRetirement {
@@ -348,18 +348,20 @@ export function equityEvents(s: Seed, existing: ForecastEvent[]): ForecastEvent[
     if (!g.price) continue;
     const has = (t: EventType) => existing.some((e) => e.type === t && (e as { grant_id?: string | null }).grant_id === g.id);
     const option = ['iso', 'nso', 'sar'].includes(g.type);
+    // Private profits interests (MIUs) pay out only at an exit, net of their participation threshold.
+    const exitOnly = option || (!g.symbol && ['miu', 'profits_interest'].includes(g.type));
     const timeVesting = g.tranches.filter((t) => t.condition === 'time' || !t.condition);
-    if (!option && timeVesting.length && !has('equity_vesting')) {
+    if (!exitOnly && timeVesting.length && !has('equity_vesting')) {
       out.push({ id: uid(), source: `equity:${g.id}`, type: 'equity_vesting', name: `${g.company} ${humanize(g.type)} vesting`, grant_id: g.id, owner: g.person_id,
         price: g.price, price_growth: 0, tax_rate: 0.4, stops_at_retirement: true });
     }
     const liquidity = g.tranches.filter((t) => t.condition && t.condition !== 'time').reduce((t, x) => t + x.units, 0);
-    if ((option || !g.symbol || liquidity > 0) && !has('equity_exit')) {
-      const shares = g.vested_unexercised + (option ? g.tranches.reduce((t, x) => t + x.units, 0) : liquidity);
-      const y = Math.max(s.year + 1, ...g.tranches.map((t) => Number(t.date.slice(0, 4))));
+    if ((exitOnly || !g.symbol || liquidity > 0) && !has('equity_exit')) {
+      const shares = g.vested_unexercised + (exitOnly ? g.tranches.reduce((t, x) => t + x.units, 0) : liquidity);
+      const y = g.exit_on ? Math.max(s.year + 1, Number(g.exit_on.slice(0, 4))) : Math.max(s.year + 1, ...g.tranches.map((t) => Number(t.date.slice(0, 4))));
       if (shares > 0) {
         out.push({ id: uid(), source: `equity:${g.id}`, type: 'equity_exit', name: `${g.company} exit`, grant_id: g.id, owner: g.person_id, company: g.company, when: { year: y },
-          shares: Math.round(shares), price: g.price, strike: option ? g.strike ?? 0 : 0, price_growth: 0, tax_rate: g.type === 'iso' ? 0.2 : 0.37 });
+          shares: Math.round(shares * 10000) / 10000, price: g.price, strike: exitOnly ? g.strike ?? 0 : 0, price_growth: 0, tax_rate: g.type === 'iso' || (exitOnly && !option) ? 0.2 : 0.37 });
       }
     }
   }

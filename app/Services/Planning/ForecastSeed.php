@@ -183,8 +183,10 @@ final class ForecastSeed
                 continue;
             }
             [$price, $source] = \App\Services\EquityService::sharePrice($this->ctx, $g);
+            $pi = \App\Services\EquityService::isProfitsInterest($g->grant_type);
             $out[] = ['id' => $g->id, 'person_id' => $g->person_id, 'company' => $g->company_name, 'symbol' => $g->symbol, 'type' => $g->grant_type,
-                'strike' => $g->strike_price !== null ? (float) $g->strike_price : null, 'price' => $price, 'price_source' => $source,
+                'strike' => $pi ? ($g->participation_threshold !== null ? (float) $g->participation_threshold : null) : ($g->strike_price !== null ? (float) $g->strike_price : null),
+                'price' => $price, 'price_source' => $source, 'exit_on' => \App\Services\EquityService::exitModel($this->ctx, $g->company_name)?->expected_exit_on,
                 'expiration_date' => $g->expiration_date, 'vested_unexercised' => round($vestedOpen, 4), 'tranches' => $future];
         }
 

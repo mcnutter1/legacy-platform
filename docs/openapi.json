@@ -10709,6 +10709,15 @@
                         "type": "string",
                         "description": "Decimal string (quantity)"
                     },
+                    "ebitda": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "ebitda_multiple": {
+                        "type": "string",
+                        "description": "Decimal string (quantity)"
+                    },
                     "company_value": {
                         "type": "string",
                         "pattern": "^-?\\d+(\\.\\d+)?$",
@@ -23180,6 +23189,30 @@
                 },
                 {
                     "name": "revenue_multiple",
+                    "type": "q",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "ebitda",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "ebitda_multiple",
                     "type": "q",
                     "required": false,
                     "readonly": false,

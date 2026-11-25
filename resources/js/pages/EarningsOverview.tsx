@@ -215,7 +215,7 @@ export default function EarningsOverview() {
                   hint={<>{pretax > 0 && <>Pre-tax payroll (401(k), health, HSA) {money(pretax)} · </>}{adjustments > 0 && <>Adjustments {money(adjustments)} · </>}{humanize(fed.deduction_type)} deduction {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
                     {credits > 0 && <> · plus {money(credits)} in credits off the tax</>}</>} />
                 <Stat label="Adjusted gross income" value={money(fed.agi)} hint={`Taxable income ${money(fed.taxable_income)}${nj ? ` · NJ ${money(nj.taxable_income)}` : ''}`} />
-                <Stat label="Tax paid vs owed" value={<>{money(paidNow)} <span className="text-base font-normal text-muted">of {money(r.combined.total_tax)}</span></>}
+                <Stat label="Tax paid vs owed" value={<>{money(paidNow)}<span className="block whitespace-normal text-sm font-normal text-muted">of {money(r.combined.total_tax)} owed</span></>}
                   hint={<>{n(r.combined.total_tax) ? `${pct(paidNow / n(r.combined.total_tax), 0)} paid so far` : 'No income tax'} · effective rate <strong>{n(fed.agi) ? pct(n(r.combined.total_tax) / n(fed.agi), 1) : '—'}</strong> (fed + NJ ÷ AGI) · federal marginal {pct(fed.marginal_rate, 0)}</>} />
                 {net < 0
                   ? <Stat label="Projected balance due" value={money(-net)} tone="negative" hint={split} />

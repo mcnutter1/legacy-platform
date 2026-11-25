@@ -267,8 +267,9 @@ export function CashFlowBars({ result, real }: { result: Result; real: boolean }
     down: [['living', sum(r.expenses, 'living')], ['housing', sum(r.expenses, 'housing')], ['debt', r.debt_payments], ['family', sum(r.expenses, 'family')], ['health', sum(r.expenses, 'health')], ['tax', sum(r.expenses, 'tax')], ['other', sum(r.expenses, 'other')]]
       .map(([k, n]) => [k as string, Math.max(0, v(n as number, r))] as const),
   }));
-  const top = Math.max(1, ...data.map((d) => d.up.reduce((t, [, n]) => t + n, 0)));
+  const top = Math.max(1, ...data.map((d) => d.up.reduce((t, [, n]) => t + n, 0)), ...data.map((d) => d.down.reduce((t, [, n]) => t + n, 0)));
   const bot = Math.max(1, ...data.map((d) => d.down.reduce((t, [, n]) => t + n, 0)));
+  const spendLine = data.map((d) => d.down.reduce((t, [, n]) => t + n, 0));
   const Wc = 1000, Hc = 260, L = 64, R = 12, T = 10, B = 24;
   const bw = (Wc - L - R) / Math.max(1, data.length);
   const yv = (n: number) => T + ((top - n) / (top + bot)) * (Hc - T - B);
@@ -290,6 +291,7 @@ export function CashFlowBars({ result, real }: { result: Result; real: boolean }
             </g>
           );
         })}
+        <path d={spendLine.map((s, i) => `${i ? 'L' : 'M'}${(L + i * bw + bw / 2).toFixed(1)},${yv(s).toFixed(1)}`).join('')} fill="none" stroke="#9b3b2e" strokeWidth={2} strokeLinejoin="round" pointerEvents="none" />
       </svg>
       {hd && (
         <div className="pointer-events-none absolute top-2 z-10 w-60 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg"
@@ -297,11 +299,13 @@ export function CashFlowBars({ result, real }: { result: Result; real: boolean }
           <p className="font-semibold">{hd.year}</p>
           {hd.up.filter(([, n]) => n > 0.5).map(([k, n]) => <p key={k} className="flex justify-between"><span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: IN_COLOR[k] }} />{IN_LABEL[k]}</span>{money(n)}</p>)}
           {hd.down.filter(([, n]) => n > 0.5).map(([k, n]) => <p key={k} className="flex justify-between"><span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: OUT_COLOR[k] }} />{OUT_LABEL[k]}</span>−{money(n)}</p>)}
+          <p className="mt-1 flex justify-between border-t border-line pt-1 font-medium"><span>Total spending</span>{money(spendLine[hover!] ?? 0)}</p>
         </div>
       )}
       <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
         {Object.entries(IN_LABEL).map(([k, l]) => <li key={k} className="flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm" style={{ background: IN_COLOR[k] }} />{l}</li>)}
         {Object.entries(OUT_LABEL).map(([k, l]) => <li key={k} className="flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm" style={{ background: OUT_COLOR[k] }} />{l}</li>)}
+        <li className="flex items-center gap-1"><span className="inline-block w-4 border-t-2 border-[#9b3b2e]" />Total spending (mirrored above the line to compare with income)</li>
       </ul>
     </div>
   );

@@ -23,7 +23,7 @@ export interface Row {
   year: number; ages: Record<string, number | null>; retired: Record<string, boolean>; wages: number; social_security: number; pensions: number; other_income: number; windfalls: number;
   withdrawals: Record<string, number>; spending_total: number; essential_spending: number; discretionary_spending: number; healthcare: number; debt_service: number; event_expenses: number;
   property_costs: number; total_tax: number; payroll_tax: number; contributions: number; rmd: number; ending_liquid: number; net_worth: number; deflator: number; events: string[];
-  shortfall: number; withdrawal_rate: number; buckets: Record<string, number>; legacy_after_tax: number; investment_return: number; cash_draw?: number;
+  shortfall: number; withdrawal_rate: number; buckets: Record<string, number>; legacy_after_tax: number; investment_return: number; cash_draw?: number; invested_surplus?: number;
 }
 export interface McRow { year: number; liquid: Record<string, number>; net_worth: Record<string, number>; prob_shortfall_by_year: number }
 export interface Milestone { year: number; kind: string; label: string; person: string | null }
@@ -151,15 +151,23 @@ export function CashFlowChart({ years, real, people, taxableYield = null }: { ye
   const split = years.map((r, i) => incomeSources(r, years[i - 1], taxableYield).sources);
   const keys = (split[0] ?? []).map((s) => s.key).filter((k) => k !== 'short' && split.some((row) => (row.find((s) => s.key === k)?.amount ?? 0) > 0.5));
   const series = keys.map((k) => { const s0 = split[0]!.find((s) => s.key === k)!; return { label: s0.key === 'taxable' && taxableYield != null ? 'Selling taxable investments' : s0.label, color: s0.color, values: years.map((r, i) => v(r, split[i]!.find((s) => s.key === k)!.amount)) }; });
+  const lines = [
+    { label: 'Spending (incl. debt payments)', color: '#9b3b2e', values: years.map((r) => v(r, r.spending_total)) },
+    { label: 'Spending + taxes', color: '#9b3b2e', dashed: true, values: years.map((r) => v(r, r.spending_total + r.total_tax + r.payroll_tax)) },
+  ];
+  const lineKey = (l: { color: string; dashed?: boolean }) => <span className="inline-block w-4 border-t-2 align-middle" style={{ borderColor: l.color, borderStyle: l.dashed ? 'dashed' : 'solid' }} />;
   return (
-    <ChartFrame title={`Income sources by year${real ? " · today's dollars" : ''}`} summary="Stacked annual income by source."
-      chart={<><StackedBarChart labels={years.map((r) => r.year)} series={series} height={260} /><Legend items={series.map((s) => [s.label, s.color])} /></>}
+    <ChartFrame title={`Income sources vs. spending by year${real ? " · today's dollars" : ''}`} summary="Stacked annual income by source with spending, and spending plus taxes, as lines."
+      chart={<><StackedBarChart labels={years.map((r) => r.year)} series={series} lines={lines} height={260} /><Legend items={series.map((s) => [s.label, s.color])} />
+        <ul className="mt-1 flex flex-wrap gap-4 text-xs text-ink-soft">{lines.map((l) => <li key={l.label} className="flex items-center gap-1.5">{lineKey(l)}{l.label}</li>)}
+          <li className="text-muted">Bars above the lines are saved and invested; below them, savings make up the difference.</li></ul></>}
       table={
         <table className="data-table">
-          <thead><tr><th>Year</th><th>Ages</th>{series.map((s) => <th key={s.label} className="text-right">{s.label}</th>)}<th className="text-right">Spending</th><th className="text-right">Taxes</th></tr></thead>
+          <thead><tr><th>Year</th><th>Ages</th>{series.map((s) => <th key={s.label} className="text-right">{s.label}</th>)}<th className="text-right">Spending</th><th className="text-right">Taxes</th><th className="text-right">Saved & invested</th></tr></thead>
           <tbody>{years.map((r, i) => (
             <tr key={r.year}><td className="num">{r.year}</td><td className="text-xs">{agesLabel(r, people)}</td>{series.map((s) => <td key={s.label} className="text-right"><Money value={s.values[i]} /></td>)}
-              <td className="text-right"><Money value={v(r, r.spending_total)} /></td><td className="text-right"><Money value={v(r, r.total_tax + r.payroll_tax)} /></td></tr>
+              <td className="text-right"><Money value={v(r, r.spending_total)} /></td><td className="text-right"><Money value={v(r, r.total_tax + r.payroll_tax)} /></td>
+              <td className="text-right"><Money value={v(r, r.contributions + (r.invested_surplus ?? 0))} /></td></tr>
           ))}</tbody>
         </table>
       } />

@@ -152,6 +152,8 @@ class Guardrails(P):
 class Strategy(P):
     withdrawal_order: list[str] = Field(default_factory=lambda: list(DEFAULT_ORDER))
     min_cash: float = 25000.0
+    # New cash surplus beyond the reserve (min cash or six months of outflows) is invested in a taxable account.
+    invest_surplus: bool = True
     roth_conversion_annual: float = 0.0
     roth_conversion_start: Optional[int] = None
     roth_conversion_end: Optional[int] = None
@@ -280,6 +282,23 @@ class Engine:
         self.p = p
         if not any(a.bucket == "cash" for a in p.accounts):
             p.accounts.append(Account(id="_cash", name="Operating cash (implicit)", bucket="cash", balance=0.0, allocation={"cash": 1.0}))
+        self.surplus_id: Optional[str] = None
+        if p.strategy.invest_surplus:
+            taxable = sorted((a for a in p.accounts if a.bucket == "taxable" and not a.liquidity_year), key=lambda a: -a.balance)
+            if taxable:
+                self.surplus_id = taxable[0].id
+            else:
+                # No brokerage account: invest in the household's overall mix (balance-weighted), else 60/40.
+                mix: dict[str, float] = {}
+                for a in p.accounts:
+                    if a.bucket in ("pretax", "roth", "hsa") and a.balance > 0:
+                        tot = sum(a.allocation.values()) or 1.0
+                        for c, w in a.allocation.items():
+                            mix[c] = mix.get(c, 0.0) + a.balance * w / tot
+                tot = sum(mix.values())
+                alloc = {c: w / tot for c, w in mix.items()} if tot > 0 else {"us_equity": 0.6, "bonds": 0.4}
+                p.accounts.append(Account(id="_surplus", name="Savings invested from surplus", bucket="taxable", balance=0.0, basis=0.0, allocation=alloc))
+                self.surplus_id = "_surplus"
         self.years = list(range(p.start_year, p.end_year + 1))
         self.classes = sorted({c for a in p.accounts for c in a.allocation} | set(p.returns.classes) | {"cash"})
         self.tax = TaxModel(p.start_year, p.state)
@@ -668,6 +687,15 @@ class Engine:
             cash_after = cash_bal - tax + total_withdrawn
             shortfall = np.clip(-cash_after, 0, None)
             cash_after = np.clip(cash_after, 0, None)
+            cash_draw = np.clip(cash_open - cash_after, 0, None)
+            invested_surplus = np.zeros(Pn)
+            if self.surplus_id is not None:
+                reserve = np.maximum(p.strategy.min_cash * price, 0.5 * (outflow + tax))
+                # Only this year's new surplus is invested; cash already on hand stays where the plan put it.
+                invested_surplus = np.clip(np.minimum(cash_after - cash_open, cash_after - reserve), 0, None)
+                cash_after = cash_after - invested_surplus
+                acc[self.surplus_id] += invested_surplus
+                basis[self.surplus_id] += invested_surplus
             if cash_acc is not None:
                 acc[cash_acc.id] = cash_after
             ess_short = np.clip(shortfall - discretionary, 0, None)
@@ -701,7 +729,8 @@ class Engine:
                     "withdrawals": {b: v for b, v in withdrawals.items() if b not in ("education", "illiquid")},
                     "ending_cash": cash_after, "ending_liquid": liquid, "ending_illiquid": illiquid, "property_value": prop_val,
                     # Cash savings spent this year beyond income and withdrawals (an attribution; it changes no balances).
-                    "cash_draw": np.clip(cash_open - cash_after, 0, None),
+                    "cash_draw": cash_draw,
+                    "invested_surplus": invested_surplus,
                     "debt": debt_val, "net_worth": nw, "shortfall": shortfall, "essential_shortfall": ess_short,
                     "buckets": {b: sum((acc[a.id] for a in p.accounts if a.bucket == b), np.zeros(Pn)) for b in BUCKETS},
                     "deflator": price,

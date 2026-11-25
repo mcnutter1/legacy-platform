@@ -109,12 +109,12 @@ export function BarChart({ items, format = (v: number) => money(v, { compact: tr
   );
 }
 
-export function StackedBarChart({ labels, series, format = (v: number) => money(v, { compact: true }), height = 240 }: { labels: (string | number)[]; series: Series[]; format?: (v: number) => string; height?: number }) {
+export function StackedBarChart({ labels, series, lines = [], format = (v: number) => money(v, { compact: true }), height = 240 }: { labels: (string | number)[]; series: Series[]; lines?: Series[]; format?: (v: number) => string; height?: number }) {
   const W = 720;
   const H = height;
   const P = { l: 64, r: 8, t: 10, b: 28 };
   const totals = labels.map((_, i) => series.reduce((s, x) => s + Math.max(0, x.values[i] ?? 0), 0));
-  const max = Math.max(1, ...totals);
+  const max = Math.max(1, ...totals, ...lines.flatMap((l) => l.values.filter((v): v is number => v != null && Number.isFinite(v))));
   const y = scale(0, max, H - P.b, P.t);
   const bw = (W - P.l - P.r) / Math.max(1, labels.length);
   const every = Math.max(1, Math.ceil(labels.length / 12));
@@ -141,6 +141,10 @@ export function StackedBarChart({ labels, series, format = (v: number) => money(
           </g>
         );
       })}
+      {lines.map((s) => (
+        <path key={s.label} d={s.values.map((v, i) => (v == null ? '' : `${i === 0 || s.values[i - 1] == null ? 'M' : 'L'}${(P.l + i * bw + bw / 2).toFixed(1)},${y(Math.max(0, v)).toFixed(1)}`)).join(' ')}
+          fill="none" stroke={s.color} strokeWidth={2.25} strokeDasharray={s.dashed ? '5 4' : undefined} strokeLinejoin="round" />
+      ))}
     </svg>
   );
 }

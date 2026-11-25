@@ -3,6 +3,15 @@
 ## Unreleased — forecasting
 
 ### Added
+- Retirement projection (engine 1.1.0): each year's new cash surplus beyond a reserve (the minimum cash, or six months
+  of spending and taxes if more) is invested in the largest taxable account (or a new one in the household's mix), with
+  its cost basis, instead of piling up in cash. Years between the last paycheck and Social Security or 401(k) income are
+  then paid by selling those investments, with capital-gains tax, rather than an untaxed cash pile. Rows report
+  `invested_surplus`. Debts keep their own payment schedules into retirement (unchanged). *Implemented; pytest case
+  added. Planning projection; floats.* Re-run plans to see the change.
+- Spending overlays: the retirement cash-flow chart draws spending (incl. debt payments) and spending + taxes over the
+  income bars; Forecasting's cash-flow chart draws total spending above the line against income.
+- Today's / future dollars is one page-level toggle on Retirement, Forecasting and Estate.
 - Exit value models can value the company as EBITDA × multiple (new `ebitda`, `ebitda_multiple`; used ahead of
   ARR × multiple when no company value is stated). The exit panel adds an EBITDA mode with enterprise value, equity
   value, MOIC and implied ARR multiple, a payout sensitivity across ±2 turns of multiple, and value ranges that scale to

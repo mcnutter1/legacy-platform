@@ -7,6 +7,7 @@ import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice, PageHeader, Query, Stat, Tabs } from '../components/ui';
 import { CashFlowBars, ForecastChart } from '../components/forecastCharts';
+import { DollarToggle } from '../components/retirement';
 import { AccountDialog, AssumptionsDialog, EventDialog, SetupWizard } from '../components/forecastDialogs';
 import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, describeEvent, effectiveConfig, eventAnchor, initialConfig, moveEvent, newEvent, simulate, stats, suggestions, type Chance, type ForecastConfig, type ForecastEvent,
   type Result, type Row, type Seed } from '../lib/forecast';
@@ -127,6 +128,7 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
       <PageHeader eyebrow="Planning" title="Forecasting"
         description="Net worth and cash flow through the end of your plan from your real balances, pay, spending and debts. Drag events on the chart to explore timing."
         actions={<div className="flex flex-wrap items-center gap-2">
+          <DollarToggle real={live.display === 'today'} onChange={(r) => persist({ ...cfg, display: r ? 'today' : 'future' }, true)} />
           <label className="field"><span className="sr-only">Scenario</span>
             <select value={String(current.id)} onChange={(e) => setCurrent(e.target.value)}>{scenarios.map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}{x.is_primary ? ' (primary)' : ''}</option>)}</select></label>
           <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the copy', `${current.name} (copy)`); if (n) void create(n, cfg, false); }}>Duplicate</button>
@@ -171,7 +173,6 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
             <button key={k} className={`rounded-md px-2.5 py-1 text-xs ${chartMode === k ? 'bg-pine text-white' : 'text-ink-soft'}`} aria-pressed={chartMode === k} onClick={() => setChartMode(k)}>{l}</button>
           ))}
         </div>
-        <select aria-label="Show values in" value={live.display} onChange={(e) => persist({ ...cfg, display: e.target.value as 'today' | 'future' }, true)}><option value="today">Today's dollars</option><option value="future">Future dollars</option></select>
         <select aria-label="Compare with" value={compareId} onChange={(e) => setCompareId(e.target.value)}><option value="">Compare with…</option>{scenarios.filter((x) => x.id !== current.id).map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select>
         {mc && <label className="flex items-center gap-1"><input type="checkbox" checked={showBand} onChange={(e) => setShowBand(e.target.checked)} /> Range</label>}
       </div>}>

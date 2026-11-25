@@ -16,6 +16,7 @@ export default function Retirement() {
     refetchInterval: (query) => { const r = (query.state.data as Dashboard | undefined)?.runs; return r && (r.deterministic_pending || r.montecarlo_pending || r.stress_pending) ? 4000 : false; },
   });
   const [wizard, setWizard] = useState<number | null>(null);
+  const [real, setReal] = useState(true);
   return (
     <Query q={q}>
       {(d) => (
@@ -23,13 +24,14 @@ export default function Retirement() {
           <PageHeader eyebrow="Planning" title="Retirement"
             description="When you can retire, what you can spend, and how long your money lasts, year by year through the end of life, with taxes, Social Security and market risk."
             actions={<>
+              {!d.setup_needed && <DollarToggle real={real} onChange={setReal} />}
               {d.scenarios.length > 1 && (
                 <label className="field"><span className="sr-only">Scenario</span>
                   <select value={d.scenario?.id ?? ''} onChange={(e) => setParams(e.target.value ? { scenario: e.target.value } : {})}>{d.scenarios.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_baseline ? ' (baseline)' : ''}</option>)}</select></label>
               )}
               {!d.setup_needed && <button className="btn-primary" onClick={() => setWizard(0)}>Update plan</button>}
             </>} />
-          {d.setup_needed ? <GetStarted onStart={() => setWizard(0)} d={d} /> : <PlanView d={d} openWizard={setWizard} />}
+          {d.setup_needed ? <GetStarted onStart={() => setWizard(0)} d={d} /> : <PlanView d={d} openWizard={setWizard} real={real} />}
           <PayNow d={d} />
           <RetirementWizard data={d} open={wizard !== null} startStep={wizard ?? 0} onClose={() => setWizard(null)} onSaved={() => void q.refetch()} />
         </div>
@@ -88,9 +90,8 @@ function GetStarted({ onStart, d }: { onStart: () => void; d: Dashboard }) {
   );
 }
 
-function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) => void }) {
+function PlanView({ d, openWizard, real }: { d: Dashboard; openWizard: (step: number) => void; real: boolean }) {
   const { path } = useWorkspace();
-  const [real, setReal] = useState(true);
   const [showYears, setShowYears] = useState(false);
   const run = useCommand<{ id: string; kind: string }, unknown>((b) => `planning/scenarios/${b.id}/runs`);
   const det = d.runs.deterministic?.summary?.milestones ? d.runs.deterministic : null;
@@ -126,7 +127,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
             <Stat label="Left at end of plan" value={money(s.legacy_after_tax_real, { compact: true })} hint="After heirs' income tax on pre-tax accounts; today's dollars" />
           </div>
 
-          <Card title="Savings through the end of life" actions={<DollarToggle real={real} onChange={setReal} />}>
+          <Card title="Savings through the end of life">
             <SavingsChart years={years} mc={mc?.years ?? null} people={d.people} real={real} />
             {s.first_shortfall_year && <Notice tone="danger">In {s.first_shortfall_year} savings can no longer cover spending and taxes. Try retiring later, spending less, or see what the plan supports below.</Notice>}
           </Card>
@@ -135,7 +136,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
             <Card title="Life events" className="xl:col-span-2" actions={<button className="btn-ghost btn-sm" onClick={() => openWizard(3)}>Add windfalls & expenses</button>}>
               <Timeline milestones={s.milestones} people={d.people} years={years} />
             </Card>
-            <Card title="Cash flow" className="xl:col-span-3" actions={<DollarToggle real={real} onChange={setReal} />}>
+            <Card title="Cash flow" className="xl:col-span-3">
               <CashFlowChart years={years} real={real} people={d.people} taxableYield={taxableYield} />
               <IncomeBreakdown years={years} real={real} people={d.people} taxableYield={taxableYield} retireYear={s.retirement_year} />
             </Card>
@@ -176,7 +177,7 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
       )}
 
       {years.length > 0 && (
-        <Card title="Year by year" actions={<div className="flex items-center gap-3"><DollarToggle real={real} onChange={setReal} /><button className="btn-secondary btn-sm" aria-expanded={showYears} onClick={() => setShowYears((v) => !v)}>{showYears ? 'Hide' : 'Show'}</button></div>}>
+        <Card title="Year by year" actions={<button className="btn-secondary btn-sm" aria-expanded={showYears} onClick={() => setShowYears((v) => !v)}>{showYears ? 'Hide' : 'Show'}</button>}>
           {showYears ? <YearTable years={years} people={d.people} real={real} /> : <p className="text-sm text-muted">{years.length} years from {years[0]!.year} to {years[years.length - 1]!.year}: income, spending, taxes, withdrawals and balances.</p>}
         </Card>
       )}

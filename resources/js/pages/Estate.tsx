@@ -6,6 +6,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, DecimalInput, Dialog, FormError, Money, Notice, PageHeader, Stat, Tabs } from '../components/ui';
 import { ChartFrame, LineChart, StackedBarChart, Waterfall } from '../components/charts';
 import { ResourceSection } from '../components/resource';
+import { DollarToggle } from '../components/retirement';
 import { JobStatus } from '../components/security';
 import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Result, type Row, type Seed } from '../lib/forecast';
 import { DEFAULT_ASSUMPTIONS, deathYears, estateAt, readiness, survivorAt, type EstateAssumptions, type EstateFacts } from '../lib/estate';
@@ -15,15 +16,16 @@ export default function Estate() {
   const facts = useWsQuery<EstateFacts>(['estate-outlook'], 'estate/outlook');
   const [tab, setTab] = useState('documents');
   const [setup, setSetup] = useState(false);
+  const [real, setReal] = useState(true);
   const details = useRef<HTMLDivElement>(null);
   const open = (t: string) => { setTab(t); details.current?.scrollIntoView({ behavior: 'smooth' }); };
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Planning" title="Estate"
         description="What your estate would be worth, what it would cost, and what your children would receive, projected from your forecast, insurance and records. No setup needed to start."
-        actions={facts.data && <button className="btn-primary" onClick={() => setSetup(true)}>Quick setup</button>} />
+        actions={facts.data && <><DollarToggle real={real} onChange={setReal} /><button className="btn-primary" onClick={() => setSetup(true)}>Quick setup</button></>} />
       {facts.isError && <FormError error={facts.error} />}
-      {facts.data && <Outlook facts={facts.data} />}
+      {facts.data && <Outlook facts={facts.data} real={real} />}
       {facts.data && <Readiness facts={facts.data} open={open} onSetup={() => setSetup(true)} />}
       {facts.data && <DetailedModel facts={facts.data} />}
       <div ref={details} className="space-y-4">
@@ -49,7 +51,7 @@ function RunsList() {
 
 type Timing = 'plan' | 'now' | 'year' | `only:${string}`;
 
-function Outlook({ facts }: { facts: EstateFacts }) {
+function Outlook({ facts, real }: { facts: EstateFacts; real: boolean }) {
   const { path } = useWorkspace();
   const seedQ = useWsQuery<Seed>(['forecast-seed'], 'planning/forecast/seed', { retry: false });
   const list = useResourceList('forecast_scenarios', { limit: 50 });
@@ -57,7 +59,6 @@ function Outlook({ facts }: { facts: EstateFacts }) {
   const [scId, setScId] = useState<string>('');
   const [timing, setTiming] = useState<Timing>('plan');
   const [custom, setCustom] = useState<number | null>(null);
-  const [real, setReal] = useState(true);
   const [a, setA] = useState<EstateAssumptions>(DEFAULT_ASSUMPTIONS);
   const seed = seedQ.data;
   const chosen = scenarios.find((x) => x.id === scId) ?? scenarios.find((x) => x.is_primary) ?? scenarios[0];
@@ -82,7 +83,6 @@ function Outlook({ facts }: { facts: EstateFacts }) {
         {cfg.participants.length > 1 && <optgroup label="One spouse (what the survivor gets)">
           {cfg.participants.map((pid) => <option key={pid} value={`only:${pid}`}>If only {name(pid)} died</option>)}</optgroup>}
       </select>
-      <select aria-label="Dollars" value={real ? 'today' : 'future'} onChange={(e) => setReal(e.target.value === 'today')}><option value="today">Today's dollars</option><option value="future">Future dollars</option></select>
     </div>
   );
   const subtitle = chosen ? `From the forecast "${String(chosen.name)}"${cfg.retirement_sync ? ', which follows your retirement plan' : ''}` : 'From today\u2019s records (build a forecast to project further)';

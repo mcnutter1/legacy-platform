@@ -27,6 +27,20 @@ def test_zero_return_projection_conserves_cash():
     assert res["summary"]["first_shortfall_year"] is None
 
 
+def test_surplus_is_invested_and_funds_the_gap_before_social_security():
+    data = copy.deepcopy(BASE)
+    data["people"][0].update({"birth_year": 1970, "retire_year": 2028, "salary": 100000, "salary_growth": 0.0})
+    data["accounts"][0]["balance"] = 0
+    data["strategy"] = {"min_cash": 5000}
+    res = run_deterministic(data)
+    y = {r["year"]: r for r in res["years"]}
+    # Working years: what's left after spending and taxes beyond the reserve goes to a taxable account, not cash.
+    assert y[2026]["invested_surplus"] > 0
+    assert y[2026]["ending_cash"] <= max(5000, 0.5 * (y[2026]["spending_total"] + y[2026]["payroll_tax"] + y[2026]["total_tax"])) + 1
+    # Retired, no Social Security yet: spending is paid by selling those investments.
+    assert y[2029]["wages"] == 0 and y[2029]["withdrawals"]["taxable"] > 0
+
+
 def test_shortfall_detected_when_cash_runs_out():
     data = copy.deepcopy(BASE)
     data["expenses"]["essential"] = 30000

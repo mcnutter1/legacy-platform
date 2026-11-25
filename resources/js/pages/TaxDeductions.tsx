@@ -309,7 +309,6 @@ export function DeductionsPage({ kind }: { kind: 'deduction' | 'income' }) {
         actions={<>
           <label className="field"><span className="sr-only">Year</span>
             <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-          <Link className="btn-secondary" to={path(income ? 'tax/deductions' : 'tax/income')}>{income ? 'Deductions' : 'Income'}</Link>
           {income && <Link className="btn-secondary" to={path('portfolio/dividends')}>Dividend breakdown</Link>}
           <button className="btn-primary" onClick={() => setAdding(true)}>Add item</button>
         </>} />

@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Life policies show their coverage schedule and coverage summary like other policies (riders and conversion or renewal
+  terms show their description under the line). Death benefits in the estate outlook and survivor view show the full
+  amount paid in the year of death next to the today's-dollars figure, instead of only the inflation-adjusted value.
 - Permanent life insurance projection (Insurance › policy › Cash value): a monthly roll-forward of the account value from
   the latest statement (premium charge, fees and riders, cost of insurance on the amount at risk rising with age, credited
   interest) with the surrender charge grading off, return-of-premium windows and lapse protection, at the current,

@@ -4,7 +4,7 @@
  * reuses the same simulation with random returns and inflation.
  */
 
-import { humanize } from './format';
+import { humanize, money } from './format';
 import { projectPolicy, surrenderIn, type PolicyTerms, type Projection } from './cashValue';
 
 export type Cls = 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education' | 'real_estate' | 'vehicle';
@@ -707,7 +707,8 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
       if (!inForce) { p.state = 'ended'; continue; }
       p.state = 'paid';
       if (p.s.pays_household) {
-        add(income, `Life insurance on ${first(who)}: ${p.s.name}`, pr?.death_benefit ?? p.s.face, true);
+        const paid = pr?.death_benefit ?? p.s.face;
+        add(income, `Life insurance on ${first(who)}: ${p.s.name} (${money(paid, { compact: true })} death benefit)`, paid, true);
         labels.push(`${p.s.name} pays`);
       }
     }

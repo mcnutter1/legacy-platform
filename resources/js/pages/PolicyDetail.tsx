@@ -20,7 +20,7 @@ function CoverageSchedule({ p }: { p: Policy }) {
     const k = c.line_kind !== 'coverage' && !c.subject_id ? 'policy' : `${c.subject_type ?? ''}|${c.subject_id ?? ''}`;
     if (!groups.has(k)) {
       const to = c.subject_type === 'property' ? `real-estate/${c.subject_id}` : c.subject_type === 'asset' || c.subject_type === 'vehicle' ? `assets/${c.subject_id}` : `family/people/${c.subject_id}`;
-      groups.set(k, { label: k === 'policy' ? 'Policy fees, taxes & credits' : !c.subject_id ? 'Whole policy' : <Link className="link" to={path(to)}>{c.subject_name}</Link>, rows: [] });
+      groups.set(k, { label: k === 'policy' ? 'Policy fees, riders & credits' : !c.subject_id ? 'Whole policy' : <Link className="link" to={path(to)}>{c.subject_name}</Link>, rows: [] });
     }
     groups.get(k)!.rows.push(c);
   }
@@ -37,7 +37,8 @@ function CoverageSchedule({ p }: { p: Policy }) {
               {ordered.length > 1 || k !== '|' ? <tr className="bg-sunken/50"><th colSpan={4} scope="colgroup" className="text-left text-xs font-semibold uppercase tracking-wide">{g.label}</th></tr> : null}
               {g.rows.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.coverage}{c.line_kind !== 'coverage' && <span className="ml-2 text-xs text-muted">{humanize(c.line_kind)}</span>}</td>
+                  <td>{c.coverage}{c.line_kind !== 'coverage' && <span className="ml-2 text-xs text-muted">{humanize(c.line_kind)}</span>}
+                    {c.limit_text && (c.line_kind !== 'coverage' || c.limit_amount !== null) && <span className="block text-xs text-muted">{c.limit_text}</span>}</td>
                   <td className="text-right">{c.line_kind === 'coverage' ? lineLimit(c) : <span className="text-muted">—</span>}</td>
                   <td className="text-right">{c.deductible !== null && Number(c.deductible) !== 0 ? <Money value={c.deductible} /> : <span className="text-muted">—</span>}</td>
                   <td className="text-right">{c.premium !== null ? <Money value={c.premium} cents /> : <span className="text-muted">—</span>}</td>
@@ -162,7 +163,7 @@ function Overview({ p, open }: { p: Policy; open: (tab: string) => void }) {
         {p.notes && <p className="mt-4 whitespace-pre-line text-sm text-ink-soft">{p.notes}</p>}
       </Card>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {!life && (
+        {(
           <Summary title="Coverage" more="All coverages" onMore={() => open('coverages')}>
             {top.length === 0 ? <p className="text-sm text-muted">No limits recorded yet.</p> : (
               <ul className="divide-y divide-line text-sm">{top.map((c) => (
@@ -293,7 +294,7 @@ export default function PolicyDetail() {
             {tab === 'cash' && cashKind && <CashValue p={p} />}
             {tab === 'coverages' && (
               <div className="space-y-6">
-                {!life && <Card title="Coverage schedule" subtitle="Every line with its limit, deductible and premium, grouped by the item it covers" pad={false}><CoverageSchedule p={p} /></Card>}
+                <Card title="Coverage schedule" subtitle="Every line with its limit, deductible and premium, grouped by the item or person it covers" pad={false}><CoverageSchedule p={p} /></Card>
                 <ResourceSection type="policy_coverages" filter={{ policy_id: p.id }} view="table" title="Edit coverage lines" noun="coverage line"
                   columns={['coverage', 'line_kind', 'subject_type', 'subject_id', 'limit_amount', 'deductible', 'premium', 'valuation_basis']}
                   description="One row per coverage with its own limit, sublimit, deductible and valuation basis. Tie a line to the item it covers." />

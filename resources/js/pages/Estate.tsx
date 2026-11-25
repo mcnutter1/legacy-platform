@@ -184,8 +184,8 @@ function SurvivorView({ seed, cfg, base, facts, deceased, year, a, real }: { see
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label={`${surv} keeps or inherits`} value={money(d(s.inherited_total), { compact: true })} hint={`Everything the household owns at the end of ${year}, less debts`} />
-        <Stat label={`Life insurance on ${dec}`} value={money(d(s.insurance_total), { compact: true })} tone={s.insurance_total > 0 ? 'positive' : 'neutral'}
-          hint={s.insurance.length ? s.insurance.map((i) => `${i.name}${i.to_household ? '' : ' (to others)'}`).join(', ') : 'No policy on file would pay'} />
+        <Stat label={`Life insurance on ${dec}`} value={money(s.insurance_total, { compact: true })} tone={s.insurance_total > 0 ? 'positive' : 'neutral'}
+          hint={s.insurance.length ? `${s.insurance.map((i) => `${i.name} ${money(i.amount, { compact: true })}${i.to_household ? '' : ' (to others)'}`).join(', ')}${real && s.row.deflator > 1.005 ? ` · full face amounts; about ${money(d(s.insurance_total), { compact: true })} in today\u2019s dollars` : ''}` : 'No policy on file would pay'} />
         <Stat label="Estate tax now" value={money(0)} hint={`Marital deduction; ${money(d(s.exemption), { compact: true })} of unused exemption can pass to ${surv}`} />
         {s.first_shortfall
           ? <Stat label="Money lasts until" value={String(s.first_shortfall)} tone="negative" hint={`The forecast runs short in ${s.first_shortfall}, before ${surv}'s plan ends (${s.survivor_end})`} />
@@ -208,10 +208,13 @@ function SurvivorView({ seed, cfg, base, facts, deceased, year, a, real }: { see
         </div>
         <div>
           <h3 className="text-sm font-semibold">What {surv} has after {dec}&rsquo;s death</h3>
-          <table className="data-table mt-2 text-sm"><tbody>
-            {s.inherited.map((x) => <tr key={x.label}><td>{x.label}</td><td className="text-right"><Money value={d(x.amount)} /></td></tr>)}
-            {s.insurance.filter((i) => i.to_household).map((i) => <tr key={i.id}><td>{i.name} death benefit (income-tax-free)</td><td className="text-right"><Money value={d(i.amount)} /></td></tr>)}
-            <tr className="font-semibold"><td>Total</td><td className="text-right"><Money value={d(s.inherited_total + s.insurance_total)} /></td></tr>
+          <table className="data-table mt-2 text-sm">
+            <thead><tr><th>Item</th><th className="text-right">Amount in {year}</th>{real && s.row.deflator > 1.005 && <th className="text-right">In today&rsquo;s dollars</th>}</tr></thead>
+            <tbody>
+            {[...s.inherited.map((x) => ({ k: x.label, label: x.label, v: x.amount })), ...s.insurance.filter((i) => i.to_household).map((i) => ({ k: i.id, label: `${i.name} death benefit (income-tax-free)`, v: i.amount })),
+              { k: 'total', label: 'Total', v: s.inherited_total + s.insurance_total }].map((x) => (
+              <tr key={x.k} className={x.k === 'total' ? 'font-semibold' : ''}><td>{x.label}</td><td className="text-right"><Money value={x.v} /></td>{real && s.row.deflator > 1.005 && <td className="text-right text-muted"><Money value={d(x.v)} /></td>}</tr>
+            ))}
           </tbody></table>
         </div>
       </div>
@@ -241,20 +244,24 @@ function SurvivorView({ seed, cfg, base, facts, deceased, year, a, real }: { see
 }
 
 function Breakdown({ o, d }: { o: ReturnType<typeof estateAt>; d: (n: number) => number }) {
-  const line = (label: string, v: number, cls = '') => <tr key={label} className={cls}><td>{label}</td><td className="text-right"><Money value={d(v)} /></td></tr>;
+  // In today's dollars, show the amount actually paid in that year alongside, so fixed death benefits read at full face.
+  const both = Math.abs(d(1) - 1) > 0.005;
+  const line = (label: string, v: number, cls = '') => <tr key={label} className={cls}><td>{label}</td>{both && <td className="text-right text-muted"><Money value={v} /></td>}<td className="text-right"><Money value={d(v)} /></td></tr>;
   return (
-    <table className="data-table text-sm"><tbody>
+    <table className="data-table text-sm">
+      {both && <thead><tr><th /><th className="text-right">Paid in {o.year}</th><th className="text-right">Today&rsquo;s dollars</th></tr></thead>}
+      <tbody>
       {o.assets.map((x) => line(x.label, x.amount))}
-      {o.insurance_in.map((x) => line(`${x.label} (pays ${money(x.amount)})`, x.amount))}
+      {o.insurance_in.map((x) => line(`${x.label} (death benefit)`, x.amount))}
       {line('Gross estate', o.gross, 'font-semibold')}
       {line('Debts', -o.debts)}
       {line('Funeral and settlement costs', -o.costs)}
       {line(`Federal estate tax (exemption ${money(d(o.exemption), { compact: true })})`, -o.federal_tax)}
       {line('New Jersey inheritance tax (children are exempt)', -o.state_tax)}
       {line('Heirs\u2019 income tax on inherited pre-tax accounts', -o.heir_income_tax)}
-      {o.insurance_outside.map((x) => line(`${x.label} (pays ${money(x.amount)}, trust-owned, outside the estate)`, x.amount))}
+      {o.insurance_outside.map((x) => line(`${x.label} (death benefit, trust-owned, outside the estate)`, x.amount))}
       {line('To heirs', o.net_to_heirs, 'font-semibold')}
-      {o.step_up > 0 && <tr><td colSpan={2} className="text-xs text-muted">Heirs also get a stepped-up basis: about {money(d(o.step_up), { compact: true })} of capital gains on property is never taxed.</td></tr>}
+      {o.step_up > 0 && <tr><td colSpan={both ? 3 : 2} className="text-xs text-muted">Heirs also get a stepped-up basis: about {money(d(o.step_up), { compact: true })} of capital gains on property is never taxed.</td></tr>}
     </tbody></table>
   );
 }

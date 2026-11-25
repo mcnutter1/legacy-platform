@@ -196,8 +196,10 @@ final class EquityService
         }
         $rows = [];
         $allocated = '0';
+        // Whole units unless the grant is too small (or fractional) to split evenly, e.g. MIUs counted as % of the company.
+        $scale = Dec::cmp($units, (string) count($dates)) >= 0 && bccomp(bcmod($units, '1', 10), '0', 10) === 0 ? 0 : 6;
         foreach ($dates as $i => $m) {
-            $cumulative = bcdiv(bcmul($units, (string) $m, 10), (string) $total, 0);
+            $cumulative = bcdiv(bcmul($units, (string) $m, 10), (string) $total, $scale);
             $u = $i === array_key_last($dates) ? bcsub($units, $allocated, 10) : bcsub($cumulative, $allocated, 10);
             $allocated = bcadd($allocated, $u, 10);
             $rows[] = ['vest_date' => date('Y-m-d', strtotime($start." +{$m} months")), 'units' => $u];

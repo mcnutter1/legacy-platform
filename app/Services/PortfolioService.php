@@ -118,10 +118,24 @@ final class PortfolioService
             }
         }
         usort($positions, fn ($a, $b) => Dec::cmp($b['value'], $a['value']));
+        $analytics = $this->analytics($ctx, $shareOf);
+        // Accounts with holdings but no tracker analytics (e.g. synced only from Monarch) still get a row, valued from their positions.
+        $tracked = array_column($analytics['accounts_performance'], 'account_id');
+        foreach (collect($positions)->groupBy('account_id') as $id => $ps) {
+            if (in_array($id, $tracked, true)) {
+                continue;
+            }
+            $cost = $ps->every(fn ($p) => $p['cost_basis'] !== null) ? Dec::round($ps->reduce(fn ($c, $p) => Dec::add($c, $p['cost_basis']), '0'), 2) : null;
+            $mv = Dec::round($ps->reduce(fn ($c, $p) => Dec::add($c, $p['value']), '0'), 2);
+            $analytics['accounts_performance'][] = ['account_id' => $id, 'name' => $ps[0]['account'], 'sheltered' => $ps[0]['sheltered'], 'as_of' => $ps->max('as_of'),
+                'market_value' => $mv, 'cost_basis' => $cost, 'total_return' => $cost !== null ? Dec::sub($mv, $cost) : null,
+                'total_return_pct' => $cost !== null && Dec::cmp($cost, '0') > 0 ? Dec::div(Dec::sub($mv, $cost), $cost, 6) : null, 'realized_gain' => null,
+                'dividends_received' => null, 'dividend_forecast_1y' => null, 'dividend_yield' => null, 'daily_change' => null, 'daily_change_pct' => null, 'cash' => null, 'returns' => null];
+        }
 
         return ['as_of' => $asOf, 'total_value' => $total, 'positions' => $positions, 'exposure' => $exposure, 'flags' => $flags,
             'scope' => ['all' => $scope->all, 'person_ids' => $scope->all ? null : $scope->people, 'assumed_accounts' => $scope->assumed],
-            'coverage' => ['positions' => count($positions), 'unvalued' => $unvalued, 'stale_prices' => $stale]] + $this->analytics($ctx, $shareOf) + [
+            'coverage' => ['positions' => count($positions), 'unvalued' => $unvalued, 'stale_prices' => $stale]] + $analytics + [
             'methodology' => 'Latest holding snapshot per account and instrument on or before the as-of date. Book value; look-through exposures are reported separately when available.'];
     }
 

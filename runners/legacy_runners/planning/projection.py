@@ -618,6 +618,7 @@ class Engine:
                 cash_bal = np.zeros(Pn)
             else:
                 cash_bal = acc[cash_acc.id]
+            cash_open = cash_bal.copy()
             cash_bal = cash_bal + cash_flow
             pack_idx = price * (1 + p.inflation) ** max(0, p.start_year - self.tax.pack_year)
             n_people = np.full(Pn, float(n_alive))
@@ -699,6 +700,8 @@ class Engine:
                     "federal_tax": fed, "state_tax": stt, "total_tax": tax, "taxable_social_security": tss,
                     "withdrawals": {b: v for b, v in withdrawals.items() if b not in ("education", "illiquid")},
                     "ending_cash": cash_after, "ending_liquid": liquid, "ending_illiquid": illiquid, "property_value": prop_val,
+                    # Cash savings spent this year beyond income and withdrawals (an attribution; it changes no balances).
+                    "cash_draw": np.clip(cash_open - cash_after, 0, None),
                     "debt": debt_val, "net_worth": nw, "shortfall": shortfall, "essential_shortfall": ess_short,
                     "buckets": {b: sum((acc[a.id] for a in p.accounts if a.bucket == b), np.zeros(Pn)) for b in BUCKETS},
                     "deflator": price,

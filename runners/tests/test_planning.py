@@ -21,6 +21,8 @@ def test_zero_return_projection_conserves_cash():
     res = run_deterministic(BASE)
     years = res["years"]
     assert [round(y["ending_cash"]) for y in years] == [90000, 80000, 70000, 60000, 50000]
+    # Spending with no income comes straight out of cash: 10,000 a year.
+    assert [round(y["cash_draw"]) for y in years] == [10000] * 5
     assert all(y["total_tax"] == 0 for y in years)
     assert res["summary"]["first_shortfall_year"] is None
 

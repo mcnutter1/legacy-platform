@@ -23,7 +23,7 @@ export interface Row {
   year: number; ages: Record<string, number | null>; retired: Record<string, boolean>; wages: number; social_security: number; pensions: number; other_income: number; windfalls: number;
   withdrawals: Record<string, number>; spending_total: number; essential_spending: number; discretionary_spending: number; healthcare: number; debt_service: number; event_expenses: number;
   property_costs: number; total_tax: number; payroll_tax: number; contributions: number; rmd: number; ending_liquid: number; net_worth: number; deflator: number; events: string[];
-  shortfall: number; withdrawal_rate: number; buckets: Record<string, number>; legacy_after_tax: number; investment_return: number;
+  shortfall: number; withdrawal_rate: number; buckets: Record<string, number>; legacy_after_tax: number; investment_return: number; cash_draw?: number;
 }
 export interface McRow { year: number; liquid: Record<string, number>; net_worth: Record<string, number>; prob_shortfall_by_year: number }
 export interface Milestone { year: number; kind: string; label: string; person: string | null }
@@ -117,17 +117,40 @@ export function Legend({ items }: { items: [string, string][] }) {
   return <ul className="mt-2 flex flex-wrap gap-4 text-xs text-ink-soft">{items.map(([l, c]) => <li key={l} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</li>)}</ul>;
 }
 
-/** Where each year's spending comes from: paychecks, Social Security, pensions, other income, windfalls and savings. */
-export function CashFlowChart({ years, real, people }: { years: Row[]; real: boolean; people: PlanPerson[] }) {
-  const v = (r: Row, x: number) => realize(x, r, real) ?? 0;
-  const draw = (r: Row) => Object.values(r.withdrawals ?? {}).reduce((a, b) => a + b, 0) + r.rmd;
-  const series = [
-    { label: 'Paychecks', values: years.map((r) => v(r, r.wages)), color: color(0) },
-    { label: 'Social Security', values: years.map((r) => v(r, r.social_security)), color: color(2) },
-    { label: 'Pensions & other income', values: years.map((r) => v(r, r.pensions + r.other_income)), color: color(4) },
-    { label: 'Windfalls & sales', values: years.map((r) => v(r, r.windfalls)), color: color(5) },
-    { label: 'From savings', values: years.map((r) => v(r, draw(r))), color: color(1) },
+/**
+ * Where a year's money comes from. Dividends aren't a separate cash flow in the projection (returns are reinvested), so the
+ * part of taxable-account withdrawals they cover is estimated from the portfolio's current dividend yield on taxable holdings.
+ */
+export interface Sources { key: string; label: string; amount: number; color: string; hint?: string }
+export function incomeSources(r: Row, prev: Row | undefined, taxableYield: number | null): { sources: Sources[]; dividends_earned: number | null; uses: number } {
+  const w = r.withdrawals ?? {};
+  const taxableStart = prev?.buckets?.taxable ?? r.buckets?.taxable ?? 0;
+  const earned = taxableYield != null ? taxableStart * taxableYield : null;
+  const taxableW = w.taxable ?? 0;
+  const divUsed = earned != null ? Math.min(taxableW, earned) : 0;
+  const sources: Sources[] = [
+    { key: 'wages', label: 'Paychecks', amount: r.wages, color: color(0) },
+    { key: 'ss', label: 'Social Security', amount: r.social_security, color: color(2) },
+    { key: 'pension', label: 'Pensions', amount: r.pensions, color: color(4) },
+    { key: 'other', label: 'Other income (rent, part-time, annuities)', amount: r.other_income, color: '#6b8f7a' },
+    { key: 'windfall', label: 'Windfalls & sales', amount: r.windfalls, color: color(5) },
+    { key: 'dividends', label: 'Dividends & interest (taxable accounts)', amount: divUsed, color: '#4f8a6f', hint: earned != null && earned > divUsed + 0.5 ? 'the rest is reinvested' : undefined },
+    { key: 'taxable', label: earned != null ? 'Selling taxable investments' : 'Taxable investments (dividends and sales)', amount: taxableW - divUsed, color: '#7aa58f' },
+    { key: 'pretax', label: '401(k) & IRA withdrawals', amount: (w.pretax ?? 0) + r.rmd, color: color(1), hint: r.rmd ? 'includes required distributions' : undefined },
+    { key: 'roth', label: 'Roth withdrawals', amount: w.roth ?? 0, color: '#1f4f40' },
+    { key: 'hsa', label: 'HSA', amount: w.hsa ?? 0, color: '#5f8a9f' },
+    { key: 'cash', label: 'Cash savings', amount: r.cash_draw ?? 0, color: '#9fbcae' },
+    { key: 'short', label: 'Not covered (shortfall)', amount: r.shortfall, color: '#b8705f' },
   ];
+  return { sources, dividends_earned: earned, uses: r.spending_total + r.total_tax + r.payroll_tax };
+}
+
+/** Where each year's spending comes from: paychecks, Social Security, pensions, other income, windfalls and each kind of savings. */
+export function CashFlowChart({ years, real, people, taxableYield = null }: { years: Row[]; real: boolean; people: PlanPerson[]; taxableYield?: number | null }) {
+  const v = (r: Row, x: number) => realize(x, r, real) ?? 0;
+  const split = years.map((r, i) => incomeSources(r, years[i - 1], taxableYield).sources);
+  const keys = (split[0] ?? []).map((s) => s.key).filter((k) => k !== 'short' && split.some((row) => (row.find((s) => s.key === k)?.amount ?? 0) > 0.5));
+  const series = keys.map((k) => { const s0 = split[0]!.find((s) => s.key === k)!; return { label: s0.key === 'taxable' && taxableYield != null ? 'Selling taxable investments' : s0.label, color: s0.color, values: years.map((r, i) => v(r, split[i]!.find((s) => s.key === k)!.amount)) }; });
   return (
     <ChartFrame title={`Income sources by year${real ? " · today's dollars" : ''}`} summary="Stacked annual income by source."
       chart={<><StackedBarChart labels={years.map((r) => r.year)} series={series} height={260} /><Legend items={series.map((s) => [s.label, s.color])} /></>}
@@ -140,6 +163,62 @@ export function CashFlowChart({ years, real, people }: { years: Row[]; real: boo
           ))}</tbody>
         </table>
       } />
+  );
+}
+
+/** One year's income by source, with each source's share, against what it pays for (spending and taxes). */
+export function IncomeBreakdown({ years, real, people, taxableYield, retireYear }: { years: Row[]; real: boolean; people: PlanPerson[]; taxableYield: number | null; retireYear: number | null }) {
+  const first = years.find((r) => retireYear != null && r.year >= retireYear) ?? years[0];
+  const [year, setYear] = useState<number | null>(null);
+  const y = year ?? first?.year ?? 0;
+  const i = Math.max(0, years.findIndex((r) => r.year === y));
+  const r = years[i];
+  if (!r) return null;
+  const { sources, dividends_earned, uses } = incomeSources(r, years[i - 1], taxableYield);
+  const v = (x: number) => realize(x, r, real) ?? 0;
+  const shown = sources.filter((s) => s.amount > 0.5);
+  const total = shown.filter((s) => s.key !== 'short').reduce((t, s) => t + s.amount, 0);
+  const pick = (n: number) => setYear(Math.min(years[years.length - 1]!.year, Math.max(years[0]!.year, n)));
+  const marks = [...new Set([years[0]!.year, ...(retireYear ? [retireYear] : []), ...people.flatMap((p) => (p.birth_date ? [Number(p.birth_date.slice(0, 4)) + Math.ceil(p.ss_claim_age)] : [])),
+    ...people.flatMap((p) => (p.birth_date ? [Number(p.birth_date.slice(0, 4)) + 75] : []))])].filter((x) => years.some((row) => row.year === x)).sort((a, b) => a - b);
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">Where the money comes from in {r.year}<span className="ml-2 font-normal text-muted">{agesLabel(r, people)}</span></h3>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <button className="btn-ghost btn-sm" aria-label="Previous year" onClick={() => pick(r.year - 1)}>‹</button>
+          <select aria-label="Year" value={r.year} onChange={(e) => setYear(Number(e.target.value))}>{years.map((row) => <option key={row.year} value={row.year}>{row.year}</option>)}</select>
+          <button className="btn-ghost btn-sm" aria-label="Next year" onClick={() => pick(r.year + 1)}>›</button>
+          {marks.map((m) => <button key={m} className={`rounded-full border px-2 py-0.5 text-xs ${m === r.year ? 'border-pine bg-pine text-white' : 'border-line'}`} onClick={() => setYear(m)}>{m === retireYear ? `Retire ${m}` : m}</button>)}
+        </div>
+      </div>
+      <div className="table-wrap mt-3">
+        <table className="data-table text-sm">
+          <caption className="sr-only">Income by source in {r.year}, {real ? "today's" : 'future'} dollars</caption>
+          <thead><tr><th>Source</th><th className="text-right">Amount</th><th className="text-right">Per month</th><th className="w-1/3">Share</th></tr></thead>
+          <tbody>
+            {shown.map((s) => (
+              <tr key={s.key} className={s.key === 'short' ? 'text-negative' : ''}>
+                <td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: s.color }} />{s.label}{s.hint && <span className="ml-1 text-xs text-muted">({s.hint})</span>}</td>
+                <td className="text-right"><Money value={v(s.amount)} /></td><td className="text-right text-muted"><Money value={v(s.amount) / 12} /></td>
+                <td>{s.key !== 'short' && <div className="flex items-center gap-2"><div className="h-2 flex-1 overflow-hidden rounded-full bg-sunken"><div className="h-full" style={{ width: `${(s.amount / Math.max(1, total)) * 100}%`, background: s.color }} /></div>
+                  <span className="num w-10 text-right text-xs text-muted">{Math.round((s.amount / Math.max(1, total)) * 100)}%</span></div>}</td>
+              </tr>
+            ))}
+            <tr className="font-semibold"><td>Total</td><td className="text-right"><Money value={v(total)} /></td><td className="text-right"><Money value={v(total) / 12} /></td><td /></tr>
+            <tr className="text-muted"><td>Pays for spending {r.total_tax + r.payroll_tax > 0.5 ? 'and taxes' : ''}</td><td className="text-right"><Money value={v(uses)} /></td><td className="text-right"><Money value={v(uses) / 12} /></td>
+              <td className="text-xs">{total - uses > 0.5 ? `${Math.round(v(total - uses)).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })} more goes to savings, contributions and the cash cushion` : ''}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {dividends_earned != null
+          ? <>Taxable accounts earn about {Math.round(v(dividends_earned)).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })} in dividends and interest this year at today&rsquo;s {((taxableYield ?? 0) * 100).toFixed(1)}% yield; what isn&rsquo;t needed for spending is reinvested. Dividends inside 401(k), IRA and Roth accounts stay in those accounts. </>
+          : 'Dividends aren’t split out because the portfolio’s dividend yield isn’t available; they’re part of the taxable investment withdrawals. '}
+        {r.cash_draw == null && 'Re-run the projection to split out cash savings. '}
+        {real ? "Today's dollars." : 'Future dollars.'}
+      </p>
+    </div>
   );
 }
 

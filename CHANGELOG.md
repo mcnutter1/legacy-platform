@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Retirement › Cash flow: income by source for any year (paychecks, Social Security, pensions, other income, windfalls,
+  dividends and interest, sales of taxable investments, 401(k)/IRA including RMDs, Roth, HSA, cash savings, shortfall),
+  with monthly amounts and shares, in today's or future dollars; the chart stacks the same sources. The projection now
+  reports `cash_draw` (cash spent beyond income and withdrawals; attribution only, no balance changes). Dividends are
+  estimated from the taxable holdings' current yield as the part of taxable withdrawals they cover. *Implemented; the
+  engine output change is covered by a pytest case.*
 - Estate debts: the outlook lists each debt it deducts (projected balances, plus today's balance of debts left out of the
   forecast, such as credit cards). The survivor view has a "pay off debts" option (on by default): the year after the
   death the forecast pays off the mortgage and other loans from the insurance and savings, and the payments stop.

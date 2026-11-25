@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
-import { CashFlowChart, ClaimTable, DollarToggle, SavingsChart, Section, SsSummary, Timeline, realize, type Dashboard, type PlanPerson, type Row } from '../components/retirement';
+import { CashFlowChart, ClaimTable, DollarToggle, IncomeBreakdown, SavingsChart, Section, SsSummary, Timeline, realize, type Dashboard, type PlanPerson, type Row } from '../components/retirement';
 import { BUCKET_LABEL, RetirementWizard } from '../components/retirementWizard';
 import { ForecastSummary } from '../components/forecastSummary';
 import { money, pct, relative } from '../lib/format';
@@ -101,6 +101,9 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
   const s = det?.summary;
   const pending = !!(d.runs.deterministic_pending || d.runs.montecarlo_pending);
   const rerun = () => { for (const kind of ['deterministic', 'montecarlo']) run.mutate({ id: d.scenario!.id, kind }); };
+  const divs = useWsQuery<{ tax_buckets: { key: string; value: number; forecast_1y: number }[] }>(['retirement-dividend-yield'], 'portfolio/dividends', { retry: false, staleTime: 3600_000 });
+  const taxable = divs.data?.tax_buckets.find((b) => b.key === 'taxable');
+  const taxableYield = taxable && taxable.value > 0 ? taxable.forecast_1y / taxable.value : null;
   const first = (p: PlanPerson) => p.name.split(' ')[0];
   const success = mc?.summary.probability_success;
   const lasts = s ? (s.funded_through_end_of_life ? 'Through end of plan' : `Until ${s.money_lasts_through}`) : '—';
@@ -133,7 +136,8 @@ function PlanView({ d, openWizard }: { d: Dashboard; openWizard: (step: number) 
               <Timeline milestones={s.milestones} people={d.people} years={years} />
             </Card>
             <Card title="Cash flow" className="xl:col-span-3" actions={<DollarToggle real={real} onChange={setReal} />}>
-              <CashFlowChart years={years} real={real} people={d.people} />
+              <CashFlowChart years={years} real={real} people={d.people} taxableYield={taxableYield} />
+              <IncomeBreakdown years={years} real={real} people={d.people} taxableYield={taxableYield} retireYear={s.retirement_year} />
             </Card>
           </div>
 

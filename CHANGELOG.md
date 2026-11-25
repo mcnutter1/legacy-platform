@@ -3,6 +3,25 @@
 ## Unreleased — forecasting
 
 ### Added
+- Permanent life insurance projection (Insurance › policy › Cash value): a monthly roll-forward of the account value from
+  the latest statement (premium charge, fees and riders, cost of insurance on the amount at risk rising with age, credited
+  interest) with the surrender charge grading off, return-of-premium windows and lapse protection, at the current,
+  guaranteed or any rate; a surrender table (value, premiums paid, taxable gain under IRC 72(e), tax, what you keep, death
+  benefit given up); and new policy terms (`credited_rate`, `guaranteed_rate`, `premium_load_pct`, `monthly_policy_fee`,
+  `monthly_coi`, `coi_growth`, `surrender_charge_ends`, `rop_anniversaries`, `lapse_protection_to_age`) with a fit of the
+  cost-of-insurance increase to an illustration. *Implemented and unit-tested; a planning estimate in floats, not the
+  carrier's illustration.*
+- Forecasting: life policies are in the seed. Cash values count in net worth ("Life insurance cash value") and grow with
+  the projection; a new "Surrender a policy" event pays the after-tax surrender value and stops premiums; the death benefit
+  is paid to the survivor (income-tax-free) the year after the insured's plan ends, unless a trust or other beneficiaries
+  get it. Accounts linked to a policy are forecast as the policy, not twice. The estate outlook follows: surrendered and
+  already-paid policies no longer count at the second death.
+- Estate outlook "If only … died": one spouse dies in a chosen year; shows what the survivor keeps and inherits, insurance
+  paid, the unused exemption to carry over (Form 706 / portability), the survivor's net worth against the plan, the first
+  year on one income, whether money lasts, and what the children receive at the survivor's death.
+- Detailed estate model: a survivor summary for each surviving spouse (already owned, received by mechanism, life
+  insurance, spousal-rollover amounts, DSUE); cash value of a policy the decedent owned on someone else's life is included
+  (IRC 2033). Quick setup adds "Only … dies" scenarios and any missing death orders. *Implemented; pytest cases added.*
 - Taxes & Returns: one sidebar entry replaces Earnings Overview, Tax, Deductions and Dividends & income. `tax` is now the
   overview (tax position, links into each sub-section, income by source, payments, year over year); tabs move between
   Overview, Investment & other income, Deductions and Returns & filings (`tax/returns`: tax units, runs, residency, rule

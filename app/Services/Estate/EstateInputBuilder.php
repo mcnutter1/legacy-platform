@@ -99,7 +99,9 @@ final class EstateInputBuilder
                     continue;
                 }
                 $isTrust = $pol->owner_type === 'entity';
-                $push('policy', $pol->id, $pol->name, 'policy', '0', $pol, ['life_insurance' => ['insured' => $insuredId, 'owner' => $pol->owner_id,
+                // Cash value counts while the insured is alive (a policy owned on someone else's life, or the survivor's own).
+                $cash = in_array($pol->kind, \App\Services\InsuranceService::CASH_VALUE_KINDS, true) ? (app(\App\Services\InsuranceService::class)->cashValue($this->ctx, $pol, $today)['value'] ?? '0') : '0';
+                $push('policy', $pol->id, $pol->name, 'policy', $cash, $pol, ['life_insurance' => ['insured' => $insuredId, 'owner' => $pol->owner_id,
                     'owner_type' => $isTrust ? 'trust' : 'person', 'death_benefit' => (string) $pol->face_amount], 'liquid' => true]);
             }
         }

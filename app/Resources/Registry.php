@@ -719,6 +719,8 @@ final class Registry
                     'cash_value_as_of' => 'd', 'loan_balance' => 'm', 'surrender_charge' => 'm', 'cost_basis' => 'm', 'required_underlying_auto' => 'm',
                     'required_underlying_home' => 'm', 'carrier_rating' => 's', 'carrier_rating_source' => 's', 'retroactive_date' => 'd', 'tail_terms' => 's',
                     'status' => 'e:active|lapsed|cancelled|expired|quoted', 'document_id' => 'ref:documents', 'extended_term_end' => 'd', 'employer_sponsored' => 'b', 'employment_id' => 'ref:employments', 'account_id' => 'ref:accounts', 'notes' => 't',
+                    'credited_rate' => 'r', 'guaranteed_rate' => 'r', 'premium_load_pct' => 'r', 'monthly_policy_fee' => 'm', 'monthly_coi' => 'm', 'coi_growth' => 'r',
+                    'surrender_charge_ends' => 'd', 'rop_anniversaries' => 'j', 'lapse_protection_to_age' => 'i',
                 ],
                 'list' => ['name', 'kind', 'carrier', 'term_end', 'premium', 'face_amount', 'status'],
                 'poly' => ['owner_id' => 'owner_type'],

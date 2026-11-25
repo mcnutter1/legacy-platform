@@ -3,7 +3,7 @@
  * given year of a forecast scenario. Planning estimate in floats from the forecast's projected balances plus life
  * insurance; the detailed, document-driven model is the estate runner (`runners/legacy_runners/estate.py`).
  */
-import type { ForecastConfig, Result, Row, Seed } from './forecast';
+import { simulate, type ForecastConfig, type Result, type Row, type Seed } from './forecast';
 
 export interface EstateFacts {
   year: number;
@@ -23,7 +23,7 @@ export interface EstateAssumptions { heir_tax_rate: number; admin_pct: number; f
 export const DEFAULT_ASSUMPTIONS: EstateAssumptions = { heir_tax_rate: 0.3, admin_pct: 0.03, funeral: 15000, portability: true };
 
 export interface EstateLine { label: string; amount: number; probate: boolean }
-export interface PolicyStatus { id: string; name: string; face: number; insured: string; death_year: number | null; status: 'in_estate' | 'outside' | 'expired' | 'group_ended' | 'child'; detail: string }
+export interface PolicyStatus { id: string; name: string; face: number; insured: string; death_year: number | null; status: 'in_estate' | 'outside' | 'expired' | 'group_ended' | 'child' | 'surrendered' | 'paid'; detail: string }
 export interface EstateOutcome {
   year: number; row: Row; first_death_year: number;
   assets: EstateLine[]; insurance_in: EstateLine[]; insurance_outside: EstateLine[]; policies: PolicyStatus[];
@@ -96,6 +96,10 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
     // Policies on the children pay on their death, not the parents'.
     if (p.insured.length && !who) { policies.push({ ...base, death_year: null, status: 'child', detail: 'Pays if a child dies, not at a parent’s death' }); continue; }
     const at = who ? diesIn(who) : year;
+    // The forecast already cashed in a surrendered policy, or paid one out to the survivor at the first death; both are in savings now.
+    const done = row.policies?.find((x) => x.id === p.id && x.year != null && x.year < year + (x.state === 'surrendered' ? 1 : 0));
+    if (done?.state === 'surrendered') { policies.push({ ...base, death_year: null, status: 'surrendered', detail: `Surrendered in ${done.year} for its cash value, which is in savings` }); continue; }
+    if (done?.state === 'paid') { policies.push({ ...base, death_year: done.year, status: 'paid', detail: `Paid at ${who ? `${first(who)}’s` : 'the first'} death in ${done.year}; the proceeds are in the survivor’s savings` }); continue; }
     const ends = yearOf(p.term_end);
     const group = p.employer_sponsored || p.kind === 'group_life';
     // Level term only; renewal past it (annually rising premiums to ~95) is not assumed to be kept.
@@ -140,6 +144,74 @@ export function estateAt(seed: Seed, cfg: ForecastConfig, res: Result, facts: Es
 
   return { year: row.year, row, first_death_year: firstDeathYear, assets, insurance_in, insurance_outside, policies, gross, debts, costs, exemption, taxable, federal_tax, state_tax: 0,
     heir_income_tax, net_to_heirs, step_up, liquid, liquidity_gap: Math.max(0, federal_tax + costs + debts - liquid), outside_total: outside, heirs, notes };
+}
+
+/** The forecast with one spouse's plan ending in `year`: their income stops, the survivor's spending, Social Security and pensions change, and insurance pays. */
+export function survivorConfig(seed: Seed, cfg: ForecastConfig, deceased: string, year: number): ForecastConfig {
+  const by = yearOf(seed.people.find((p) => p.id === deceased)?.birth_date ?? null) ?? year - 60;
+  const has = cfg.events.some((e) => e.type === 'end_of_plan' && e.owner === deceased);
+  const events = has ? cfg.events.map((e) => (e.type === 'end_of_plan' && e.owner === deceased ? { ...e, age: year - by } : e))
+    : [...cfg.events, { id: `survivor-${deceased}`, type: 'end_of_plan' as const, owner: deceased, age: year - by }];
+  return { ...cfg, events };
+}
+
+export interface SurvivorOutcome {
+  deceased: string; survivor: string; year: number; config: ForecastConfig; result: Result; row: Row; next: Row | null;
+  inherited: EstateLine[]; inherited_total: number; rollover: number;
+  insurance: { id: string; name: string; amount: number; to_household: boolean }[]; insurance_total: number;
+  exemption: number; first_shortfall: number | null; survivor_end: number; heirs_at_end: EstateOutcome; notes: string[];
+}
+
+/**
+ * Only one spouse dies, in `year`: everything passes to the survivor free of estate tax (marital deduction), life
+ * insurance on the decedent pays out, and the forecast carries on for the survivor alone to their own plan age, when
+ * the children inherit. Same planning-estimate basis as `estateAt`.
+ */
+export function survivorAt(seed: Seed, cfg: ForecastConfig, facts: EstateFacts, deceased: string, year: number, a: EstateAssumptions = DEFAULT_ASSUMPTIONS): SurvivorOutcome {
+  const survivor = cfg.participants.find((p) => p !== deceased) ?? deceased;
+  const config = survivorConfig(seed, cfg, deceased, year);
+  const result = simulate(seed, config);
+  const row = result.rows.find((r) => r.year === year) ?? result.rows[result.rows.length - 1]!;
+  const next = result.rows.find((r) => r.year === year + 1) ?? null;
+  const first = (pid: string) => seed.people.find((x) => x.id === pid)?.name.split(' ')[0] ?? '';
+  const inherited: EstateLine[] = [];
+  const add = (label: string, amount: number) => { if (Math.abs(amount) > 0.5) inherited.push({ label, amount, probate: false }); };
+  const owned = (cls: string[], who?: string) => row.accounts.filter((x) => cls.includes(x.cls) && (who === undefined || seed.accounts.find((s) => s.id === x.id)?.owner === who)).reduce((t, x) => t + x.end, 0);
+  add('Cash, savings and surplus', owned(['checking', 'cash', 'extra']));
+  add('Taxable investments', owned(['taxable']));
+  const rollover = owned(['tax_deferred', 'roth', 'hsa'], deceased);
+  add(`${first(deceased)}\u2019s retirement accounts and HSA (spousal rollover)`, rollover);
+  add(`${first(survivor)}\u2019s own retirement accounts`, owned(['tax_deferred', 'roth', 'hsa']) - rollover);
+  add('529 plans (successor owner)', owned(['education']));
+  for (const p of row.all_property) add(p.name, p.value);
+  // Cash value of policies that stay in force; a policy on the decedent pays its death benefit instead.
+  for (const p of row.policies.filter((x) => x.state === 'in_force' && x.value > 0 && seed.policies?.find((s) => s.id === x.id)?.insured_id !== deceased)) add(`${p.name} cash value`, p.value);
+  const debts = row.liabilities - row.shortfall_debt;
+  if (debts > 0.5) inherited.push({ label: 'Less debts', amount: -debts, probate: false });
+  const insurance = (seed.policies ?? []).filter((p) => p.insured_id === deceased).flatMap((p) => {
+    const st = next?.policies.find((x) => x.id === p.id);
+    if (st?.state !== 'paid') return [];
+    return [{ id: p.id, name: p.name, amount: row.policies.find((x) => x.id === p.id)?.death_benefit || p.face, to_household: p.pays_household }];
+  });
+  const exemption = facts.exemption.amount * row.deflator;
+  const deaths = deathYears(seed, config);
+  const survivorEnd = deaths.find((d) => d.id === survivor)?.year ?? result.end;
+  const notes: string[] = [];
+  const kids = facts.people.filter((p) => p.role === 'child');
+  const minors = kids.filter((k) => k.birth_date && year - Number(k.birth_date.slice(0, 4)) < 18);
+  notes.push(`No estate tax at ${first(deceased)}\u2019s death: what passes to a U.S.-citizen spouse is fully deductible (the unlimited marital deduction), and New Jersey doesn\u2019t tax transfers to a spouse.`);
+  notes.push(`File an estate tax return (Form 706) for ${first(deceased)}, within 9 months or up to 5 years later under Rev. Proc. 2022-32, to pass the unused exemption (about ${Math.round(exemption / 1e5) / 10}M) to ${first(survivor)}; it shelters the estate at ${first(survivor)}\u2019s death.`);
+  if (rollover > 0.5) notes.push(`${first(survivor)} can roll ${first(deceased)}\u2019s IRAs and 401(k)s into an IRA of their own, so required distributions follow ${first(survivor)}\u2019s age and the 10-year rule doesn\u2019t apply.`);
+  notes.push(`${first(deceased)}\u2019s share of property gets a stepped-up basis (half of anything held jointly), so gains to date on it are never taxed.`);
+  if (minors.length) notes.push(`${first(survivor)} files jointly for ${year}, then can file as a qualifying surviving spouse for ${year + 1}\u2013${year + 2} with a dependent child at home (joint brackets and standard deduction), then as head of household.`);
+  if (insurance.some((i) => !i.to_household)) notes.push('Some insurance names a trust or other beneficiaries, so it isn\u2019t added to the survivor\u2019s savings here.');
+  notes.push(`Retitle accounts and update ${first(survivor)}\u2019s own beneficiary designations, will and guardianship nominations, which likely name ${first(deceased)} first.`);
+  return {
+    deceased, survivor, year, config, result, row, next, inherited, inherited_total: inherited.reduce((t, x) => t + x.amount, 0), rollover,
+    insurance, insurance_total: insurance.filter((i) => i.to_household).reduce((t, x) => t + x.amount, 0), exemption,
+    first_shortfall: result.rows.find((r) => r.year > year && r.shortfall > 1)?.year ?? null, survivor_end: survivorEnd,
+    heirs_at_end: estateAt(seed, config, result, facts, survivorEnd, year, a), notes,
+  };
 }
 
 export interface CheckItem { key: string; ok: boolean; title: string; detail: string; tab?: string }

@@ -80,6 +80,35 @@ def test_second_death_uses_portability_and_class_a_exempt():
     assert kids["k1"] > 0 and kids["k2"] > 0
 
 
+def test_only_one_spouse_dies_survivor_summary():
+    # W also owns a permanent policy on her own life worth 50,000 in cash value; it stays hers when H dies.
+    data = {**FAMILY, "death_order": ["h"], "assets": FAMILY["assets"] + [
+        {"id": "ul", "label": "W universal life", "kind": "policy", "value": "50000", "life_insurance": {"insured": "w", "owner": "w", "death_benefit": "1000000"}}]}
+    res = estate.run(data)
+    s = res["survivors"]
+    assert [x["person_id"] for x in s] == ["w"]
+    w = s[0]
+    # Own: half the home net of the mortgage (1,200,000 - 400,000) / 2 = 400,000, plus the 50,000 cash value.
+    assert Decimal(w["own_assets"]) == Decimal("450000.00")
+    # Received: H's half of the home by survivorship (400,000) + IRA (900,000) + term life (3,000,000)
+    # + brokerage residue 2,000,000 less funeral 15,000 and 3% administration on 2,000,000 (60,000) = 1,925,000.
+    assert Decimal(w["life_insurance"]) == Decimal("3000000.00")
+    assert Decimal(w["retirement_rollover"]) == Decimal("900000.00")
+    assert Decimal(w["received"]) == Decimal("6225000.00")
+    assert Decimal(w["total"]) == Decimal("6675000.00")
+    assert Decimal(w["dsue"]) > 0
+
+
+def test_policy_on_another_life_counts_at_cash_value():
+    data = {"year": 2026, "death_order": ["a"], "funeral": "0", "admin_pct": "0",
+            "persons": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}], "relations": [{"from_id": "a", "to_id": "b", "kind": "spouse"}],
+            "assets": [{"id": "p", "label": "Policy on B", "kind": "policy", "value": "80000", "life_insurance": {"insured": "b", "owner": "a", "death_benefit": "1000000"}}],
+            "wills": [{"person_id": "a", "residuary": [{"tier": "primary", "type": "person", "id": "b", "share": "1"}]}]}
+    res = estate.run(data)
+    assert Decimal(res["deaths"][0]["gross_estate"]) == Decimal("80000.00")
+    assert any(u["code"] == "policy_successor_owner" for u in res["unresolved"])
+
+
 def test_nj_class_d_inheritance_tax():
     data = {"year": 2026, "death_order": ["a"], "persons": [{"id": "a", "name": "A"}, {"id": "f", "name": "Friend"}],
             "assets": [{"id": "x", "label": "Cash", "kind": "account", "value": "100000", "owners": [{"type": "person", "id": "a", "fraction": "1"}],

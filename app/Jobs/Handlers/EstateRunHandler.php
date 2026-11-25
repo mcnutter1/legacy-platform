@@ -34,7 +34,7 @@ class EstateRunHandler implements JobHandler
     {
         $run = DB::table('estate_runs')->find($job->params['run_id']);
         DB::table('estate_runs')->where('id', $run->id)->update([
-            'status' => 'completed', 'summary' => json_encode(($result['summary'] ?? []) + ['beneficiaries' => $result['beneficiaries'] ?? [], 'trusts' => $result['trusts'] ?? []]),
+            'status' => 'completed', 'summary' => json_encode(($result['summary'] ?? []) + ['beneficiaries' => $result['beneficiaries'] ?? [], 'trusts' => $result['trusts'] ?? [], 'survivors' => $result['survivors'] ?? []]),
             'flows' => json_encode($result['deaths'] ?? []), 'unresolved' => json_encode($result['unresolved'] ?? []),
             'engine_version' => $result['engine_version'] ?? null, 'updated_at' => now(),
         ]);

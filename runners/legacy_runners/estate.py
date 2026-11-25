@@ -266,6 +266,12 @@ class Estate:
             if a.life_insurance:
                 li = a.life_insurance
                 if li.get("insured") != pid:
+                    # A policy the decedent owned on someone else's life is included at its value (IRC 2033) and passes with the estate.
+                    if li.get("owner") == pid and a.value > 0:
+                        gross += a.value
+                        probate += a.value
+                        flows.append({"decedent": pid, "asset_id": a.id, "asset": a.label, "amount": str(q(a.value)), "mechanism": "policy_cash_value", "recipient": "probate estate"})
+                        self.unresolved.append({"code": "policy_successor_owner", "asset": a.id, "message": f"{a.label}: name a successor owner so the policy doesn't pass through probate."})
                     continue
                 benefit = Decimal(str(li.get("death_benefit", a.value)))
                 if li.get("owner") == pid:
@@ -382,6 +388,42 @@ class Estate:
         }
 
 
+def survivors(e: EstateInput, est: Estate, deaths: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What each surviving spouse ends up with: what they already owned, what passed to them and how, and the exemption carried over."""
+    out = []
+    dead = set(e.death_order)
+    insurance = {a.id for a in e.assets if a.life_insurance}
+    retirement = {a.id for a in e.assets if a.retirement}
+    for sid in [p.id for p in e.persons if p.id not in dead]:
+        if not any(est.spouse_of(d) == sid for d in dead):
+            continue
+        own = ZERO
+        for a in e.assets:
+            if a.life_insurance:
+                # The survivor's cash value in a policy they own, on their own life or a living person's.
+                if a.life_insurance.get("owner") == sid and a.life_insurance.get("insured") not in dead:
+                    own += a.value
+                continue
+            own += (a.value - a.debt) * sum((o.fraction for o in a.owners if o.type == "person" and o.id == sid), ZERO)
+        by_mech: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        life = rollover = ZERO
+        for d in deaths:
+            for f in d["flows"]:
+                if f.get("recipient_id") != sid:
+                    continue
+                amt = Decimal(f["amount"])
+                by_mech[f["mechanism"]] += amt
+                if f.get("asset_id") in insurance:
+                    life += amt
+                if f.get("asset_id") in retirement:
+                    rollover += amt
+        received = sum(by_mech.values(), ZERO)
+        out.append({"person_id": sid, "name": est.people[sid].name, "own_assets": str(q(own)), "received": str(q(received)),
+                    "received_by_mechanism": [{"mechanism": k, "amount": str(q(v))} for k, v in sorted(by_mech.items(), key=lambda x: -x[1])],
+                    "life_insurance": str(q(life)), "retirement_rollover": str(q(rollover)), "total": str(q(own + received)), "dsue": str(q(est.dsue))})
+    return out
+
+
 def run(inp: dict[str, Any]) -> dict[str, Any]:
     e = EstateInput.model_validate(inp)
     est = Estate(e)
@@ -410,5 +452,5 @@ def run(inp: dict[str, Any]) -> dict[str, Any]:
         "engine_version": ENGINE_VERSION,
         "summary": {"total_transfer_taxes": str(q(total_tax)), "deaths": len(deaths), "unresolved_count": len(est.unresolved),
                     "note": "Workpaper for counsel review. Does not determine enforceability or construe documents."},
-        "deaths": deaths, "trusts": trusts, "beneficiaries": beneficiaries, "unresolved": est.unresolved,
+        "deaths": deaths, "trusts": trusts, "beneficiaries": beneficiaries, "unresolved": est.unresolved, "survivors": survivors(e, est, deaths),
     }

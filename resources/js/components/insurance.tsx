@@ -6,6 +6,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui';
 import type { VaultDoc } from './documents';
 import { date, humanize } from '../lib/format';
+import type { PolicyTerms } from '../lib/cashValue';
 
 export const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
 export const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
@@ -39,6 +40,7 @@ export interface Policy {
   document: VaultDoc | null; document_count: number; open_claims: number;
   account_id: string | null; cash: { value: string; cash_value: string; as_of: string | null; source: string; method: string } | null;
   cash_history: { date: string; cash_value: string; surrender_value: string | null; source: string }[] | null;
+  terms?: PolicyTerms | null;
 }
 
 const PER_YEAR: Record<string, number> = { annual: 1, semiannual: 2, quarterly: 4, monthly: 12, single: 0 };

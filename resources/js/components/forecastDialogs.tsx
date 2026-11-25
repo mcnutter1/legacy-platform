@@ -3,6 +3,7 @@ import { DecimalInput, Dialog, Money } from './ui';
 import { CLASS_LABEL, DEFAULT_GROWTH, DEFAULT_ORDER, EVENT_GROUPS, EVENT_META, PRESETS, eventYear, initialConfig, newEvent, presetEvent, type AccountSettings, type DebtSettings, type EventType, type ForecastConfig,
   type ForecastEvent, type Growth, type IncomeSource, type Seed, type When, type WithdrawCls } from '../lib/forecast';
 import { humanize, money } from '../lib/format';
+import { projectPolicy, surrenderIn } from '../lib/cashValue';
 
 const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
   <label className="field"><span>{label}</span>{children}{hint && <small className="text-xs text-muted">{hint}</small>}</label>
@@ -224,6 +225,7 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
         {e.type === 'pay_off_debt' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
           <Field label="Debt"><select value={e.debt_id} onChange={(x) => set({ debt_id: x.target.value })}>{seed.debts.map((d) => <option key={d.id} value={d.id}>{d.name} ({money(d.balance)})</option>)}</select></Field>
           <p className="text-xs text-muted">The remaining balance that year comes out of cash flow and savings; payments stop afterwards.</p></div>}
+        {e.type === 'surrender_policy' && <SurrenderFields seed={seed} config={config} e={e} set={set} people={ppl} />}
         {e.type === 'spending_change' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Living expenses become" hint="% of what they would have been"><NumIn value={e.pct} onChange={(v) => set({ pct: v ?? 100 })} suffix="%" /></Field>
@@ -282,6 +284,33 @@ function saleNote(seed: Seed, propertyId: string): string {
   if (p.depreciation_taken) parts.push(`${money(p.depreciation_taken)} depreciation taken so far${p.depreciation_yearly ? `, ${money(p.depreciation_yearly)} more each year` : ''}`);
   if (p.kind === 'primary') parts.push('$250k of gain per owner is excluded for a home you live in');
   return `${parts.join('; ')}.`;
+}
+
+function SurrenderFields({ seed, config, e, set, people }: { seed: Seed; config: ForecastConfig; e: Extract<ForecastEvent, { type: 'surrender_policy' }>; set: (p: Partial<ForecastEvent>) => void; people: string[] }) {
+  const options = (seed.policies ?? []).filter((p) => p.terms);
+  const pol = options.find((p) => p.id === e.policy_id);
+  const year = eventYear(seed, e.when);
+  const proj = pol?.terms ? projectPolicy(pol.terms, { rate: config.policies?.[pol.id]?.rate }) : null;
+  const sv = pol?.terms && proj ? surrenderIn(pol.terms, proj, year, e.tax_rate) : null;
+  if (!options.length) return <p className="text-sm text-muted">No permanent life policy with a cash value on file. Add one under Insurance, with a statement value and its terms.</p>;
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Field label="Policy"><select value={e.policy_id} onChange={(x) => set({ policy_id: x.target.value })}>{options.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label="Tax on the gain" hint="Ordinary income: your top federal + NJ rate"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0 })} /></Field>
+      </div>
+      <WhenIn seed={seed} people={people} value={e.when} onChange={(when) => set({ when })} />
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={e.premiums_in_spending !== false} onChange={(x) => set({ premiums_in_spending: x.target.checked })} />
+        Premiums are part of my living expenses (they stop after surrendering)</label>
+      {sv ? (
+        <div className="rounded-lg bg-sunken p-3 text-sm">
+          <p>Surrendering at the end of {year}{sv.age != null ? ` (age ${sv.age})` : ''}: <strong>{money(sv.value)}</strong>{sv.rop ? ' from the return-of-premium rider' : ' surrender value'}
+            {sv.tax > 0 ? <>, less {money(sv.tax)} tax on {money(sv.gain)} of gain over premiums paid, leaves <strong>{money(sv.after_tax)}</strong></> : ' — no tax, it doesn\u2019t exceed the premiums paid'}.</p>
+          <p className="mt-1 text-ink-soft">Gives up a {money(sv.death_benefit, { compact: true })} death benefit and saves {money(sv.annual_premium)} a year in premiums. Projected at {Math.round((proj!.rate) * 1000) / 10}% credited (nominal dollars).</p>
+        </div>
+      ) : pol && <p className="text-sm text-muted">The policy isn&apos;t projected to be in force at the end of {year}.</p>}
+    </div>
+  );
 }
 
 function EquityVestingFields({ seed, e, set }: { seed: Seed; e: Extract<ForecastEvent, { type: 'equity_vesting' }>; set: (p: Partial<ForecastEvent>) => void }) {
@@ -499,12 +528,15 @@ export function SetupWizard({ seed, onDone }: { seed: Seed; onDone: (c: Forecast
         <p className="text-sm text-ink-soft">Credit cards paid in full and homes you live in are usually left out. Include a rental or a home you plan to sell.</p>
         {[...seed.accounts.map((a) => ({ id: a.id, name: a.name, label: CLASS_LABEL[a.class], bal: a.balance, kind: 'account' as const, on: c.accounts[a.id]?.include ?? a.default_include, note: a.note })),
           ...seed.debts.map((d) => ({ id: d.id, name: d.name, label: 'Debt', bal: -d.balance, kind: 'debt' as const, on: c.debts[d.id]?.include ?? d.default_include, note: d.note })),
-          ...seed.property.map((p) => ({ id: p.id, name: p.name, label: CLASS_LABEL[p.class], bal: p.balance, kind: 'property' as const, on: c.property[p.id]?.include ?? false, note: null }))].map((r) => (
+          ...seed.property.map((p) => ({ id: p.id, name: p.name, label: CLASS_LABEL[p.class], bal: p.balance, kind: 'property' as const, on: c.property[p.id]?.include ?? false, note: null })),
+          ...(seed.policies ?? []).filter((p) => p.terms?.account_value != null).map((p) => ({ id: p.id, name: p.name, label: CLASS_LABEL.insurance, bal: p.terms!.account_value!, kind: 'policy' as const,
+            on: c.policies?.[p.id]?.include ?? true, note: 'Cash value; the death benefit is paid to the survivor in the forecast' }))].map((r) => (
           <label key={r.id} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-sm">
             <span className="flex items-center gap-2"><input type="checkbox" checked={r.on} onChange={(e) => {
               const on = e.target.checked;
               if (r.kind === 'account') set({ accounts: { ...c.accounts, [r.id]: { ...c.accounts[r.id], include: on } } });
               else if (r.kind === 'debt') set({ debts: { ...c.debts, [r.id]: { ...c.debts[r.id], include: on } } });
+              else if (r.kind === 'policy') set({ policies: { ...c.policies, [r.id]: { ...c.policies?.[r.id], include: on } } });
               else set({ property: { ...c.property, [r.id]: { ...c.property[r.id], include: on } } });
             }} />{r.name} <span className="text-xs text-muted">{r.label}{r.note ? ` · ${r.note}` : ''}</span></span>
             <Money value={r.bal} />

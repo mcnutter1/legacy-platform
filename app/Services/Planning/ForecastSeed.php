@@ -51,8 +51,10 @@ final class ForecastSeed
         $accounts = [];
         if ($this->ctx->canAny('ledger')) {
             $used = [];
+            // An account that reports a policy's cash value is forecast as the policy instead.
+            $policyAccounts = \App\Services\InsuranceService::linkedAccounts($this->ctx);
             foreach ($this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('status', 'open')->where('visibility', 'visible')
-                ->where('is_liability', false)->whereNotIn('kind', ['credit_card', 'loan', 'mortgage', 'heloc'])->orderBy('name')->get() as $a) {
+                ->where('is_liability', false)->whereNotIn('kind', ['credit_card', 'loan', 'mortgage', 'heloc'])->whereNotIn('id', $policyAccounts ?: ['-'])->orderBy('name')->get() as $a) {
                 [$val] = $nw->accountValue($a->id, $today);
                 if ($val === null) {
                     continue;
@@ -130,8 +132,35 @@ final class ForecastSeed
             'expenses' => $spending ? ['annual' => round($spending['annualized']), 'monthly' => $spending['monthly_average'], 'months' => $spending['complete_months'],
                 'by_category' => array_slice($spending['by_category'], 0, 12)] : null,
             'accounts' => $accounts, 'debts' => $debts, 'property' => $property, 'social_security' => (object) $ss, 'goals' => $goals,
-            'equity' => $this->equity(), 'retirement' => $this->retirementPlan(), 'pay' => (object) $pay,
+            'equity' => $this->equity(), 'retirement' => $this->retirementPlan(), 'pay' => (object) $pay, 'policies' => $this->policies($adults),
         ];
+    }
+
+    /**
+     * Life policies on the adults: face, when cover ends, and the cash value projection terms for permanent ones. The
+     * death benefit goes to the household unless a trust owns the policy or the primary beneficiaries are someone else.
+     */
+    private function policies(array $adults): array
+    {
+        if (! $this->ctx->canAny('insurance')) {
+            return [];
+        }
+        $svc = app(\App\Services\InsuranceService::class);
+        $out = [];
+        foreach ($this->ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')
+            ->whereIn('kind', \App\Services\InsuranceService::LIFE_KINDS)->whereNotNull('face_amount')->orderBy('name')->get() as $p) {
+            $insured = collect(json_decode((string) $p->insured, true) ?: [])->pluck('person_id')->filter()->first();
+            if (! $insured || ! in_array($insured, $adults, true)) {
+                continue;
+            }
+            $primary = $this->ctx->canAny('estate') ? $this->ctx->constrain(DB::table('beneficiary_designations'), 'estate', 'read')->whereNull('archived_at')
+                ->where('subject_type', 'policy')->where('subject_id', $p->id)->where('tier', 'primary')->get(['beneficiary_type', 'beneficiary_id']) : collect();
+            $toHousehold = $p->owner_type !== 'entity' && ($primary->isEmpty() || $primary->contains(fn ($b) => $b->beneficiary_type === 'person' && in_array($b->beneficiary_id, $adults, true)));
+            $out[] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'face' => (float) $p->face_amount, 'term_end' => $p->term_end, 'insured_id' => $insured,
+                'group' => $p->kind === 'group_life' || (bool) $p->employer_sponsored || (bool) $p->employment_id, 'pays_household' => $toHousehold, 'terms' => $svc->terms($this->ctx, $p)];
+        }
+
+        return $out;
     }
 
     /**

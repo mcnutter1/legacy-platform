@@ -155,6 +155,7 @@ final class InsuranceService
                 'document' => $docs[$p->id]['doc'] ?? null, 'document_count' => $docs[$p->id]['count'] ?? 0, 'open_claims' => (int) ($claims[$p->id] ?? 0),
                 'account_id' => $p->account_id, 'cash' => in_array($p->kind, self::CASH_VALUE_KINDS, true) ? $this->cashValue($ctx, $p, now()->toDateString()) : null,
                 'cash_history' => $only && in_array($p->kind, self::CASH_VALUE_KINDS, true) ? $this->cashHistory($ctx, $p) : null,
+                'terms' => $only && in_array($p->kind, self::CASH_VALUE_KINDS, true) ? $this->terms($ctx, $p) : null,
                 'insured' => array_values(array_map(fn ($i) => ['person_id' => $i['person_id'] ?? null, 'name' => $labels['person|'.($i['person_id'] ?? '')] ?? ($i['name'] ?? null)], array_filter($insured, 'is_array'))),
                 'coverages' => ($cov[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount,
                     'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis,
@@ -163,6 +164,35 @@ final class InsuranceService
                 'premiums' => ($hist[$p->id] ?? collect())->map(fn ($h) => ['year' => (int) $h->period_year, 'amount' => $h->amount])->values(),
             ];
         })->values()->all();
+    }
+
+    /**
+     * What the cash value projection (resources/js/lib/cashValue.ts) starts from: the latest account value and the policy's
+     * crediting, charge and rider terms. Null when the policy isn't a cash-value kind.
+     */
+    public function terms(AccessContext $ctx, object $p): ?array
+    {
+        if (! in_array($p->kind, self::CASH_VALUE_KINDS, true)) {
+            return null;
+        }
+        $cash = $this->cashValue($ctx, $p, now()->toDateString());
+        $insured = collect(json_decode((string) $p->insured, true) ?: [])->pluck('person_id')->filter()->first();
+        $born = $insured ? $ctx->constrain(DB::table('persons'), 'household', 'read')->where('id', $insured)->value('birth_date') : null;
+        // A recorded surrender value implies the charge; otherwise the policy's own figure.
+        $charge = $cash && $cash['source'] === 'recorded' && Dec::cmp($cash['cash_value'], $cash['value']) > 0
+            ? Dec::sub(Dec::sub($cash['cash_value'], $cash['value']), Dec::norm($p->loan_balance ?? '0')) : ($p->surrender_charge !== null ? Dec::norm($p->surrender_charge) : null);
+        $n = fn ($v) => $v === null ? null : (float) $v;
+
+        return [
+            'account_value' => $cash ? (float) $cash['cash_value'] : null, 'as_of' => $cash['as_of'] ?? null, 'issue_date' => $p->term_start, 'face' => $n($p->face_amount),
+            'premium' => $n($p->premium), 'premium_frequency' => $p->premium_frequency, 'loan_balance' => $n($p->loan_balance) ?? 0.0, 'cost_basis' => $n($p->cost_basis),
+            'surrender_charge' => $charge !== null ? max(0.0, (float) $charge) : null, 'surrender_charge_ends' => $p->surrender_charge_ends,
+            'credited_rate' => $n($p->credited_rate), 'guaranteed_rate' => $n($p->guaranteed_rate), 'premium_load_pct' => $n($p->premium_load_pct),
+            'monthly_policy_fee' => $n($p->monthly_policy_fee), 'monthly_coi' => $n($p->monthly_coi), 'coi_growth' => $n($p->coi_growth),
+            'rop_anniversaries' => array_values(array_map('intval', json_decode((string) $p->rop_anniversaries, true) ?: [])),
+            'lapse_protection_to_age' => $p->lapse_protection_to_age !== null ? (int) $p->lapse_protection_to_age : null,
+            'insured_id' => $insured, 'insured_birth_date' => $born,
+        ];
     }
 
     private const PLACEHOLDER = 'Covered item';

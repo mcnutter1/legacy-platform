@@ -4,11 +4,11 @@ import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord, Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, DecimalInput, Dialog, FormError, Money, Notice, PageHeader, Stat, Tabs } from '../components/ui';
-import { ChartFrame, StackedBarChart, Waterfall } from '../components/charts';
+import { ChartFrame, LineChart, StackedBarChart, Waterfall } from '../components/charts';
 import { ResourceSection } from '../components/resource';
 import { JobStatus } from '../components/security';
-import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Seed } from '../lib/forecast';
-import { DEFAULT_ASSUMPTIONS, deathYears, estateAt, readiness, type EstateAssumptions, type EstateFacts } from '../lib/estate';
+import { defaultConfig, effectiveConfig, initialConfig, simulate, type ForecastConfig, type Result, type Row, type Seed } from '../lib/forecast';
+import { DEFAULT_ASSUMPTIONS, deathYears, estateAt, readiness, survivorAt, type EstateAssumptions, type EstateFacts } from '../lib/estate';
 import { money, pct } from '../lib/format';
 
 export default function Estate() {
@@ -33,7 +33,7 @@ export default function Estate() {
         {tab === 'beneficiaries' && <ResourceSection type="beneficiary_designations" description="Verify designations with the custodian; they override the will." />}
         {tab === 'roles' && <ResourceSection type="authority_roles" description="Guardians, executors, trustees, agents and healthcare proxies, in succession order." />}
         {tab === 'trusts' && <ResourceSection type="trust_details" description="Trust terms used by the detailed model: type, revocability, funding status, distribution standards." />}
-        {tab === 'scenarios' && <ResourceSection type="estate_scenarios" description="Who dies first, for the detailed model. Quick setup creates both orders for a couple." />}
+        {tab === 'scenarios' && <ResourceSection type="estate_scenarios" description="Who dies, in what order, for the detailed model. One person on its own shows what the surviving spouse inherits. Quick setup creates all four for a couple." />}
         {tab === 'runs' && <RunsList />}
       </div>
       {setup && facts.data && <QuickSetup facts={facts.data} onClose={() => setSetup(false)} />}
@@ -47,7 +47,7 @@ function RunsList() {
   return <ResourceSection type="estate_runs" onOpen={(r) => nav(path(`estate/runs/${r.id}`))} />;
 }
 
-type Timing = 'plan' | 'now' | 'year';
+type Timing = 'plan' | 'now' | 'year' | `only:${string}`;
 
 function Outlook({ facts }: { facts: EstateFacts }) {
   const { path } = useWorkspace();
@@ -69,28 +69,47 @@ function Outlook({ facts }: { facts: EstateFacts }) {
   if (seedQ.isError) return <Notice tone="warning">The outlook projects balances from Planning › Forecasting, which you don't have access to.</Notice>;
   if (!seed || !cfg || !res) return <Card title="Estate outlook"><p className="text-sm text-muted">Loading your forecast…</p></Card>;
   const deaths = deathYears(seed, cfg);
+  const name = (id: string) => seed.people.find((p) => p.id === id)?.name.split(' ')[0] ?? '';
+  const only = timing.startsWith('only:') ? timing.slice(5) : null;
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {scenarios.length > 0 && <select aria-label="Forecast scenario" value={String(chosen?.id ?? '')} onChange={(e) => setScId(e.target.value)}>
+        {scenarios.map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}{x.is_primary ? ' (primary)' : ''}</option>)}</select>}
+      <select aria-label="Who dies, and when" value={timing} onChange={(e) => { setTiming(e.target.value as Timing); setCustom(null); }}>
+        <optgroup label="Both spouses (what the children inherit)">
+          <option value="plan">As planned ({deaths.map((x) => `${name(x.id)} ${x.year}`).join(', ') || res.end})</option>
+          <option value="now">If we both died this year</option><option value="year">In a year I choose</option></optgroup>
+        {cfg.participants.length > 1 && <optgroup label="One spouse (what the survivor gets)">
+          {cfg.participants.map((pid) => <option key={pid} value={`only:${pid}`}>If only {name(pid)} died</option>)}</optgroup>}
+      </select>
+      <select aria-label="Dollars" value={real ? 'today' : 'future'} onChange={(e) => setReal(e.target.value === 'today')}><option value="today">Today's dollars</option><option value="future">Future dollars</option></select>
+    </div>
+  );
+  const subtitle = chosen ? `From the forecast "${String(chosen.name)}"${cfg.retirement_sync ? ', which follows your retirement plan' : ''}` : 'From today\u2019s records (build a forecast to project further)';
+  if (only) {
+    const planned = deaths.find((x) => x.id === only)?.year ?? res.end;
+    const dies = Math.min(planned, Math.max(res.start, custom ?? res.start));
+    return (
+      <Card title="Estate outlook" subtitle={subtitle} actions={controls}>
+        <label className="mb-3 flex items-center gap-3 text-sm">{name(only)} dies in <input type="range" min={res.start} max={planned} value={dies} onChange={(e) => setCustom(Number(e.target.value))} /><strong className="num">{dies}</strong>
+          <span className="text-muted">(planned age {dies - Number(seed.people.find((p) => p.id === only)?.birth_date?.slice(0, 4) ?? dies)})</span></label>
+        <SurvivorView seed={seed} cfg={cfg} base={res} facts={facts} deceased={only} year={dies} a={a} real={real} />
+      </Card>
+    );
+  }
   const firstPlanned = deaths[0]?.year ?? res.end;
   const year = timing === 'now' ? res.start : timing === 'plan' ? res.end : Math.min(res.end, Math.max(res.start, custom ?? res.start + 20));
   const first = timing === 'now' ? res.start : Math.min(year, firstPlanned);
   const o = estateAt(seed, cfg, res, facts, year, first, a);
   const d = (n: number) => (real ? n / o.row.deflator : n);
   const taxes = o.federal_tax + o.state_tax + o.costs + o.heir_income_tax;
-  const name = (id: string) => seed.people.find((p) => p.id === id)?.name.split(' ')[0] ?? '';
   const timeline = res.rows.filter((_, i) => i % Math.max(1, Math.ceil(res.rows.length / 30)) === 0 || _.year === res.end).map((r) => {
     const x = estateAt(seed, cfg, res, facts, r.year, Math.min(r.year, timing === 'now' ? r.year : firstPlanned), a);
     const k = real ? r.deflator : 1;
     return { year: r.year, heirs: x.net_to_heirs / k, taxes: (x.federal_tax + x.costs + x.heir_income_tax) / k, outside: x.outside_total / k };
   });
   return (
-    <Card title="Estate outlook" subtitle={chosen ? `From the forecast "${String(chosen.name)}"${cfg.retirement_sync ? ', which follows your retirement plan' : ''}` : 'From today\u2019s records (build a forecast to project further)'}
-      actions={<div className="flex flex-wrap items-center gap-2 text-sm">
-        {scenarios.length > 0 && <select aria-label="Forecast scenario" value={String(chosen?.id ?? '')} onChange={(e) => setScId(e.target.value)}>
-          {scenarios.map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}{x.is_primary ? ' (primary)' : ''}</option>)}</select>}
-        <select aria-label="When" value={timing} onChange={(e) => setTiming(e.target.value as Timing)}>
-          <option value="plan">As planned ({deaths.map((x) => `${name(x.id)} ${x.year}`).join(', ') || res.end})</option>
-          <option value="now">If we both died this year</option><option value="year">In a year I choose</option></select>
-        <select aria-label="Dollars" value={real ? 'today' : 'future'} onChange={(e) => setReal(e.target.value === 'today')}><option value="today">Today's dollars</option><option value="future">Future dollars</option></select>
-      </div>}>
+    <Card title="Estate outlook" subtitle={subtitle} actions={controls}>
       {timing === 'year' && <label className="mb-3 flex items-center gap-3 text-sm">Second death in <input type="range" min={res.start} max={res.end} value={year} onChange={(e) => setCustom(Number(e.target.value))} /><strong className="num">{year}</strong></label>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label={`Estate in ${o.year}`} value={money(d(o.gross + o.outside_total), { compact: true })} hint={`Assets ${money(d(o.gross - o.insurance_in.reduce((t, x) => t + x.amount, 0)), { compact: true })} + life insurance paying ${money(o.insurance_in.reduce((t, x) => t + x.amount, 0) + o.outside_total, { compact: true })}`} />
@@ -123,7 +142,7 @@ function Outlook({ facts }: { facts: EstateFacts }) {
               <tbody>{o.policies.map((p) => (
                 <tr key={p.id} className={p.status === 'in_estate' || p.status === 'outside' ? '' : 'text-muted'}>
                   <td>{p.name}</td><td>{p.insured}</td><td className="text-right"><Money value={p.face} /></td>
-                  <td>{p.status === 'in_estate' ? 'Yes, in the estate' : p.status === 'outside' ? 'Yes, outside the estate' : 'No'}</td><td className="text-xs">{p.detail}</td>
+                  <td>{p.status === 'in_estate' ? 'Yes, in the estate' : p.status === 'outside' ? 'Yes, outside the estate' : p.status === 'paid' ? 'Already paid (in savings)' : p.status === 'surrendered' ? 'Surrendered (in savings)' : 'No'}</td><td className="text-xs">{p.detail}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -147,6 +166,77 @@ function Outlook({ facts }: { facts: EstateFacts }) {
       {o.notes.length > 0 && <ul className="mt-4 space-y-1 text-sm text-ink-soft">{o.notes.map((n) => <li key={n}>• {n}</li>)}</ul>}
       {!seed.retirement && <p className="mt-3 text-xs text-muted">Ages at death come from the forecast's plan ages. <Link className="link" to={path('planning')}>Set up your retirement plan</Link> to drive them, and the forecast, from one place.</p>}
     </Card>
+  );
+}
+
+function SurvivorView({ seed, cfg, base, facts, deceased, year, a, real }: { seed: Seed; cfg: ForecastConfig; base: Result; facts: EstateFacts; deceased: string; year: number; a: EstateAssumptions; real: boolean }) {
+  const s = useMemo(() => survivorAt(seed, cfg, facts, deceased, year, a), [seed, cfg, facts, deceased, year, a]);
+  const name = (id: string) => seed.people.find((p) => p.id === id)?.name.split(' ')[0] ?? '';
+  const d = (n: number, r: Row = s.row) => (real ? n / r.deflator : n);
+  const surv = name(s.survivor), dec = name(deceased);
+  const byYear = new Map(base.rows.map((r) => [r.year, r]));
+  const rows = s.result.rows.filter((r) => r.year >= year - 1);
+  const nwOf = (r: Row | undefined) => (r ? (real ? r.net_worth / r.deflator : r.net_worth) : null);
+  const lines = (r: Row | null | undefined, kind: 'income' | 'expenses') => (r ? r[kind].filter((x) => Math.abs(x.amount) > 0.5 && !x.label.startsWith('Life insurance on')) : []);
+  const before = byYear.get(year + 1);
+  const survAge = s.survivor_end - Number(seed.people.find((p) => p.id === s.survivor)?.birth_date?.slice(0, 4) ?? s.survivor_end);
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label={`${surv} keeps or inherits`} value={money(d(s.inherited_total), { compact: true })} hint={`Everything the household owns at the end of ${year}, less debts`} />
+        <Stat label={`Life insurance on ${dec}`} value={money(d(s.insurance_total), { compact: true })} tone={s.insurance_total > 0 ? 'positive' : 'neutral'}
+          hint={s.insurance.length ? s.insurance.map((i) => `${i.name}${i.to_household ? '' : ' (to others)'}`).join(', ') : 'No policy on file would pay'} />
+        <Stat label="Estate tax now" value={money(0)} hint={`Marital deduction; ${money(d(s.exemption), { compact: true })} of unused exemption can pass to ${surv}`} />
+        {s.first_shortfall
+          ? <Stat label="Money lasts until" value={String(s.first_shortfall)} tone="negative" hint={`The forecast runs short in ${s.first_shortfall}, before ${surv}'s plan ends (${s.survivor_end})`} />
+          : <Stat label="Money lasts" value={`To ${survAge}`} tone="positive" hint={`${surv}'s plan age (${s.survivor_end}) with ${money(nwOf(s.result.rows[s.result.rows.length - 1]) ?? 0, { compact: true })} left`} />}
+      </div>
+      <p className="text-sm text-ink-soft">{dec}&rsquo;s income stops after {year}. {surv} keeps the larger Social Security benefit and any survivor pension, spending drops to {cfg.survivor_expense_pct}% of the couple&rsquo;s, and insurance proceeds go into savings.
+        {' '}At {surv}&rsquo;s death in {s.survivor_end}, the children would receive about <strong>{money(real ? s.heirs_at_end.net_to_heirs / s.heirs_at_end.row.deflator : s.heirs_at_end.net_to_heirs, { compact: true })}</strong>
+        {s.heirs_at_end.federal_tax > 0 ? `, after ${money(real ? s.heirs_at_end.federal_tax / s.heirs_at_end.row.deflator : s.heirs_at_end.federal_tax, { compact: true })} of estate tax` : ''}.</p>
+      <div className="grid grid-cols-1 gap-6">
+        <div>
+        <ChartFrame title={`Net worth: as planned vs. ${surv} alone`} summary={`If ${dec} dies in ${year}, net worth at ${s.survivor_end} is ${money(nwOf(s.result.rows[s.result.rows.length - 1]) ?? 0)}.`}
+          chart={<LineChart labels={rows.map((r) => r.year)} series={[{ label: 'As planned', values: rows.map((r) => nwOf(byYear.get(r.year))), color: '#9fbcae', dashed: true },
+            { label: `${surv} alone`, values: rows.map((r) => nwOf(r)), color: '#2f6b55' }]} />}
+          table={<table className="data-table text-sm"><thead><tr><th>Year</th><th className="text-right">As planned</th><th className="text-right">{surv} alone</th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.year}><td>{r.year}</td><td className="text-right"><Money value={nwOf(byYear.get(r.year))} /></td><td className="text-right"><Money value={nwOf(r)} /></td></tr>)}</tbody></table>} />
+          <ul className="mt-2 flex gap-4 text-xs text-ink-soft" aria-hidden="true">
+            <li className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-5" style={{ background: 'repeating-linear-gradient(90deg, #9fbcae 0 5px, transparent 5px 9px)' }} />As planned</li>
+            <li className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-5 bg-[#2f6b55]" />{surv} alone</li>
+          </ul>
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold">What {surv} has after {dec}&rsquo;s death</h3>
+          <table className="data-table mt-2 text-sm"><tbody>
+            {s.inherited.map((x) => <tr key={x.label}><td>{x.label}</td><td className="text-right"><Money value={d(x.amount)} /></td></tr>)}
+            {s.insurance.filter((i) => i.to_household).map((i) => <tr key={i.id}><td>{i.name} death benefit (income-tax-free)</td><td className="text-right"><Money value={d(i.amount)} /></td></tr>)}
+            <tr className="font-semibold"><td>Total</td><td className="text-right"><Money value={d(s.inherited_total + s.insurance_total)} /></td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      {s.next && (
+        <div>
+          <h3 className="text-sm font-semibold">{year + 1}: the first year on one income</h3>
+          <div className="table-wrap mt-2">
+            <table className="data-table text-sm">
+              <thead><tr><th>Item</th><th className="text-right">As planned</th><th className="text-right">{surv} alone</th></tr></thead>
+              <tbody>
+                {[...new Set([...lines(before, 'income'), ...lines(s.next, 'income')].map((x) => x.label))].map((l) => (
+                  <tr key={`i:${l}`}><td>{l}</td><td className="text-right"><Money value={d(lines(before, 'income').find((x) => x.label === l)?.amount ?? 0, s.next!)} /></td>
+                    <td className="text-right"><Money value={d(lines(s.next, 'income').find((x) => x.label === l)?.amount ?? 0, s.next!)} /></td></tr>
+                ))}
+                <tr className="font-medium"><td>Income (before one-time insurance proceeds)</td><td className="text-right"><Money value={d(lines(before, 'income').reduce((t, x) => t + x.amount, 0), s.next)} /></td><td className="text-right"><Money value={d(lines(s.next, 'income').reduce((t, x) => t + x.amount, 0), s.next)} /></td></tr>
+                <tr className="font-medium"><td>Spending and debt payments</td><td className="text-right"><Money value={d((before?.expense_total ?? 0) + (before?.debt_payments ?? 0), s.next)} /></td>
+                  <td className="text-right"><Money value={d(s.next.expense_total + s.next.debt_payments, s.next)} /></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <ul className="space-y-1 text-sm text-ink-soft">{s.notes.map((n) => <li key={n}>&bull; {n}</li>)}</ul>
+      <p className="text-xs text-muted">Assumes {surv} is the beneficiary and heir of everything (joint title, beneficiary designations or the will); the detailed model below follows the actual documents. Planning estimate, not legal or tax advice.</p>
+    </div>
   );
 }
 
@@ -215,7 +305,9 @@ function QuickSetup({ facts, onClose }: { facts: EstateFacts; onClose: () => voi
   const [wills, setWills] = useState<Record<string, { has_will: boolean; plan: string }>>(() => Object.fromEntries(adults.filter((p) => !hasWill(p.id)).map((p) => [p.id, { has_will: false, plan: adults.length > 1 ? 'spouse_then_children' : 'children_equally' }])));
   const missing = facts.accounts.filter((a) => a.retirement && !a.has_beneficiary && a.owner).length + facts.policies.filter((p) => !p.has_beneficiary && p.owner_type === 'person').length;
   const [fill, setFill] = useState(missing > 0);
-  const [scen, setScen] = useState(!facts.scenarios.length);
+  const orders = adults.length === 2 ? [[adults[0]!.id, adults[1]!.id], [adults[1]!.id, adults[0]!.id], [adults[0]!.id], [adults[1]!.id]] : [adults.map((a) => a.id)];
+  const missingOrders = orders.filter((o) => !facts.scenarios.some((s) => s.death_order.join() === o.join())).length;
+  const [scen, setScen] = useState(missingOrders > 0);
   const save = useCommand<Record<string, unknown>, { wills: number; beneficiaries: number; scenarios: number }>('estate/quick-setup');
   const first = (n: string) => n.split(' ')[0];
   return (
@@ -234,7 +326,7 @@ function QuickSetup({ facts, onClose }: { facts: EstateFacts; onClose: () => voi
         {adults.every((p) => hasWill(p.id)) && <p className="text-ink-soft">Wills are already on file for {adults.map((p) => first(p.name)).join(' and ')}.</p>}
         {missing > 0 && <label className="flex items-start gap-2"><input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} />
           <span>Fill in the {missing} missing beneficiary designation{missing === 1 ? '' : 's'} on retirement accounts and life insurance as {adults.length > 1 ? 'spouse first, then the children equally' : 'the children equally'}. They're marked unverified until you confirm them with each custodian.</span></label>}
-        {!facts.scenarios.length && <label className="flex items-center gap-2"><input type="checkbox" checked={scen} onChange={(e) => setScen(e.target.checked)} /> Create death-order scenarios for the detailed model{adults.length > 1 ? ' (each of you first)' : ''}</label>}
+        {missingOrders > 0 && <label className="flex items-center gap-2"><input type="checkbox" checked={scen} onChange={(e) => setScen(e.target.checked)} /> Create death-order scenarios for the detailed model{adults.length > 1 ? ' (each of you first, and each of you alone)' : ''}</label>}
         <FormError error={save.error} />
         {save.data && <Notice tone="success">Added {save.data.wills} will{save.data.wills === 1 ? '' : 's'}, {save.data.beneficiaries} beneficiary designation{save.data.beneficiaries === 1 ? '' : 's'} and {save.data.scenarios} scenario{save.data.scenarios === 1 ? '' : 's'}.</Notice>}
         <div className="flex justify-end gap-2 border-t border-line pt-4">

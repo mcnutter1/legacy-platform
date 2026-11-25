@@ -31,12 +31,14 @@ class EstateOutlookTest extends TestCase
         $this->assertEquals(15000000, $f['exemption']['amount']);
 
         $body = ['wills' => [$one => ['has_will' => true, 'plan' => 'spouse_then_children'], $two => ['has_will' => false]], 'fill_beneficiaries' => true, 'scenarios' => true];
-        $this->send('POST', $this->wsUrl($ws, 'estate/quick-setup'), $body)->assertOk()->assertJsonPath('data', ['wills' => 1, 'beneficiaries' => 4, 'scenarios' => 2]);
+        $this->send('POST', $this->wsUrl($ws, 'estate/quick-setup'), $body)->assertOk()->assertJsonPath('data', ['wills' => 1, 'beneficiaries' => 4, 'scenarios' => 4]);
         $will = json_decode((string) DB::table('estate_documents')->where('person_id', $one)->value('provisions'), true);
         $this->assertSame([['primary', $two], ['contingent', $kid]], array_map(fn ($b) => [$b['tier'], $b['id']], $will['residuary']));
         $this->assertSame(2, DB::table('beneficiary_designations')->where('subject_id', $ira)->count());
         $this->assertNull(DB::table('beneficiary_designations')->where('subject_id', $ira)->value('verified_on'), 'filled designations stay unverified');
-        $this->assertSame([[$one, $two], [$two, $one]], DB::table('estate_scenarios')->orderBy('created_at')->orderBy('id')->pluck('death_order')->map(fn ($o) => json_decode($o, true))->sortBy(fn ($o) => $o[0] === $one ? 0 : 1)->values()->all());
+        $orders = DB::table('estate_scenarios')->pluck('death_order')->map(fn ($o) => json_decode($o, true))->sortBy(fn ($o) => count($o) * 10 + ($o[0] === $one ? 0 : 1))->values()->all();
+        $this->assertSame([[$one], [$two], [$one, $two], [$two, $one]], $orders);
+        $this->assertSame(2, DB::table('estate_scenarios')->where('name', 'like', 'Only %')->count());
 
         // Running it again adds nothing.
         $this->send('POST', $this->wsUrl($ws, 'estate/quick-setup'), $body)->assertOk()->assertJsonPath('data', ['wills' => 0, 'beneficiaries' => 0, 'scenarios' => 0]);

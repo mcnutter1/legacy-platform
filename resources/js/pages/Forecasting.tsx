@@ -238,6 +238,7 @@ function describe(e: ForecastEvent, seed: Seed): string {
     case 'buy_car': return `${money(e.price)}${e.replace_every ? `, replaced every ${e.replace_every} yrs` : ''}`;
     case 'renovation': return `${money(e.cost)}; ${e.value_add_pct}% added to value`;
     case 'pay_off_debt': return `Pays off ${seed.debts.find((d) => d.id === e.debt_id)?.name ?? 'a debt'}`;
+    case 'surrender_policy': return `Cashes in ${seed.policies?.find((p) => p.id === e.policy_id)?.name ?? 'a policy'}; ${Math.round(e.tax_rate * 100)}% tax on the gain`;
     case 'spending_change': return `Living expenses ${e.pct}%${e.one_time ? ` + ${money(e.one_time)} once` : ''}`;
     case 'equity_vesting': return `At ${money(e.price)}/share less ${Math.round(e.tax_rate * 100)}% tax`;
     case 'equity_exit': return `${Math.round(e.shares).toLocaleString()} at ${money(e.price)}${e.strike ? ` (strike ${money(e.strike)})` : ''} less ${Math.round(e.tax_rate * 100)}% tax`;

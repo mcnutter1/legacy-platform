@@ -12943,6 +12943,45 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "credited_rate": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "guaranteed_rate": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "premium_load_pct": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "monthly_policy_fee": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "monthly_coi": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "coi_growth": {
+                        "type": "string",
+                        "description": "Decimal string (rate)"
+                    },
+                    "surrender_charge_ends": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "rop_anniversaries": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "lapse_protection_to_age": {
+                        "type": "integer"
                     }
                 },
                 "required": [
@@ -28021,6 +28060,114 @@
                 {
                     "name": "notes",
                     "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "credited_rate",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "guaranteed_rate",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "premium_load_pct",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "monthly_policy_fee",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "monthly_coi",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "coi_growth",
+                    "type": "r",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "surrender_charge_ends",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "rop_anniversaries",
+                    "type": "j",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "lapse_protection_to_age",
+                    "type": "i",
                     "required": false,
                     "readonly": false,
                     "values": null,

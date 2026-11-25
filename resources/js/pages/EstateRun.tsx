@@ -6,7 +6,8 @@ import { date, humanize, money } from '../lib/format';
 
 interface Flow { decedent: string; asset: string; recipient: string; recipient_type?: string; amount: string; mechanism: string }
 interface Death { decedent: string; name: string; gross_estate: string; probate_estate: string; debts: string; administration: string; marital_deduction: string; charitable_deduction: string; taxable_estate: string; applicable_exclusion: string; federal_estate_tax: string; nj_inheritance_tax: string; liquid_probate: string; liquidity_gap: string; dsue_carried: string; basis_adjustments: { asset: string; new_basis: string; prior_basis: string }[]; flows: Flow[] }
-interface Run { id: string; status: string; summary: { total_transfer_taxes: string; deaths: number; unresolved_count: number; note: string; beneficiaries: { recipient: string; amount: string }[]; trusts: { trust_id: string; name: string; funded_amount: string; distributions: { label: string; share: string; amount: string; age_schedule: { age: number; fraction: number; amount: string }[] }[] }[] } | null; deaths: Death[] | null; unresolved: { code: string; message: string }[] | null; engine_version: string | null; created_at: string }
+interface Survivor { person_id: string; name: string; own_assets: string; received: string; received_by_mechanism: { mechanism: string; amount: string }[]; life_insurance: string; retirement_rollover: string; total: string; dsue: string }
+interface Run { id: string; status: string; summary: { total_transfer_taxes: string; deaths: number; unresolved_count: number; note: string; beneficiaries: { recipient: string; amount: string }[]; survivors?: Survivor[]; trusts: { trust_id: string; name: string; funded_amount: string; distributions: { label: string; share: string; amount: string; age_schedule: { age: number; fraction: number; amount: string }[] }[] }[] } | null; deaths: Death[] | null; unresolved: { code: string; message: string }[] | null; engine_version: string | null; created_at: string }
 
 export default function EstateRun() {
   const { run = '' } = useParams();
@@ -35,6 +36,20 @@ export default function EstateRun() {
                 table={<table className="data-table"><tbody>{r.summary.beneficiaries.map((b) => <tr key={b.recipient}><td>{b.recipient}</td><td className="text-right"><Money value={b.amount} /></td></tr>)}</tbody></table>} />
             </Card>
           )}
+          {(r.summary?.survivors ?? []).map((s) => (
+            <Card key={s.person_id} title={`${s.name} as the surviving spouse`} subtitle="What they already owned plus what passed to them, by how it passed">
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <Stat label="Already theirs" value={money(s.own_assets)} hint="Their share of jointly held and their own assets, net of debt" />
+                <Stat label="Received" value={money(s.received)} hint={`Includes ${money(s.life_insurance)} of life insurance`} />
+                <Stat label="Total afterwards" value={money(s.total)} tone="positive" />
+                <Stat label="Unused exemption carried over" value={money(s.dsue)} hint="Only if an estate tax return (Form 706) elects portability" />
+              </div>
+              <table className="data-table mt-4 text-sm"><tbody>
+                {s.received_by_mechanism.map((m) => <tr key={m.mechanism}><td>{humanize(m.mechanism.split(':')[0] ?? '')}</td><td className="text-right"><Money value={m.amount} /></td></tr>)}
+              </tbody></table>
+              {Number(s.retirement_rollover) > 0 && <p className="mt-2 text-xs text-muted">{money(s.retirement_rollover)} of retirement accounts can be rolled into {s.name}&rsquo;s own IRA (spousal rollover).</p>}
+            </Card>
+          ))}
           {(r.deaths ?? []).map((d) => (
             <Card key={d.decedent} title={`Death of ${d.name}`}>
               <KeyValue items={[['Gross estate', <Money key="g" value={d.gross_estate} />], ['Probate estate', <Money key="p" value={d.probate_estate} />], ['Debts & administration', <Money key="d" value={Number(d.debts) + Number(d.administration)} />],

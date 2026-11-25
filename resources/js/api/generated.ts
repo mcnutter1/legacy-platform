@@ -1708,6 +1708,15 @@ export interface InsurancePolicies {
   employment_id?: Ulid | null;
   account_id?: Ulid | null;
   notes?: string | null;
+  credited_rate?: Decimal | null;
+  guaranteed_rate?: Decimal | null;
+  premium_load_pct?: Decimal | null;
+  monthly_policy_fee?: Decimal | null;
+  monthly_coi?: Decimal | null;
+  coi_growth?: Decimal | null;
+  surrender_charge_ends?: ISODate | null;
+  rop_anniversaries?: unknown | null;
+  lapse_protection_to_age?: number | null;
 }
 
 export interface PolicyCoverages {

@@ -5,6 +5,7 @@
  */
 
 import { humanize } from './format';
+import { projectPolicy, surrenderIn, type PolicyTerms, type Projection } from './cashValue';
 
 export type Cls = 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education' | 'real_estate' | 'vehicle';
 export type WithdrawCls = 'extra' | 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education';
@@ -33,6 +34,12 @@ export interface SeedRetirement {
   };
   probability_success: number | null;
 }
+/** A life policy: pays its death benefit to the household when the insured dies in the plan; permanent ones carry a cash value. */
+export interface SeedPolicy {
+  id: string; name: string; kind: string; face: number; term_end: string | null; insured_id: string | null; group: boolean;
+  /** False when a trust owns it or the beneficiaries aren't the surviving spouse. */
+  pays_household: boolean; terms: PolicyTerms | null;
+}
 export interface Seed {
   today: string; year: number; scope_id?: string | null; people: SeedPerson[];
   income: { key: string; name: string; owner: string; amount: number; basis: string | null }[];
@@ -40,7 +47,7 @@ export interface Seed {
   accounts: SeedAccount[]; debts: SeedDebt[]; property: SeedProperty[];
   social_security: Record<string, { pia: number; fra_months: number; claim_options: { age: number; monthly: number }[]; method: string }>;
   goals: { id: string; title: string; kind: string; target_amount: string | null; target_date: string }[];
-  equity?: SeedGrant[]; retirement?: SeedRetirement | null;
+  equity?: SeedGrant[]; retirement?: SeedRetirement | null; policies?: SeedPolicy[];
   pay?: Record<string, { base: number; bonus: number; equity: number; gross: number; take_home: number; pretax_401k: number; roth_401k: number; employer_match: number; as_of: string | null; basis: string[] }>;
 }
 
@@ -76,6 +83,7 @@ export type ForecastEvent = EventBase & (
   | { type: 'buy_car'; when: When; price: number; finance: boolean; down_pct: number; rate: number; term: number; replace_every: number; depreciation: number }
   | { type: 'renovation'; when: When; cost: number; property_id: string | null; value_add_pct: number }
   | { type: 'pay_off_debt'; debt_id: string; when: When }
+  | { type: 'surrender_policy'; policy_id: string; when: When; tax_rate: number; premiums_in_spending?: boolean }
   | { type: 'spending_change'; when: When; pct: number; one_time: number; end_year?: number | null }
   | { type: 'equity_vesting'; grant_id: string; owner: string | null; price: number; price_growth: number; tax_rate: number; stops_at_retirement: boolean }
   | { type: 'equity_exit'; grant_id: string | null; owner: string | null; company: string; when: When; shares: number; price: number; strike: number; price_growth: number; tax_rate: number }
@@ -97,6 +105,8 @@ export interface ForecastConfig {
   accounts: Record<string, AccountSettings>;
   debts: Record<string, DebtSettings>;
   property: Record<string, PropertySettings>;
+  /** Cash-value policies: left out of net worth, or projected at another credited rate. */
+  policies?: Record<string, { include?: boolean; rate?: number }>;
   events: ForecastEvent[];
   success_target: number;
   /** Retirement plan this scenario last took ages, benefits and events from. */
@@ -109,9 +119,9 @@ export interface ForecastConfig {
 }
 
 export const DEFAULT_GROWTH: Record<Cls, number> = { checking: 0, cash: 0.03, taxable: 0.07, tax_deferred: 0.07, roth: 0.07, hsa: 0.07, education: 0.07, real_estate: 0.03, vehicle: -0.15 };
-export const CLASS_LABEL: Record<Cls | 'extra', string> = {
+export const CLASS_LABEL: Record<Cls | 'extra' | 'insurance', string> = {
   extra: 'Extra Savings', checking: 'Checking', cash: 'Cash & savings', taxable: 'Taxable investments', tax_deferred: 'Tax-deferred (401k/IRA)', roth: 'Tax-free (Roth)',
-  hsa: 'HSA', education: 'Education (529)', real_estate: 'Real estate', vehicle: 'Vehicles',
+  hsa: 'HSA', education: 'Education (529)', real_estate: 'Real estate', vehicle: 'Vehicles', insurance: 'Life insurance cash value',
 };
 export const DEFAULT_ORDER: WithdrawCls[] = ['extra', 'checking', 'cash', 'taxable', 'tax_deferred', 'roth', 'hsa'];
 const PENALTY: Partial<Record<Cls, [number, number]>> = { tax_deferred: [0.10, 59.5], roth: [0.10, 59.5], hsa: [0.20, 65] };
@@ -131,6 +141,7 @@ export const EVENT_META: Record<EventType, { label: string; icon: string; color:
   windfall: { label: 'Windfall', icon: '★', color: '#5b6b3a', hint: 'Inheritance, business sale, bonus, legal settlement', group: 'Windfalls & equity' },
   equity_vesting: { label: 'Stock vesting', icon: '▲', color: '#4a6b2f', hint: 'RSUs turn into cash as they vest (after tax)', group: 'Windfalls & equity' },
   equity_exit: { label: 'Equity exit', icon: '◆', color: '#6b7a2f', hint: 'IPO, acquisition or tender: options and shares become cash', group: 'Windfalls & equity' },
+  surrender_policy: { label: 'Surrender a policy', icon: '⊘', color: '#4f6b5a', hint: 'Cash in a permanent life policy: its surrender value after tax; premiums and the death benefit stop', group: 'Windfalls & equity' },
   buy_home: { label: 'Buy a home', icon: '⌂', color: '#7a4f2f', hint: 'Down payment, mortgage, taxes, upkeep', group: 'Home & property' },
   buy_rental: { label: 'Buy a rental', icon: '⌂', color: '#8a5f2f', hint: 'Mortgage and upkeep, offset by rent', group: 'Home & property' },
   sell_property: { label: 'Sell a property', icon: '⇲', color: '#7a6a2f', hint: 'Downsize or sell a rental: proceeds after costs, loan and capital-gains tax', group: 'Home & property' },
@@ -457,6 +468,7 @@ export function newEvent(s: Seed, type: EventType, year: number, owner?: string)
     case 'buy_car': return { ...base, type, when: { year }, price: 45000, finance: true, down_pct: 20, rate: 0.065, term: 5, replace_every: 8, depreciation: 0.15 };
     case 'renovation': return { ...base, type, when: { year }, cost: 60000, property_id: s.property.find((p) => p.kind === 'primary')?.id ?? s.property.find((p) => p.class === 'real_estate')?.id ?? null, value_add_pct: 60 };
     case 'pay_off_debt': return { ...base, type, debt_id: s.debts[0]?.id ?? '', when: { year } };
+    case 'surrender_policy': return { ...base, type, policy_id: s.policies?.find((p) => p.terms)?.id ?? '', when: { year }, tax_rate: 0.35, premiums_in_spending: true };
     case 'spending_change': return { ...base, type, when: { year }, pct: 90, one_time: 0, end_year: null };
     case 'equity_vesting': return { ...base, type, grant_id: grant?.id ?? '', owner: grant?.person_id ?? o, price: grant?.price ?? 0, price_growth: 0, tax_rate: 0.4, stops_at_retirement: true };
     case 'equity_exit': return { ...base, type, grant_id: null, owner: o, company: 'Company', when: { year }, shares: 10000, price: 10, strike: 0, price_growth: 0, tax_rate: 0.2 };
@@ -479,12 +491,15 @@ export interface Row {
   accounts: AccountYear[]; debts: { id: string; name: string; balance: number; paid: number; interest: number }[];
   property: { id: string; name: string; value: number; cls: 'real_estate' | 'vehicle' }[];
   assets: number; liabilities: number; net_worth: number; investable: number; events: string[];
-  by_class: Partial<Record<Cls | 'extra' | 'debt', number>>;
+  by_class: Partial<Record<Cls | 'extra' | 'insurance' | 'debt', number>>;
+  /** Life policies this year: cash (surrender) value while in force, and whether surrendered or paid out. */
+  policies: { id: string; name: string; value: number; death_benefit: number; state: PolicyState; year: number | null }[];
   /** Every property still held, including ones left out of net worth (estate use). */
   all_property: { id: string; name: string; cls: 'real_estate' | 'vehicle'; kind: string; value: number; basis: number | null }[];
   shortfall_debt: number;
 }
 export interface Result { rows: Row[]; start: number; end: number; retireYear: number | null; issues: string[] }
+export type PolicyState = 'in_force' | 'surrendered' | 'paid' | 'ended';
 export interface Market { returns?: (year: number, cls: Cls | 'extra', mean: number) => number; inflation?: (year: number) => number }
 
 const grow = (g: Growth | undefined, infl: number) => (!g || g.mode === 'inflation' ? infl : g.mode === 'fixed' ? 0 : g.mode === 'increase' ? (g.rate ?? 0) : -(g.rate ?? 0));
@@ -538,6 +553,10 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
   const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, kind: p.kind, value: p.balance, rate: c.property[p.id]?.growth ?? c.class_growth?.[p.class] ?? DEFAULT_GROWTH[p.class], sold: false,
     included: c.property[p.id]?.include ?? false, basis: p.basis ?? null, depTaken: p.depreciation_taken ?? 0, depYearly: p.depreciation_yearly ?? 0, since: Y0 }));
   const amortized = (loan: number, rate: number, years: number) => { const r = rate / 12, n = years * 12; return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n; };
+  type Pol = { s: SeedPolicy; proj: Projection | null; include: boolean; state: PolicyState; year: number | null };
+  const pols: Pol[] = (s.policies ?? []).map((p) => ({ s: p, proj: p.terms ? projectPolicy(p.terms, { rate: c.policies?.[p.id]?.rate, until: Y0 + 100 }) : null,
+    include: c.policies?.[p.id]?.include ?? true, state: 'in_force', year: null }));
+  const polRow = (p: Pol, y: number) => p.proj?.rows.find((r) => r.year === y);
   let shortfallDebt = 0;
   let expenseRelief = 0;
   const rows: Row[] = [];
@@ -635,6 +654,16 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
         const price = e.price * Math.pow(1 + e.price_growth, ey - Y0);
         add(income, `${e.name || `${e.company} exit`} (after tax)`, e.shares * Math.max(0, price - e.strike) * (1 - e.tax_rate), true);
         labels.push(e.name || `${e.company} exit`);
+      } else if (e.type === 'surrender_policy' && y === ey) {
+        const p = pols.find((x) => x.s.id === e.policy_id && x.state === 'in_force');
+        const sv = p?.proj && p.s.terms ? surrenderIn(p.s.terms, p.proj, y, e.tax_rate ?? 0.35) : null;
+        if (p && sv) {
+          add(income, `Surrender of ${p.s.name} (after tax)`, sv.after_tax, true);
+          p.state = 'surrendered'; p.year = y;
+          // Premiums stop: they're part of living expenses when spending comes from actual history.
+          if (e.premiums_in_spending !== false) expenseRelief += sv.annual_premium / infl;
+          labels.push(e.name || `Surrender ${p.s.name}`);
+        } else if (p) issues.push(`${p.s.name}: no projected value in ${y}, so its surrender is skipped; fill in the policy's terms under Insurance.`);
       } else if (e.type === 'sell_property' && y === ey) {
         const p = props.find((x) => x.id === e.property_id && !x.sold);
         if (p) {
@@ -665,6 +694,21 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
               basis: price, depTaken: 0, depYearly: 0, since: y, costPct: { tax: 1, ins: 0.5, maint: 1, pmi: 0 } });
           }
         }
+      }
+    }
+    // ---- life insurance: the death benefit is paid (income-tax-free) the year after the insured's plan ends.
+    for (const p of pols) {
+      const who = p.s.insured_id;
+      if (p.state !== 'in_force' || !who || !people.some((x) => x.id === who) || y !== endOf(who) + 1) continue;
+      const died = endOf(who);
+      const pr = polRow(p, died);
+      const inForce = (p.s.term_end == null || Number(p.s.term_end.slice(0, 4)) >= died) && !(p.s.group && died >= retireYearOf(who)) && (!p.proj || (pr ? pr.in_force : p.proj.lapse_year == null));
+      p.year = died;
+      if (!inForce) { p.state = 'ended'; continue; }
+      p.state = 'paid';
+      if (p.s.pays_household) {
+        add(income, `Life insurance on ${first(who)}: ${p.s.name}`, pr?.death_benefit ?? p.s.face, true);
+        labels.push(`${p.s.name} pays`);
       }
     }
     // ---- living expenses
@@ -862,9 +906,16 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
     const accountRows = accs.map((a) => ayear[a.id]!).filter((r) => r.id !== 'extra' || Math.abs(r.start) + Math.abs(r.end) > 0.5);
     const investable = accs.reduce((t, a) => t + a.bal, 0);
     const propRows = props.filter((p) => !p.sold && p.included).map((p) => ({ id: p.id, name: p.name, value: p.value, cls: p.cls }));
-    const assets = investable + propRows.reduce((t, p) => t + p.value, 0);
+    const polRows: Row['policies'] = pols.map((p) => {
+      const pr = polRow(p, y);
+      const live = p.state === 'in_force' && !!pr?.in_force && (!p.s.insured_id || !people.some((x) => x.id === p.s.insured_id) || alive[p.s.insured_id]);
+      return { id: p.s.id, name: p.s.name, value: live ? pr!.surrender_value : 0, death_benefit: live ? pr!.death_benefit : p.state === 'in_force' && !p.proj ? p.s.face : 0, state: p.state, year: p.year };
+    });
+    const cashValue = polRows.reduce((t, p) => t + (pols.find((x) => x.s.id === p.id)!.include ? p.value : 0), 0);
+    const assets = investable + propRows.reduce((t, p) => t + p.value, 0) + cashValue;
     const liabilities = debts.reduce((t, d) => t + Math.max(0, d.bal), 0) + shortfallDebt;
-    const byClass: Partial<Record<Cls | 'extra' | 'debt', number>> = { debt: -liabilities };
+    const byClass: Partial<Record<Cls | 'extra' | 'insurance' | 'debt', number>> = { debt: -liabilities };
+    if (cashValue) byClass.insurance = cashValue;
     for (const a of accs) byClass[a.cls] = (byClass[a.cls] ?? 0) + a.bal;
     for (const p of propRows) byClass[p.cls] = (byClass[p.cls] ?? 0) + p.value;
     rows.push({
@@ -872,7 +923,7 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
       net: incomeTotal - expenseTotal - debtPaid, withdrawals: withdrawn, withdrawal_taxes: wTax, withdrawal_penalties: wPen, rmd: rmdGross, to_savings: toSavings, shortfall: short,
       accounts: accountRows, debts: debtRows, property: propRows, assets, liabilities, net_worth: assets - liabilities, investable: investable - shortfallDebt, events: labels, by_class: byClass,
       all_property: props.filter((p) => !p.sold).map((p) => ({ id: p.id, name: p.name, cls: p.cls, kind: p.kind, value: p.value, basis: p.basis })),
-      shortfall_debt: shortfallDebt,
+      shortfall_debt: shortfallDebt, policies: polRows,
     });
   }
   return { rows, start: Y0, end, retireYear: retireYearAll, issues };

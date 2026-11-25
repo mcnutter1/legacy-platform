@@ -68,10 +68,17 @@ final class EstateSetupService
                     }
                 }
             }
-            if (! empty($in['scenarios']) && ! $facts['scenarios'] && count($adults) >= 1) {
-                $orders = count($adults) === 2 ? [$adults, array_reverse($adults)] : [$adults];
+            if (! empty($in['scenarios']) && count($adults) >= 1) {
+                // Both death orders, and each spouse dying alone (what the survivor inherits); existing orders are kept.
+                $orders = count($adults) === 2 ? [$adults, array_reverse($adults), [$adults[0]], [$adults[1]]] : [$adults];
+                $have = array_map(fn ($s) => $s['death_order'], $facts['scenarios']);
                 foreach ($orders as $order) {
-                    $rs->create('estate_scenarios', ['scope_id' => $this->scopeOf($order[0]), 'name' => implode(' then ', array_map(fn ($id) => explode(' ', $people[$id]['name'])[0], $order)),
+                    if (in_array($order, $have, true)) {
+                        continue;
+                    }
+                    $first = fn ($id) => explode(' ', $people[$id]['name'])[0];
+                    $rs->create('estate_scenarios', ['scope_id' => $this->scopeOf($order[0]),
+                        'name' => count($order) === 1 && count($adults) === 2 ? 'Only '.$first($order[0]).' dies' : implode(' then ', array_map($first, $order)),
                         'death_order' => $order, 'assumed_year' => (int) now()->year, 'assumptions' => ['elect_portability' => true]]);
                     $done['scenarios']++;
                 }

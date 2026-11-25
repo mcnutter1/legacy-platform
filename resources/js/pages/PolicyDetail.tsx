@@ -9,6 +9,7 @@ import { ActionList, useActionItems } from '../components/actionItems';
 import { DueChip } from '../components/people';
 import { AddCoveredItemDialog, CASH_VALUE_KINDS, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, useCoverageCommands, type Policy, type PolicyLine } from '../components/insurance';
 import { TrendChart } from '../components/trendChart';
+import { CashValueProjection } from '../components/cashValue';
 import { date, humanize, money } from '../lib/format';
 
 /** Coverage lines grouped by the item they insure, with policy-level fees and credits last. */
@@ -244,6 +245,9 @@ function CashValue({ p }: { p: Policy }) {
           times={hist.map((h) => new Date(`${h.date}T12:00:00`).getTime())}
           lines={[{ label: 'Cash value', values: hist.map((h) => Number(h.cash_value)) }, ...(hist.some((h) => h.surrender_value != null) ? [{ label: 'Surrender value', values: hist.map((h) => (h.surrender_value == null ? null : Number(h.surrender_value))), dashed: true }] : [])]} />
       )}
+      <Card title="Projection and surrender" subtitle="How the cash value could grow, and what surrendering would pay after tax, year by year">
+        <CashValueProjection p={p} />
+      </Card>
       <ResourceSection type="policy_values" filter={{ policy_id: p.id }} view="table" title="Statement values" noun="value"
         description="Cash value, surrender value (after surrender charges) and any policy loan from annual or quarterly statements." />
     </div>

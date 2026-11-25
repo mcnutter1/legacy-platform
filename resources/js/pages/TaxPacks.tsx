@@ -16,7 +16,7 @@ export default function TaxPacks() {
   const isAdmin = role === 'administrator';
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Tax" title="Rule packs" description="Versioned, hashed parameter sets for each jurisdiction and year. A run can only be 'calculated' when every pack it uses has a named professional approval and enacted law." />
+      <PageHeader eyebrow="Tax" title="Rule packs" crumbs={[{ label: 'Returns & filings', to: 'tax/returns' }]} description="Versioned, hashed parameter sets for each jurisdiction and year. A run can only be 'calculated' when every pack it uses has a named professional approval and enacted law." />
       <Notice>Packs ship as drafts. Before approving, verify the parity fixtures and form-line values against official IRS and NJ Division of Taxation instructions. Approval is audited and requires a recent identity confirmation.</Notice>
       <Query q={q}>
         {(packs) => (

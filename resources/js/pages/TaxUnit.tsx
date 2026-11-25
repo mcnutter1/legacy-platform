@@ -89,7 +89,7 @@ export default function TaxUnit() {
     <Query q={u}>
       {(t) => (
         <div className="space-y-6">
-          <PageHeader eyebrow={`Tax unit · ${t.tax_year}`} title={String(t.name ?? `${t.tax_year} ${humanize(String(t.filing_status))}`)}
+          <PageHeader eyebrow={`Tax unit · ${t.tax_year}`} crumbs={[{ label: 'Returns & filings', to: 'tax/returns' }]} title={String(t.name ?? `${t.tax_year} ${humanize(String(t.filing_status))}`)}
             description={<>{humanize(String(t.filing_status))} · <RefLabel type="persons" id={t.primary_person_id as string} />{t.spouse_person_id ? <> & <RefLabel type="persons" id={t.spouse_person_id as string} /></> : null}</>}
             actions={<>
               <button className="btn-secondary" disabled={run.isPending} onClick={() => start('forecast', { scenario: 'forecast' })}>Forecast</button>

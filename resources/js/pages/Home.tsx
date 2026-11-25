@@ -344,7 +344,7 @@ export default function Home() {
                   change={base ? n(d.liquid_assets) - n(base.liquid) : null} changeLabel={window} />
                 <TrendStat label="Liabilities" value={money(d.total_liabilities)} to="debts" values={h.map((x) => n(x.liabilities))} upIsGood={false} hint="Mortgages, loans and lines"
                   change={base ? n(d.total_liabilities) - n(base.liabilities) : null} changeLabel={window} />
-                <TrendStat label={d.tax ? `${d.tax.year} tax position` : 'Tax position'} to="earnings"
+                <TrendStat label={d.tax ? `${d.tax.year} tax position` : 'Tax position'} to="tax"
                   value={d.tax ? <span className={taxNet < 0 ? 'text-negative' : 'text-positive'}>{money(Math.abs(taxNet))} <span className="text-sm font-normal text-muted">{taxNet < 0 ? 'due' : 'refund'}</span></span> : '—'}
                   values={taxPts.map((t) => (t.net == null ? null : n(t.net)))} change={taxBase != null ? taxNet - taxBase : null} changeLabel={window}
                   badge={d.tax ? <StatusBadge status={d.tax.status} /> : undefined}

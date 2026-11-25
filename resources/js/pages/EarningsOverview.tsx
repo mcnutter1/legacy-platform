@@ -7,6 +7,7 @@ import { useWorkspace } from '../app/workspace';
 import { BarChart, ChartFrame, color, Donut, LineChart, Waterfall } from '../components/charts';
 import { JobStatus } from '../components/security';
 import { Card, Empty, FormError, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
+import { TaxNav } from '../components/taxNav';
 import { date, humanize, money, pct, relative } from '../lib/format';
 
 interface IncomeItem { label: string; amount: string; projected?: boolean; federal_withholding?: string; nj_withholding?: string; rents?: string; property_id?: string; taxable?: string; pretax?: Record<string, string> }
@@ -139,8 +140,8 @@ export default function EarningsOverview() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Earnings" title="Overview"
-        description="Everything you earn and owe for the year in one place: income by source as the tax engine sees it, taxes paid so far, and the projected refund or balance due."
+      <PageHeader title="Taxes & Returns"
+        description="Your tax year at a glance: income by source as the tax engine sees it, deductions, taxes paid so far and the projected refund or balance due."
         actions={<>
           <label className="field"><span className="sr-only">Year</span>
             <select value={year} onChange={(e) => { setYear(Number(e.target.value)); setUnit(undefined); }}>
@@ -152,6 +153,7 @@ export default function EarningsOverview() {
           )}
           {unitId && <button className="btn-primary" disabled={run.isPending || q.data?.pending} onClick={recompute}>{q.data?.pending ? 'Calculating…' : 'Recompute'}</button>}
         </>} />
+      <TaxNav />
       <FormError error={run.error} />
       <JobStatus jobId={job} label="Tax forecast" onDone={() => { setJob(null); void q.refetch(); }} />
       <Query q={q}>
@@ -172,7 +174,7 @@ export default function EarningsOverview() {
             </Card>
           ) : null;
           if (!d.unit) {
-            return <Card><Empty title={`No tax return set up for ${d.year}`} action={<Link className="btn-primary" to={path('tax')}>Set up a tax unit</Link>}>
+            return <Card><Empty title={`No tax return set up for ${d.year}`} action={<Link className="btn-primary" to={path('tax/returns')}>Set up a tax return</Link>}>
               Create a tax unit for the year so Legacy can combine payroll, business, rental and investment income into a forecast.</Empty></Card>;
           }
           if (!r) {
@@ -220,6 +222,23 @@ export default function EarningsOverview() {
                 {net < 0
                   ? <Stat label="Projected balance due" value={money(-net)} tone="negative" hint={split} />
                   : <Stat label="Projected refund" value={money(net)} tone={net > 0 ? 'positive' : 'neutral'} hint={split} />}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {([
+                  ['tax/income', 'Investment & other income', money(r.income.filter((g) => g.key === 'investment' || g.key === 'other').reduce((s, g) => s + n(g.amount), 0)),
+                    'Dividends, interest and other taxable income, with the qualified-dividend share.'],
+                  ['tax/deductions', 'Deductions', `${humanize(fed.deduction_type)} ${money(fed.deduction)}`,
+                    'Medical, charitable gifts and donated goods, and other deductible spending.'],
+                  ['tax/returns', 'Returns & filings', `${d.units.length} return${d.units.length === 1 ? '' : 's'} for ${d.year}`,
+                    'Tax units, every calculation with its line-by-line trace, residency and rule packs.'],
+                ] as const).map(([to, title, value, text]) => (
+                  <Link key={to} to={path(to)} className="card card-pad block transition hover:border-pine/40 hover:shadow-sm">
+                    <p className="flex items-center justify-between text-sm font-medium">{title}<span aria-hidden className="text-muted">→</span></p>
+                    <p className="num mt-1 text-xl font-semibold">{value}</p>
+                    <p className="mt-1 text-xs text-muted">{text}</p>
+                  </Link>
+                ))}
               </div>
 
               {r.deduction_choice && d.unit && (

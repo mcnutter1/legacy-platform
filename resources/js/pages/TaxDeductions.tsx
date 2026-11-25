@@ -7,6 +7,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, FormError, Money, Notice, PageHeader, Query } from '../components/ui';
 import { JobStatus } from '../components/security';
 import { DonatedGoods } from '../components/donations';
+import { TaxNav } from '../components/taxNav';
 import { date, money, pct, relative } from '../lib/format';
 
 interface Item {
@@ -302,29 +303,28 @@ export function DeductionsPage({ kind }: { kind: 'deduction' | 'income' }) {
   const income = kind === 'income';
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Tax" title={income ? 'Investment & other income' : 'Deductible spending'}
+      <PageHeader title={income ? 'Investment & other income' : 'Deductions'}
         description={income
-          ? 'Dividends, interest and other taxable income from your connected accounts. Only taxable accounts count — income inside retirement, HSA and 529 accounts is shown but left out. Until the 1099s arrive, these totals feed the tax forecast.'
-          : 'Medical, charitable, child-care and other tax-relevant spending from Monarch. Exclude, re-type or adjust any item here; fix the source in Monarch and sync to check.'}
+          ? 'Dividends, interest and other taxable income (prizes, awards, jury duty and the like) from your connected accounts. Only taxable accounts count — income inside retirement, HSA and 529 accounts is shown but left out. Until the 1099s arrive, these totals feed the tax forecast.'
+          : 'Medical, charitable, child-care and other tax-relevant spending from Monarch, plus donated goods. Exclude, re-type or adjust any item here; fix the source in Monarch and sync to check.'}
         actions={<>
           <label className="field"><span className="sr-only">Year</span>
             <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1].map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-          {income && <Link className="btn-secondary" to={path('portfolio/dividends')}>Dividend breakdown</Link>}
+          {income && <Link className="btn-secondary" to={path('portfolio/dividends')}>Dividends by holding</Link>}
           <button className="btn-primary" onClick={() => setAdding(true)}>Add item</button>
         </>} />
+      <TaxNav />
       <Query q={q}>
         {(d) => (
           <>
             <SyncBar conns={d.connections} />
             {!d.tax_unit_id && <Notice>No tax return is set up for {d.year}; these totals are tracked but not yet used in a forecast.</Notice>}
+            <BucketTiles buckets={d.buckets} value={bucket} onChange={setBucket} />
             {d.items.length === 0 ? (
-              <Card><Empty title={income ? 'No dividend or interest income yet' : 'No deductible spending yet'} action={<Link className="btn-primary" to={path('integrations')}>Connections</Link>}>
-                {income ? 'After the next sync, transactions categorized as dividends, interest or other income appear here.' : 'After the next sync, transactions in categories like Medical and Charity appear here.'}</Empty></Card>
+              <Card><Empty title={income ? 'No dividend, interest or other income yet' : 'No deductible spending yet'} action={<Link className="btn-primary" to={path('integrations')}>Connections</Link>}>
+                {income ? 'After the next sync, transactions categorized as dividends, interest or other income appear here. You can also add an item by hand.' : 'After the next sync, transactions in categories like Medical and Charity appear here.'}</Empty></Card>
             ) : (
-              <>
-                <BucketTiles buckets={d.buckets} value={bucket} onChange={setBucket} />
-                <ItemsTable d={d} bucket={bucket} onEdit={setEditing} />
-              </>
+              <ItemsTable d={d} bucket={bucket} onEdit={setEditing} />
             )}
             {income && <QualifiedShare d={d} />}
             {!income && <DonatedGoods year={d.year} />}

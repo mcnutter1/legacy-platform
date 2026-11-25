@@ -110,17 +110,17 @@ final class EarningsOverviewService
 
             return ['label' => $r['name'], 'amount' => $net, 'rents' => Dec::round($d($r['rents'] ?? '0'), 2), 'property_id' => $r['property_id']];
         }, $inc['rentals'] ?? []), true);
-        $add('investment', 'Investment income', 'portfolio', [
+        $add('investment', 'Investment income', 'tax/income', [
             ['label' => 'Interest', 'amount' => $sum($inc['interest'] ?? [], fn ($i) => $d($i['amount'] ?? '0'))],
             ['label' => 'Dividends', 'amount' => $sum($inc['dividends'] ?? [], fn ($i) => Dec::add($d($i['ordinary'] ?? '0'), $d($i['cap_gain_dist'] ?? '0')))],
             ['label' => 'Capital gains', 'amount' => $sum($inc['capital'] ?? [], fn ($t) => Dec::add(Dec::sub($d($t['proceeds'] ?? '0'), $d($t['basis'] ?? '0')), $d($t['adjustment'] ?? '0')))],
         ]);
-        $add('k1', 'Partnerships, S-corps & trusts', 'tax', array_map(fn ($k) => ['label' => $k['entity'] ?? 'K-1', 'amount' => Dec::add($d($k['ordinary'] ?? '0'), $d($k['rental'] ?? '0'),
+        $add('k1', 'Partnerships, S-corps & trusts', 'tax/returns', array_map(fn ($k) => ['label' => $k['entity'] ?? 'K-1', 'amount' => Dec::add($d($k['ordinary'] ?? '0'), $d($k['rental'] ?? '0'),
             $d($k['interest'] ?? '0'), $d($k['dividends_ordinary'] ?? '0'), $d($k['st_gain'] ?? '0'), $d($k['lt_gain'] ?? '0'), $d($k['sec1231'] ?? '0'), $d($k['guaranteed_payments'] ?? '0'))], $inc['k1'] ?? []));
         $add('retirement', 'Retirement & Social Security', 'planning', array_merge(
             array_map(fn ($r) => ['label' => ucfirst((string) ($r['kind'] ?? 'ira')).' distribution', 'amount' => $d($r['taxable'] ?? '0')], $inc['retirement'] ?? []),
             array_map(fn ($r) => ['label' => 'Social Security benefits', 'amount' => $d($r['benefits'] ?? '0')], $inc['social_security'] ?? [])));
-        $add('other', 'Other income', 'tax', array_merge(array_map(fn ($o) => ['label' => $o['label'] ?? 'Other', 'amount' => $d($o['amount'] ?? '0')], $inc['other'] ?? []),
+        $add('other', 'Other income', 'tax/income', array_merge(array_map(fn ($o) => ['label' => $o['label'] ?? 'Other', 'amount' => $d($o['amount'] ?? '0')], $inc['other'] ?? []),
             [['label' => 'Unemployment', 'amount' => $d($inc['unemployment'] ?? '0')]]));
 
         return $out;

@@ -29,7 +29,7 @@ function InterestCard() {
     <Card title={`Interest paid in ${year}`} subtitle="Year-to-date interest from your statements (or recorded payments) and the full-year amount the tax forecast uses."
       actions={<>
         <label className="field"><span className="sr-only">Year</span><select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-        <Link className="btn-secondary btn-sm" to={path('earnings')}>Tax overview</Link>
+        <Link className="btn-secondary btn-sm" to={path('tax')}>Tax overview</Link>
       </>}>
       <Query q={q}>
         {(d) => {

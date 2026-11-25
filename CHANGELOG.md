@@ -3,6 +3,8 @@
 ## Unreleased — forecasting
 
 ### Added
+- Jobs that haven't started yet show as upcoming ("Starts …") and stay out of current pay, the forecast seed and the
+  current-jobs totals until their start date.
 - Life policies show their coverage schedule and coverage summary like other policies (riders and conversion or renewal
   terms show their description under the line). Death benefits in the estate outlook and survivor view show the full
   amount paid in the year of death next to the today's-dollars figure, instead of only the inflation-adjusted value.

@@ -27,7 +27,7 @@ final class EmploymentService
         $emps = $this->employments()->get();
         $people = $this->people($emps->pluck('person_id')->all());
         $grants = $this->grants();
-        $rows = $emps->map(fn ($e) => $this->summary($e, $people, $grants))->sortBy([['current', 'desc'], ['start_on', 'desc']])->values()->all();
+        $rows = $emps->map(fn ($e) => $this->summary($e, $people, $grants))->sortBy([['upcoming', 'desc'], ['current', 'desc'], ['start_on', 'desc']])->values()->all();
         $unlinked = $grants->filter(fn ($g) => ! $g['employment_id'])->values()->all();
 
         return ['employments' => $rows, 'unlinked_grants' => $unlinked,
@@ -126,7 +126,8 @@ final class EmploymentService
 
         return ['id' => $e->id, 'person_id' => $e->person_id, 'person' => $people[$e->person_id] ?? null, 'employer_name' => $e->employer_name, 'kind' => $e->kind,
             'title' => $role?->title ?? $e->title, 'level' => $role?->level, 'start_on' => $e->start_on, 'end_on' => $e->end_on,
-            'current' => ! $e->end_on || $e->end_on >= $today, 'tenure_years' => $start ? round(($end - $start) / (365.25 * 86400), 1) : null,
+            'current' => (! $e->end_on || $e->end_on >= $today) && (! $e->start_on || $e->start_on <= $today), 'upcoming' => $e->start_on && $e->start_on > $today,
+            'tenure_years' => $start && $start <= time() ? round(($end - $start) / (365.25 * 86400), 1) : null,
             'base_salary' => $base !== null ? Dec::norm($base) : null, 'bonus_target_pct' => $role?->bonus_target_pct ?? $e->bonus_target_pct, 'pay_frequency' => $e->pay_frequency,
             'work_state' => $e->work_state, 'retirement_deferral_pct' => $e->retirement_deferral_pct, 'employer_match_pct' => $e->employer_match_pct, 'edit_version' => $e->edit_version,
             'pay' => ['last_pay_date' => $snaps->first()?->pay_date, 'paychecks_this_year' => $thisYear->count(),

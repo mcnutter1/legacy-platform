@@ -43,7 +43,7 @@ export default function EmploymentDetail() {
         <PageHeader eyebrow={`Employment · ${d.person ?? 'Household'}`} title={d.employer_name}
           description={<>{[d.title, d.level].filter(Boolean).join(' · ') || 'Role not set'} · {tenure(d)} · <Link className="link" to={path('employment')}>All jobs</Link></>}
           actions={<>
-            <StatusBadge status={d.current ? 'active' : 'closed'} label={d.current ? 'Current' : 'Past'} />
+            <StatusBadge status={d.current || d.upcoming ? 'active' : 'closed'} label={d.upcoming ? 'Upcoming' : d.current ? 'Current' : 'Past'} />
             <button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button>
           </>} />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

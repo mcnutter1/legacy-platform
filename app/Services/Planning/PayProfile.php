@@ -40,7 +40,7 @@ final class PayProfile
         }
         $today = now()->toDateString();
         $emps = $this->ctx->constrain(DB::table('employments'), 'compensation', 'read')->where('person_id', $personId)->whereNull('archived_at')
-            ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $today))->get();
+            ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $today))->where(fn ($q) => $q->whereNull('start_on')->orWhere('start_on', '<=', $today))->get();
         $snaps = $this->ctx->constrain(DB::table('payroll_snapshots'), 'compensation', 'read')->where('person_id', $personId)->where('status', 'approved')
             ->whereNull('archived_at')->when($emps->isNotEmpty(), fn ($q) => $q->whereIn('employment_id', $emps->pluck('id')->all()))
             ->orderByDesc('pay_date')->limit(12)->get();

@@ -16,7 +16,7 @@ export interface GrantSummary {
 }
 export interface JobSummary {
   id: string; person_id: string; person: string | null; employer_name: string; kind: string; title: string | null; level: string | null; start_on: string | null; end_on: string | null;
-  current: boolean; tenure_years: number | null; base_salary: string | null; bonus_target_pct: string | null; pay_frequency: string | null; work_state: string | null;
+  current: boolean; upcoming?: boolean; tenure_years: number | null; base_salary: string | null; bonus_target_pct: string | null; pay_frequency: string | null; work_state: string | null;
   retirement_deferral_pct: string | null; employer_match_pct: string | null; edit_version: number;
   pay: { last_pay_date: string | null; paychecks_this_year: number; ytd_gross: string; ytd_net: string; last_net: string | null };
   equity: { grants: number; vested_value: string; unvested_value: string; contingent_value: string; next_vest: { date: string; units: string; value: string | null } | null };
@@ -24,7 +24,8 @@ export interface JobSummary {
 }
 interface Overview { employments: JobSummary[]; unlinked_grants: GrantSummary[]; totals: { current: number; base_salary: string; ytd_gross: string; equity_vested: string; equity_unvested: string; equity_contingent: string } }
 
-export const tenure = (j: Pick<JobSummary, 'start_on' | 'end_on' | 'tenure_years' | 'current'>) =>
+export const tenure = (j: Pick<JobSummary, 'start_on' | 'end_on' | 'tenure_years' | 'current' | 'upcoming'>) =>
+  j.upcoming && j.start_on ? `Starts ${date(j.start_on)}` :
   j.start_on ? `${j.current ? 'Since' : ''} ${date(j.start_on)}${j.current ? '' : ` – ${date(j.end_on)}`}${j.tenure_years != null ? ` · ${j.tenure_years < 1 ? `${Math.round(j.tenure_years * 12)} mo` : `${num(j.tenure_years, 1)} yrs`}` : ''}`.trim() : 'Dates not set';
 
 export default function Employment() {
@@ -38,8 +39,8 @@ export default function Employment() {
       <PageHeader eyebrow="Earnings" title="Employment" description="Each job with its role history, salary, paychecks, W-2s, benefits, employer insurance and equity. Open a job for the detail."
         actions={<button className="btn-primary" onClick={() => setAdding(true)}>Add a job</button>} />
       <Query q={q}>{(d) => {
-        const current = d.employments.filter((e) => e.current);
-        const past = d.employments.filter((e) => !e.current);
+        const current = d.employments.filter((e) => e.current || e.upcoming);
+        const past = d.employments.filter((e) => !e.current && !e.upcoming);
         const equity = Number(d.totals.equity_vested) + Number(d.totals.equity_unvested);
         return (
           <>

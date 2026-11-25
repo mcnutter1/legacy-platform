@@ -3,6 +3,21 @@
 ## Unreleased — forecasting
 
 ### Added
+- Donated goods (Tax › Deductions): record Goodwill-style drop-offs item by item — category, item, condition, quantity —
+  with a built-in thrift-store value guide (editable), worn items at $0, and the Form 8283 / $250 acknowledgment / $5,000
+  appraisal checks. The year's total feeds Schedule A non-cash gifts (`GET/POST tax/donations`, `PUT/remove`).
+  *Implemented and tested; guide values are planning estimates, not IRS values; not CPA-verified.*
+- Rental tax accuracy (IRC 280A): one day counter for the tax run and the Businesses page; family paying fair rent for a
+  vacation, discounted stays and donated stays now count as personal days (their rent is still income) — new stay kinds
+  "Family, fair rent as their main home" (rental) and "Discounted stay" (personal); overlapping stays and use-log days
+  count once. Vacation homes follow Pub. 527 Worksheet 5-1: rental-only costs (platform, management, advertising,
+  turnover cleaning) are fully deductible with interest/taxes, operating costs then depreciation are limited to the rent
+  left, and their carryovers are tracked separately. Bolton applies only to interest and taxes over the days in the year
+  (366 in leap years) and both methods are reported. Property elections for the allocation method and active/material
+  participation; new expense categories for turnover cleaning and casualty losses. The property's "Rental tax treatment"
+  tab shows the day breakdown, use ratio, personal-use limit, elections and the worksheet. *Implemented with golden tests
+  (runners/tests/test_tax.py); not CPA-verified.* **Changed:** existing "family fair rent" stays move from rental to
+  personal days.
 - Investments drill-downs. Every holding (Positions, Largest holdings, movers on Home and Investments, an account's
   Holdings tab, Top payers, search) opens a security page (`GET portfolio/securities/{symbol|id}`, owner-scoped):
   value, live day change, unrealized and total return, price chart (1M–Max) with your average cost, price and

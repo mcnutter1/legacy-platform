@@ -86,7 +86,7 @@ final class UpcomingService
             foreach (DB::table('property_stays')->whereIn('property_id', $props->keys())->whereNull('archived_at')->where('cancelled', false)
                 ->whereBetween('check_in', [$from, $to])->orderBy('check_in')->limit(10)->get() as $s) {
                 $nights = Carbon::parse($s->check_in)->diffInDays(Carbon::parse($s->check_out));
-                $what = ['guest' => 'Guest stay', 'personal' => 'Family stay', 'family_free' => 'Family stay', 'family_fair_rent' => 'Family stay (rent)', 'owner_maintenance' => 'Maintenance', 'blocked' => 'Blocked'][$s->kind] ?? 'Stay';
+                $what = ['guest' => 'Guest stay', 'personal' => 'Family stay', 'family_free' => 'Family stay', 'family_fair_rent' => 'Family stay (rent)', 'family_main_home' => 'Family tenant', 'below_fair_rent' => 'Discounted stay', 'owner_maintenance' => 'Maintenance', 'blocked' => 'Blocked'][$s->kind] ?? 'Stay';
                 $add('stay', substr((string) $s->check_in, 0, 10), "{$what} · {$props[$s->property_id]}", (int) $nights.' night'.($nights == 1 ? '' : 's').($s->channel ? " · {$s->channel}" : ''),
                     $s->kind === 'guest' && $s->payout !== null ? Dec::round(Dec::norm($s->payout), 2) : null, "real-estate/{$s->property_id}");
             }

@@ -244,6 +244,37 @@ class TaxController extends ApiController
             + ($r->query('kind') === 'income' ? ['qualified_share' => Deductions::qualifiedShare($this->ctx(), $year)] : []));
     }
 
+    /** Donated goods for a year, valued item by item, with the Form 8283 checks. */
+    public function donations(Request $r): JsonResponse
+    {
+        if (! $this->ctx()->canAny('tax')) {
+            throw ApiError::forbidden();
+        }
+
+        return $this->ok((new \App\Services\Tax\Donations($this->ctx()))->year(max(2000, min(2100, (int) ($r->query('year') ?: now()->year)))));
+    }
+
+    public function saveDonation(Request $r, ?string $donation = null): JsonResponse
+    {
+        $d = $this->validated($r, [
+            'scope_id' => 'nullable|string|size:26', 'donated_on' => 'required|date_format:Y-m-d|before_or_equal:today', 'charity_name' => 'required|string|max:160',
+            'charity_address' => 'nullable|string|max:255', 'acknowledgment' => 'nullable|boolean', 'how_acquired' => 'nullable|in:purchase,gift,inheritance,exchange',
+            'acquired_on' => 'nullable|string|max:24', 'cost_basis' => ['nullable', 'regex:/^\d{1,12}(\.\d{1,2})?$/'], 'appraisal' => 'nullable|boolean', 'notes' => 'nullable|string|max:2000',
+            'items' => 'required|array|min:1|max:200', 'items.*.category' => 'nullable|string|max:60', 'items.*.item' => 'required|string|max:120',
+            'items.*.condition' => 'required|in:'.implode(',', array_keys(\App\Services\Tax\Donations::CONDITIONS)),
+            'items.*.quantity' => 'required|integer|min:1|max:10000', 'items.*.unit_value' => ['required', 'regex:/^\d{1,9}(\.\d{1,2})?$/'],
+        ]);
+
+        return $this->ok((new \App\Services\Tax\Donations($this->ctx()))->save($d, $donation, $donation ? $this->ifMatch($r) : null), $donation ? 200 : 201);
+    }
+
+    public function removeDonation(string $donation): JsonResponse
+    {
+        (new \App\Services\Tax\Donations($this->ctx()))->archive($donation);
+
+        return $this->ok(['archived' => true]);
+    }
+
     /** Standard vs itemized election for a tax unit; "auto" lets every run pick the lower-tax option. */
     public function deductionElection(Request $r, string $unit): JsonResponse
     {

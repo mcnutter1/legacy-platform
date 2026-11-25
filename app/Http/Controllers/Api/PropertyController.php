@@ -94,6 +94,21 @@ class PropertyController extends ApiController
             'schedule' => \App\Services\RealEstate\Depreciation::schedule($p, max($from, $year - 15), $year + 10)]);
     }
 
+    /** Day counts for the vacation-home tests (IRC 280A) and rental income for a year, from stays and the use log. */
+    public function rentalUse(Request $r, string $property): JsonResponse
+    {
+        $row = (new ResourceService($this->ctx()))->find('properties', $property);
+        $year = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
+        $u = \App\Services\RealEstate\RentalUse::year(DB::table('properties')->find($row->id), $year);
+        $days = $u['days'];
+        $threshold = max(14, intdiv($days['rental'], 10));
+
+        return $this->ok(['year' => $year, 'days' => $days, 'rents' => Dec::round($u['rents'], 2), 'platform_fees' => Dec::round($u['platform_fees'], 2),
+            'guest_stays' => $u['guest_stays'], 'income_stays' => $u['income_stays'],
+            'use_ratio' => $days['rental'] + $days['personal'] > 0 ? round($days['rental'] / ($days['rental'] + $days['personal']), 6) : null,
+            'residence_threshold' => $threshold, 'used_as_residence' => $days['personal'] > $threshold]);
+    }
+
     /** Pull bills, balances and payments from the property's municipal tax portal now. */
     public function syncTaxPortal(string $property): JsonResponse
     {

@@ -6,6 +6,7 @@ import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, FormError, Money, Notice, PageHeader, Query } from '../components/ui';
 import { JobStatus } from '../components/security';
+import { DonatedGoods } from '../components/donations';
 import { date, money, pct, relative } from '../lib/format';
 
 interface Item {
@@ -327,10 +328,11 @@ export function DeductionsPage({ kind }: { kind: 'deduction' | 'income' }) {
               </>
             )}
             {income && <QualifiedShare d={d} />}
+            {!income && <DonatedGoods year={d.year} />}
             <CategoryMap d={d} />
             <p className="text-xs text-muted">{income
               ? 'Dividend, interest and other-income totals feed the forecast only when no 1099-DIV / 1099-INT for the year is approved; for the current year, last year’s amounts for the remaining months are added. Capital gains from sales come from 1099-Bs and tax lots, not from here.'
-              : 'Medical, cash charity, NJ 529 and vehicle-registration totals feed the tax forecast unless you enter an amount on the tax unit (Other inputs), which takes precedence. Review items before filing.'}</p>
+              : 'Medical, cash charity, donated goods, NJ 529 and vehicle-registration totals feed the tax forecast unless you enter an amount on the tax unit (Other inputs), which takes precedence. Review items before filing.'}</p>
             {editing && <EditDialog item={editing} options={d.bucket_options} onClose={() => setEditing(null)} />}
             {adding && <AddDialog year={d.year} bucket={bucket === 'all' ? (income ? 'dividends' : 'charity') : bucket} options={d.bucket_options} onClose={() => setAdding(false)} />}
           </>

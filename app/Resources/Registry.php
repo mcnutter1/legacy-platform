@@ -554,10 +554,17 @@ final class Registry
                     'source_category' => '~s', 'account_id' => '~s', 'notes' => '~t'],
                 'list' => ['posted_on', 'bucket', 'merchant', 'amount', 'status'],
             ],
+            'charitable_donations' => [
+                'domain' => 'tax', 'label' => 'Donated goods', 'readonly' => true, 'title' => 'charity_name', 'year' => 'tax_year', 'order' => ['donated_on', 'desc'],
+                'fields' => ['tax_year' => '~y', 'donated_on' => '~d', 'charity_name' => '~s', 'charity_address' => '~s', 'kind' => '~s', 'items' => '~j', 'total_value' => '~m',
+                    'acknowledgment' => '~b', 'how_acquired' => '~s', 'acquired_on' => '~s', 'cost_basis' => '~m', 'appraisal' => '~b', 'receipt_document_id' => '~s', 'notes' => '~t'],
+                'list' => ['donated_on', 'charity_name', 'total_value', 'acknowledgment'],
+                'search' => ['charity_name'],
+            ],
             'tax_carryforwards' => [
                 'domain' => 'tax', 'label' => 'Carryforwards', 'parent' => 'tax_unit_id',
                 'fields' => [
-                    'tax_unit_id' => 'ref:tax_units!', 'jurisdiction' => 'e:US|NJ', 'kind' => 'e:capital_loss_st|capital_loss_lt|passive_loss|amt_credit|charitable|nol|section_179|investment_interest|qbi_loss!',
+                    'tax_unit_id' => 'ref:tax_units!', 'jurisdiction' => 'e:US|NJ', 'kind' => 'e:capital_loss_st|capital_loss_lt|passive_loss|amt_credit|charitable|nol|section_179|investment_interest|qbi_loss|rental_280a_operating|rental_280a_depreciation!',
                     'origin_year' => 'y!', 'amount' => 'm!', 'expires_year' => 'y', 'person_id' => 'ref:persons', 'activity_ref' => 's', 'source' => '~s',
                 ],
                 'list' => ['tax_unit_id', 'jurisdiction', 'kind', 'origin_year', 'amount', 'expires_year'],
@@ -596,6 +603,7 @@ final class Registry
                     'records_refreshed_at' => '~dt', 'address_verified_at' => '~dt',
                     'tax_portal_url' => 's', 'tax_portal_synced_at' => '~dt', 'tax_portal_status' => '~s', 'tax_portal_error' => '~s',
                     'tax_portal_interval_hours' => '~i', 'tax_portal_at' => '~s', 'tax_portal_paused' => '~b', 'tax_portal_next_at' => '~dt',
+                    'rental_allocation_method' => 'e:irs|bolton', 'active_participation' => 'b', 'material_participation' => 'b',
                 ],
                 'list' => ['name', 'kind', 'city', 'state', 'block', 'lot', 'acquired_on', 'purchase_price', 'status'],
                 'search' => ['name', 'city', 'block', 'parcel_pin'],
@@ -641,7 +649,7 @@ final class Registry
                 'domain' => 'real_estate', 'label' => 'Stays & bookings', 'order' => ['check_in', 'desc'], 'parent' => 'property_id',
                 'fields' => [
                     'property_id' => 'ref:properties!', 'check_in' => 'd!', 'check_out' => 'd!',
-                    'kind' => 'e:guest|personal|owner_maintenance|family_free|family_fair_rent|donated|blocked!', 'gross_rent' => 'm', 'cleaning_fee' => 'm',
+                    'kind' => 'e:guest|personal|owner_maintenance|family_free|family_fair_rent|family_main_home|below_fair_rent|donated|blocked!', 'gross_rent' => 'm', 'cleaning_fee' => 'm',
                     'platform_fee' => 'm', 'taxes_collected' => 'm', 'payout' => 'm', 'refund' => 'm', 'cancelled' => 'b', 'channel' => 's', 'source' => '~s',
                     'damage_recovery' => 'm', 'external_id' => '~s',
                 ],
@@ -667,7 +675,7 @@ final class Registry
             'property_expenses' => [
                 'domain' => 'real_estate', 'label' => 'Property expenses', 'order' => ['incurred_on', 'desc'], 'parent' => 'property_id',
                 'fields' => [
-                    'property_id' => 'ref:properties!', 'incurred_on' => 'd!', 'category' => 'e:mortgage_interest|property_tax|insurance|repairs|maintenance|utilities|cleaning|management|supplies|hoa|advertising|travel|legal_professional|platform_fees|other!',
+                    'property_id' => 'ref:properties!', 'incurred_on' => 'd!', 'category' => 'e:mortgage_interest|property_tax|insurance|repairs|maintenance|utilities|cleaning|cleaning_turnover|management|supplies|hoa|advertising|travel|legal_professional|platform_fees|casualty|other!',
                     'amount' => 'm!', 'treatment' => 'e:expense|improvement|undetermined|loan_payment', 'improvement_id' => 'ref:property_improvements', 'transaction_id' => 'ref:transactions', 'notes' => 's', 'source' => '~s',
                     'external_id' => '~s',
                 ],

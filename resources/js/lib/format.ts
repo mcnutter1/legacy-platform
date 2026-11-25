@@ -66,6 +66,9 @@ export const LABELS: Record<string, string> = {
   rsu_vest: 'Restricted stock unit vest', option_exercise: 'Option exercise',
   single: 'Single', mfj: 'Married Filing Jointly', mfs: 'Married Filing Separately', hoh: 'Head of Household', qss: 'Qualifying Surviving Spouse',
   w2: 'W-2 employee', k1_partner: 'K-1 partner', etf: 'ETF', reit: 'REIT',
+  family_fair_rent: 'Family, paying fair rent (personal day)', family_main_home: 'Family, fair rent as their main home', below_fair_rent: 'Discounted stay (personal day)',
+  family_free: 'Family, free (personal day)', owner_maintenance: 'Owner repairs & maintenance', cleaning_turnover: 'Turnover cleaning (between guests)', casualty: 'Casualty or theft loss',
+  rental_280a_operating: 'Vacation-home operating expenses (carried over)', rental_280a_depreciation: 'Vacation-home depreciation (carried over)',
 };
 
 export function humanize(s: string | null | undefined): string {

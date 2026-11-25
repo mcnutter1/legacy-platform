@@ -148,6 +148,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/properties/{property}/tax-installments', [PropertyController::class, 'projectTaxes'])->where('property', $ulid);
         Route::get('/properties/{property}/depreciation', [PropertyController::class, 'depreciation'])->where('property', $ulid);
         Route::post('/properties/{property}/tax-portal/sync', [PropertyController::class, 'syncTaxPortal'])->where('property', $ulid);
+        Route::get('/properties/{property}/rental-use', [PropertyController::class, 'rentalUse'])->where('property', $ulid);
         Route::get('/title/{type}/{id}', [PropertyController::class, 'title'])->where(['type' => 'property|asset|account|liability', 'id' => $ulid]);
         Route::put('/title/{type}/{id}', [PropertyController::class, 'setTitle'])->where(['type' => 'property|asset|account|liability', 'id' => $ulid]);
 
@@ -212,6 +213,10 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/tax/runs/{run}/reconcile', [TaxController::class, 'reconcile']);
         Route::post('/tax/strategies/{strategy}/decision', [TaxController::class, 'decideStrategy']);
         Route::get('/tax/deductions', [TaxController::class, 'deductions']);
+        Route::get('/tax/donations', [TaxController::class, 'donations']);
+        Route::post('/tax/donations', [TaxController::class, 'saveDonation']);
+        Route::put('/tax/donations/{donation}', [TaxController::class, 'saveDonation'])->where('donation', $ulid);
+        Route::post('/tax/donations/{donation}/remove', [TaxController::class, 'removeDonation'])->where('donation', $ulid);
         Route::put('/tax/deductions/category-map', [TaxController::class, 'saveDeductionMap']);
         Route::put('/tax/income/qualified-share', [TaxController::class, 'saveQualifiedShare']);
         Route::post('/tax/deductions/items/{item}', [TaxController::class, 'updateDeductionItem'])->where('item', $ulid);

@@ -1264,6 +1264,31 @@ export interface DeductibleItems {
   notes?: string | null;
 }
 
+export interface CharitableDonations {
+  id: Ulid;
+  type: 'charitable_donations';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  tax_year?: number | null;
+  donated_on?: ISODate | null;
+  charity_name?: string | null;
+  charity_address?: string | null;
+  kind?: string | null;
+  items?: unknown | null;
+  total_value?: Decimal | null;
+  acknowledgment?: boolean | null;
+  how_acquired?: string | null;
+  acquired_on?: string | null;
+  cost_basis?: Decimal | null;
+  appraisal?: boolean | null;
+  receipt_document_id?: string | null;
+  notes?: string | null;
+}
+
 export interface TaxCarryforwards {
   id: Ulid;
   type: 'tax_carryforwards';
@@ -1275,7 +1300,7 @@ export interface TaxCarryforwards {
   updated_at: string | null;
   tax_unit_id: Ulid;
   jurisdiction?: 'US' | 'NJ' | null;
-  kind: 'capital_loss_st' | 'capital_loss_lt' | 'passive_loss' | 'amt_credit' | 'charitable' | 'nol' | 'section_179' | 'investment_interest' | 'qbi_loss';
+  kind: 'capital_loss_st' | 'capital_loss_lt' | 'passive_loss' | 'amt_credit' | 'charitable' | 'nol' | 'section_179' | 'investment_interest' | 'qbi_loss' | 'rental_280a_operating' | 'rental_280a_depreciation';
   origin_year: number;
   amount: Decimal;
   expires_year?: number | null;
@@ -1397,6 +1422,9 @@ export interface Properties {
   tax_portal_at?: string | null;
   tax_portal_paused?: boolean | null;
   tax_portal_next_at?: string | null;
+  rental_allocation_method?: 'irs' | 'bolton' | null;
+  active_participation?: boolean | null;
+  material_participation?: boolean | null;
 }
 
 export interface PropertyLookups {
@@ -1496,7 +1524,7 @@ export interface PropertyStays {
   property_id: Ulid;
   check_in: ISODate;
   check_out: ISODate;
-  kind: 'guest' | 'personal' | 'owner_maintenance' | 'family_free' | 'family_fair_rent' | 'donated' | 'blocked';
+  kind: 'guest' | 'personal' | 'owner_maintenance' | 'family_free' | 'family_fair_rent' | 'family_main_home' | 'below_fair_rent' | 'donated' | 'blocked';
   gross_rent?: Decimal | null;
   cleaning_fee?: Decimal | null;
   platform_fee?: Decimal | null;
@@ -1564,7 +1592,7 @@ export interface PropertyExpenses {
   updated_at: string | null;
   property_id: Ulid;
   incurred_on: ISODate;
-  category: 'mortgage_interest' | 'property_tax' | 'insurance' | 'repairs' | 'maintenance' | 'utilities' | 'cleaning' | 'management' | 'supplies' | 'hoa' | 'advertising' | 'travel' | 'legal_professional' | 'platform_fees' | 'other';
+  category: 'mortgage_interest' | 'property_tax' | 'insurance' | 'repairs' | 'maintenance' | 'utilities' | 'cleaning' | 'cleaning_turnover' | 'management' | 'supplies' | 'hoa' | 'advertising' | 'travel' | 'legal_professional' | 'platform_fees' | 'casualty' | 'other';
   amount: Decimal;
   treatment?: 'expense' | 'improvement' | 'undetermined' | 'loan_payment' | null;
   improvement_id?: Ulid | null;
@@ -2078,6 +2106,7 @@ export interface ResourceTypes {
   tax_inputs: TaxInputs;
   tax_payments: TaxPayments;
   deductible_items: DeductibleItems;
+  charitable_donations: CharitableDonations;
   tax_carryforwards: TaxCarryforwards;
   tax_runs: TaxRuns;
   tax_strategies: TaxStrategies;

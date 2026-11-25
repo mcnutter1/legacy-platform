@@ -187,6 +187,11 @@ final class TaxInputBuilder
                 $this->assumptions[] = "{$meta['label']}: {$ded[$bucket]['amount']} from {$ded[$bucket]['count']} categorized transaction(s); review under Tax › Deductions.";
             }
         }
+        $gifts = Donations::total($this->ctx, $year);
+        if (! isset($kv['itemized.charitable_noncash']) && Dec::cmp($gifts['amount'], '0') > 0) {
+            $kv['itemized.charitable_noncash'] = $gifts['amount'];
+            $this->assumptions[] = "Donated goods: {$gifts['amount']} from {$gifts['count']} itemized donation(s) at thrift-store value; review under Tax › Deductions.";
+        }
         $this->aggregatorIncome($income, $ded, $year, $docs->pluck('form')->flip()->all());
         $get = fn (string $k, $d = '0') => $kv[$k] ?? $d;
 
@@ -381,32 +386,14 @@ final class TaxInputBuilder
         $assumptions = [];
         $props = $this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->whereIn('kind', ['rental_ltr', 'rental_str', 'mixed', 'second_home'])->get();
         foreach ($props as $p) {
-            $stays = DB::table('property_stays')->where('property_id', $p->id)->whereNull('archived_at')->where('cancelled', false)
-                ->where('check_out', '>', "{$year}-01-01")->where('check_in', '<=', "{$year}-12-31")->get();
-            $rentalNights = 0;
-            $personal = 0;
-            $guestStays = 0;
-            $rents = '0';
-            $fees = '0';
-            foreach ($stays as $s) {
-                $in = max(strtotime($s->check_in), strtotime("{$year}-01-01"));
-                $outT = min(strtotime($s->check_out), strtotime(($year + 1).'-01-01'));
-                $nights = max(0, (int) round(($outT - $in) / 86400));
-                if (in_array($s->kind, ['guest', 'family_fair_rent'], true)) {
-                    $rentalNights += $nights;
-                    $guestStays++;
-                    $rents = Dec::add($rents, Dec::norm($s->gross_rent ?? '0'), Dec::norm($s->cleaning_fee ?? '0'), Dec::norm($s->damage_recovery ?? '0'));
-                    $rents = Dec::sub($rents, Dec::norm($s->refund ?? '0'));
-                    $fees = Dec::add($fees, Dec::norm($s->platform_fee ?? '0'));
-                } elseif (in_array($s->kind, ['personal', 'family_free', 'donated'], true)) {
-                    $personal += $nights;
-                }
-            }
-            $logPersonal = DB::table('property_use_logs')->where('property_id', $p->id)->where('kind', 'personal')->whereNull('archived_at')
-                ->whereBetween('log_date', ["{$year}-01-01", "{$year}-12-31"])->count();
-            $personal += $logPersonal;
-            $available = DB::table('property_use_logs')->where('property_id', $p->id)->where('kind', 'available')->whereNull('archived_at')
-                ->whereBetween('log_date', ["{$year}-01-01", "{$year}-12-31"])->count();
+            $use = \App\Services\RealEstate\RentalUse::year($p, $year);
+            $stays = $use['stays'];
+            $rentalNights = $use['days']['rental'];
+            $personal = $use['days']['personal'];
+            $guestStays = $use['guest_stays'];
+            $rents = $use['rents'];
+            $fees = $use['platform_fees'];
+            $available = $use['days']['available_unrented'];
             $hours = (float) DB::table('property_use_logs')->where('property_id', $p->id)->whereIn('kind', ['management', 'maintenance', 'rental'])->whereNull('archived_at')
                 ->whereBetween('log_date', ["{$year}-01-01", "{$year}-12-31"])->sum('hours');
             $exp = ['platform_fees' => $fees];
@@ -429,7 +416,8 @@ final class TaxInputBuilder
             if (Dec::cmp($interest, '0') > 0) {
                 $exp['mortgage_interest'] = Dec::add($exp['mortgage_interest'] ?? '0', $interest);
             }
-            $mp = DB::table('tax_inputs')->where('workspace_id', $this->ctx->workspace->id)->where('key', 'material_participation:'.$p->id)->value('value');
+            $mp = ($p->material_participation ?? null) !== null ? json_encode((bool) $p->material_participation)
+                : DB::table('tax_inputs')->where('workspace_id', $this->ctx->workspace->id)->where('key', 'material_participation:'.$p->id)->value('value');
             $material = $mp !== null ? (bool) json_decode((string) $mp, true) : $hours > 500;
             if ($mp === null && $hours >= 100 && $hours <= 500) {
                 $assumptions[] = "{$p->name}: {$hours} participation hours logged; material participation is not assumed (tests 3-7 need facts about others' hours).";
@@ -443,9 +431,17 @@ final class TaxInputBuilder
             } elseif (collect($dep['components'])->contains('method', 'fixed')) {
                 $this->assumptions[] = "{$p->name}: depreciation includes amounts carried from the prior return's Form 4562; replace them with the asset detail when available.";
             }
+            $active = $p->active_participation ?? null;
+            if ($active === null) {
+                $assumptions[] = "{$p->name}: active participation is assumed (you own at least 10% and approve tenants, rents and repairs); set it on the property if not.";
+            }
+            $carry = fn (string $kind) => (string) DB::table('tax_carryforwards')->where('workspace_id', $this->ctx->workspace->id)->where('kind', $kind)->where('activity_ref', $p->id)
+                ->whereNull('archived_at')->where('origin_year', '<', $year)->sum('amount');
             $out[] = ['property_id' => $p->id, 'name' => $p->name, 'rents' => $rents, 'expenses' => $exp, 'depreciation' => $dep['total'],
                 'fair_rental_days' => $rentalNights, 'personal_days' => $personal, 'available_days' => $available, 'guest_stays' => $guestStays,
-                'rental_nights' => $rentalNights, 'material_participation' => $material, 'active_participation' => true,
+                'rental_nights' => $use['rental_nights'], 'material_participation' => $material, 'active_participation' => $active === null ? true : (bool) $active,
+                'allocation_method' => ($p->rental_allocation_method ?? null) === 'bolton' ? 'bolton' : 'irs', 'days_in_year' => $use['days']['in_year'],
+                'prior_280a_operating' => Dec::norm($carry('rental_280a_operating') ?: '0'), 'prior_280a_depreciation' => Dec::norm($carry('rental_280a_depreciation') ?: '0'),
                 'facts' => array_merge(['property:'.$p->id], $stays->pluck('id')->map(fn ($i) => 'property_stay:'.$i)->take(150)->all())];
         }
 

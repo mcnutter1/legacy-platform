@@ -237,24 +237,17 @@ class IntegrationController extends ApiController
             if ($stays->isEmpty() && ! $conn) {
                 continue;
             }
-            $rents = '0';
-            $fees = '0';
-            $days = ['rental' => 0, 'personal' => 0, 'owner_maintenance' => 0, 'blocked' => 0];
-            foreach ($stays->where('cancelled', false) as $s) {
-                $nights = max(0, (int) round((min(strtotime($s->check_out), strtotime(($y + 1).'-01-01')) - max(strtotime($s->check_in), strtotime("{$y}-01-01"))) / 86400));
-                $bucket = match ($s->kind) { 'guest', 'family_fair_rent' => 'rental', 'personal', 'family_free', 'donated' => 'personal', 'owner_maintenance' => 'owner_maintenance', default => 'blocked' };
-                $days[$bucket] += $nights;
-                if ($bucket === 'rental') {
-                    $rents = Dec::sub(Dec::add($rents, Dec::norm($s->gross_rent ?? '0'), Dec::norm($s->cleaning_fee ?? '0'), Dec::norm($s->damage_recovery ?? '0')), Dec::norm($s->refund ?? '0'));
-                    $fees = Dec::add($fees, Dec::norm($s->platform_fee ?? '0'));
-                }
-            }
+            $use = \App\Services\RealEstate\RentalUse::year($p, $y);
+            $rents = $use['rents'];
+            $fees = $use['platform_fees'];
+            $days = ['rental' => $use['days']['rental'], 'personal' => $use['days']['personal'], 'owner_maintenance' => $use['days']['maintenance'], 'blocked' => $use['days']['blocked'],
+                'available_unrented' => $use['days']['available_unrented']];
             $exp = DB::table('property_expenses')->where('property_id', $p->id)->whereNull('archived_at')->whereBetween('incurred_on', ["{$y}-01-01", "{$y}-12-31"])
                 ->selectRaw('treatment, SUM(amount) as total, COUNT(*) as n')->groupBy('treatment')->get()->keyBy('treatment');
             $byCategory = DB::table('property_expenses')->where('property_id', $p->id)->whereNull('archived_at')->where('treatment', 'expense')
                 ->whereBetween('incurred_on', ["{$y}-01-01", "{$y}-12-31"])->selectRaw('category, SUM(amount) as total')->groupBy('category')->pluck('total', 'category')
                 ->map(fn ($v) => Dec::round(Dec::norm((string) $v), 2))->sortKeys()->all();
-            $guest = $stays->where('cancelled', false)->whereIn('kind', ['guest', 'family_fair_rent']);
+            $guest = $stays->where('cancelled', false)->where(fn ($s) => (\App\Services\RealEstate\RentalUse::KINDS[$s->kind][0] ?? null) === 'rental');
             $depreciation = \App\Services\RealEstate\Depreciation::forYear($p, $y)['total'];
             $rentals[] = ['property_id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'rents' => Dec::round($rents, 2), 'platform_fees' => Dec::round($fees, 2),
                 'expenses' => Dec::round(Dec::norm((string) ($exp['expense']->total ?? '0')), 2), 'improvements' => Dec::round(Dec::norm((string) ($exp['improvement']->total ?? '0')), 2),

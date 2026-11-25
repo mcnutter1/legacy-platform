@@ -6,7 +6,7 @@ import pytest
 
 from legacy_runners.tax.engine import compute, run
 from legacy_runners.tax.model import TaxInput
-from legacy_runners.tax.rental import classify
+from legacy_runners.tax.rental import classify, schedule_e
 from legacy_runners.tax.model import Rental
 
 
@@ -195,6 +195,53 @@ def test_short_stays_material_participation(mp, passive):
     c = classify(r)
     assert c["activity"] == "not_rental_activity_short_stay"
     assert c["passive"] is passive
+
+
+VACATION_HOME = dict(property_id="v", name="Shore", rents="10000", fair_rental_days=100, personal_days=25, days_in_year=365,
+                     expenses={"mortgage_interest": "6000", "property_tax": "4000", "platform_fees": "500", "utilities": "3000", "insurance": "1000"},
+                     depreciation="5000")
+
+
+def test_vacation_home_irs_method_tiers():
+    # 25 personal days > max(14, 10% x 100): used as a home; use ratio 100 / 125 = 0.8 (Pub. 527 Worksheet 5-1).
+    r = Rental(**VACATION_HOME)
+    se = schedule_e(r, classify(r))
+    # Tier 1: (6000 + 4000) x 0.8 = 8000 interest/taxes + 500 platform fees (direct, not allocated) = 8500.
+    # Tier 2: operating (3000 + 1000) x 0.8 = 3200, limited to 10000 - 8500 = 1500; 1700 carries over.
+    # Tier 3: depreciation 5000 x 0.8 = 4000, nothing left: all 4000 carries over.
+    assert (se["tier1"], se["tier2_allowed"], se["tier3_allowed"], se["net"]) == ("8500.00", "1500.00", "0.00", "0.00")
+    assert (se["carryover_280a_operating"], se["carryover_280a_depreciation"]) == ("1700.00", "4000.00")
+    # Personal share of interest/taxes (0.2) goes to Schedule A: 1200 and 800.
+    assert (se["schedule_a_interest"], se["schedule_a_taxes"]) == ("1200.00", "800.00")
+
+
+def test_vacation_home_bolton_method():
+    # Bolton: interest and taxes x 100 / 365 days in the year = 0.273973.
+    r = Rental(**{**VACATION_HOME, "allocation_method": "bolton"})
+    se = schedule_e(r, classify(r))
+    # Tier 1: 10000 x 0.273973 = 2739.73 + 500 direct = 3239.73; tier 2: 3200 in full; tier 3: min(4000, 10000 - 3239.73 - 3200 = 3560.27).
+    assert (se["tier1"], se["tier2_allowed"], se["tier3_allowed"], se["net"]) == ("3239.73", "3200.00", "3560.27", "0.00")
+    assert se["carryover_280a"] == "439.73"
+    # Schedule A: 6000 x 0.726027 = 4356.16 interest; 4000 x 0.726027 = 2904.11 taxes.
+    assert (se["schedule_a_interest"], se["schedule_a_taxes"]) == ("4356.16", "2904.11")
+    assert se["method_comparison"]["irs"]["carryover"] == "5700.00"
+
+
+def test_vacation_home_carryovers_keep_their_tier():
+    # Prior-year depreciation carryover waits behind operating expenses (Worksheet 5-1 lines 4b and 6b).
+    r = Rental(**{**VACATION_HOME, "rents": "15000", "prior_280a_operating": "500", "prior_280a_depreciation": "1000"})
+    se = schedule_e(r, classify(r))
+    # 15000 - 8500 = 6500 room: operating 3200 + 500 = 3700 allowed; depreciation 4000 + 1000 = 5000 vs 2800 left.
+    assert (se["tier2_allowed"], se["tier3_allowed"], se["carryover_280a_operating"], se["carryover_280a_depreciation"]) == ("3700.00", "2800.00", "0.00", "2200.00")
+
+
+def test_rental_with_some_personal_use_allocates_but_is_not_limited():
+    # 10 personal days <= max(14, 30): not a home. Use ratio 300 / 310 = 0.967742; a loss is allowed (passive rules apply later).
+    r = Rental(property_id="r", name="Lake", rents="30000", fair_rental_days=300, personal_days=10,
+               expenses={"mortgage_interest": "10000", "utilities": "2000", "management": "1000"}, depreciation="9000")
+    se = schedule_e(r, classify(r))
+    # 10000 x 0.967742 = 9677.42; 2000 x 0.967742 + 1000 management (direct) = 2935.48; 9000 x 0.967742 = 8709.68.
+    assert (se["tier1"], se["deductible_expenses"], se["net"]) == ("9677.42", "21322.58", "8677.42")
 
 
 def test_minimal_rental_excludes_income():

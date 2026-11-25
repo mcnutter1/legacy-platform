@@ -209,7 +209,7 @@ final class EarningsOverviewService
             };
         }
         $props = $this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->whereIn('kind', ['rental_ltr', 'rental_str', 'mixed', 'second_home'])->pluck('id');
-        foreach (DB::table('property_stays')->whereIn('property_id', $props)->whereNull('archived_at')->where('cancelled', false)->whereIn('kind', ['guest', 'family_fair_rent'])
+        foreach (DB::table('property_stays')->whereIn('property_id', $props)->whereNull('archived_at')->where('cancelled', false)->whereIn('kind', array_keys(array_filter(\App\Services\RealEstate\RentalUse::KINDS, fn ($k) => $k[1])))
             ->whereBetween('check_in', ["{$year}-01-01", $yearEnd])->get() as $s) {
             $add($s->check_in, 'rentals', Dec::sub(Dec::sub(Dec::add(Dec::norm($s->gross_rent ?? '0'), Dec::norm($s->cleaning_fee ?? '0'), Dec::norm($s->damage_recovery ?? '0')),
                 Dec::norm($s->refund ?? '0')), Dec::norm($s->platform_fee ?? '0')));

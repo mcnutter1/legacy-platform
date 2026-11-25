@@ -4359,6 +4359,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/properties/{property}/rental-use": {
+            "get": {
+                "operationId": "get_workspaces_workspace_properties_property_rental_use",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/properties/{property}/tax-installments": {
             "post": {
                 "operationId": "post_workspaces_workspace_properties_property_tax_installments",
@@ -5265,6 +5299,133 @@
                     },
                     {
                         "name": "document",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/tax/donations": {
+            "get": {
+                "operationId": "get_workspaces_workspace_tax_donations",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_workspaces_workspace_tax_donations",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/tax/donations/{donation}": {
+            "put": {
+                "operationId": "put_workspaces_workspace_tax_donations_donation",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "donation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/tax/donations/{donation}/remove": {
+            "post": {
+                "operationId": "post_workspaces_workspace_tax_donations_donation_remove",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "donation",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -11076,6 +11237,92 @@
                 "required": [],
                 "description": "Deductible spending (tax)"
             },
+            "CharitableDonations": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "tax_year": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "donated_on": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "charity_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "charity_address": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "items": {
+                        "type": [
+                            "object",
+                            "array"
+                        ],
+                        "readOnly": true
+                    },
+                    "total_value": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)",
+                        "readOnly": true
+                    },
+                    "acknowledgment": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "how_acquired": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "acquired_on": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "cost_basis": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)",
+                        "readOnly": true
+                    },
+                    "appraisal": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "receipt_document_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "notes": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [],
+                "description": "Donated goods (tax)"
+            },
             "TaxCarryforwards": {
                 "type": "object",
                 "properties": {
@@ -11116,7 +11363,9 @@
                             "nol",
                             "section_179",
                             "investment_interest",
-                            "qbi_loss"
+                            "qbi_loss",
+                            "rental_280a_operating",
+                            "rental_280a_depreciation"
                         ]
                     },
                     "origin_year": {
@@ -11579,6 +11828,19 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "rental_allocation_method": {
+                        "type": "string",
+                        "enum": [
+                            "irs",
+                            "bolton"
+                        ]
+                    },
+                    "active_participation": {
+                        "type": "boolean"
+                    },
+                    "material_participation": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -11908,6 +12170,8 @@
                             "owner_maintenance",
                             "family_free",
                             "family_fair_rent",
+                            "family_main_home",
+                            "below_fair_rent",
                             "donated",
                             "blocked"
                         ]
@@ -12160,6 +12424,7 @@
                             "maintenance",
                             "utilities",
                             "cleaning",
+                            "cleaning_turnover",
                             "management",
                             "supplies",
                             "hoa",
@@ -12167,6 +12432,7 @@
                             "travel",
                             "legal_professional",
                             "platform_fees",
+                            "casualty",
                             "other"
                         ]
                     },
@@ -23959,6 +24225,195 @@
                 }
             ]
         },
+        "charitable_donations": {
+            "type": "charitable_donations",
+            "label": "Donated goods",
+            "domain": "tax",
+            "title": "charity_name",
+            "list": [
+                "donated_on",
+                "charity_name",
+                "total_value",
+                "acknowledgment"
+            ],
+            "readonly": true,
+            "creatable": false,
+            "parent": null,
+            "unscoped": false,
+            "searchable": true,
+            "date": null,
+            "variants": null,
+            "fields": [
+                {
+                    "name": "tax_year",
+                    "type": "y",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "donated_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "charity_name",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "charity_address",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "kind",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "items",
+                    "type": "j",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "total_value",
+                    "type": "m",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "acknowledgment",
+                    "type": "b",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "how_acquired",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "acquired_on",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "cost_basis",
+                    "type": "m",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "appraisal",
+                    "type": "b",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "receipt_document_id",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                }
+            ]
+        },
         "tax_carryforwards": {
             "type": "tax_carryforwards",
             "label": "Carryforwards",
@@ -24021,7 +24476,9 @@
                         "nol",
                         "section_179",
                         "investment_interest",
-                        "qbi_loss"
+                        "qbi_loss",
+                        "rental_280a_operating",
+                        "rental_280a_depreciation"
                     ],
                     "ref": null,
                     "poly_type_field": null,
@@ -25175,6 +25632,45 @@
                     "sensitive": null,
                     "derived_from": null,
                     "required_without": null
+                },
+                {
+                    "name": "rental_allocation_method",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "irs",
+                        "bolton"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "active_participation",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "material_participation",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
                 }
             ]
         },
@@ -25848,6 +26344,8 @@
                         "owner_maintenance",
                         "family_free",
                         "family_fair_rent",
+                        "family_main_home",
+                        "below_fair_rent",
                         "donated",
                         "blocked"
                     ],
@@ -26364,6 +26862,7 @@
                         "maintenance",
                         "utilities",
                         "cleaning",
+                        "cleaning_turnover",
                         "management",
                         "supplies",
                         "hoa",
@@ -26371,6 +26870,7 @@
                         "travel",
                         "legal_professional",
                         "platform_fees",
+                        "casualty",
                         "other"
                     ],
                     "ref": null,

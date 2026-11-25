@@ -112,8 +112,11 @@ class Rental(M):
     active_participation: bool = True
     significant_services: bool = False
     allocation_method: Literal["irs", "bolton"] = "irs"
+    days_in_year: int = 365
     prior_suspended_loss: Money = Decimal(0)
     prior_280a_carryover: Money = Decimal(0)
+    prior_280a_operating: Money = Decimal(0)
+    prior_280a_depreciation: Money = Decimal(0)
     person: Optional[str] = None
     facts: list[str] = []
 

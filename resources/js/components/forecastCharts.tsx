@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { CLASS_LABEL, EVENT_META, eventAnchor, movable, type Cls, type ForecastConfig, type ForecastEvent, type LineKind, type Result, type Row, type Seed } from '../lib/forecast';
+import { CLASS_LABEL, EVENT_META, describeEvent, eventAnchor, movable, type Cls, type ForecastConfig, type ForecastEvent, type LineKind, type Result, type Row, type Seed } from '../lib/forecast';
 import { money } from '../lib/format';
 
 const INK = '#1f3a33', GRID = '#ebe8e1', AXIS = '#6b716c', NEG = '#9b3b2e';
@@ -50,6 +50,7 @@ export function ForecastChart({ seed, config, result, compare, band, mode, onMov
   const svg = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ id: string; year: number; from: number } | null>(null);
+  const [hoverEv, setHoverEv] = useState<string | null>(null);
   const dragged = useRef(false);
   const real = config.display === 'today';
   const val = (v: number, r: Row) => (real ? v / r.deflator : v);
@@ -101,7 +102,7 @@ export function ForecastChart({ seed, config, result, compare, band, mode, onMov
           if (drag) { setDrag({ ...drag, year: yr }); const e = config.events.find((z) => z.id === drag.id); if (e) onMove(e, yr, false); } else setHover(yr);
         }}
         onPointerUp={() => { if (drag) { dragged.current = drag.year !== drag.from; const e = config.events.find((z) => z.id === drag.id); if (e && dragged.current) onMove(e, drag.year, true); setDrag(null); } }}
-        onPointerLeave={() => { if (!drag) setHover(null); }}
+        onPointerLeave={() => { if (!drag) { setHover(null); setHoverEv(null); } }}
         onDoubleClick={(ev) => onAdd(yearAt(ev.clientX))}>
         <defs>
           <linearGradient id={`${gid}-up`} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor={INK} stopOpacity={0.28} /><stop offset="100%" stopColor={INK} stopOpacity={0.02} /></linearGradient>
@@ -179,6 +180,7 @@ export function ForecastChart({ seed, config, result, compare, band, mode, onMov
             <g key={e.id} style={{ cursor: canMove ? 'grab' : 'pointer' }} tabIndex={0} role="button"
               aria-label={`${e.name || m.label}${owner ? ` (${owner})` : ''} in ${yr}. ${canMove ? 'Drag or use arrow keys to move; ' : ''}Enter to edit.`}
               onPointerDown={(ev) => { if (!canMove) return; ev.stopPropagation(); dragged.current = false; (ev.target as Element).setPointerCapture?.(ev.pointerId); setDrag({ id: e.id, year: yr, from: yr }); }}
+              onPointerEnter={() => setHoverEv(e.id)} onPointerLeave={() => setHoverEv(null)}
               onClick={(ev) => { ev.stopPropagation(); if (dragged.current) { dragged.current = false; return; } onOpen(e); }}
               onKeyDown={(ev) => {
                 if (ev.key === 'Enter') onOpen(e);
@@ -188,12 +190,15 @@ export function ForecastChart({ seed, config, result, compare, band, mode, onMov
               {row && <circle cx={x(yr)} cy={y(val(row.net_worth, row))} r={3.5} fill={color} stroke="#fff" strokeWidth={1.5} />}
               <circle cx={x(yr)} cy={cy} r={11} fill={color} stroke="#fff" strokeWidth={2} style={{ filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,.25))' }} />
               <text x={x(yr)} y={cy + 4} textAnchor="middle" fontSize="11" fill="#fff" fontWeight="600">{m.icon}</text>
-              <title>{`${e.name || m.label}${owner ? ` · ${owner}` : ''} · ${yr}`}</title>
             </g>
           );
         })}
       </svg>
-      {hr && !drag && <Tooltip row={hr} real={real} people={people} pos={x(hr.year) / W} />}
+      {(() => {
+        const p = placed.find((q) => q.e.id === (drag?.id ?? hoverEv));
+        if (p) return <EventTip seed={seed} event={p.e} year={p.yr} row={rows.find((r) => r.year === p.yr)} real={real} people={people} pos={x(p.yr) / W} dragging={!!drag} />;
+        return hr && !drag ? <Tooltip row={hr} real={real} people={people} pos={x(hr.year) / W} /> : null;
+      })()}
       <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
         {stacks ? stacks.keys.map((k) => <li key={k} className="flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm" style={{ background: STACK_COLOR[k] }} />{CLASS_LABEL[k]}</li>)
           : <><li className="flex items-center gap-1"><span className="inline-block h-0.5 w-4 bg-pine" />Net worth</li>
@@ -204,6 +209,24 @@ export function ForecastChart({ seed, config, result, compare, band, mode, onMov
         {payoffs.length > 0 && <li className="flex items-center gap-1 text-[#2f6b4a]">⚑ Debt paid off</li>}
         <li className="ml-auto text-muted">Drag a marker to change its timing · hover and click + to add an event</li>
       </ul>
+    </div>
+  );
+}
+
+function EventTip({ seed, event: e, year, row, real, people, pos, dragging }: { seed: Seed; event: ForecastEvent; year: number; row?: Row; real: boolean; people: { id: string; name: string }[]; pos: number; dragging: boolean }) {
+  const m = EVENT_META[e.type];
+  const owner = 'owner' in e && e.owner ? people.find((p) => p.id === e.owner)?.name.split(' ')[0] : '';
+  const ages = row && people.length ? people.map((p) => `${p.name.split(' ')[0]} ${row.ages[p.id] ?? '—'}`).join(' · ') : '';
+  return (
+    <div className="pointer-events-none absolute top-14 z-10 w-64 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
+      style={pos > 0.6 ? { right: `calc(${(1 - pos) * 100}% + 14px)` } : { left: `calc(${pos * 100}% + 14px)` }}>
+      <p className="flex items-center gap-1.5 text-sm font-semibold">
+        <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: e.color ?? m.color }} />{e.name || m.label}{owner && !(e.name ?? '').includes(owner) ? ` (${owner})` : ''}
+      </p>
+      <p className="mt-0.5">{describeEvent(e, seed)}</p>
+      <p className="mt-1 text-muted">{year}{ages ? ` · ${ages}` : ''}</p>
+      {row && <p className="text-muted">Net worth that year {money(real ? row.net_worth / row.deflator : row.net_worth, { compact: true })}</p>}
+      {!dragging && <p className="mt-1 border-t border-line pt-1 text-muted">Click to edit{movable(e) ? ' · drag to move' : ''}</p>}
     </div>
   );
 }

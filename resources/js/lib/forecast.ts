@@ -406,6 +406,33 @@ export function eventYear(s: Seed, w: When | undefined, owner?: string | null): 
 }
 
 /** Year an event is drawn at on the chart; `events` places health insurance that starts at retirement. */
+/** One-line summary of what an event does. */
+export function describeEvent(e: ForecastEvent, seed: Seed): string {
+  switch (e.type) {
+    case 'retire': return `Age ${e.age}; spending ${e.expense_pct}% + ${money(e.extra_expenses)}/yr; ${e.income_reduction}% of pay stops`;
+    case 'social_security': return `${money(e.monthly)}/month from ${e.start_age}`;
+    case 'end_of_plan': return `Age ${e.age}`;
+    case 'income': case 'expense': return `${money(e.amount)}${e.recurring ? `${(e.every ?? 1) > 1 ? ` every ${e.every} yrs` : '/yr'}${e.end_year ? ` through ${e.end_year}` : ''}` : ' once'}`;
+    case 'windfall': return `${money(e.amount)}${e.tax_rate ? ` less ${Math.round(e.tax_rate * 100)}% tax` : ''}`;
+    case 'buy_home': case 'buy_rental': return `${money(e.price)} ${e.finance ? `with ${e.down_pct}% down, ${(e.rate * 100).toFixed(2)}% for ${e.term} yrs` : 'cash'}${e.type === 'buy_rental' ? `; rent ${money(e.rent_monthly)}/mo` : ''}`;
+    case 'have_kid': return `${money(e.yearly)}/yr for ${e.years} yrs + ${money(e.upfront)} upfront`;
+    case 'new_job': return `${money(e.take_home)}/yr take-home`;
+    case 'career_break': return `${e.income_reduction}% of pay stops`;
+    case 'sell_property': return `${seed.property.find((p) => p.id === e.property_id)?.name ?? 'Property'}; ${e.selling_cost_pct}% selling costs${e.tax !== false ? ', after capital-gains tax' : ''}${e.replace_price ? `; buys a ${money(e.replace_price, { compact: true })} replacement` : ''}`;
+    case 'college': return `${money(e.yearly)}/yr for ${e.years} yrs${e.aid_pct ? ` less ${e.aid_pct}% aid` : ''}`;
+    case 'pension': return `${money(e.annual)}/yr from ${e.start_age}${e.cola ? ` +${(e.cola * 100).toFixed(1)}%/yr` : ''}; survivor ${e.survivor_pct}%`;
+    case 'healthcare': return `${money(e.yearly)}/yr ${e.from_retirement ? 'from retirement' : ''} until ${e.until_age}`;
+    case 'long_term_care': return `${money(e.yearly)}/yr for ${e.years} yrs from age ${e.age}`;
+    case 'buy_car': return `${money(e.price)}${e.replace_every ? `, replaced every ${e.replace_every} yrs` : ''}`;
+    case 'renovation': return `${money(e.cost)}; ${e.value_add_pct}% added to value`;
+    case 'pay_off_debt': return `Pays off ${seed.debts.find((d) => d.id === e.debt_id)?.name ?? 'a debt'}`;
+    case 'surrender_policy': return `Cashes in ${seed.policies?.find((p) => p.id === e.policy_id)?.name ?? 'a policy'}; ${Math.round(e.tax_rate * 100)}% tax on the gain`;
+    case 'spending_change': return `Living expenses ${e.pct}%${e.one_time ? ` + ${money(e.one_time)} once` : ''}`;
+    case 'equity_vesting': return `At ${money(e.price)}/share less ${Math.round(e.tax_rate * 100)}% tax`;
+    case 'equity_exit': return `${Math.round(e.shares).toLocaleString()} at ${money(e.price)}${e.strike ? ` (strike ${money(e.strike)})` : ''} less ${Math.round(e.tax_rate * 100)}% tax`;
+  }
+}
+
 export function eventAnchor(s: Seed, e: ForecastEvent, events: ForecastEvent[] = []): number {
   const by = (o: string | null | undefined) => birthYear(s, o) ?? s.year;
   switch (e.type) {

@@ -31,12 +31,19 @@
 
 @layer base {
     html { -webkit-text-size-adjust: 100%; }
-    body { font-feature-settings: 'tnum' 0; }
+    body { font-feature-settings: 'tnum' 0; overflow-wrap: break-word; }
     h1, h2, h3 { font-family: var(--font-serif); letter-spacing: -0.01em; }
     :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; border-radius: 4px; }
     ::selection { background: var(--color-gold-tint); }
     .num { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; white-space: nowrap; }
     main code { overflow-wrap: anywhere; }
+    /* Grid and flex children may shrink below their content (wide charts and tables scroll inside instead of widening the page). */
+    main .grid > *, main .card, main section, main figure { min-width: 0; }
+    main li, main p, main dd { overflow-wrap: anywhere; }
+    main .num, main td, main th { overflow-wrap: normal; }
+    @media (max-width: 639px) {
+        main svg { max-width: 100%; }
+    }
     @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }

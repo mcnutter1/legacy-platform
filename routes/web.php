@@ -120,6 +120,8 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/portfolio/dividends', [WealthController::class, 'dividends']);
         Route::get('/portfolio/securities/{key}', [WealthController::class, 'security'])->where('key', '[A-Za-z0-9.\-^=]{1,32}');
         Route::get('/portfolio/securities/{key}/chart', [WealthController::class, 'securityChart'])->where('key', '[A-Za-z0-9.\-^=]{1,32}');
+        Route::get('/portfolio/securities/{key}/outlook', [WealthController::class, 'securityOutlook'])->where('key', '[A-Za-z0-9.\-^=]{1,32}');
+        Route::get('/portfolio/dips', [WealthController::class, 'dips']);
         Route::get('/accounts/overview', [WealthController::class, 'accountsOverview']);
         Route::get('/portfolio/performance/{account}', [WealthController::class, 'performance']);
         Route::get('/ownership/validation', [WealthController::class, 'ownershipValidation']);

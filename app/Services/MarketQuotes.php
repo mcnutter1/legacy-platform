@@ -198,6 +198,45 @@ final class MarketQuotes
         }
     }
 
+    /**
+     * One year of daily closes per held symbol (oldest first), batched and cached for six hours.
+     *
+     * @param array<string, string> $symbols holding symbol => instrument kind
+     * @return array<string, list<float>>
+     */
+    public function dailyCloses(array $symbols): array
+    {
+        $wanted = $this->remoteSymbols($symbols);
+        if (! config('legacy.market.quotes_enabled') || ! $wanted) {
+            return [];
+        }
+        $out = [];
+        $missing = [];
+        foreach ($wanted as $sym => $remote) {
+            $hit = Cache::get("market:daily:v1:{$remote}");
+            $hit === null ? $missing[$sym] = $remote : $out[$sym] = $hit;
+        }
+        foreach (array_chunk($missing, self::BATCH, true) as $chunk) {
+            try {
+                $r = Http::timeout((int) config('legacy.market.timeout', 4) + 4)->withHeaders(['User-Agent' => 'Mozilla/5.0 (McNutt Legacy)', 'Accept' => 'application/json'])
+                    ->withoutRedirecting()->get((string) config('legacy.market.quotes_url'), ['symbols' => implode(',', $chunk), 'range' => '1y', 'interval' => '1d']);
+                $body = $r->successful() ? (array) $r->json() : [];
+            } catch (\Throwable $e) {
+                Log::warning('daily closes failed', ['count' => count($chunk), 'error' => $e->getMessage()]);
+                $body = [];
+            }
+            foreach ($chunk as $sym => $remote) {
+                $closes = array_values(array_map(fn ($v) => round((float) $v, 4), array_filter((array) ($body[$remote]['close'] ?? []), 'is_numeric')));
+                if (count($closes) >= 30) {
+                    Cache::put("market:daily:v1:{$remote}", $closes, 21600);
+                    $out[$sym] = $closes;
+                }
+            }
+        }
+
+        return $out;
+    }
+
     /** Held symbol => the symbol the quote source uses; cash and money-market funds are skipped. */
     private function remoteSymbols(array $symbols): array
     {

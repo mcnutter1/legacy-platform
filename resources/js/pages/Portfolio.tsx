@@ -10,6 +10,7 @@ import { Segmented, TrendChart } from '../components/trendChart';
 import { Movers, accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type LiveQuote, type MarketHistory } from '../components/movers';
 import { ResourceSection } from '../components/resource';
 import { SecurityLink } from '../components/investments';
+import { DipCard } from '../components/dips';
 import { date, humanize, money, num, pct } from '../lib/format';
 
 interface HoldingMetrics { avg_price?: string; day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string; expense_ratio?: string }
@@ -114,6 +115,7 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
       {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
       <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
       <Movers positions={d.positions} live={live.data} />
+      <DipCard />
       {d.coverage.stale_prices.length > 0 && <Notice tone="warning">{d.coverage.stale_prices.length} position(s) have prices older than 7 days; they refresh on the next sync.</Notice>}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">

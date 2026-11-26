@@ -47,7 +47,7 @@ export interface TipRow { label: string; value: string; color?: string; dashed?:
 export function ChartTip({ pos, title, rows }: { pos: number; title: ReactNode; rows: TipRow[] }) {
   return (
     <div className="pointer-events-none absolute top-1 z-10 w-max max-w-72 rounded-lg border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
-      style={pos > 0.55 ? { right: `calc(${(1 - pos) * 100}% + 10px)` } : { left: `calc(${pos * 100}% + 10px)` }}>
+      style={pos > 0.55 ? { right: `calc(${(1 - pos) * 100}% + 10px)`, maxWidth: `calc(${pos * 100}% - 10px)` } : { left: `calc(${pos * 100}% + 10px)`, maxWidth: `calc(${(1 - pos) * 100}% - 10px)` }}>
       <p className="mb-1 font-semibold">{title}</p>
       {rows.map((r) => (
         <p key={r.label} className={`flex items-center justify-between gap-4 ${r.strong ? 'mt-1 border-t border-line pt-1 font-semibold' : ''}`}>
@@ -67,8 +67,8 @@ function pointerX(ev: PointerEvent<SVGSVGElement>, W: number) {
   return ((ev.clientX - rect.left) / rect.width) * W;
 }
 
-export function LineChart({ labels, series, band, height = 240, format = (v: number) => money(v, { compact: true }) }: {
-  labels: (string | number)[]; series: Series[]; band?: { low: (number | null)[]; high: (number | null)[]; color?: string; label?: string }; height?: number; format?: (v: number) => string;
+export function LineChart({ labels, series, band, height = 240, zero = true, format = (v: number) => money(v, { compact: true }) }: {
+  labels: (string | number)[]; series: Series[]; band?: { low: (number | null)[]; high: (number | null)[]; color?: string; label?: string }; height?: number; zero?: boolean; format?: (v: number) => string;
 }) {
   const id = useId();
   const [hover, setHover] = useState<number | null>(null);
@@ -76,8 +76,9 @@ export function LineChart({ labels, series, band, height = 240, format = (v: num
   const H = height;
   const P = { l: 64, r: 12, t: 12, b: 28 };
   const all = [...series.flatMap((s) => s.values), ...(band ? [...band.low, ...band.high] : [])].filter((v): v is number => v !== null && Number.isFinite(v));
-  const min = Math.min(0, ...all);
-  const max = Math.max(1, ...all);
+  const lo = Math.min(...all), hi = Math.max(...all);
+  const min = zero ? Math.min(0, lo) : lo - (hi - lo) * 0.08;
+  const max = zero ? Math.max(1, hi) : hi + (hi - lo) * 0.05;
   const x = scale(0, Math.max(1, labels.length - 1), P.l, W - P.r);
   const y = scale(min, max, H - P.b, P.t);
   const path = (vals: (number | null)[]) => vals.map((v, i) => (v === null ? '' : `${i === 0 || vals[i - 1] === null ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`)).join(' ');
@@ -97,7 +98,7 @@ export function LineChart({ labels, series, band, height = 240, format = (v: num
       {labels.map((l, i) => (i % every === 0 || i === labels.length - 1 ? <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b716c">{l}</text> : null))}
       {band && (
         <path
-          d={`${band.high.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(v ?? 0)}`).join(' ')} ${band.low.map((_, j) => { const i = band.low.length - 1 - j; return `L${x(i)},${y(band.low[i] ?? 0)}`; }).join(' ')} Z`}
+          d={(() => { const idx = band.high.map((_, i) => i).filter((i) => band.high[i] != null && band.low[i] != null); return idx.length < 2 ? '' : `${idx.map((i, k) => `${k === 0 ? 'M' : 'L'}${x(i)},${y(band.high[i]!)}`).join(' ')} ${[...idx].reverse().map((i) => `L${x(i)},${y(band.low[i]!)}`).join(' ')} Z`; })()}
           fill={band.color ?? '#a8823a'} opacity={0.15}
         />
       )}

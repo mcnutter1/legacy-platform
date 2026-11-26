@@ -234,6 +234,35 @@ class WealthController extends ApiController
         return $this->ok((new \App\Services\SecurityService($this->ctx()))->detail($key, $this->owners($r), $this->date($r)));
     }
 
+    /** Held securities that dipped, scored on transparent price checks (and analyst targets for the leaders). */
+    public function dips(PortfolioService $portfolio, \App\Services\MarketQuotes $quotes, \App\Services\MarketAnalysts $analysts): JsonResponse
+    {
+        $ctx = $this->ctx();
+        if (! $ctx->canAny('portfolio')) {
+            throw ApiError::forbidden();
+        }
+        $s = $portfolio->summary($ctx);
+
+        return $this->ok((new \App\Services\DipService($quotes, $analysts, $this->instrumentKinds()))->screen($s['positions'], (float) $s['total_value']));
+    }
+
+    /** Analyst consensus (stocks only) and the buy-the-dip checklist for one held security. */
+    public function securityOutlook(PortfolioService $portfolio, \App\Services\MarketQuotes $quotes, \App\Services\MarketAnalysts $analysts, string $key): JsonResponse
+    {
+        $i = (new \App\Services\SecurityService($this->ctx()))->instruments($key)->first();
+        $stock = in_array($i->kind, ['equity', 'reit'], true);
+        $s = $portfolio->summary($this->ctx());
+
+        return $this->ok(['symbol' => $i->symbol, 'analysts' => $stock ? $analysts->forecast((string) $i->symbol) : null, 'covered' => $stock,
+            'dip' => (new \App\Services\DipService($quotes, $analysts, $this->instrumentKinds()))->check((string) $i->symbol, $s['positions'], (float) $s['total_value'])]);
+    }
+
+    private function instrumentKinds(): array
+    {
+        return DB::table('instruments')->where('workspace_id', $this->ctx()->workspace->id)->whereNull('archived_at')->whereNotNull('kind')->get(['symbol', 'kind'])
+            ->mapWithKeys(fn ($r) => [strtoupper((string) $r->symbol) => $r->kind])->all();
+    }
+
     /** Price history, quote facts and per-share dividends for one held security. */
     public function securityChart(Request $r, \App\Services\MarketQuotes $quotes, string $key): JsonResponse
     {

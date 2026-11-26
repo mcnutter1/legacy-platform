@@ -89,7 +89,7 @@ export function TrendChart({ title, summary, times, lines, projection, height = 
               {hp && <g><line x1={x(hp.t)} x2={x(hp.t)} y1={P.t} y2={H - P.b} stroke={PRIMARY} strokeOpacity={0.3} />
                 {hp.values.map((v, i) => v != null && <circle key={i} cx={x(hp.t)} cy={y(v)} r={i ? 3 : 4} fill={hp.kind === 'projection' ? GOLD : colorOf(i)} />)}</g>}
             </svg>
-            {hp && <div className="pointer-events-none absolute top-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs shadow-md" style={x(hp.t) / W > 0.6 ? { right: `${(1 - x(hp.t) / W) * 100 + 2}%` } : { left: `${(x(hp.t) / W) * 100 + 2}%` }}>
+            {hp && <div className="pointer-events-none absolute top-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs shadow-md" style={x(hp.t) / W > 0.6 ? { right: `${(1 - x(hp.t) / W) * 100 + 2}%`, maxWidth: `${(x(hp.t) / W) * 100 - 2}%` } : { left: `${(x(hp.t) / W) * 100 + 2}%`, maxWidth: `${(1 - x(hp.t) / W) * 100 - 2}%` }}>
               <p className="font-semibold">{hp.label}</p>
               {hp.kind === 'projection' ? <p>Projected {money(hp.values[0]!)}</p>
                 : hp.values.map((v, i) => v != null && <p key={i} className="flex justify-between gap-4"><span className="text-ink-soft">{lines[i]!.label}</span><span className="num">{money(v)}</span></p>)}

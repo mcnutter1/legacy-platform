@@ -180,7 +180,7 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
         <div>
           <div className="flex items-center justify-between border-b border-line px-6 py-4">
             <h2 id={id} className="text-xl">{title}</h2>
-            <button className="btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>
+            <button className="btn-ghost -mr-2 h-11 w-11 shrink-0 p-0 text-2xl leading-none" onClick={onClose} aria-label="Close">✕</button>
           </div>
           <div className="max-h-[75vh] overflow-y-auto px-6 py-5">{children}</div>
         </div>

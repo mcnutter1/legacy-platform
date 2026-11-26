@@ -91,6 +91,11 @@ return [
         'quotes_url' => 'https://query1.finance.yahoo.com/v8/finance/spark',
         'news_enabled' => (bool) env('MARKET_NEWS_ENABLED', true),
         'news_url' => 'https://query1.finance.yahoo.com/v1/finance/search',
+        // Analyst consensus needs a session cookie and crumb from the same provider.
+        'analysts_enabled' => (bool) env('MARKET_ANALYSTS_ENABLED', true),
+        'analysts_url' => 'https://query1.finance.yahoo.com/v10/finance/quoteSummary/',
+        'session_url' => 'https://fc.yahoo.com',
+        'crumb_url' => 'https://query1.finance.yahoo.com/v1/test/getcrumb',
         'timeout' => 4,
         'cache_seconds' => 60,
     ],

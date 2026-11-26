@@ -213,13 +213,16 @@ export function ForecastChart({ seed, config, result, compare, band, mode, onMov
   );
 }
 
+/** Anchors a hover card beside a point and keeps it inside the chart on narrow screens. */
+const tipAt = (pos: number) => (pos > 0.6 ? { right: `calc(${(1 - pos) * 100}% + 14px)`, maxWidth: `calc(${pos * 100}% - 14px)` } : { left: `calc(${pos * 100}% + 14px)`, maxWidth: `calc(${(1 - pos) * 100}% - 14px)` });
+
 function EventTip({ seed, event: e, year, row, real, people, pos, dragging }: { seed: Seed; event: ForecastEvent; year: number; row?: Row; real: boolean; people: { id: string; name: string }[]; pos: number; dragging: boolean }) {
   const m = EVENT_META[e.type];
   const owner = 'owner' in e && e.owner ? people.find((p) => p.id === e.owner)?.name.split(' ')[0] : '';
   const ages = row && people.length ? people.map((p) => `${p.name.split(' ')[0]} ${row.ages[p.id] ?? '—'}`).join(' · ') : '';
   return (
     <div className="pointer-events-none absolute top-14 z-10 w-64 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
-      style={pos > 0.6 ? { right: `calc(${(1 - pos) * 100}% + 14px)` } : { left: `calc(${pos * 100}% + 14px)` }}>
+      style={tipAt(pos)}>
       <p className="flex items-center gap-1.5 text-sm font-semibold">
         <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: e.color ?? m.color }} />{e.name || m.label}{owner && !(e.name ?? '').includes(owner) ? ` (${owner})` : ''}
       </p>
@@ -235,7 +238,7 @@ function Tooltip({ row: r, real, people, pos }: { row: Row; real: boolean; peopl
   const v = (n: number) => money(real ? n / r.deflator : n);
   return (
     <div className="pointer-events-none absolute top-14 z-10 w-64 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
-      style={pos > 0.6 ? { right: `calc(${(1 - pos) * 100}% + 14px)` } : { left: `calc(${pos * 100}% + 14px)` }}>
+      style={tipAt(pos)}>
       <p className="font-semibold">{r.year}{people.length ? ` · ${people.map((p) => `${p.name.split(' ')[0]} ${r.ages[p.id] ?? '—'}`).join(' · ')}` : ''}</p>
       <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
         <dt className="text-ink-soft">Net worth</dt><dd className="text-right font-semibold">{v(r.net_worth)}</dd>
@@ -295,7 +298,7 @@ export function CashFlowBars({ result, real }: { result: Result; real: boolean }
       </svg>
       {hd && (
         <div className="pointer-events-none absolute top-2 z-10 w-60 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg"
-          style={hover! / data.length > 0.6 ? { right: `calc(${(1 - (hover! + 1) / data.length) * 100}% + 8px)` } : { left: `calc(${((hover! + 1) / data.length) * 100}% + 8px)` }}>
+          style={tipAt((hover! + 0.5) / data.length)}>
           <p className="font-semibold">{hd.year}</p>
           {hd.up.filter(([, n]) => n > 0.5).map(([k, n]) => <p key={k} className="flex justify-between"><span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: IN_COLOR[k] }} />{IN_LABEL[k]}</span>{money(n)}</p>)}
           {hd.down.filter(([, n]) => n > 0.5).map(([k, n]) => <p key={k} className="flex justify-between"><span><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: OUT_COLOR[k] }} />{OUT_LABEL[k]}</span>−{money(n)}</p>)}

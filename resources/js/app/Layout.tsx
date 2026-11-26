@@ -42,7 +42,7 @@ export function WorkspaceLayout() {
                 <WorkspaceSwitcher current={w.id} me={me.data} onPick={(id) => nav(`/w/${id}/home`)} />
               </div>
             </div>
-            <button className="btn-ghost btn-sm lg:hidden" onClick={() => setMenu(false)} aria-label="Close menu">✕</button>
+            <button className="btn-ghost h-11 w-11 p-0 text-2xl leading-none lg:hidden" onClick={() => setMenu(false)} aria-label="Close menu">✕</button>
           </div>
           <nav className="flex-1 overflow-y-auto px-3 pb-6">
             {NAV.map((g) => (
@@ -95,7 +95,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const notes = useWsQuery<{ unread: number }>(['notifications', 'count'], 'notifications', { query: { unread: true }, refetchInterval: 60_000 });
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-3 sm:px-8">
-      <button className="btn-ghost btn-sm lg:hidden" onClick={onMenu} aria-label="Open menu">☰</button>
+      <button className="btn-ghost -ml-2 h-11 w-11 p-0 text-2xl leading-none lg:hidden" onClick={onMenu} aria-label="Open menu">☰</button>
       <div className="flex min-w-0 flex-1 items-center"><Breadcrumbs /></div>
       <GlobalSearch />
       <NavLink to={`/w/${workspace}/notifications`} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-sunken" aria-label={`Notifications${notes.data?.unread ? `, ${notes.data.unread} unread` : ''}`}>

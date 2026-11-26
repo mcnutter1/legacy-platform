@@ -8,6 +8,7 @@ import { BarChart, ChartFrame } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
 import { useLiveQuotes } from '../components/movers';
 import { signedMoney, signedPct, tone } from '../components/investments';
+import { AnalystCard, DipChecklist, useOutlook } from '../components/dips';
 import { date, humanize, money, num, pct } from '../lib/format';
 
 interface Metrics { day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string }
@@ -115,10 +116,12 @@ function Overview({ d, five }: { d: Detail; five: Chart | null }) {
   const prev = lq?.previous_close ?? null;
   const px = lq?.price ?? m?.price ?? (t.price != null ? Number(t.price) : null);
   const total = Number(t.value) || 1;
+  const outlook = useOutlook(d.instrument.symbol, d.instrument.quotable);
+  const o = outlook.data;
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
-        <Card title="Price" className="xl:col-span-3">{d.instrument.quotable ? <PriceChart d={d} five={five} /> : <p className="text-sm text-muted">No market price history for {humanize(d.instrument.kind).toLowerCase()} holdings.</p>}</Card>
+        <Card title="Price" className="min-w-0 xl:col-span-3">{d.instrument.quotable ? <PriceChart d={d} five={five} /> : <p className="text-sm text-muted">No market price history for {humanize(d.instrument.kind).toLowerCase()} holdings.</p>}</Card>
         <Card title="Key facts" className="xl:col-span-2">
           <KeyValue items={[
             ['Shares held', num(t.quantity, 4)], ['Average cost', t.average_cost != null ? money(t.average_cost, { cents: true }) : '—'],
@@ -131,6 +134,9 @@ function Overview({ d, five }: { d: Detail; five: Chart | null }) {
           ]} />
         </Card>
       </div>
+      {o?.analysts && <AnalystCard a={o.analysts} closes={five?.closes ?? []} times={five?.times ?? []} price={px} />}
+      {o && o.covered && !o.analysts && <Notice>No analyst price targets are published for {d.instrument.symbol}.</Notice>}
+      {o?.dip && <DipChecklist d={o.dip} />}
       {rets.length > 0 && (
         <Card title="Returns" subtitle="Price return, and total return with dividends added back (not reinvested). 3- and 5-year figures are annualized." pad={false}>
           <div className="table-wrap">

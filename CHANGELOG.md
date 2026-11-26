@@ -3,6 +3,16 @@
 ## Unreleased — forecasting
 
 ### Added
+- Investments › Buy the dip: held stocks and funds scored on transparent checks from delayed daily prices (sharp down
+  day, pullback from the 52-week high, 14-day RSI under 30, below the 50-day average, rising 200-day average, analyst
+  upside), with cautions for falling knives and large positions; a card on Investments and a full checklist on each
+  security. *Implemented; RSI unit-tested.* Not advice.
+- Security pages show analyst consensus for single stocks: 12-month price targets (low/median/average/high) drawn
+  from today's price, the buy/hold/sell mix and recent rating changes. **New outbound call** (needs review): the
+  existing Yahoo Finance host plus `fc.yahoo.com` for the session cookie/crumb; only ticker symbols are sent; cached
+  12 hours; `MARKET_ANALYSTS_ENABLED=false` turns it off.
+- Mobile: larger menu and dialog close buttons (44px), long text wraps instead of widening the page, grid/card
+  children may shrink, and chart hover cards stay inside the chart.
 - Retirement projection (engine 1.1.0): each year's new cash surplus beyond a reserve (the minimum cash, or six months
   of spending and taxes if more) is invested in the largest taxable account (or a new one in the household's mix), with
   its cost basis, instead of piling up in cash. Years between the last paycheck and Social Security or 401(k) income are

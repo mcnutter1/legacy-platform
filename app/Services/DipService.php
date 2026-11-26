@@ -13,8 +13,8 @@ final class DipService
     public const METHOD = 'Checks each stock and fund you hold against delayed daily prices: a sharp down day (2.5% or more for a stock, 1.5% for a fund), '
         .'a pullback of 10% or more from the 52-week high, an oversold 14-day RSI under 30, trading 5% or more below the 50-day average, and whether the 200-day '
         .'average is still rising (a dip inside an uptrend). Analyst price targets 15% or more above the price add a point. Bigger moves count double. '
-        .'It flags "falling knives" (well below a falling 200-day average) and positions already over 10% of the portfolio. "Ripe" means at least 3 points '
-        .'including a price signal; "Watch" means 2. Delayed, unofficial data; a prompt to look closer, not a recommendation.';
+        .'It flags "falling knives" (well below a falling 200-day average) and positions already over 10% of the portfolio. "Ripe" means at least 4 points '
+        .'including a price signal; "Watch" means 3. Mutual funds are skipped (their prices drop on distribution dates, which isn\'t a dip). Delayed, unofficial data; a prompt to look closer, not a recommendation.';
 
     public function __construct(private readonly MarketQuotes $quotes, private readonly MarketAnalysts $analysts, private readonly array $kinds = []) {}
 
@@ -41,7 +41,7 @@ final class DipService
         usort($rows, fn ($a, $b) => [$b['score'], -$b['change_pct']] <=> [$a['score'], -$a['change_pct']]);
         // Analyst targets only for the leading candidates, to keep outside calls few.
         foreach ($rows as $i => $r) {
-            if ($i >= $analystLookups || $r['score'] < 2 || ! $held[$r['symbol']]['stock']) {
+            if ($i >= $analystLookups || $r['score'] < 3 || ! $held[$r['symbol']]['stock']) {
                 continue;
             }
             $rows[$i] = $this->evaluate($r['symbol'], $held[$r['symbol']], $closes[$r['symbol']], $live[$r['symbol']] ?? null, $total, $this->analysts->forecast($r['symbol']));
@@ -76,7 +76,8 @@ final class DipService
         $out = [];
         foreach ($positions as $p) {
             $sym = strtoupper(trim((string) ($p['symbol'] ?? '')));
-            if ($sym === '' || $sym === 'CASH' || in_array($p['asset_class'] ?? null, ['cash', 'bonds', 'munis', 'tips'], true)) {
+            if ($sym === '' || $sym === 'CASH' || in_array($p['asset_class'] ?? null, ['cash', 'bonds', 'munis', 'tips'], true)
+                || ($this->kinds[$sym] ?? null) === 'mutual_fund' || preg_match('/^[A-Z]{4}X$/', $sym)) {
                 continue;
             }
             $out[$sym] ??= ['name' => $p['name'] ?? null, 'quantity' => 0.0, 'value' => 0.0, 'cost' => 0.0, 'cost_known' => true,
@@ -150,7 +151,7 @@ final class DipService
         }
         $score = array_sum(array_column($checks, 'points')) - (isset($cautions[0]) && $cautions[0]['code'] === 'falling_knife' ? 1 : 0);
         $priceSignal = (bool) array_filter($checks, fn ($c) => $c['met'] && $c['kind'] === 'signal');
-        $verdict = ! $priceSignal ? null : ($score >= 3 ? 'ripe' : ($score >= 2 ? 'watch' : null));
+        $verdict = ! $priceSignal ? null : ($score >= 4 ? 'ripe' : ($score >= 3 ? 'watch' : null));
         $avg = $h['cost_known'] && $h['quantity'] > 0 ? $h['cost'] / $h['quantity'] : null;
 
         return ['symbol' => $sym, 'name' => $h['name'], 'price' => round($price, 4), 'change_pct' => round($change, 6), 'drawdown' => round($drawdown, 6), 'high_52w' => round($high, 4),

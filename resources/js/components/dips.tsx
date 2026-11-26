@@ -72,7 +72,7 @@ export function DipCard() {
 /** Security page: every buy-the-dip check, met or not, and the verdict. */
 export function DipChecklist({ d }: { d: Dip & { method: string } }) {
   return (
-    <Card title="Buy the dip?" actions={<Badge v={d.verdict} />} subtitle={`${d.score} point${d.score === 1 ? '' : 's'}; 3 or more with a price signal is "ripe", 2 is "watch"`}>
+    <Card title="Buy the dip?" actions={<Badge v={d.verdict} />} subtitle={`${d.score} point${d.score === 1 ? '' : 's'}; 4 or more with a price signal is "ripe", 3 is "watch"`}>
       <ul className="space-y-2 text-sm">
         {d.checks.map((c) => (
           <li key={c.code} className="flex items-start gap-2">

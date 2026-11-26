@@ -39,8 +39,8 @@ final class DipService
         $live = $this->quotes->quotes($kinds)['quotes'] ?? [];
         $rows = [];
         foreach ($held as $sym => $h) {
-            if (isset($daily[$sym])) {
-                $rows[] = $this->evaluate($sym, $h, $daily[$sym], $live[$sym] ?? null, $total, null);
+            if (isset($daily[$sym]) && ($row = $this->evaluate($sym, $h, $daily[$sym], $live[$sym] ?? null, $total, null))) {
+                $rows[] = $row;
             }
         }
         $rank = fn ($a, $b) => [$b['score'], -$b['dip']['depth']] <=> [$a['score'], -$a['dip']['depth']];
@@ -48,7 +48,7 @@ final class DipService
         // Analyst targets only for the leading candidates, to keep outside calls few.
         foreach ($rows as $i => $r) {
             if ($i < $analystLookups && $r['score'] >= 3 && $held[$r['symbol']]['stock']) {
-                $rows[$i] = $this->evaluate($r['symbol'], $held[$r['symbol']], $daily[$r['symbol']], $live[$r['symbol']] ?? null, $total, $this->analysts->forecast($r['symbol']));
+                $rows[$i] = $this->evaluate($r['symbol'], $held[$r['symbol']], $daily[$r['symbol']], $live[$r['symbol']] ?? null, $total, $this->analysts->forecast($r['symbol'])) ?? $r;
             }
         }
         $out = array_values(array_filter($rows, fn ($r) => $r['verdict'] !== null));
@@ -72,7 +72,9 @@ final class DipService
         }
         $live = $this->quotes->quotes($kind)['quotes'][$sym] ?? null;
 
-        return $this->evaluate($sym, $held[$sym], $daily, $live, $total, $held[$sym]['stock'] ? $this->analysts->forecast($sym) : null) + ['method' => self::METHOD];
+        $row = $this->evaluate($sym, $held[$sym], $daily, $live, $total, $held[$sym]['stock'] ? $this->analysts->forecast($sym) : null);
+
+        return $row ? $row + ['method' => self::METHOD] : null;
     }
 
     /** Held symbols (stocks, funds, crypto) with quantity, value and cost combined across accounts. */
@@ -102,12 +104,18 @@ final class DipService
     }
 
     /** @param array{dates: list<string>, closes: list<float>} $daily */
-    private function evaluate(string $sym, array $h, array $daily, ?array $quote, float $total, ?array $analyst): array
+    private function evaluate(string $sym, array $h, array $daily, ?array $quote, float $total, ?array $analyst): ?array
     {
         $closes = $daily['closes'];
         $dates = $daily['dates'];
+        $keep = array_keys(array_filter($closes, fn ($c) => $c > 0));
+        $closes = array_values(array_intersect_key($closes, array_flip($keep)));
+        $dates = array_values(array_intersect_key($dates, array_flip($keep)));
         $today = now()->toDateString();
-        $price = (float) ($quote['price'] ?? end($closes));
+        $price = (float) ($quote['price'] ?? 0) > 0 ? (float) $quote['price'] : (float) end($closes);
+        if (count($closes) < 30 || $price <= 0) {
+            return null;
+        }
         // Today's live price replaces (or extends) the last daily close.
         if (end($dates) === $today) {
             $closes[count($closes) - 1] = $price;
@@ -144,10 +152,12 @@ final class DipService
         }
         $rets = [];
         for ($i = max(1, $n - 250); $i < $n; $i++) {
-            $rets[] = log($closes[$i] / $closes[$i - 1]);
+            if ($closes[$i] > 0 && $closes[$i - 1] > 0) {
+                $rets[] = log($closes[$i] / $closes[$i - 1]);
+            }
         }
         $sd = self::stdev($rets);
-        $sigma = $days > 0 && $sd > 0 ? log($price / $peak) / ($sd * sqrt($days)) : 0.0;
+        $sigma = $days > 0 && $sd > 0 && $price > 0 && $peak > 0 ? log($price / $peak) / ($sd * sqrt($days)) : 0.0;
         $fund = ! $h['stock'] && ! $h['crypto'];
         $dayCut = $fund ? -0.015 : -0.025;
         $pct = fn (float $v, int $d = 1) => number_format(abs($v) * 100, $d).'%';
@@ -202,7 +212,7 @@ final class DipService
         $maSeries = fn (int $k) => array_map(fn ($i) => $i + 1 >= $k ? round(array_sum(array_slice($closes, $i + 1 - $k, $k)) / $k, 4) : null, range($c0, $n - 1));
 
         return ['symbol' => $sym, 'name' => $h['name'], 'price' => round($price, 4), 'change_pct' => round($change, 6), 'high_52w' => round($high52, 4),
-            'drawdown' => round($price / $high52 - 1, 6), 'rsi' => $rsi === null ? null : round($rsi, 1), 'ma50' => $ma50 ? round($ma50, 4) : null, 'ma200' => $ma200 ? round($ma200, 4) : null,
+            'drawdown' => $high52 > 0 ? round($price / $high52 - 1, 6) : 0.0, 'rsi' => $rsi === null ? null : round($rsi, 1), 'ma50' => $ma50 ? round($ma50, 4) : null, 'ma200' => $ma200 ? round($ma200, 4) : null,
             'dip' => ['depth' => round($depth, 6), 'peak' => round($peak, 4), 'peak_on' => $dates[$peakIdx], 'days' => $days, 'low' => round($closes[$lowIdx], 4), 'low_on' => $dates[$lowIdx],
                 'bounce' => $closes[$lowIdx] > 0 ? round($price / $closes[$lowIdx] - 1, 6) : 0.0, 'sigma' => round($sigma, 2), 'daily_vol' => round($sd, 6),
                 'to_peak' => $price > 0 ? round($peak / $price - 1, 6) : null],

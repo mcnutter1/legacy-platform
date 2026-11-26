@@ -28,9 +28,13 @@ function Badge({ v }: { v: Dip['verdict'] }) {
   return <span className={`badge ${c}`}>{l}</span>;
 }
 
+export function useDips() {
+  return useWsQuery<{ enabled: boolean; candidates: Dip[]; checked: number; method: string }>(['portfolio-dips'], 'portfolio/dips', { retry: false, staleTime: 300_000 });
+}
+
 /** Investments: holdings that dipped and look worth a closer look, each with its chart and the reasons. */
 export function DipCard() {
-  const q = useWsQuery<{ enabled: boolean; candidates: Dip[]; checked: number; method: string }>(['portfolio-dips'], 'portfolio/dips', { retry: false, staleTime: 300_000 });
+  const q = useDips();
   const [all, setAll] = useState(false);
   if (q.isLoading) return <Card title="Buy the dip"><p className="text-sm text-muted">Checking your holdings against recent prices…</p></Card>;
   const d = q.data;
@@ -96,7 +100,7 @@ export function DipTile({ c, as: Tag = 'li' }: { c: Dip; as?: 'li' | 'div' }) {
 export function DipChart({ c, height = 150 }: { c: Dip; height?: number }) {
   const [hover, setHover] = useState<number | null>(null);
   const { dates, closes, ma50, ma200 } = c.chart;
-  const W = 520, H = height, P = { l: 6, r: 6, t: 16, b: 16 };
+  const W = typeof window !== 'undefined' && window.innerWidth < 640 ? 340 : 520, H = height, P = { l: 6, r: 6, t: 16, b: 16 };
   const n = closes.length;
   if (n < 2) return null;
   const vals = [...closes, ...ma50, ...ma200].filter((v): v is number => v != null);

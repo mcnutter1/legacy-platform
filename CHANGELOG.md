@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Added
+- Investments redesigned around tabs (kept in the URL as `?tab=`): Overview (value over time, at a glance, largest
+  holdings, today's movers, pre-open, top opportunities), Holdings, Performance, Allocation, Income, Opportunities
+  (buy the dip) and Securities & data. The summary stats stay above the sticky tab bar. On phones the stats scroll
+  sideways, the tabs scroll without a scrollbar and holdings show as cards with a sort menu.
 - Buy the dip, reworked: a dip is now measured from each holding's own three-month peak (depth, trading days, the low
   and any bounce) and how unusual the fall is for that stock's normal volatility (standard deviations). Each
   opportunity on Investments shows the fall, a six-month chart with the 50/200-day averages and the dip shaded, the

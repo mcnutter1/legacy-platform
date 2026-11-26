@@ -1,16 +1,16 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { ScopeControls, useOwners } from '../components/ownerScope';
 import { PreOpen } from '../components/futures';
-import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
-import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts';
+import { Card, Money, Notice, PageHeader, Query, Stat, Tabs } from '../components/ui';
+import { ChartFrame, Donut, Sparkline, StackedBarChart, color } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
 import { Movers, accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type LiveQuote, type MarketHistory } from '../components/movers';
 import { ResourceSection } from '../components/resource';
 import { SecurityLink } from '../components/investments';
-import { DipCard } from '../components/dips';
+import { DipCard, useDips } from '../components/dips';
 import { date, humanize, money, num, pct } from '../lib/format';
 
 interface HoldingMetrics { avg_price?: string; day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string; expense_ratio?: string }
@@ -54,6 +54,8 @@ function combine(ps: Position[]): Holding[] {
   return Object.values(by);
 }
 
+type Tab = 'overview' | 'holdings' | 'performance' | 'allocation' | 'income' | 'opportunities' | 'data';
+
 export default function Portfolio() {
   const [owners, setOwners] = useOwners();
   const q = useWsQuery<PortfolioData>(['portfolio'], 'portfolio', { query: { owners: owners.join(',') || undefined } });
@@ -63,28 +65,22 @@ export default function Portfolio() {
   const scopeLabel = names.length ? `${names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' & ')}'s portfolio` : 'the family portfolio';
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, allocation, performance and dividend income across brokerage, retirement and education accounts. Prices and analytics refresh with each Snowball and Monarch sync."
+      <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, performance, allocation, income and opportunities across brokerage, retirement and education accounts. Prices refresh live while the market is open; analytics with each Snowball and Monarch sync."
         actions={<ScopeControls owners={owners} onOwners={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />} />
       <Query q={q}>{(d) => <Body d={d} ov={ov.data ?? null} scopeLabel={scopeLabel} />}</Query>
-      <details className="rounded-xl border border-line bg-surface">
-        <summary className="cursor-pointer px-5 py-4 font-medium">Securities &amp; valuations</summary>
-        <div className="space-y-6 border-t border-line p-5">
-          <ResourceSection type="instruments" description="Securities master: classification drives allocation and concentration." />
-          <ResourceSection type="valuations" filter={{}} title="Valuations" description="Accepted valuations by purpose (market, tax, replacement, estate). Proposed values require acceptance." />
-        </div>
-      </details>
     </div>
   );
 }
 
 function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; scopeLabel: string }) {
-  const { path } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get('tab') ?? 'overview') as Tab;
+  const go = (t: string) => { const next = new URLSearchParams(params); if (t === 'overview') next.delete('tab'); else next.set('tab', t); setParams(next, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const total = Number(d.total_value);
   const perf = d.performance;
   const withBasis = d.positions.filter((p) => p.cost_basis != null && !isCash(p));
   const basis = withBasis.reduce((t, p) => t + Number(p.cost_basis), 0);
   const unreal = withBasis.reduce((t, p) => t + Number(p.unrealized ?? 0), 0);
-  const cash = d.positions.filter(isCash).reduce((t, p) => t + Number(p.value), 0);
   const t12 = Number(d.dividends.trailing_12m.taxable) + Number(d.dividends.trailing_12m.sheltered);
   const n12 = Number(d.dividends.next_12m.taxable) + Number(d.dividends.next_12m.sheltered);
   const weighted = (k: string) => {
@@ -94,30 +90,62 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
   };
   const ytd = weighted('ytd'), oneYear = weighted('1y');
   const nAccts = new Set(d.positions.map((p) => p.account_id)).size;
-  const sheltered = d.positions.filter((p) => p.sheltered).reduce((t, p) => t + Number(p.value), 0);
   const live = useLiveQuotes();
   // Until live quotes answer, the last-sync figure is a stale day; only fall back to it if quotes are off or failed.
   const quotesPending = live.isLoading;
   const day = live.data?.enabled && Object.keys(live.data.quotes).length ? liveDay(d.positions, live.data.quotes) : null;
   const dayGain = day ? day.gain : quotesPending ? null : perf ? Number(perf.daily_change) : null;
   const asOf = day ? quoteTime(live.data) : perf ? 'As of the last Snowball sync' : null;
+  const dips = useDips();
+  const holdings = new Set(d.positions.map((p) => p.symbol ?? p.name)).size;
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'overview', label: 'Overview' }, { id: 'holdings', label: 'Holdings', count: holdings }, { id: 'performance', label: 'Performance' },
+    { id: 'allocation', label: 'Allocation' }, { id: 'income', label: 'Income' },
+    { id: 'opportunities', label: 'Opportunities', ...(dips.data?.candidates.length ? { count: dips.data.candidates.length } : {}) }, { id: 'data', label: 'Securities & data' },
+  ];
   return (
     <>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Stat label="Portfolio value" value={money(total)} hint={`${d.coverage.positions} positions in ${nAccts} account${nAccts === 1 ? '' : 's'} · ${date(d.as_of)}`} />
-        <Stat label={live.data?.session.cash_open ? "Today" : 'Day\'s change'} value={quotesPending ? <span className="animate-pulse text-muted" aria-label="Loading live quotes">…</span> : dayGain != null ? signedMoney(dayGain) : '—'}
+      <div className="stat-strip lg:grid lg:grid-cols-5 lg:gap-4">
+        <Stat label="Portfolio value" value={money(total, { compact: total >= 1e7 })} hint={`${d.coverage.positions} positions in ${nAccts} account${nAccts === 1 ? '' : 's'} · ${date(d.as_of)}`} />
+        <Stat label={live.data?.session.cash_open ? 'Today' : 'Day\'s change'} value={quotesPending ? <span className="animate-pulse text-muted" aria-label="Loading live quotes">…</span> : dayGain != null ? signedMoney(dayGain) : '—'}
           tone={dayGain == null ? 'neutral' : dayGain >= 0 ? 'positive' : 'negative'}
           hint={quotesPending ? 'Loading live quotes…' : dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <span className="block text-muted">{live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</span>}</> : undefined} />
         <Stat label="Return this year" value={signedPct(ytd)} tone={ytd == null ? 'neutral' : ytd >= 0 ? 'positive' : 'negative'} hint={`1 year ${signedPct(oneYear)} · value-weighted, with dividends`} />
         <Stat label="Unrealized gain" value={signedMoney(unreal)} tone={unreal >= 0 ? 'positive' : 'negative'} hint={basis ? `${signedPct(unreal / basis)} on ${money(basis, { compact: true })} cost` : 'No cost basis on file'} />
-        <Stat label="Dividends" value={<Link className="hover:underline" to={path('portfolio/dividends')}>{money(n12, { compact: true })}/yr</Link>} hint={<>{total ? pct(n12 / total, 2) : '—'} forward yield · {money(t12, { compact: true })} last 12 months · <Link className="link" to={path('portfolio/dividends')}>Breakdown</Link></>} />
+        <Stat label="Dividends" value={<button className="hover:underline" onClick={() => go('income')}>{money(n12, { compact: true })}/yr</button>} hint={<>{total ? pct(n12 / total, 2) : '—'} forward yield · {money(t12, { compact: true })} last 12 months</>} />
       </div>
-      {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
-      <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
-      <Movers positions={d.positions} live={live.data} />
-      <DipCard />
-      {d.coverage.stale_prices.length > 0 && <Notice tone="warning">{d.coverage.stale_prices.length} position(s) have prices older than 7 days; they refresh on the next sync.</Notice>}
 
+      <div className="sticky top-14 z-20 -mx-4 bg-canvas/95 px-4 pt-1 backdrop-blur sm:-mx-8 sm:px-8">
+        <Tabs value={tab} onChange={go} tabs={tabs} />
+      </div>
+
+      {tab === 'overview' && <OverviewTab d={d} ov={ov} scopeLabel={scopeLabel} live={live.data} go={go} />}
+      {tab === 'holdings' && <Positions d={d} quotes={live.data?.quotes ?? {}} pending={live.isLoading} />}
+      {tab === 'performance' && <PerformanceTab d={d} ov={ov} day={day} live={live.data} quotesPending={quotesPending} />}
+      {tab === 'allocation' && <Allocation d={d} />}
+      {tab === 'income' && <IncomeTab d={d} />}
+      {tab === 'opportunities' && <DipCard />}
+      {tab === 'data' && (
+        <div className="space-y-6">
+          <ResourceSection type="instruments" description="Securities master: classification drives allocation and concentration." />
+          <ResourceSection type="valuations" filter={{}} title="Valuations" description="Accepted valuations by purpose (market, tax, replacement, estate). Proposed values require acceptance." />
+          <p className="text-xs text-muted">{d.methodology} Cash and margin balances count as a CASH position so account totals match Snowball.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function OverviewTab({ d, ov, scopeLabel, live, go }: { d: PortfolioData; ov: Overview | null; scopeLabel: string; live: ReturnType<typeof useLiveQuotes>['data']; go: (t: string) => void }) {
+  const total = Number(d.total_value);
+  const perf = d.performance;
+  const cash = d.positions.filter(isCash).reduce((t, p) => t + Number(p.value), 0);
+  const sheltered = d.positions.filter((p) => p.sheltered).reduce((t, p) => t + Number(p.value), 0);
+  return (
+    <div className="space-y-6">
+      {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
+      {d.coverage.stale_prices.length > 0 && <Notice tone="warning">{d.coverage.stale_prices.length} position(s) have prices older than 7 days; they refresh on the next sync.</Notice>}
+      <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <Card title="Value over time" className="xl:col-span-3"><ValueChart d={d} ov={ov} /></Card>
         <Card title="At a glance" className="xl:col-span-2">
@@ -130,11 +158,42 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
             <div><dt className="text-ink-soft">Dividends received (all time)</dt><dd className="font-semibold">{perf ? <Money value={perf.dividends_received} /> : '—'}</dd></div>
           </dl>
           <TopHoldings positions={d.positions} total={total} />
+          <button className="btn-ghost btn-sm mt-2" onClick={() => go('holdings')}>All holdings →</button>
         </Card>
       </div>
+      <Movers positions={d.positions} live={live} />
+      <OpportunitiesTeaser go={go} />
+    </div>
+  );
+}
 
-      <Allocation d={d} />
+/** Overview: the top buy-the-dip ideas in one line each, linking to the full Opportunities tab. */
+function OpportunitiesTeaser({ go }: { go: (t: string) => void }) {
+  const q = useDips();
+  const c = q.data?.candidates ?? [];
+  if (!q.data?.enabled || !c.length) return null;
+  return (
+    <Card title="Opportunities" subtitle={`${c.filter((x) => x.verdict === 'ripe').length} holdings look ripe to buy on a dip`} actions={<button className="btn-secondary btn-sm" onClick={() => go('opportunities')}>See all {c.length} →</button>} pad={false}>
+      <ul className="divide-y divide-line">{c.slice(0, 3).map((x) => (
+        <li key={x.symbol}>
+          <button className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-sunken/50" onClick={() => go('opportunities')}>
+            <span className="w-16 shrink-0 font-semibold">{x.symbol}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm">{x.name}</span><span className="block text-xs text-muted">{x.dip.days} trading days from its {date(x.dip.peak_on)} high{x.analyst_upside != null ? ` · analysts ${signedPct(x.analyst_upside, 0)}` : ''}</span></span>
+            <span className="hidden w-28 sm:block"><Sparkline values={x.chart.closes.slice(-60)} positive={false} /></span>
+            <span className="num w-16 shrink-0 text-right font-semibold text-negative">{signedPct(x.dip.depth, 1)}</span>
+          </button>
+        </li>
+      ))}</ul>
+    </Card>
+  );
+}
 
+function PerformanceTab({ d, ov, day, live, quotesPending }: { d: PortfolioData; ov: Overview | null; day: ReturnType<typeof liveDay> | null; live: ReturnType<typeof useLiveQuotes>['data']; quotesPending: boolean }) {
+  const { path } = useWorkspace();
+  const total = Number(d.total_value);
+  return (
+    <div className="space-y-6">
+      <Card title="Value over time"><ValueChart d={d} ov={ov} /></Card>
       {d.accounts_performance.length > 0 && (
         <Card title="Performance by account" pad={false}>
           <div className="table-wrap">
@@ -144,7 +203,7 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
               <tbody>{[...d.accounts_performance].filter((a) => Number(a.market_value) > 1).sort((a, b) => Number(b.market_value) - Number(a.market_value)).map((a) => {
                 const r = (k: string) => (a.returns?.[k]?.return_pct != null ? Number(a.returns[k]!.return_pct) : null);
                 const f = (v: string | null) => (v == null ? null : Number(v));
-                const liveAcct = day ? liveDay(d.positions.filter((p) => p.account_id === a.account_id), live.data!.quotes) : null;
+                const liveAcct = day && live ? liveDay(d.positions.filter((p) => p.account_id === a.account_id), live.quotes) : null;
                 const today = liveAcct && liveAcct.quotedValue ? liveAcct.gain / (liveAcct.quotedValue - liveAcct.gain) : quotesPending ? null : f(a.daily_change_pct);
                 return (
                   <tr key={a.account_id}>
@@ -161,15 +220,15 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
               })}</tbody>
             </table>
           </div>
-          <p className="px-5 py-3 text-xs text-muted">Returns are total returns (price change plus dividends) as computed by Snowball. Negative cash is margin borrowing. Time- and money-weighted returns from your own balances are on each account's Performance tab.</p>
+          <p className="px-5 py-3 text-xs text-muted">Returns are total returns (price change plus dividends) as computed by Snowball; accounts without Snowball analytics show their value only. Negative cash is margin borrowing. Time- and money-weighted returns from your own balances are on each account's Performance tab.</p>
         </Card>
       )}
-
-      <Positions d={d} quotes={live.data?.quotes ?? {}} pending={live.isLoading} />
-      <Dividends d={d} />
-      <p className="text-xs text-muted">{d.methodology} Cash and margin balances count as a CASH position so account totals match Snowball.</p>
-    </>
+    </div>
   );
+}
+
+function IncomeTab({ d }: { d: PortfolioData }) {
+  return <Dividends d={d} />;
 }
 
 type Range = '1d' | '5d' | '1m' | '3m' | '6m' | '1y' | '3y' | '5y' | 'max';
@@ -294,14 +353,37 @@ function Positions({ d, quotes, pending }: { d: PortfolioData; quotes: Record<st
     <th className="text-right"><button className={`text-right ${sort === k ? 'font-semibold text-ink' : ''}`} aria-sort={sort === k ? 'descending' : undefined} onClick={() => setSort(k)}>{label}{sort === k ? ' ↓' : ''}</button></th>
   );
   return (
-    <Card title="Positions" pad={false} actions={<span className="text-sm text-muted">{rows.length} shown · <Money value={sum} /> · {pct(sum / total, 0)} of the portfolio</span>}>
+    <Card title="Positions" pad={false} actions={<span className="text-xs text-muted sm:text-sm">{rows.length} shown · <Money value={sum} /> · {pct(sum / total, 0)} of the portfolio</span>}>
       <div className="flex flex-wrap items-end gap-3 border-b border-line px-5 py-3">
-        <label className="field min-w-56 flex-1"><span className="sr-only">Search</span><input type="search" placeholder="Search symbol, name or account" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <label className="field min-w-0 flex-1 sm:min-w-56"><span className="sr-only">Search</span><input type="search" placeholder="Search symbol, name or account" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
         <label className="field"><span className="sr-only">Accounts</span>
           <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}><option value="all">All accounts</option><option value="taxable">Taxable only</option><option value="sheltered">Tax-advantaged only</option></select></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={bySecurity} onChange={(e) => setBySecurity(e.target.checked)} /> Combine by security</label>
+        <label className="field sm:hidden"><span className="sr-only">Sort by</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>{([['value', 'Largest first'], ['day', 'Best today'], ['gain', 'Biggest gain ($)'], ['gain_pct', 'Biggest gain (%)'], ['yield', 'Highest yield'], ['income', 'Most income']] as const).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       </div>
-      <div className="table-wrap">
+      <ul className="divide-y divide-line sm:hidden">
+        {rows.map((p, i) => {
+          const day = dayOf(p);
+          const g = p.unrealized != null ? Number(p.unrealized) : null;
+          const lq = quotes[(p.symbol ?? '').toUpperCase()];
+          return (
+            <li key={`m-${p.symbol ?? p.name}-${i}`} className="flex items-start justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <SecurityLink symbol={p.symbol} id={p.lines[0]?.instrument_id} />
+                <span className="block truncate text-xs text-muted">{p.name}</span>
+                <span className="block text-xs text-muted">{num(p.quantity, 2)} × {money(lq?.price ?? p.price, { cents: true })} · {bySecurity && p.lines.length > 1 ? `${p.lines.length} accounts` : p.lines[0]!.account}</span>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="num font-semibold"><Money value={p.value} /></p>
+                <p className={`num text-xs ${tone(day)}`}>{signedPct(day, 2)} today</p>
+                {g != null && <p className={`num text-xs ${tone(g)}`}>{signedMoney(g)} ({signedPct(gainPct(p))})</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="table-wrap hidden sm:block">
         <table className="data-table">
           <thead><tr><th>Security</th><th>{bySecurity ? 'Held in' : 'Account'}</th><th className="text-right">Shares</th><th className="text-right">Price</th>{th('day', 'Today')}{th('value', 'Value')}<th className="text-right">Weight</th>
             <th className="text-right">Cost basis</th>{th('gain', 'Gain / loss')}{th('yield', 'Yield')}{th('income', 'Income / yr')}</tr></thead>

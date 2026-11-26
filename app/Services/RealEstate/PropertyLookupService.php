@@ -159,6 +159,40 @@ final class PropertyLookupService
         return ['updated_fields' => array_keys($updates), 'valuations' => $created['valuations'], 'taxes' => $created['taxes']];
     }
 
+    /**
+     * Public-record facts for a purchase scenario, from the server's own (cached) lookup and the chosen parcel. The
+     * property isn't owned, so nothing is written to valuations, taxes or net worth.
+     */
+    public function scenarioFacts(array $q, ?string $pin): array
+    {
+        $res = $this->lookup($q);
+        $parcel = $pin ? collect($res['parcels'])->firstWhere('pin', $pin) : null;
+        if ($pin && ! $parcel) {
+            throw new ApiError('validation_failed', 'That parcel is not in the lookup results.', 422);
+        }
+        $geo = $res['address'];
+        $val = $res['valuations'][0] ?? null;
+        $details = $val['details'] ?? [];
+        $fields = array_filter([
+            'address_line' => $geo['line'] ?? ($parcel['location'] ?? null), 'city' => $geo['city'] ?? null, 'state' => $geo['state'] ?? ($parcel ? 'NJ' : null),
+            'postal_code' => $geo['zip'] ?? null, 'normalized_address' => $geo['matched'] ?? null,
+            'latitude' => isset($geo['lat']) ? Dec::norm((string) $geo['lat'], 8) : null, 'longitude' => isset($geo['lon']) ? Dec::norm((string) $geo['lon'], 8) : null,
+            'county' => $parcel['county'] ?? ($geo['county'] ?? null), 'municipality' => $parcel['municipality'] ?? ($geo['municipality'] ?? null),
+            'mun_code' => $parcel['mun_code'] ?? null, 'block' => $parcel['block'] ?? null, 'lot' => $parcel['lot'] ?? null, 'qualifier' => $parcel['qualifier'] ?? null,
+            'parcel_pin' => $parcel['pin'] ?? null, 'property_class' => $parcel['property_class'] ?? null,
+            'year_built' => $parcel['year_built'] ?? ($details['year_built'] ?? null), 'lot_acres' => isset($parcel['acres']) ? Dec::norm((string) $parcel['acres'], 4) : null,
+            'assessed_land' => $parcel['assessed_land'] ?? null, 'assessed_improvement' => $parcel['assessed_improvement'] ?? null, 'assessed_total' => $parcel['assessed_total'] ?? null,
+            'annual_property_tax' => $parcel['last_year_tax'] ?? null, 'last_sale_price' => $parcel['sale_price'] ?? null, 'last_sale_date' => $parcel['deed_date'] ?? null,
+            'living_area_sqft' => isset($details['square_feet']) ? (int) $details['square_feet'] : null,
+            'bedrooms' => isset($details['bedrooms']) && is_numeric($details['bedrooms']) ? (string) $details['bedrooms'] : null,
+            'bathrooms' => isset($details['bathrooms']) && is_numeric($details['bathrooms']) ? (string) $details['bathrooms'] : null,
+            'estimated_value' => $val['value'] ?? null, 'estimate_source' => isset($val['source']) ? mb_substr($val['source'], 0, 120) : null,
+            'records_source' => $parcel ? 'NJ MOD-IV via NJOGIS parcels' : ($geo ? 'US Census geocoder' : null),
+        ], fn ($v) => $v !== null && $v !== '');
+
+        return ['fields' => $fields + ['records_refreshed_at' => now()], 'links' => $res['links'], 'sources' => $res['sources']];
+    }
+
     private function valuation(Record $p, string $purpose, string $value, ?string $low, ?string $high, string $method, string $source, string $status, string $rationale): ?string
     {
         $today = now()->toDateString();

@@ -3,6 +3,17 @@
 ## Unreleased — forecasting
 
 ### Added
+- Real estate › Purchase scenarios: model a home or rental you're considering without owning it (new
+  `property_scenarios`, not in net worth). Start from the address lookup (NJ parcel, assessment, last year's tax, last
+  sale, value estimates where configured) or manually; then price, closing costs, renovation and furnishing; mortgage
+  vs. cash, down payment, rate, term, points, interest-only and PMI to 78% LTV; tax, insurance, HOA, maintenance and
+  utilities; long-term (rent, vacancy, management, leasing) and short-term (nightly rate, occupancy, stays, cleaning,
+  platform and management fees, owner nights) rental economics side by side; a year-by-year hold with depreciation
+  (27.5 years; 39 for average stays of 7 nights or less; furnishing over 5), rental tax at your marginal rate (losses
+  not credited), sale with recapture and capital gains (home-sale exclusion for personal use), IRR, cap rate,
+  cash-on-cash and debt coverage; a payment grid by down payment and rate; buy vs. rent; comparable sales from the tax
+  list; and "Mark as purchased" to create the owned property. Planning projection in floats. *Implemented; model
+  unit-tested (vitest), endpoints feature-tested.* Not tax or investment advice.
 - Investments, second pass: five tabs (Overview, Holdings, Performance, Income, Opportunities). Holdings now has a
   holdings map (treemap sized by value, grouped by sector, asset class or account, coloured by today's move or total
   gain; click to open a security), then positions, allocation and the securities master & valuations (formerly

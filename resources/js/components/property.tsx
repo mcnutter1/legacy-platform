@@ -73,7 +73,7 @@ export function LookupResults({ r, pin, onPin }: { r: LookupResult; pin: string 
   );
 }
 
-function LookupForm({ initial, onResult }: { initial?: string; onResult: (r: LookupResult, q: Record<string, string>) => void }) {
+export function LookupForm({ initial, onResult }: { initial?: string; onResult: (r: LookupResult, q: Record<string, string>) => void }) {
   const [mode, setMode] = useState<'address' | 'parcel'>('address');
   const [address, setAddress] = useState(initial ?? '');
   const [p, setP] = useState({ mun_code: '', block: '', lot: '', qualifier: '' });

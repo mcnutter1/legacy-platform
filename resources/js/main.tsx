@@ -51,6 +51,7 @@ const router = createBrowserRouter([
       { path: 'portfolio/dividends', element: page(() => import('./pages/Dividends')) },
       { path: 'portfolio/securities/:key', element: page(() => import('./pages/Security')) },
       { path: 'real-estate', element: page(() => import('./pages/RealEstate')) },
+      { path: 'real-estate/scenarios/:id', element: page(() => import('./pages/PurchaseScenario')) },
       { path: 'real-estate/:id', element: page(() => import('./pages/PropertyDetail')) },
       { path: 'assets/:id', element: page(() => import('./pages/AssetDetail')) },
       { path: 'assets', element: page(() => import('./pages/Assets')) },

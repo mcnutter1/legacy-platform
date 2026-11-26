@@ -1429,6 +1429,55 @@ export interface Properties {
   material_participation?: boolean | null;
 }
 
+export interface PropertyScenarios {
+  id: Ulid;
+  type: 'property_scenarios';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  name: string;
+  status?: 'exploring' | 'offer' | 'under_contract' | 'passed' | 'purchased' | null;
+  use?: 'personal' | 'second_home' | 'long_term_rental' | 'short_term_rental' | 'mixed' | null;
+  price?: Decimal | null;
+  address_line?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postal_code?: string | null;
+  normalized_address?: string | null;
+  county?: string | null;
+  municipality?: string | null;
+  mun_code?: string | null;
+  block?: string | null;
+  lot?: string | null;
+  qualifier?: string | null;
+  parcel_pin?: string | null;
+  latitude?: Decimal | null;
+  longitude?: Decimal | null;
+  property_class?: string | null;
+  year_built?: number | null;
+  living_area_sqft?: number | null;
+  bedrooms?: Decimal | null;
+  bathrooms?: Decimal | null;
+  lot_acres?: Decimal | null;
+  assessed_land?: Decimal | null;
+  assessed_improvement?: Decimal | null;
+  assessed_total?: Decimal | null;
+  annual_property_tax?: Decimal | null;
+  last_sale_price?: Decimal | null;
+  last_sale_date?: ISODate | null;
+  estimated_value?: Decimal | null;
+  estimate_source?: string | null;
+  listing_url?: string | null;
+  records_source?: string | null;
+  records_refreshed_at?: string | null;
+  assumptions?: unknown | null;
+  property_id?: Ulid | null;
+  notes?: string | null;
+}
+
 export interface PropertyLookups {
   id: Ulid;
   type: 'property_lookups';
@@ -2122,6 +2171,7 @@ export interface ResourceTypes {
   tax_runs: TaxRuns;
   tax_strategies: TaxStrategies;
   properties: Properties;
+  property_scenarios: PropertyScenarios;
   property_lookups: PropertyLookups;
   property_tax_years: PropertyTaxYears;
   property_tax_installments: PropertyTaxInstallments;

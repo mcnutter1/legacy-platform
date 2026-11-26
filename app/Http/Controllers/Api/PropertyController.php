@@ -187,6 +187,97 @@ class PropertyController extends ApiController
         return $this->ok((new PropertyLookupService($this->ctx()))->comps($row));
     }
 
+    /** Start a purchase scenario from a public-records lookup (or blank when no address is given). */
+    public function createScenario(Request $r): JsonResponse
+    {
+        $d = $this->validated($r, ['name' => 'required|string|max:160', 'use' => 'required|in:personal,second_home,long_term_rental,short_term_rental,mixed',
+            'scope_id' => 'nullable|ulid', 'price' => 'nullable|numeric|min:0|max:1000000000', 'pin' => 'nullable|string|max:40', 'listing_url' => 'nullable|string|max:500']);
+        $q = $r->only(['address', 'mun_code', 'block', 'lot', 'qualifier']);
+        $ctx = $this->ctx();
+        $facts = null;
+        if (array_filter($q)) {
+            $this->limitLookups();
+            $facts = (new PropertyLookupService($ctx))->scenarioFacts($q, $d['pin'] ?? null);
+        }
+        $rs = new ResourceService($ctx);
+        $price = $d['price'] ?? ($facts['fields']['estimated_value'] ?? null);
+        $row = DB::transaction(function () use ($rs, $d, $facts, $price) {
+            $row = $rs->create('property_scenarios', array_filter(['name' => $d['name'], 'use' => $d['use'], 'status' => 'exploring', 'scope_id' => $d['scope_id'] ?? null,
+                'price' => $price !== null ? (string) $price : null, 'listing_url' => $d['listing_url'] ?? null], fn ($v) => $v !== null));
+            if ($facts) {
+                DB::table('property_scenarios')->where('id', $row->id)->update($facts['fields'] + ['updated_at' => now()]);
+            }
+
+            return $row;
+        });
+        Audit::log('property_scenario.created', 'property_scenario', $row->id, ['from_lookup' => (bool) $facts], scopeId: $row->scope_id);
+
+        return $this->ok(['id' => $row->id, 'links' => $facts['links'] ?? [], 'sources' => $facts['sources'] ?? []]);
+    }
+
+    /** Refresh a scenario's public-record facts (address, parcel, assessment, tax, last sale) from a new lookup. */
+    public function scenarioRecords(Request $r, string $scenario): JsonResponse
+    {
+        $row = (new ResourceService($this->ctx()))->find('property_scenarios', $scenario, 'write');
+        $this->limitLookups();
+        $facts = (new PropertyLookupService($this->ctx()))->scenarioFacts($r->only(['address', 'mun_code', 'block', 'lot', 'qualifier']), $r->input('pin'));
+        DB::table('property_scenarios')->where('id', $row->id)->update($facts['fields'] + ['edit_version' => $row->edit_version + 1, 'updated_by' => $this->ctx()->user->id, 'updated_at' => now()]);
+
+        return $this->ok(['updated_fields' => array_keys($facts['fields']), 'links' => $facts['links'], 'sources' => $facts['sources']]);
+    }
+
+    public function scenarioComps(string $scenario): JsonResponse
+    {
+        $row = (new ResourceService($this->ctx()))->find('property_scenarios', $scenario);
+
+        return $this->ok((new PropertyLookupService($this->ctx()))->comps($row));
+    }
+
+    /** The purchase closed: create the owned property from the scenario and link them. Financing is added on Debts. */
+    public function purchaseScenario(Request $r, string $scenario): JsonResponse
+    {
+        $d = $this->validated($r, ['acquired_on' => 'required|date_format:Y-m-d|before_or_equal:today', 'purchase_price' => 'required|numeric|min:0|max:1000000000',
+            'closing_costs' => 'nullable|numeric|min:0|max:100000000']);
+        $ctx = $this->ctx();
+        $rs = new ResourceService($ctx);
+        $s = $rs->find('property_scenarios', $scenario, 'write');
+        if ($s->property_id) {
+            throw new ApiError('conflict', 'This scenario is already linked to a property.', 409);
+        }
+        $kind = ['personal' => 'primary', 'second_home' => 'second_home', 'long_term_rental' => 'rental_ltr', 'short_term_rental' => 'rental_str', 'mixed' => 'mixed'][$s->use] ?? 'primary';
+        $id = DB::transaction(function () use ($rs, $s, $d, $kind, $ctx) {
+            $p = $rs->create('properties', array_filter(['name' => $s->name, 'kind' => $kind, 'status' => 'owned', 'scope_id' => $s->scope_id,
+                'address_line' => $s->address_line, 'city' => $s->city, 'state' => $s->state, 'postal_code' => $s->postal_code, 'acquired_on' => $d['acquired_on'],
+                'purchase_price' => (string) $d['purchase_price'], 'closing_costs' => isset($d['closing_costs']) ? (string) $d['closing_costs'] : null], fn ($v) => $v !== null && $v !== ''));
+            $copy = [];
+            foreach (['normalized_address', 'county', 'municipality', 'mun_code', 'block', 'lot', 'qualifier', 'parcel_pin', 'latitude', 'longitude', 'property_class', 'year_built',
+                'living_area_sqft', 'lot_acres', 'assessed_land', 'assessed_improvement', 'assessed_total', 'annual_property_tax', 'records_source', 'records_refreshed_at'] as $c) {
+                if ($s->{$c} !== null) {
+                    $copy[$c] = $s->{$c};
+                }
+            }
+            if ($copy) {
+                DB::table('properties')->where('id', $p->id)->update($copy);
+            }
+            DB::table('property_scenarios')->where('id', $s->id)->update(['status' => 'purchased', 'property_id' => $p->id, 'edit_version' => $s->edit_version + 1,
+                'updated_by' => $ctx->user->id, 'updated_at' => now()]);
+
+            return $p->id;
+        });
+        Audit::log('property_scenario.purchased', 'property_scenario', $s->id, ['property_id' => $id], scopeId: $s->scope_id);
+
+        return $this->ok(['property_id' => $id]);
+    }
+
+    private function limitLookups(): void
+    {
+        $key = 'property-lookup:'.$this->ctx()->user->id;
+        if (RateLimiter::tooManyAttempts($key, 20)) {
+            throw new ApiError('rate_limited', 'Too many lookups. Try again in a minute.', 429);
+        }
+        RateLimiter::hit($key, 60);
+    }
+
     private const ESTIMATE_SOURCES = [
         'zillow' => ['Zillow Zestimate', 'model'], 'redfin' => ['Redfin Estimate', 'model'], 'realtor' => ['Realtor.com estimate', 'model'],
         'appraisal' => ['Appraisal', 'appraisal'], 'broker' => ['Broker price opinion', 'comps'], 'public_records_comps' => ['NJ tax-list comparable sales', 'comps'],

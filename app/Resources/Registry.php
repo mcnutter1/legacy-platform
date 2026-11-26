@@ -610,6 +610,22 @@ final class Registry
                 'patterns' => ['tax_portal_url' => '/^https:\/\/wipp\.edmundsgovtech\.cloud\/view\/wippTaxes\/\d{1,12}\/?\?wippId=\d{1,8}$/'],
                 'sensitive' => ['address_line' => 'identity', 'normalized_address' => 'identity', 'latitude' => 'identity', 'longitude' => 'identity'],
             ],
+            'property_scenarios' => [
+                'domain' => 'real_estate', 'label' => 'Purchase scenarios', 'title' => 'name', 'order' => ['updated_at', 'desc'],
+                'fields' => [
+                    'name' => 's!', 'status' => 'e:exploring|offer|under_contract|passed|purchased', 'use' => 'e:personal|second_home|long_term_rental|short_term_rental|mixed',
+                    'price' => 'm', 'address_line' => 's', 'city' => 's', 'state' => 's', 'postal_code' => 's', 'normalized_address' => '~s', 'county' => 's', 'municipality' => 's',
+                    'mun_code' => 's', 'block' => 's', 'lot' => 's', 'qualifier' => 's', 'parcel_pin' => 's', 'latitude' => 'p', 'longitude' => 'p', 'property_class' => 's',
+                    'year_built' => 'y', 'living_area_sqft' => 'i', 'bedrooms' => 'pct', 'bathrooms' => 'pct', 'lot_acres' => 'pct', 'assessed_land' => 'm',
+                    'assessed_improvement' => 'm', 'assessed_total' => 'm', 'annual_property_tax' => 'm', 'last_sale_price' => 'm', 'last_sale_date' => 'd',
+                    'estimated_value' => 'm', 'estimate_source' => 's', 'listing_url' => 's', 'records_source' => '~s', 'records_refreshed_at' => '~dt',
+                    'assumptions' => 'j', 'property_id' => '~ref:properties', 'notes' => 't',
+                ],
+                'list' => ['name', 'status', 'use', 'price', 'city', 'state'],
+                'search' => ['name', 'city', 'block'],
+                'patterns' => ['listing_url' => '/^https:\/\/[^\s]{4,490}$/'],
+                'sensitive' => ['address_line' => 'identity', 'normalized_address' => 'identity', 'latitude' => 'identity', 'longitude' => 'identity'],
+            ],
             'property_lookups' => [
                 'domain' => 'real_estate', 'label' => 'Public record lookups', 'readonly' => true, 'order' => ['created_at', 'desc'], 'parent' => 'property_id',
                 'fields' => ['property_id' => '~s', 'query' => '~s', 'sources' => '~j', 'result' => '~j', 'selected_pin' => '~s'],

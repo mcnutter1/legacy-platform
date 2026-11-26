@@ -4,6 +4,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Money, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { CardLink, ResourceForm, useMetaFor } from '../components/resource';
 import { AddPropertyDialog } from '../components/property';
+import { NewScenarioDialog, ScenarioSection } from '../components/purchase';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { KindBreakdown, LtvBar, OverviewList, useHoldings, type Column } from '../components/holdings';
 import { date, humanize, money } from '../lib/format';
@@ -61,10 +62,11 @@ export default function RealEstate() {
   const actions = useActionItems({ subject_type: 'property' });
   const [lookup, setLookup] = useState(false);
   const [manual, setManual] = useState(false);
+  const [modeling, setModeling] = useState(false);
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Wealth" title="Real estate" description="Homes, rentals and land with value, mortgages and equity. Open a property for stays, expenses, taxes, insurance, documents and depreciation."
-        actions={<><button className="btn-secondary" onClick={() => setManual(true)}>Add manually</button><button className="btn-primary" onClick={() => setLookup(true)}>Add by address lookup</button></>} />
+        actions={<><button className="btn-secondary" onClick={() => setModeling(true)}>Model a purchase</button><button className="btn-secondary" onClick={() => setManual(true)}>Add manually</button><button className="btn-primary" onClick={() => setLookup(true)}>Add by address lookup</button></>} />
       <Query q={q}>
         {(d) => {
           const t = d.totals;
@@ -88,7 +90,9 @@ export default function RealEstate() {
       </Query>
       <OverviewList viewKey="properties-overview" title="Properties" q={q} active={(p) => p.status === 'owned'} card={(p) => <PropertyCard p={p} />} columns={COLUMNS}
         onOpen={(p) => nav(path(`real-estate/${p.id}`))} onAdd={() => setLookup(true)} addLabel="Add property" endedLabel="Show sold" />
+      <ScenarioSection />
       {lookup && <AddPropertyDialog onClose={() => setLookup(false)} onCreated={(id) => nav(path(`real-estate/${id}`))} />}
+      {modeling && <NewScenarioDialog onClose={() => setModeling(false)} onCreated={(id) => nav(path(`real-estate/scenarios/${id}`))} />}
       <Dialog open={manual} onClose={() => setManual(false)} title="Add property" wide>
         {meta && manual && <ResourceForm meta={meta} defaults={{ status: 'owned' }} onSaved={(r) => { setManual(false); nav(path(`real-estate/${r.id}`)); }} onCancel={() => setManual(false)} />}
       </Dialog>

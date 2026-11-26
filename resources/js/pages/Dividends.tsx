@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Card, Empty, Money, Notice, Query, StatPanel } from '../components/ui';
+import { Card, Empty, Money, Notice, Query, TabIntro } from '../components/ui';
 import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts';
 import { Segmented } from '../components/trendChart';
 import { SecurityLink, signedPct, tone } from '../components/investments';
@@ -80,13 +80,12 @@ function Body({ d }: { d: Data }) {
   const ytdChange = s.last_year_same_period ? s.ytd / s.last_year_same_period - 1 : null;
   return (
     <>
-      <StatPanel items={[
-        { label: 'Next 12 months', value: money(s.forward_12m), hint: `${money(s.monthly_average)} a month · ${s.forward_12m ? pct(s.forward_taxable / s.forward_12m, 0) : '—'} taxable` },
-        { label: 'Last 12 months', value: money(s.trailing_12m, { compact: true }), hint: `${money(s.trailing_taxable, { compact: true })} taxable · ${money(s.trailing_sheltered, { compact: true })} tax-advantaged${s.received_all_time != null ? ` · ${money(s.received_all_time, { compact: true })} all time` : ''}` },
-        { label: 'Yield', value: s.yield != null ? pct(s.yield, 2) : '—', hint: s.yield_on_cost != null ? `${pct(s.yield_on_cost, 2)} on cost` : 'Forward income ÷ invested value' },
-        { label: 'This year so far', value: money(s.ytd, { compact: true }), hint: ytdChange != null ? <span className={tone(ytdChange)}>{signedPct(ytdChange)} vs the same months last year</span> : undefined },
-        { label: 'Dividend growth', value: s.growth_1y != null ? signedPct(s.growth_1y) : '—', tone: s.growth_1y == null ? 'neutral' : s.growth_1y >= 0 ? 'positive' : 'negative',
-          hint: `Per share, income-weighted · ${s.payers} of ${s.holdings} holdings pay` },
+      <TabIntro title="Dividend income" description="What's been paid, what's expected, who pays it and when, and how fast it's growing." facts={[
+        { label: 'Next 12 months', value: money(s.forward_12m, { compact: true }), hint: `${money(s.monthly_average, { compact: true })}/mo · ${s.forward_12m ? pct(s.forward_taxable / s.forward_12m, 0) : '—'} taxable` },
+        { label: 'Last 12 months', value: money(s.trailing_12m, { compact: true }), hint: s.received_all_time != null ? `${money(s.received_all_time, { compact: true })} all time` : undefined },
+        { label: 'Yield', value: s.yield != null ? pct(s.yield, 2) : '—', hint: s.yield_on_cost != null ? `${pct(s.yield_on_cost, 2)} on cost` : undefined },
+        { label: 'This year so far', value: money(s.ytd, { compact: true }), hint: ytdChange != null ? <span className={tone(ytdChange)}>{signedPct(ytdChange)} vs last year</span> : undefined },
+        { label: 'Dividend growth', value: s.growth_1y != null ? signedPct(s.growth_1y) : '—', tone: s.growth_1y == null ? 'neutral' : s.growth_1y >= 0 ? 'positive' : 'negative', hint: `${s.payers} of ${s.holdings} holdings pay` },
       ]} />
       {!d.quotes_enabled && <Notice>Market data is off, so payment schedules, growth and upcoming ex-dates aren't shown.</Notice>}
       <IncomeChart d={d} />

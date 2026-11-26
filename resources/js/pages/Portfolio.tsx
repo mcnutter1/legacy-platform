@@ -4,7 +4,7 @@ import { useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { ScopeControls, useOwners } from '../components/ownerScope';
 import { PreOpen } from '../components/futures';
-import { Card, Money, Notice, PageHeader, Query, StatPanel, Tabs } from '../components/ui';
+import { Card, Money, Notice, PageHeader, Query, StatPanel, TabIntro, Tabs } from '../components/ui';
 import { ChartFrame, Donut, Sparkline, color } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
 import { Movers, accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type LiveQuote, type MarketHistory } from '../components/movers';
@@ -126,14 +126,47 @@ function Body({ d, ov, scopeLabel, owners }: { d: PortfolioData; ov: Overview | 
       {tab === 'holdings' && <HoldingsTab d={d} live={live.data} pending={live.isLoading} />}
       {tab === 'performance' && <PerformanceTab d={d} ov={ov} day={day} live={live.data} quotesPending={quotesPending} />}
       {tab === 'income' && <DividendsPanel owners={owners} />}
-      {tab === 'opportunities' && <DipCard />}
+      {tab === 'opportunities' && <OpportunitiesTab />}
     </>
   );
 }
 
-function HoldingsTab({ d, live, pending }: { d: PortfolioData; live: ReturnType<typeof useLiveQuotes>['data']; pending: boolean }) {
+function OpportunitiesTab() {
+  const q = useDips();
+  const c = q.data?.candidates ?? [];
+  const deepest = [...c].sort((a, b) => a.dip.depth - b.dip.depth)[0];
+  const upside = c.filter((x) => x.analyst_upside != null);
   return (
     <div className="space-y-6">
+      <TabIntro title="Opportunities" description="Holdings that have fallen from their own recent highs and may be worth adding to, with the chart and the reasons for each. A prompt to look closer, not advice."
+        facts={q.data ? [
+          { label: 'Ripe to buy', value: String(c.filter((x) => x.verdict === 'ripe').length), tone: 'positive' },
+          { label: 'Watch', value: String(c.filter((x) => x.verdict === 'watch').length) },
+          { label: 'Holdings checked', value: String(q.data.checked) },
+          ...(deepest ? [{ label: 'Deepest dip', value: <>{deepest.symbol} <span className="text-negative">{signedPct(deepest.dip.depth, 0)}</span></> }] : []),
+          ...(upside.length ? [{ label: 'Avg analyst upside', value: signedPct(upside.reduce((s, x) => s + x.analyst_upside!, 0) / upside.length, 0), hint: `${upside.length} with targets` }] : []),
+        ] : []} />
+      <DipCard />
+    </div>
+  );
+}
+
+function HoldingsTab({ d, live, pending }: { d: PortfolioData; live: ReturnType<typeof useLiveQuotes>['data']; pending: boolean }) {
+  const total = Number(d.total_value) || 1;
+  const held = combine(d.positions.filter((p) => !isCash(p))).sort((a, b) => Number(b.value) - Number(a.value));
+  const top = held[0];
+  const top10 = held.slice(0, 10).reduce((s, p) => s + Number(p.value), 0);
+  const sectors = new Set(held.map((p) => p.sector || p.asset_class)).size;
+  const cash = d.positions.filter(isCash).reduce((t, p) => t + Number(p.value), 0);
+  return (
+    <div className="space-y-6">
+      <TabIntro title="Holdings" description="What you own, how it's spread, and the details behind each position." facts={[
+        { label: 'Holdings', value: String(held.length), hint: `in ${new Set(d.positions.map((p) => p.account_id)).size} accounts` },
+        ...(top ? [{ label: 'Largest', value: <>{top.symbol ?? top.name} {pct(Number(top.value) / total, 1)}</> }] : []),
+        { label: 'Top 10', value: pct(top10 / total, 0), hint: 'of the portfolio' },
+        { label: 'Sectors & classes', value: String(sectors) },
+        { label: 'Cash & margin', value: pct(cash / total, 1), tone: cash < 0 ? 'negative' : 'neutral' },
+      ]} />
       <HoldingsMap d={d} quotes={live?.quotes ?? {}} pending={pending} />
       <Positions d={d} quotes={live?.quotes ?? {}} pending={pending} />
       <Allocation d={d} />
@@ -190,22 +223,21 @@ function OverviewTab({ d, ov, scopeLabel, live, go }: { d: PortfolioData; ov: Ov
   const sheltered = d.positions.filter((p) => p.sheltered).reduce((t, p) => t + Number(p.value), 0);
   return (
     <div className="space-y-6">
+      <TabIntro title="Overview" description={`Where ${scopeLabel} stands today: value over time, the biggest positions, today's movers and the best opportunities.`} facts={[
+        { label: 'Invested', value: money(total - cash, { compact: true }) },
+        { label: 'Cash & margin', value: money(cash, { compact: true }), tone: cash < 0 ? 'negative' : 'neutral' },
+        { label: 'Tax-advantaged', value: pct(sheltered / (total || 1), 0), hint: money(sheltered, { compact: true }) },
+        { label: 'Taxable', value: pct((total - sheltered) / (total || 1), 0), hint: money(total - sheltered, { compact: true }) },
+        { label: 'Total return, all time', value: perf ? signedMoney(Number(perf.total_return)) : '—', tone: perf ? (Number(perf.total_return) >= 0 ? 'positive' : 'negative') : 'neutral',
+          hint: perf ? `${money(perf.dividends_received, { compact: true })} in dividends` : undefined },
+      ]} />
       {d.flags.length > 0 && <Notice tone="warning">{d.flags.map((f) => f.message).join(' ')}</Notice>}
       {d.coverage.stale_prices.length > 0 && <Notice tone="warning">{d.coverage.stale_prices.length} position(s) have prices older than 7 days; they refresh on the next sync.</Notice>}
       <PreOpen positions={d.positions} scopeLabel={scopeLabel} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <Card title="Value over time" className="xl:col-span-3"><ValueChart d={d} ov={ov} /></Card>
-        <Card title="At a glance" className="xl:col-span-2">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-            <div><dt className="text-ink-soft">Invested</dt><dd className="font-semibold"><Money value={total - cash} /></dd></div>
-            <div><dt className="text-ink-soft">Cash and margin</dt><dd className={`font-semibold ${cash < 0 ? 'text-negative' : ''}`}><Money value={cash} /></dd></div>
-            <div><dt className="text-ink-soft">Tax-advantaged</dt><dd className="font-semibold"><Money value={sheltered} /> <span className="text-xs font-normal text-muted">{pct(sheltered / (total || 1), 0)}</span></dd></div>
-            <div><dt className="text-ink-soft">Taxable</dt><dd className="font-semibold"><Money value={total - sheltered} /> <span className="text-xs font-normal text-muted">{pct((total - sheltered) / (total || 1), 0)}</span></dd></div>
-            <div><dt className="text-ink-soft">Total return (all time)</dt><dd className={`font-semibold ${tone(perf ? Number(perf.total_return) : null)}`}>{perf ? signedMoney(Number(perf.total_return)) : '—'}</dd></div>
-            <div><dt className="text-ink-soft">Dividends received (all time)</dt><dd className="font-semibold">{perf ? <Money value={perf.dividends_received} /> : '—'}</dd></div>
-          </dl>
+        <Card title="Largest holdings" className="xl:col-span-2" actions={<button className="btn-ghost btn-sm" onClick={() => go('holdings')}>All holdings →</button>}>
           <TopHoldings positions={d.positions} total={total} />
-          <button className="btn-ghost btn-sm mt-2" onClick={() => go('holdings')}>All holdings →</button>
         </Card>
       </div>
       <Movers positions={d.positions} live={live} />
@@ -238,8 +270,22 @@ function OpportunitiesTeaser({ go }: { go: (t: string) => void }) {
 function PerformanceTab({ d, ov, day, live, quotesPending }: { d: PortfolioData; ov: Overview | null; day: ReturnType<typeof liveDay> | null; live: ReturnType<typeof useLiveQuotes>['data']; quotesPending: boolean }) {
   const { path } = useWorkspace();
   const total = Number(d.total_value);
+  const accts = d.accounts_performance.filter((a) => Number(a.market_value) > 1);
+  const ret = (k: string) => { const xs = accts.filter((a) => a.returns?.[k]?.return_pct != null); const w = xs.reduce((t, a) => t + Number(a.market_value), 0); return w ? xs.reduce((t, a) => t + Number(a.returns![k]!.return_pct) * Number(a.market_value), 0) / w : null; };
+  const ranked = accts.filter((a) => a.returns?.ytd?.return_pct != null).sort((a, b) => Number(b.returns!.ytd!.return_pct) - Number(a.returns!.ytd!.return_pct));
+  const best = ranked[0], worst = ranked.length > 1 ? ranked[ranked.length - 1] : undefined;
+  const perf = d.performance;
+  const tn = (v: number | null) => (v == null ? 'neutral' as const : v >= 0 ? 'positive' as const : 'negative' as const);
   return (
     <div className="space-y-6">
+      <TabIntro title="Performance" description="How the portfolio and each account have done, with dividends included. Account returns come from Snowball." facts={[
+        { label: '1 month', value: signedPct(ret('1m')), tone: tn(ret('1m')) },
+        { label: 'Year to date', value: signedPct(ret('ytd')), tone: tn(ret('ytd')) },
+        { label: '1 year', value: signedPct(ret('1y')), tone: tn(ret('1y')) },
+        { label: 'All time', value: perf ? signedMoney(Number(perf.total_return)) : '—', tone: perf ? tn(Number(perf.total_return)) : 'neutral' },
+        ...(best ? [{ label: 'Best account YTD', value: signedPct(Number(best.returns!.ytd!.return_pct)), tone: tn(Number(best.returns!.ytd!.return_pct)), hint: best.name }] : []),
+        ...(worst ? [{ label: 'Weakest YTD', value: signedPct(Number(worst.returns!.ytd!.return_pct)), tone: tn(Number(worst.returns!.ytd!.return_pct)), hint: worst.name }] : []),
+      ]} />
       <Card title="Value over time"><ValueChart d={d} ov={ov} /></Card>
       {d.accounts_performance.length > 0 && (
         <Card title="Performance by account" pad={false}>
@@ -326,9 +372,8 @@ function TopHoldings({ positions, total }: { positions: Position[]; total: numbe
   const top = combine(positions.filter((p) => !isCash(p))).sort((a, b) => Number(b.value) - Number(a.value)).slice(0, 8);
   const max = Number(top[0]?.value ?? 1);
   return (
-    <div className="mt-5">
-      <p className="text-sm font-medium">Largest holdings</p>
-      <ul className="mt-2 space-y-1.5 text-sm">{top.map((h) => (
+    <div>
+      <ul className="space-y-2 text-sm">{top.map((h) => (
         <li key={h.symbol ?? h.name} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2">
           <span className="truncate" title={h.name ?? ''}><SecurityLink symbol={h.symbol} id={h.instrument_id}>{h.symbol ?? h.name}</SecurityLink></span>
           <span className="h-2 rounded-full bg-sunken"><span className="block h-2 rounded-full bg-pine" style={{ width: `${(Number(h.value) / max) * 100}%` }} /></span>

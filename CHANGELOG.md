@@ -3,6 +3,11 @@
 ## Unreleased — forecasting
 
 ### Added
+- Buy the dip, reworked: a dip is now measured from each holding's own three-month peak (depth, trading days, the low
+  and any bounce) and how unusual the fall is for that stock's normal volatility (standard deviations). Each
+  opportunity on Investments shows the fall, a six-month chart with the 50/200-day averages and the dip shaded, the
+  reasons, cautions, what getting back to the high would be worth on the shares held, and analysts' target; the
+  security page's checklist gets the same chart. *Implemented.* Not advice.
 - Investments › Buy the dip: held stocks and funds scored on transparent checks from delayed daily prices (sharp down
   day, pullback from the 52-week high, 14-day RSI under 30, below the 50-day average, rising 200-day average, analyst
   upside), with cautions for falling knives and large positions; a card on Investments and a full checklist on each

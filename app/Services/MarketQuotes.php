@@ -199,10 +199,10 @@ final class MarketQuotes
     }
 
     /**
-     * One year of daily closes per held symbol (oldest first), batched and cached for six hours.
+     * One year of daily closes per held symbol (oldest first) with their dates, batched and cached for six hours.
      *
      * @param array<string, string> $symbols holding symbol => instrument kind
-     * @return array<string, list<float>>
+     * @return array<string, array{dates: list<string>, closes: list<float>}>
      */
     public function dailyCloses(array $symbols): array
     {
@@ -213,7 +213,7 @@ final class MarketQuotes
         $out = [];
         $missing = [];
         foreach ($wanted as $sym => $remote) {
-            $hit = Cache::get("market:daily:v1:{$remote}");
+            $hit = Cache::get("market:daily:v2:{$remote}");
             $hit === null ? $missing[$sym] = $remote : $out[$sym] = $hit;
         }
         foreach (array_chunk($missing, self::BATCH, true) as $chunk) {
@@ -226,10 +226,19 @@ final class MarketQuotes
                 $body = [];
             }
             foreach ($chunk as $sym => $remote) {
-                $closes = array_values(array_map(fn ($v) => round((float) $v, 4), array_filter((array) ($body[$remote]['close'] ?? []), 'is_numeric')));
+                $dates = [];
+                $closes = [];
+                foreach ((array) ($body[$remote]['timestamp'] ?? []) as $i => $t) {
+                    $c = $body[$remote]['close'][$i] ?? null;
+                    if (is_numeric($t) && is_numeric($c)) {
+                        $dates[] = gmdate('Y-m-d', (int) $t);
+                        $closes[] = round((float) $c, 4);
+                    }
+                }
                 if (count($closes) >= 30) {
-                    Cache::put("market:daily:v1:{$remote}", $closes, 21600);
-                    $out[$sym] = $closes;
+                    $series = ['dates' => $dates, 'closes' => $closes];
+                    Cache::put("market:daily:v2:{$remote}", $series, 21600);
+                    $out[$sym] = $series;
                 }
             }
         }

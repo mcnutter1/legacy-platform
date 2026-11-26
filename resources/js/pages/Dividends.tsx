@@ -250,18 +250,23 @@ function Breakdown({ d }: { d: Data }) {
   const top = items.filter((x) => x.value > 0).slice(0, 8);
   const rest = items.slice(8).reduce((s, x) => s + x.value, 0);
   return (
-    <Card title="Where the income comes from" className="xl:col-span-3" actions={<Segmented value={dim} onChange={setDim} options={DIMS} label="Group by" />}>
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <ChartFrame title={`Forward income by ${DIMS.find(([k]) => k === dim)![1].toLowerCase()}`}
-          chart={<Donut items={[...top, ...(rest > 0 ? [{ key: 'Other', value: rest }] : [])].map((x) => ({ label: x.key, value: x.value }))} size={190} mode="amount" />}
-          table={<table className="data-table"><tbody>{items.map((x) => <tr key={x.key}><td>{x.key}</td><td className="text-right"><Money value={x.value} /></td><td className="num text-right">{pct(x.value / total, 1)}</td></tr>)}</tbody></table>} />
-        <ul className="space-y-2 self-center text-sm">{top.map((x, i) => (
-          <li key={x.key}>
-            <div className="flex justify-between gap-2"><span className="truncate">{x.key}</span><span className="num">{money(x.value)} <span className="text-xs text-muted">{pct(x.value / total, 0)}</span></span></div>
-            <div className="mt-0.5 h-1.5 rounded-full bg-sunken"><div className="h-1.5 rounded-full" style={{ width: `${(x.value / (top[0]?.value || 1)) * 100}%`, background: color(i) }} /></div>
-          </li>
-        ))}</ul>
-      </div>
+    <Card title="Where the income comes from" subtitle="Forward 12-month dividend income" className="xl:col-span-3" actions={<Segmented value={dim} onChange={setDim} options={DIMS} label="Group by" />}>
+      <ChartFrame title={`By ${DIMS.find(([k]) => k === dim)![1].toLowerCase()}`}
+        chart={(
+          <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+            <div className="shrink-0"><Donut items={[...top, ...(rest > 0 ? [{ key: 'Other', value: rest }] : [])].map((x) => ({ label: x.key, value: x.value }))} size={170} mode="amount" legend={false} /></div>
+            <ul className="w-full min-w-0 flex-1 space-y-2.5 text-sm">{[...top, ...(rest > 0 ? [{ key: 'Other', value: rest }] : [])].map((x, i) => (
+              <li key={x.key}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2"><span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: color(i) }} /><span className="truncate">{x.key}</span></span>
+                  <span className="num shrink-0">{money(x.value)} <span className="inline-block w-9 text-right text-xs text-muted">{pct(x.value / total, 0)}</span></span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-sunken"><div className="h-1.5 rounded-full" style={{ width: `${(x.value / total) * 100}%`, background: color(i) }} /></div>
+              </li>
+            ))}</ul>
+          </div>
+        )}
+        table={<table className="data-table"><tbody>{items.map((x) => <tr key={x.key}><td>{x.key}</td><td className="text-right"><Money value={x.value} /></td><td className="num text-right">{pct(x.value / total, 1)}</td></tr>)}</tbody></table>} />
     </Card>
   );
 }

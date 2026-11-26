@@ -39,7 +39,7 @@
     main code { overflow-wrap: anywhere; }
     /* Grid and flex children may shrink below their content (wide charts and tables scroll inside instead of widening the page). */
     main .grid > *, main .card, main section, main figure { min-width: 0; }
-    main li, main p, main dd { overflow-wrap: anywhere; }
+    main li, main p, main dd { overflow-wrap: break-word; }
     main .num, main td, main th { overflow-wrap: normal; }
     [role=tablist] { scrollbar-width: none; }
     [role=tablist]::-webkit-scrollbar { display: none; }

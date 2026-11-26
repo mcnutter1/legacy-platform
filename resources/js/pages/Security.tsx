@@ -50,7 +50,7 @@ export default function Security() {
           <div className="space-y-6">
             <PageHeader eyebrow={[i.symbol, humanize(i.asset_class), i.sector].filter(Boolean).join(' · ')} title={name}
               description={<>{humanize(i.kind)}{five.data?.meta?.exchange ? ` on ${five.data.meta.exchange}` : ''}{i.issuer && i.issuer !== name ? ` · ${i.issuer}` : ''} · as of {date(d.as_of)}</>}
-              actions={<ScopeControls owners={owners} onOwners={setOwners} assumed={d.scope?.assumed_accounts ?? 0} />} />
+              scope={<ScopeControls owners={owners} onOwners={setOwners} assumed={d.scope?.assumed_accounts ?? 0} />} />
             <Headline d={d} chart={five.data ?? null} />
             {d.positions.length === 0 && <Notice>Not held {d.scope?.all === false ? 'by the selected owners' : 'in any visible account'} right now. History, lots and dividends below still show what was recorded.</Notice>}
             <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'lots', label: 'Tax lots', count: d.lots.open.length + d.lots.closed.length },
@@ -345,7 +345,7 @@ function DividendsTab({ d, chart, loading }: { d: Detail; chart: Chart | null; l
           </Card>
         </div>
       )}
-      <p className="text-xs"><Link className="link" to={path('portfolio/dividends')}>All dividends →</Link></p>
+      <p className="text-xs"><Link className="link" to={path('portfolio?tab=income')}>All dividends →</Link></p>
     </div>
   );
 }

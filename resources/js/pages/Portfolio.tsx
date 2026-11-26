@@ -4,13 +4,15 @@ import { useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { ScopeControls, useOwners } from '../components/ownerScope';
 import { PreOpen } from '../components/futures';
-import { Card, Money, Notice, PageHeader, Query, Stat, Tabs } from '../components/ui';
-import { ChartFrame, Donut, Sparkline, StackedBarChart, color } from '../components/charts';
+import { Card, Money, Notice, PageHeader, Query, StatPanel, Tabs } from '../components/ui';
+import { ChartFrame, Donut, Sparkline, color } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
 import { Movers, accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type LiveQuote, type MarketHistory } from '../components/movers';
 import { ResourceSection } from '../components/resource';
 import { SecurityLink } from '../components/investments';
 import { DipCard, useDips } from '../components/dips';
+import { Treemap, type TreeGroup } from '../components/treemap';
+import { DividendsPanel } from './Dividends';
 import { date, humanize, money, num, pct } from '../lib/format';
 
 interface HoldingMetrics { avg_price?: string; day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string; expense_ratio?: string }
@@ -36,7 +38,6 @@ const p100 = (v: string | undefined | null) => (v == null ? null : Number(v) / 1
 const tone = (v: number | null | undefined) => (v == null ? '' : v >= 0 ? 'text-positive' : 'text-negative');
 const signedPct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${pct(Math.abs(v), d)}`);
 const signedMoney = (v: number) => `${v >= 0 ? '+' : '−'}${money(Math.abs(v), { compact: true })}`;
-const MONTH = (m: string) => new Date(`${m}-15`).toLocaleString('en-US', { month: 'short', year: '2-digit' });
 const isCash = (p: Position) => p.symbol === 'CASH' || p.asset_class === 'cash';
 
 /** One row per security across accounts, with the account lines kept for drill-down. */
@@ -54,7 +55,9 @@ function combine(ps: Position[]): Holding[] {
   return Object.values(by);
 }
 
-type Tab = 'overview' | 'holdings' | 'performance' | 'allocation' | 'income' | 'opportunities' | 'data';
+type Tab = 'overview' | 'holdings' | 'performance' | 'income' | 'opportunities';
+// Earlier tab names now live inside Holdings.
+const MOVED: Record<string, Tab> = { allocation: 'holdings', data: 'holdings', dividends: 'income' };
 
 export default function Portfolio() {
   const [owners, setOwners] = useOwners();
@@ -65,16 +68,17 @@ export default function Portfolio() {
   const scopeLabel = names.length ? `${names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' & ')}'s portfolio` : 'the family portfolio';
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, performance, allocation, income and opportunities across brokerage, retirement and education accounts. Prices refresh live while the market is open; analytics with each Snowball and Monarch sync."
-        actions={<ScopeControls owners={owners} onOwners={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />} />
-      <Query q={q}>{(d) => <Body d={d} ov={ov.data ?? null} scopeLabel={scopeLabel} />}</Query>
+      <PageHeader eyebrow="Wealth" title="Investments" description="Holdings, performance, income and opportunities across brokerage, retirement and education accounts. Live prices while the market is open."
+        scope={<ScopeControls owners={owners} onOwners={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />} />
+      <Query q={q}>{(d) => <Body d={d} ov={ov.data ?? null} scopeLabel={scopeLabel} owners={owners} />}</Query>
     </div>
   );
 }
 
-function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; scopeLabel: string }) {
+function Body({ d, ov, scopeLabel, owners }: { d: PortfolioData; ov: Overview | null; scopeLabel: string; owners: string[] }) {
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') ?? 'overview') as Tab;
+  const raw = params.get('tab') ?? 'overview';
+  const tab = (MOVED[raw] ?? raw) as Tab;
   const go = (t: string) => { const next = new URLSearchParams(params); if (t === 'overview') next.delete('tab'); else next.set('tab', t); setParams(next, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const total = Number(d.total_value);
   const perf = d.performance;
@@ -100,39 +104,82 @@ function Body({ d, ov, scopeLabel }: { d: PortfolioData; ov: Overview | null; sc
   const holdings = new Set(d.positions.map((p) => p.symbol ?? p.name)).size;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'overview', label: 'Overview' }, { id: 'holdings', label: 'Holdings', count: holdings }, { id: 'performance', label: 'Performance' },
-    { id: 'allocation', label: 'Allocation' }, { id: 'income', label: 'Income' },
-    { id: 'opportunities', label: 'Opportunities', ...(dips.data?.candidates.length ? { count: dips.data.candidates.length } : {}) }, { id: 'data', label: 'Securities & data' },
+    { id: 'income', label: 'Income' }, { id: 'opportunities', label: 'Opportunities', ...(dips.data?.candidates.length ? { count: dips.data.candidates.length } : {}) },
   ];
   return (
     <>
-      <div className="stat-strip lg:grid lg:grid-cols-5 lg:gap-4">
-        <Stat label="Portfolio value" value={money(total, { compact: total >= 1e7 })} hint={`${d.coverage.positions} positions in ${nAccts} account${nAccts === 1 ? '' : 's'} · ${date(d.as_of)}`} />
-        <Stat label={live.data?.session.cash_open ? 'Today' : 'Day\'s change'} value={quotesPending ? <span className="animate-pulse text-muted" aria-label="Loading live quotes">…</span> : dayGain != null ? signedMoney(dayGain) : '—'}
-          tone={dayGain == null ? 'neutral' : dayGain >= 0 ? 'positive' : 'negative'}
-          hint={quotesPending ? 'Loading live quotes…' : dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <span className="block text-muted">{live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</span>}</> : undefined} />
-        <Stat label="Return this year" value={signedPct(ytd)} tone={ytd == null ? 'neutral' : ytd >= 0 ? 'positive' : 'negative'} hint={`1 year ${signedPct(oneYear)} · value-weighted, with dividends`} />
-        <Stat label="Unrealized gain" value={signedMoney(unreal)} tone={unreal >= 0 ? 'positive' : 'negative'} hint={basis ? `${signedPct(unreal / basis)} on ${money(basis, { compact: true })} cost` : 'No cost basis on file'} />
-        <Stat label="Dividends" value={<button className="hover:underline" onClick={() => go('income')}>{money(n12, { compact: true })}/yr</button>} hint={<>{total ? pct(n12 / total, 2) : '—'} forward yield · {money(t12, { compact: true })} last 12 months</>} />
-      </div>
+      <StatPanel items={[
+        { label: 'Portfolio value', value: money(total, { compact: total >= 1e7 }), hint: `${d.coverage.positions} positions in ${nAccts} account${nAccts === 1 ? '' : 's'} · ${date(d.as_of)}` },
+        { label: live.data?.session.cash_open ? 'Today' : 'Day\'s change', value: quotesPending ? <span className="animate-pulse text-muted" aria-label="Loading live quotes">…</span> : dayGain != null ? signedMoney(dayGain) : '—',
+          tone: dayGain == null ? 'neutral' : dayGain >= 0 ? 'positive' : 'negative',
+          hint: quotesPending ? 'Loading live quotes…' : dayGain != null && total ? <>{signedPct(dayGain / (total - dayGain), 2)}{asOf && <> · {live.data?.session.cash_open && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-positive align-middle" />}{asOf}</>}</> : undefined },
+        { label: 'Return this year', value: signedPct(ytd), tone: ytd == null ? 'neutral' : ytd >= 0 ? 'positive' : 'negative', hint: `1 year ${signedPct(oneYear)} · with dividends` },
+        { label: 'Unrealized gain', value: signedMoney(unreal), tone: unreal >= 0 ? 'positive' : 'negative', hint: basis ? `${signedPct(unreal / basis)} on ${money(basis, { compact: true })} cost` : 'No cost basis on file' },
+        { label: 'Dividends', value: <button className="hover:underline" onClick={() => go('income')}>{money(n12, { compact: true })}/yr</button>, hint: `${total ? pct(n12 / total, 2) : '—'} yield · ${money(t12, { compact: true })} last 12 mo` },
+      ]} />
 
       <div className="sticky top-14 z-20 -mx-4 bg-canvas/95 px-4 pt-1 backdrop-blur sm:-mx-8 sm:px-8">
         <Tabs value={tab} onChange={go} tabs={tabs} />
       </div>
 
       {tab === 'overview' && <OverviewTab d={d} ov={ov} scopeLabel={scopeLabel} live={live.data} go={go} />}
-      {tab === 'holdings' && <Positions d={d} quotes={live.data?.quotes ?? {}} pending={live.isLoading} />}
+      {tab === 'holdings' && <HoldingsTab d={d} live={live.data} pending={live.isLoading} />}
       {tab === 'performance' && <PerformanceTab d={d} ov={ov} day={day} live={live.data} quotesPending={quotesPending} />}
-      {tab === 'allocation' && <Allocation d={d} />}
-      {tab === 'income' && <IncomeTab d={d} />}
+      {tab === 'income' && <DividendsPanel owners={owners} />}
       {tab === 'opportunities' && <DipCard />}
-      {tab === 'data' && (
-        <div className="space-y-6">
-          <ResourceSection type="instruments" description="Securities master: classification drives allocation and concentration." />
-          <ResourceSection type="valuations" filter={{}} title="Valuations" description="Accepted valuations by purpose (market, tax, replacement, estate). Proposed values require acceptance." />
-          <p className="text-xs text-muted">{d.methodology} Cash and margin balances count as a CASH position so account totals match Snowball.</p>
-        </div>
-      )}
     </>
+  );
+}
+
+function HoldingsTab({ d, live, pending }: { d: PortfolioData; live: ReturnType<typeof useLiveQuotes>['data']; pending: boolean }) {
+  return (
+    <div className="space-y-6">
+      <HoldingsMap d={d} quotes={live?.quotes ?? {}} pending={pending} />
+      <Positions d={d} quotes={live?.quotes ?? {}} pending={pending} />
+      <Allocation d={d} />
+      <details className="card">
+        <summary className="cursor-pointer px-5 py-4 font-medium sm:px-6">Securities master &amp; valuations<span className="block text-xs font-normal text-muted">Classification (asset class, sector, kind) drives the map, allocation and concentration; accepted valuations price private holdings.</span></summary>
+        <div className="space-y-6 border-t border-line p-5 sm:p-6">
+          <ResourceSection type="instruments" description="Every security on record. Fix a sector or asset class here and the map and allocation follow." />
+          <ResourceSection type="valuations" filter={{}} title="Valuations" description="Accepted valuations by purpose (market, tax, replacement, estate). Proposed values require acceptance." />
+        </div>
+      </details>
+      <p className="text-xs text-muted">{d.methodology} Cash and margin balances count as a CASH position so account totals match Snowball.</p>
+    </div>
+  );
+}
+
+type MapGroup = 'sector' | 'asset_class' | 'account';
+
+/** Every holding as a box sized by value, grouped by sector (or asset class, or account), coloured by today's move or total gain. */
+function HoldingsMap({ d, quotes, pending }: { d: PortfolioData; quotes: Record<string, LiveQuote>; pending: boolean }) {
+  const { path } = useWorkspace();
+  const [group, setGroup] = useState<MapGroup>('sector');
+  const [colorBy, setColorBy] = useState<'day' | 'gain'>('day');
+  const groups = useMemo(() => {
+    const by: Record<string, TreeGroup> = {};
+    const label = (p: Position) => (group === 'account' ? p.account : group === 'sector' ? (p.sector || (isCash(p) ? 'Cash' : `${humanize(p.asset_class)} (funds & other)`)) : humanize(p.asset_class));
+    const rows = group === 'account' ? d.positions.map((p) => ({ ...p, lines: [p] })) : combine(d.positions);
+    for (const p of rows) {
+      if (Number(p.value) <= 0) continue;
+      const g = label(p);
+      const sym = (p.symbol ?? '').toUpperCase();
+      const day = quotes[sym]?.change_pct ?? (pending ? null : p100(p.metrics?.day_change_pct));
+      const gain = p.unrealized != null && p.cost_basis && Number(p.cost_basis) ? Number(p.unrealized) / Number(p.cost_basis) : null;
+      (by[g] ??= { key: g, label: g, items: [] }).items.push({ id: `${g}-${p.symbol ?? p.name}`, label: p.symbol ?? p.name ?? '?', name: p.name, value: Number(p.value),
+        change: isCash(p) ? null : colorBy === 'day' ? day : gain, detail: colorBy === 'day' ? 'Today' : 'Gain on cost',
+        href: p.symbol && !isCash(p) ? path(`portfolio/securities/${encodeURIComponent(p.symbol)}`) : undefined });
+    }
+    return Object.values(by);
+  }, [d.positions, quotes, pending, group, colorBy, path]);
+  return (
+    <Card title="Holdings map" subtitle="Each box is a holding, sized by value and grouped to show diversification. Click one to open it."
+      actions={<div className="flex flex-wrap gap-2">
+        <Segmented value={group} onChange={setGroup} options={[['sector', 'Sector'], ['asset_class', 'Asset class'], ['account', 'Account']]} label="Group by" />
+        <Segmented value={colorBy} onChange={setColorBy} options={[['day', 'Today'], ['gain', 'Total gain']]} label="Colour by" />
+      </div>}>
+      <Treemap groups={groups} limit={colorBy === 'day' ? 0.03 : 0.5} caption={colorBy === 'day' ? "Colour shows today's change (delayed quotes)." : 'Colour shows the gain or loss on cost.'} />
+    </Card>
   );
 }
 
@@ -227,9 +274,7 @@ function PerformanceTab({ d, ov, day, live, quotesPending }: { d: PortfolioData;
   );
 }
 
-function IncomeTab({ d }: { d: PortfolioData }) {
-  return <Dividends d={d} />;
-}
+
 
 type Range = '1d' | '5d' | '1m' | '3m' | '6m' | '1y' | '3y' | '5y' | 'max';
 const RANGES: [Range, string][] = [['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['3y', '3Y'], ['5y', '5Y'], ['max', 'Lifetime']];
@@ -426,33 +471,3 @@ function Positions({ d, quotes, pending }: { d: PortfolioData; quotes: Record<st
   );
 }
 
-function Dividends({ d }: { d: PortfolioData }) {
-  const { path } = useWorkspace();
-  const hist = d.dividends.monthly.slice(-24);
-  const months = [...hist.map((m) => ({ ...m, f: false })), ...d.dividends.forecast.filter((m) => !hist.some((h) => h.month === m.month)).map((m) => ({ ...m, f: true }))];
-  return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-      <Card title="Dividend income" className="xl:col-span-2" subtitle="Paid by month and forecast for the next 12 months; taxable vs. tax-advantaged accounts."
-        actions={<Link className="btn-secondary btn-sm" to={path('portfolio/dividends')}>Full breakdown →</Link>}>
-        {months.length ? (
-          <ChartFrame title="Dividends by month"
-            chart={<StackedBarChart labels={months.map((m) => MONTH(m.month))} series={[
-              { label: 'Taxable', values: months.map((m) => (m.f ? 0 : Number(m.taxable))), color: color(1) },
-              { label: 'Tax-advantaged', values: months.map((m) => (m.f ? 0 : Number(m.sheltered))), color: color(0) },
-              { label: 'Taxable (forecast)', values: months.map((m) => (m.f ? Number(m.taxable) : 0)), color: color(1), dashed: true },
-              { label: 'Tax-advantaged (forecast)', values: months.map((m) => (m.f ? Number(m.sheltered) : 0)), color: color(0), dashed: true }]} />}
-            table={<table className="data-table"><thead><tr><th>Month</th><th className="text-right">Taxable</th><th className="text-right">Tax-advantaged</th><th /></tr></thead>
-              <tbody>{months.map((m) => <tr key={m.month}><td className="num">{m.month}</td><td className="text-right"><Money value={m.taxable} cents /></td><td className="text-right"><Money value={m.sheltered} cents /></td><td className="text-xs text-muted">{m.f ? 'forecast' : ''}</td></tr>)}</tbody></table>} />
-        ) : <p className="text-sm text-muted">No dividend history yet.</p>}
-        <p className="mt-2 text-xs">Taxable dividends flow to <Link className="link" to={path('tax/income')}>Tax › Dividends &amp; income</Link> and the tax forecast.</p>
-      </Card>
-      <Card title="Top payers · last 12 months" pad={false} actions={<Link className="link text-sm" to={path('portfolio/dividends')}>All →</Link>}>
-        {d.dividends.by_ticker.length ? (
-          <div className="table-wrap max-h-96 overflow-y-auto">
-            <table className="data-table"><tbody>{d.dividends.by_ticker.slice(0, 15).map((t) => <tr key={t.symbol}><td><SecurityLink symbol={t.symbol} /></td><td className="text-right"><Money value={t.amount} cents /></td></tr>)}</tbody></table>
-          </div>
-        ) : <p className="px-5 py-4 text-sm text-muted">None yet.</p>}
-      </Card>
-    </div>
-  );
-}

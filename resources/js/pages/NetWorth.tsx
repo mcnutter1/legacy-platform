@@ -23,7 +23,7 @@ export default function NetWorth() {
   return (
     <div>
       <PageHeader eyebrow="Wealth" title="Net worth" description="Where your wealth sits, how it has moved, and where your forecast says it is heading. Every figure drills to its source."
-        actions={<ScopeControls asOf={asOf} onAsOf={setAsOf} owners={owners} onOwners={setOwners} assumed={assumed} />} />
+        scope={<ScopeControls asOf={asOf} onAsOf={setAsOf} owners={owners} onOwners={setOwners} assumed={assumed} />} />
       <Query q={q}>{(d) => <Body d={d} history={hist.data ?? null} personal={d.view === 'personal'} />}</Query>
     </div>
   );

@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { ScopeControls, useOwners } from '../components/ownerScope';
-import { Card, Empty, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
+import { Card, Empty, Money, Notice, Query, StatPanel } from '../components/ui';
 import { ChartFrame, Donut, StackedBarChart, color } from '../components/charts';
 import { Segmented } from '../components/trendChart';
 import { SecurityLink, signedPct, tone } from '../components/investments';
@@ -55,14 +54,19 @@ function TaxBadge({ share }: { share: number | null }) {
 const FREQ: Record<string, string> = { monthly: 'Monthly', quarterly: 'Quarterly', semiannual: 'Semiannual', annual: 'Annual', irregular: 'Irregular' };
 const MONTH = (m: string) => new Date(`${m}-15`).toLocaleString('en-US', { month: 'short', year: '2-digit' });
 
+/** The old standalone page now lives in Investments › Income. */
 export default function Dividends() {
-  const [owners, setOwners] = useOwners();
-  const q = useWsQuery<Data>(['portfolio-dividends'], 'portfolio/dividends', { query: { owners: owners.join(',') || undefined } });
+  const { path } = useWorkspace();
+  const [params] = useSearchParams();
+  const owners = params.get('owners');
+  return <Navigate replace to={`${path('portfolio')}?tab=income${owners ? `&owners=${owners}` : ''}`} />;
+}
+
+/** Investments › Income: everything about dividend income for the owners in view. */
+export function DividendsPanel({ owners }: { owners: string[] }) {
+  const q = useWsQuery<Data>(['portfolio-dividends', owners.join(',')], 'portfolio/dividends', { query: { owners: owners.join(',') || undefined } });
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Investments" title="Dividends"
-        description="Income from every holding: what's been paid, what's expected, who pays it and when, and how fast it's growing."
-        actions={<ScopeControls owners={owners} onOwners={setOwners} assumed={q.data?.scope?.assumed_accounts ?? 0} />} />
       <Query q={q}>{(d) => (d.summary.payers === 0 && !d.monthly.length
         ? <Card><Empty title="No dividend income yet">Dividends appear after the portfolio tracker (Snowball) syncs holdings that pay them.</Empty></Card>
         : <Body d={d} />)}</Query>
@@ -76,14 +80,14 @@ function Body({ d }: { d: Data }) {
   const ytdChange = s.last_year_same_period ? s.ytd / s.last_year_same_period - 1 : null;
   return (
     <>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Stat label="Next 12 months" value={money(s.forward_12m)} hint={`${money(s.monthly_average)} a month · ${s.forward_12m ? pct(s.forward_taxable / s.forward_12m, 0) : '—'} taxable`} />
-        <Stat label="Last 12 months" value={money(s.trailing_12m)} hint={`${money(s.trailing_taxable, { compact: true })} taxable · ${money(s.trailing_sheltered, { compact: true })} tax-advantaged${s.received_all_time != null ? ` · ${money(s.received_all_time, { compact: true })} all time` : ''}`} />
-        <Stat label="Yield" value={s.yield != null ? pct(s.yield, 2) : '—'} hint={s.yield_on_cost != null ? `${pct(s.yield_on_cost, 2)} on cost` : 'Forward income ÷ invested value'} />
-        <Stat label="This year so far" value={money(s.ytd)} tone="neutral" hint={ytdChange != null ? <span className={tone(ytdChange)}>{signedPct(ytdChange)} vs the same months last year</span> : undefined} />
-        <Stat label="Dividend growth" value={s.growth_1y != null ? signedPct(s.growth_1y) : '—'} tone={s.growth_1y == null ? 'neutral' : s.growth_1y >= 0 ? 'positive' : 'negative'}
-          hint={`Per share, income-weighted · ${s.payers} of ${s.holdings} holdings pay`} />
-      </div>
+      <StatPanel items={[
+        { label: 'Next 12 months', value: money(s.forward_12m), hint: `${money(s.monthly_average)} a month · ${s.forward_12m ? pct(s.forward_taxable / s.forward_12m, 0) : '—'} taxable` },
+        { label: 'Last 12 months', value: money(s.trailing_12m, { compact: true }), hint: `${money(s.trailing_taxable, { compact: true })} taxable · ${money(s.trailing_sheltered, { compact: true })} tax-advantaged${s.received_all_time != null ? ` · ${money(s.received_all_time, { compact: true })} all time` : ''}` },
+        { label: 'Yield', value: s.yield != null ? pct(s.yield, 2) : '—', hint: s.yield_on_cost != null ? `${pct(s.yield_on_cost, 2)} on cost` : 'Forward income ÷ invested value' },
+        { label: 'This year so far', value: money(s.ytd, { compact: true }), hint: ytdChange != null ? <span className={tone(ytdChange)}>{signedPct(ytdChange)} vs the same months last year</span> : undefined },
+        { label: 'Dividend growth', value: s.growth_1y != null ? signedPct(s.growth_1y) : '—', tone: s.growth_1y == null ? 'neutral' : s.growth_1y >= 0 ? 'positive' : 'negative',
+          hint: `Per share, income-weighted · ${s.payers} of ${s.holdings} holdings pay` },
+      ]} />
       {!d.quotes_enabled && <Notice>Market data is off, so payment schedules, growth and upcoming ex-dates aren't shown.</Notice>}
       <IncomeChart d={d} />
       <TaxTreatment d={d} />

@@ -51,7 +51,7 @@ export function Breadcrumbs() {
   );
 }
 
-export function PageHeader({ eyebrow, title, description, actions, crumbs }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[] }) {
+export function PageHeader({ eyebrow, title, description, actions, crumbs, scope }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[]; scope?: ReactNode }) {
   const loc = useLocation();
   const trailKey = JSON.stringify(crumbs ?? []);
   useEffect(() => {
@@ -60,13 +60,36 @@ export function PageHeader({ eyebrow, title, description, actions, crumbs }: { e
   }, [title, trailKey, loc.pathname]);
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-        <h1 className="text-2xl leading-tight sm:text-3xl">{title}</h1>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
+            <h1 className="text-2xl leading-tight sm:text-3xl">{title}</h1>
+          </div>
+          {scope && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{scope}</div>}
+        </div>
         {description && <div className="mt-2 max-w-2xl text-sm text-muted">{description}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
+  );
+}
+
+export interface StatItem { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative' | 'neutral' }
+
+/** A row of key figures in one card: the first figure leads on phones, the rest sit two-up beneath it. */
+export function StatPanel({ items }: { items: StatItem[] }) {
+  const color = (t?: StatItem['tone']) => (t === 'positive' ? 'text-positive' : t === 'negative' ? 'text-negative' : 'text-ink');
+  return (
+    <section className="card grid grid-cols-2 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr lg:divide-x lg:divide-line">
+      {items.map((s, i) => (
+        <div key={s.label} className={`min-w-0 px-4 py-3 sm:px-5 sm:py-4 ${i === 0 ? 'col-span-2 border-b border-line lg:col-span-1 lg:border-b-0' : 'border-line [&:nth-child(even)]:border-r lg:[&:nth-child(even)]:border-r-0'} ${i > 2 ? 'border-t lg:border-t-0' : ''}`}>
+          <p className="eyebrow">{s.label}</p>
+          <p className={`num mt-1 font-serif ${i === 0 ? 'text-3xl' : 'text-xl sm:text-2xl'} ${color(s.tone)}`}>{s.value}</p>
+          {s.hint && <div className="mt-0.5 text-xs text-muted">{s.hint}</div>}
+        </div>
+      ))}
+    </section>
   );
 }
 

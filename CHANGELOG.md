@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Investments, second pass: five tabs (Overview, Holdings, Performance, Income, Opportunities). Holdings now has a
+  holdings map (treemap sized by value, grouped by sector, asset class or account, coloured by today's move or total
+  gain; click to open a security), then positions, allocation and the securities master & valuations (formerly
+  "Securities & data"). The Dividends page moved into Income (`portfolio/dividends` redirects). Summary figures sit in
+  one panel (value leads, the rest two-up on phones). The owner scope selector sits top right, level with the page
+  title (new `PageHeader` `scope` slot), on Investments, Net worth and security pages.
 - Investments redesigned around tabs (kept in the URL as `?tab=`): Overview (value over time, at a glance, largest
   holdings, today's movers, pre-open, top opportunities), Holdings, Performance, Allocation, Income, Opportunities
   (buy the dip) and Securities & data. The summary stats stay above the sticky tab bar. On phones the stats scroll

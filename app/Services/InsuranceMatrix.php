@@ -45,6 +45,7 @@ final class InsuranceMatrix
             $this->liability($props, $assets),
             $this->family($people),
             $this->cyber(),
+            $this->businesses(),
             $this->valuables($assets->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine'])),
         ]));
         $this->exposures($props);
@@ -60,16 +61,17 @@ final class InsuranceMatrix
             $excluded[] = $r + ['note' => $why, 'dismissed_at' => $dismissed[$r['key']]->resolved_at];
             unset($this->recs[$i]);
             if (isset($r['cell'])) {
-                [$sid, $rid, $col] = $r['cell'];
-                foreach ($sections as &$s) {
-                    foreach ($s['rows'] as &$row) {
-                        if ($s['id'] === $sid && $row['id'] === $rid && isset($row['cells'][$col]) && in_array($row['cells'][$col]['status'], ['gap', 'partial', 'review'], true)) {
-                            $row['cells'][$col] = ['status' => 'optional', 'note' => $why ? mb_substr($why, 0, 40) : 'Excluded'];
+                foreach (is_array($r['cell'][0]) ? $r['cell'] : [$r['cell']] as [$sid, $rid, $col]) {
+                    foreach ($sections as &$s) {
+                        foreach ($s['rows'] as &$row) {
+                            if ($s['id'] === $sid && $row['id'] === $rid && isset($row['cells'][$col]) && in_array($row['cells'][$col]['status'], ['gap', 'partial', 'review'], true)) {
+                                $row['cells'][$col] = ['status' => 'optional', 'note' => $why ? mb_substr($why, 0, 40) : 'Excluded'];
+                            }
                         }
+                        unset($row);
                     }
-                    unset($row);
+                    unset($s);
                 }
-                unset($s);
             }
         }
         $this->recs = array_values($this->recs);
@@ -372,6 +374,55 @@ final class InsuranceMatrix
 
     private const PROPERTY_LABEL = ['primary' => 'Primary home', 'second_home' => 'Second home', 'rental_ltr' => 'Long-term rental', 'rental_str' => 'Short-term rental', 'mixed' => 'Mixed use', 'commercial' => 'Commercial'];
 
+    public const BUSINESS_KINDS = ['llc', 'corporation', 's_corp', 'c_corp', 'partnership', 'sole_prop'];
+
+    /** Each operating entity: cyber (a business policy or a home-business endorsement naming it), liability and property cover. */
+    private function businesses(): ?array
+    {
+        if (! $this->ctx->canAny('governance')) {
+            return null;
+        }
+        $entities = $this->ctx->constrain(DB::table('legal_entities'), 'governance', 'read')->whereNull('archived_at')->whereNull('dissolved_on')
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'active'))->whereIn('kind', self::BUSINESS_KINDS)->orderBy('name')->get(['id', 'name', 'kind']);
+        if ($entities->isEmpty()) {
+            return null;
+        }
+        $norm = fn ($s) => preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $s));
+        $rows = [];
+        foreach ($entities as $e) {
+            // Lines linked to the entity, lines that name it, and every coverage line of policies the entity owns.
+            $ownedIds = $this->policies->filter(fn ($p) => $p->owner_type === 'entity' && $p->owner_id === $e->id)->keys();
+            $mine = $this->lines->filter(fn ($l) => $l->line_kind === 'coverage' && (($l->subject_type === 'entity' && $l->subject_id === $e->id)
+                || str_contains($norm($l->coverage.' '.$l->limit_text), $norm($e->name)) || $ownedIds->contains($l->policy_id)));
+            $of = fn (array $kinds, string $re) => $mine->filter(fn ($l) => in_array($this->policies[$l->policy_id]->kind, $kinds, true) && preg_match($re.'i', $l->coverage));
+            $cyber = $mine->filter(fn ($l) => $this->policies[$l->policy_id]->kind === 'cyber');
+            $homeBusiness = $cyber->contains(fn ($l) => preg_match('/home business/i', $l->coverage));
+            $c = [
+                'cyber' => $this->cell($cyber) + ($homeBusiness ? ['note' => 'Home-business endorsement'] : []),
+                'general' => $this->cell($of(['general_liability', 'business_owners'], '/./')),
+                'professional' => $this->cell($of(['professional_liability'], '/./')),
+                'property' => $this->cell($of(['business_owners'], '/property|contents|equipment/'), 'optional'),
+                'workers' => $this->cell($of(['workers_comp', 'business_owners'], '/workers|employer/'), 'optional'),
+            ];
+            $subject = ['type' => 'entity', 'id' => $e->id, 'name' => $e->name];
+            if ($c['general']['status'] === 'gap' && $c['professional']['status'] === 'gap') {
+                $this->rec('medium', 'Business & entities', "No business liability for {$e->name}",
+                    'Homeowners and umbrella policies exclude business pursuits, and the LLC only shields personal assets from the business\'s debts, not from your own professional errors. If it consults, advises or has clients, professional liability (E&O) is the core cover; add general liability if clients or vendors visit or you sign contracts that require it.',
+                    $subject, cell: [['business', $e->id, 'general'], ['business', $e->id, 'professional']]);
+            }
+            if ($c['cyber']['status'] === 'gap') {
+                $this->rec('low', 'Business & entities', "No cyber cover for {$e->name}", 'A home-business endorsement on a personal cyber policy, or a small-business cyber policy, covers the business\'s data breaches, ransomware and funds-transfer fraud.', $subject, cell: ['business', $e->id, 'cyber']);
+            } elseif ($homeBusiness) {
+                $this->rec('low', 'Business & entities', "Confirm {$e->name} still qualifies for home-business cyber cover",
+                    'The endorsement only applies while the business is run from the insured home by resident relatives with no other employees, earns under $100,000 a year, and is not home sharing/rental, crypto mining, debt collection or social media influencing. Its claims share the household\'s cyber limit.', $subject);
+            }
+            $rows[] = ['id' => $e->id, 'label' => $e->name, 'sublabel' => $e->kind === 'llc' ? 'LLC' : ucwords(str_replace('_', ' ', $e->kind)), 'link' => "family/entities/{$e->id}", 'cells' => $c];
+        }
+
+        return ['id' => 'business', 'label' => 'Business & entities', 'description' => 'Each operating business: cyber, liability to clients and the public, its own property and employees.',
+            'columns' => self::cols(['cyber' => 'Cyber', 'general' => 'General liability', 'professional' => 'Professional (E&O)', 'property' => 'Business property', 'workers' => 'Workers comp']), 'rows' => $rows];
+    }
+
     /** Exposures that come with wealth and roles rather than with a specific item: boards, entities, trusts, staff, high-value homes. */
     private function exposures(Collection $props): void
     {
@@ -387,11 +438,6 @@ final class InsuranceMatrix
         if ($this->ctx->canAny('governance')) {
             $entities = $this->ctx->constrain(DB::table('legal_entities'), 'governance', 'read')->whereNull('archived_at')->whereNull('dissolved_on')
                 ->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'active'))->get(['id', 'name', 'kind']);
-            $businesses = $entities->whereIn('kind', ['llc', 'corporation', 's_corp', 'c_corp', 'partnership', 'sole_prop']);
-            if ($businesses->isNotEmpty() && $this->policies->whereIn('kind', ['general_liability', 'professional_liability', 'business_owners'])->isEmpty()) {
-                $this->rec('low', 'Business & entities', 'No business liability for '.self::names($businesses->pluck('name')->all()),
-                    'Homeowners and umbrella policies exclude business pursuits. If the entity consults, advises or has clients, professional liability (E&O) or a business owner\'s policy keeps a claim away from personal assets.');
-            }
             if ($entities->where('kind', 'trust')->isNotEmpty() && $props->isNotEmpty()) {
                 $this->rec('low', 'Home & property', 'Name your trusts on the property and umbrella policies',
                     'If a home is (or will be) deeded to '.self::names($entities->where('kind', 'trust')->pluck('name')->all()).', the trust and its trustees must be named insureds on the homeowners and umbrella policies or a claim can be denied.');
@@ -565,6 +611,7 @@ final class InsuranceMatrix
             'property' => DB::table('properties')->where('id', $rec['subject']['id'])->value('scope_id'),
             'asset' => DB::table('assets')->where('id', $rec['subject']['id'])->value('scope_id'),
             'person' => DB::table('persons')->where('id', $rec['subject']['id'])->value('scope_id'),
+            'entity' => DB::table('legal_entities')->where('id', $rec['subject']['id'])->value('scope_id'),
             default => isset($rec['policy_id']) ? $this->policies[$rec['policy_id']]->scope_id ?? null : null,
         };
 

@@ -5,6 +5,7 @@ import { useWorkspace } from '../app/workspace';
 import { ResourceSection } from '../components/resource';
 import { SourceIcon } from '../components/sources';
 import { Card, Empty, KeyValue, Money, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
+import { EntityCoverage } from '../components/coverageMatrix';
 import { humanize, relative } from '../lib/format';
 
 interface Conn { id: string; label: string; status: string; last_success_at: string | null }
@@ -189,6 +190,7 @@ export default function BusinessIncome() {
                         {b.connection?.tax_estimate && <p className="mt-1 text-xs text-muted">Finance's own estimate (provisional): added tax <Money value={b.connection.tax_estimate.business_tax} cents />.</p>}
                       </div>
                     </div>
+                    <EntityCoverage entityId={b.entity_id} revenue={b.book.income} section />
                   </Card>
                 );
               })}

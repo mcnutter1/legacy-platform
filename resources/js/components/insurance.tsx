@@ -59,6 +59,11 @@ export function coveredItems(p: Policy) {
     .map((c) => [`${c.subject_type}:${c.subject_id}`, { type: (c.subject_type === 'property' ? 'property' : 'asset') as 'property' | 'asset', id: c.subject_id!, name: c.subject_name ?? 'Item' }])).values()];
 }
 
+/** Businesses a policy covers (e.g. a home-business endorsement linked to the LLC). */
+export function coveredEntities(p: Policy) {
+  return [...new Map(p.coverages.filter((c) => c.subject_type === 'entity' && c.subject_id).map((c) => [c.subject_id!, { id: c.subject_id!, name: c.subject_name ?? 'Business' }])).values()];
+}
+
 /** People a policy protects: the insured list plus anyone named on a coverage line. */
 export function protectedPeople(p: Policy) {
   const out = new Map<string, { id: string | null; name: string }>();

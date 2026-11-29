@@ -339,7 +339,8 @@ final class InsuranceService
             ->merge($cov->where('subject_type', 'person')->pluck('subject_id'))->filter()->unique();
         foreach ([['property', 'properties', 'real_estate', 'name', $cov->where('subject_type', 'property')->pluck('subject_id')],
             ['asset', 'assets', 'assets', 'name', $cov->where('subject_type', 'asset')->pluck('subject_id')],
-            ['person', 'persons', 'household', 'display_name', $personIds]] as [$type, $table, $domain, $col, $want]) {
+            ['person', 'persons', 'household', 'display_name', $personIds],
+            ['entity', 'legal_entities', 'governance', 'name', $cov->where('subject_type', 'entity')->pluck('subject_id')]] as [$type, $table, $domain, $col, $want]) {
             if ($want->isEmpty() || ! $ctx->canAny($domain)) {
                 continue;
             }

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useCommand } from '../api/hooks';
+import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Dialog, FormError } from './ui';
+import { Card, Dialog, FormError } from './ui';
 import { money } from '../lib/format';
 
 export type CellStatus = 'covered' | 'partial' | 'gap' | 'review' | 'optional' | 'na';
@@ -26,7 +26,7 @@ const PRIORITY: Record<Recommendation['priority'], { label: string; cls: string 
   low: { label: 'Low', cls: 'bg-sunken text-ink-soft' },
 };
 
-const SUBJECT_PATH: Record<string, string> = { property: 'real-estate', asset: 'assets', person: 'family/people' };
+const SUBJECT_PATH: Record<string, string> = { property: 'real-estate', asset: 'assets', person: 'family/people', entity: 'family/entities' };
 
 function describe(c: MatrixCell): string {
   return [STATUS[c.status].label, c.limit ? `limit ${money(c.limit)}` : null, c.deductible ? `deductible ${money(c.deductible)}` : null, c.text, c.note,
@@ -86,6 +86,37 @@ export function MatrixTable({ s }: { s: MatrixSection }) {
       </div>
     </section>
   );
+}
+
+/** A business's row of the coverage matrix and its open recommendations; hidden without insurance access. */
+export function EntityCoverage({ entityId, revenue, card, section }: { entityId: string; revenue?: string | number | null; card?: boolean; section?: boolean }) {
+  const { path } = useWorkspace();
+  const q = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix', { retry: false });
+  const s = q.data?.sections.find((x) => x.id === 'business');
+  const row = s?.rows.find((r) => r.id === entityId);
+  if (!s || !row) return null;
+  const recs = q.data!.recommendations.filter((r) => r.subject?.type === 'entity' && r.subject.id === entityId);
+  const homeBusiness = row.cells.cyber?.note === 'Home-business endorsement';
+  const body = (
+    <div className="space-y-3">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {s.columns.map((c) => row.cells[c.id] && (
+          <div key={c.id} className="min-w-0"><dt className="mb-1 text-xs text-muted">{c.label}</dt><dd><Cell c={row.cells[c.id]!} /></dd></div>
+        ))}
+      </dl>
+      {homeBusiness && revenue != null && Number(revenue) >= 100000 && (
+        <p className="rounded-md bg-gold-tint px-3 py-2 text-xs text-warning">Revenue of {money(revenue, { compact: true })} is over the $100,000 home-business limit on the cyber policy; that cover no longer applies. A small-business cyber policy is needed.</p>
+      )}
+      {recs.length > 0 && (
+        <ul className="space-y-1.5 text-sm">
+          {recs.map((r) => <li key={r.key} className="flex items-start gap-2"><span className={`badge shrink-0 ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span><span>{r.title}</span></li>)}
+        </ul>
+      )}
+      <p className="text-xs"><Link className="link" to={path('insurance?tab=coverage')}>Coverage matrix and recommendations</Link></p>
+    </div>
+  );
+  if (section) return <div className="mt-5 border-t border-line pt-4"><h3 className="mb-2 text-sm font-semibold">Insurance</h3>{body}</div>;
+  return card ? <Card title="Insurance coverage" className="xl:col-span-2">{body}</Card> : body;
 }
 
 export function Recommendations({ items, excluded = [] }: { items: Recommendation[]; excluded?: Recommendation[] }) {

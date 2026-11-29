@@ -7,7 +7,7 @@ import { CardGrid, CardLink, ResourceForm, ResourceSection, SectionHeader, ViewT
 import { DocThumb } from '../components/documents';
 import { DueChip } from '../components/people';
 import { ActionList, useActionItems } from '../components/actionItems';
-import { CATEGORIES, LIFE_KINDS, annualPremium, categoryOf, coveredItems, headline, kindLabel, protectedPeople, renewal, type Policy } from '../components/insurance';
+import { CATEGORIES, LIFE_KINDS, annualPremium, categoryOf, coveredEntities, coveredItems, headline, kindLabel, protectedPeople, renewal, type Policy } from '../components/insurance';
 import { Legend, MatrixTable, Recommendations, type CoverageMatrixData } from '../components/coverageMatrix';
 import { date, humanize, money } from '../lib/format';
 
@@ -23,7 +23,7 @@ function PolicyCardBody({ p }: { p: Policy }) {
   const yr = annualPremium(p);
   const h = headline(p);
   const life = LIFE_KINDS.includes(p.kind);
-  const who = life ? protectedPeople(p).map((x) => x.name) : coveredItems(p).map((x) => x.name);
+  const who = life ? protectedPeople(p).map((x) => x.name) : [...coveredItems(p), ...coveredEntities(p)].map((x) => x.name);
   return (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -65,7 +65,7 @@ function PolicyTable({ rows }: { rows: Policy[] }) {
                 {rs.map((p) => {
                   const h = headline(p);
                   const yr = annualPremium(p);
-                  const who = LIFE_KINDS.includes(p.kind) ? protectedPeople(p).map((x) => x.name) : coveredItems(p).map((x) => x.name);
+                  const who = LIFE_KINDS.includes(p.kind) ? protectedPeople(p).map((x) => x.name) : [...coveredItems(p), ...coveredEntities(p)].map((x) => x.name);
                   return (
                     <tr key={p.id} className="cursor-pointer hover:bg-sunken/40" onClick={() => nav(path(`insurance/${p.id}`))}>
                       <td><Link className="link font-medium" to={path(`insurance/${p.id}`)} onClick={(e) => e.stopPropagation()}>{p.name}</Link>

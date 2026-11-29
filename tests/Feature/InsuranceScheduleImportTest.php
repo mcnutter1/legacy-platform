@@ -123,5 +123,19 @@ class InsuranceScheduleImportTest extends TestCase
         $this->assertSame('moderate', \App\Services\InsuranceMatrix::floodRisk(null, 'x500'));
         $this->assertSame('minimal', \App\Services\InsuranceMatrix::floodRisk(null, 'X'));
         $this->assertSame('high', \App\Services\InsuranceMatrix::floodRisk('high', 'X'));
+
+        // A home-business endorsement naming the LLC covers it in the business section; liability gaps are flagged.
+        $llc = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'r/legal_entities'), ['scope_id' => $joint->id, 'name' => 'EXAMPLE CONSULTING LLC', 'kind' => 'llc'])->assertCreated()->json('data.id');
+        $cyber = $this->send('POST', $this->wsUrl($ws, 'r/insurance_policies'), ['scope_id' => $joint->id, 'name' => 'Example cyber', 'kind' => 'cyber', 'status' => 'active'])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/policy_coverages'), ['scope_id' => $joint->id, 'policy_id' => $cyber, 'coverage' => 'Home Business – Example Consulting LLC', 'limit_text' => 'Included'])->assertCreated();
+        $biz = $this->signIn($u)->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertOk()->json('data');
+        $row = collect(collect($biz['sections'])->firstWhere('id', 'business')['rows'])->firstWhere('id', $llc)['cells'];
+        $this->assertSame(['covered', 'Home-business endorsement', 'gap'], [$row['cyber']['status'], $row['cyber']['note'], $row['professional']['status']]);
+        $gap = collect($biz['recommendations'])->firstWhere('title', 'No business liability for EXAMPLE CONSULTING LLC');
+        $this->assertSame(['entity', $llc], [$gap['subject']['type'], $gap['subject']['id']]);
+        $this->assertContains('Confirm EXAMPLE CONSULTING LLC still qualifies for home-business cyber cover', array_column($biz['recommendations'], 'title'));
+        $after = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'insurance/recommendations/exclude'), ['key' => $gap['key']])->assertOk()->json('data');
+        $row = collect(collect($after['sections'])->firstWhere('id', 'business')['rows'])->firstWhere('id', $llc)['cells'];
+        $this->assertSame(['optional', 'optional'], [$row['general']['status'], $row['professional']['status']]);
     }
 }

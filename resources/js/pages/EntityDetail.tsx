@@ -6,6 +6,7 @@ import { Card, Dialog, KeyValue, Money, PageHeader, Query, Stat, StatusBadge, Ta
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { DueChip } from '../components/people';
 import { DocumentsSection, type VaultDoc } from '../components/documents';
+import { EntityCoverage } from '../components/coverageMatrix';
 import { date, humanize, money, pct } from '../lib/format';
 import type { EntityCard } from './Family';
 
@@ -57,8 +58,7 @@ export default function EntityDetail() {
                 ['Fiscal year end', String(rec.data?.fiscal_year_end ?? '—')], ['Accounting', humanize(String(rec.data?.accounting_basis ?? '—'))]]} /></Card>
               <Card title="Upcoming filings" pad={false}>{openFilings.length ? <ul className="divide-y divide-line">{openFilings.slice(0, 6).map((o) => (
                 <li key={o.id} className="flex items-center gap-3 px-5 py-2.5"><DueChip date={o.due_on} status={o.overdue ? 'expired' : 'expiring'} /><span className="flex-1">{o.title}<span className="block text-xs text-muted">{humanize(o.kind)}{o.responsible ? ` · ${o.responsible}` : ''}</span></span></li>
-              ))}</ul> : <p className="px-5 py-4 text-sm text-muted">No open filings.</p>}</Card>
-              {isTrust && d.trust && <Card title="Trust summary" className="xl:col-span-2"><KeyValue items={[['Type', humanize(d.trust.trust_type)], ['Revocable', d.trust.revocable ? 'Yes' : 'No'], ['Grantor trust', d.trust.grantor_trust ? 'Yes' : 'No'],
+              ))}</ul> : <p className="px-5 py-4 text-sm text-muted">No open filings.</p>}</Card>              {!isTrust && <EntityCoverage entityId={id} card />}              {isTrust && d.trust && <Card title="Trust summary" className="xl:col-span-2"><KeyValue items={[['Type', humanize(d.trust.trust_type)], ['Revocable', d.trust.revocable ? 'Yes' : 'No'], ['Grantor trust', d.trust.grantor_trust ? 'Yes' : 'No'],
                 ['Funding', humanize(d.trust.funding_status ?? 'unknown')], ['Settlors', d.trust.settlors.map((s) => s.name).join(', ') || '—'], ['GST exempt', d.trust.gst_exempt ? 'Yes' : 'No']]} /></Card>}
             </div>
           )}

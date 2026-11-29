@@ -18,6 +18,7 @@ class ActionItemsTest extends TestCase
         $person = $post('persons', ['display_name' => 'Example Traveler']);
         $passport = $post('person_documents', ['person_id' => $person['id'], 'kind' => 'passport', 'expires_on' => now()->addDays(10)->toDateString(), 'status' => 'current']);
         $post('person_documents', ['person_id' => $person['id'], 'kind' => 'drivers_license', 'expires_on' => now()->addYears(3)->toDateString(), 'status' => 'current']);
+        $card = $post('person_documents', ['person_id' => $person['id'], 'kind' => 'global_entry', 'expires_on' => now()->subYears(2)->toDateString(), 'status' => 'expired']);
         $policy = $post('insurance_policies', ['name' => 'Example auto', 'kind' => 'auto', 'status' => 'active', 'term_end' => now()->addDays(40)->toDateString()]);
         $car = $post('assets', ['name' => 'Example car', 'kind' => 'vehicle', 'status' => 'owned', 'registration_expires_on' => now()->subDays(2)->toDateString()]);
 
@@ -26,7 +27,8 @@ class ActionItemsTest extends TestCase
         $this->assertSame('soon', $items["policy:{$policy['id']}"]['urgency']);
         $this->assertSame(-2, $items["registration:{$car['id']}"]['days_left']);
         $this->assertSame('missing_value', $items["value:asset:{$car['id']}"]['kind']);
-        $this->assertCount(3, $items->filter(fn ($i) => str_starts_with($i['key'], 'id:') || $i['subject']['id'] === $car['id']), 'the license far from its window is not an item');
+        $this->assertSame('now', $items["id:{$card['id']}"]['urgency'], 'a document marked expired still needs replacing');
+        $this->assertCount(4, $items->filter(fn ($i) => str_starts_with($i['key'], 'id:') || $i['subject']['id'] === $car['id']), 'the license far from its window is not an item');
 
         $this->send('POST', $this->wsUrl($ws, 'action-items/snooze'), ['key' => "id:{$passport['id']}", 'until' => now()->addDays(7)->toDateString()])->assertOk();
         $this->assertNotContains("id:{$passport['id']}", array_column($this->getJson($this->wsUrl($ws, 'action-items'))->json('data'), 'key'));
@@ -37,7 +39,7 @@ class ActionItemsTest extends TestCase
 
         $this->send('PATCH', $this->wsUrl($ws, "r/person_documents/{$passport['id']}"), ['expires_on' => now()->addYears(10)->toDateString()], ['If-Match' => (string) $passport['edit_version']])->assertOk();
         $mine = collect($this->getJson($this->wsUrl($ws, "action-items?subject_type=person&subject_id={$person['id']}"))->assertOk()->json('data'));
-        $this->assertCount(0, $mine, 'renewing the passport resolves the item');
+        $this->assertSame(["id:{$card['id']}"], $mine->pluck('key')->all(), 'renewing the passport resolves its item');
         $this->assertNotEmpty($this->getJson($this->wsUrl($ws, 'home'))->assertOk()->json('data.due'));
     }
 

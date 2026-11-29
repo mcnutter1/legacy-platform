@@ -40,7 +40,8 @@ final class ActionItemService
 
         if ($ctx->canAny('household')) {
             $people = $ctx->constrain(DB::table('persons'), 'household')->whereNull('archived_at')->pluck('display_name', 'id');
-            foreach ($ctx->constrain(DB::table('person_documents'), 'household')->whereNull('archived_at')->whereIn('status', ['current', 'renewing'])->whereNotNull('expires_on')->get() as $d) {
+            // An expired document still needs replacing; only replaced, lost and archived ones drop off.
+            foreach ($ctx->constrain(DB::table('person_documents'), 'household')->whereNull('archived_at')->whereIn('status', ['current', 'renewing', 'expired'])->whereNotNull('expires_on')->get() as $d) {
                 $window = (int) ($d->renew_reminder_days ?? (PeopleService::RENEW_DAYS[$d->kind] ?? 60));
                 if ($d->expires_on > $today->copy()->addDays(max($window, self::SOON_DAYS))->toDateString() || ! isset($people[$d->person_id])) {
                     continue;
@@ -79,7 +80,7 @@ final class ActionItemService
                 continue;
             }
             $flowed = array_keys(array_filter(\App\Resources\Registry::get($table)['variants']['flows'] ?? [], fn ($f) => isset($f['expires_on'])));
-            $docs = $ctx->constrain(DB::table($table), $domain)->whereNull('archived_at')->whereIn('status', ['current', 'renewing'])->whereNotNull('expires_on')
+            $docs = $ctx->constrain(DB::table($table), $domain)->whereNull('archived_at')->whereIn('status', ['current', 'renewing', 'expired'])->whereNotNull('expires_on')
                 ->whereNotIn('kind', $flowed ?: ['-'])->get();
             $names = $docs->isEmpty() ? collect() : $ctx->constrain(DB::table($subjects), $domain)->whereIn('id', $docs->pluck($parent))->pluck('name', 'id');
             foreach ($docs as $d) {

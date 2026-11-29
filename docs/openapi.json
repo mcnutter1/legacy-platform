@@ -13502,6 +13502,12 @@
                     "interest_ytd_as_of": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "payment_day": {
+                        "type": "integer"
+                    },
+                    "payee": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -31861,6 +31867,34 @@
                 {
                     "name": "interest_ytd_as_of",
                     "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false
+                },
+                {
+                    "name": "payment_day",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false
+                },
+                {
+                    "name": "payee",
+                    "type": "s",
                     "required": false,
                     "readonly": false,
                     "values": null,

@@ -17,6 +17,11 @@ final class UpcomingService
 
     public function __construct(private readonly AccessContext $ctx) {}
 
+    private function ordinal(int $n): string
+    {
+        return $n.(in_array($n % 100, [11, 12, 13], true) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th'));
+    }
+
     public function items(int $days = 45, ?Carbon $today = null): array
     {
         $today ??= now()->startOfDay();
@@ -68,18 +73,23 @@ final class UpcomingService
             }
         }
         if ($this->ctx->canAny('debt')) {
-            foreach ($this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('status', 'active')->where('payment_frequency', 'monthly')
-                ->whereNotNull('payment_amount')->where(fn ($q) => $q->whereNotNull('first_payment_on')->orWhere('kind', 'mortgage'))->get() as $l) {
-                // Mortgages are due on the 1st when the schedule isn't recorded; other loans need their first payment date.
-                $assumed = ! $l->first_payment_on;
-                $day = $assumed ? 1 : (int) substr((string) $l->first_payment_on, 8, 2);
+            foreach ($this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('status', 'active')
+                ->where(fn ($q) => $q->where('payment_frequency', 'monthly')->orWhereNull('payment_frequency'))
+                ->where(fn ($q) => $q->whereNotNull('payment_amount')->orWhereNotNull('payment_day'))
+                ->where(fn ($q) => $q->whereNotNull('first_payment_on')->orWhereNotNull('payment_day')->orWhere('kind', 'mortgage'))->get() as $l) {
+                // Learned from bank payments first, then the loan's schedule; mortgages without either are assumed due the 1st.
+                $assumed = ! $l->payment_day && ! $l->first_payment_on;
+                $day = $l->payment_day ? (int) $l->payment_day : ($assumed ? 1 : (int) substr((string) $l->first_payment_on, 8, 2));
                 $next = $today->copy()->day(min($day, $today->daysInMonth));
                 if ($next->lt($today)) {
                     $next = $today->copy()->addMonthNoOverflow()->startOfMonth();
                     $next->day(min($day, $next->daysInMonth));
                 }
+                $last = DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->orderByDesc('paid_on')->first(['total', 'paid_on']);
+                $amount = $last ? Dec::norm($last->total) : Dec::add(Dec::norm($l->payment_amount), Dec::norm($l->escrow_amount ?? '0'));
+                $how = $l->payment_day ? " · usually paid around the {$this->ordinal($day)}" : ($assumed ? ' · assumed due the 1st' : '');
                 if ($next->lte($today->copy()->addDays(14))) {
-                    $add('payment', $next->toDateString(), "{$l->name} payment", $l->lender.($assumed ? ' · assumed due the 1st' : ''), Dec::round(Dec::add(Dec::norm($l->payment_amount), Dec::norm($l->escrow_amount ?? '0')), 2), "debts/{$l->id}");
+                    $add('payment', $next->toDateString(), "{$l->name} payment", ($l->payee ?: $l->lender).$how.($last ? ' · last paid '.Carbon::parse($last->paid_on)->format('M j') : ''), Dec::round($amount, 2), "debts/{$l->id}");
                 }
             }
         }

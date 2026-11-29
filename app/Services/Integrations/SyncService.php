@@ -325,6 +325,10 @@ final class SyncService
         if ($batch && ($batch['status'] ?? null) === 'previewed' && ($cfg['auto_commit_transactions'] ?? false) && (($batch['matching']['needs_review'] ?? 1) === 0)) {
             $batch['commit'] = app(ImportService::class)->commit($this->ctx, $batch['batch_id']);
         }
+        if ($batch) {
+            $loans = DB::transaction(fn () => (new \App\Services\LoanPayments($this->ctx))->sync());
+            $stats += ['loan_payments' => $loans['payments_created'], 'untracked_loans' => count($loans['unmatched'])];
+        }
         $stats += ['transactions_staged' => $batch['rows'] ?? 0, 'import_batch_id' => $batch['batch_id'] ?? null, 'issues' => $snap['issues'],
             'open_conflicts' => DB::table('source_discrepancies')->where('workspace_id', $c->workspace_id)->whereIn('entity_id', $touched ?: ['-'])->where('status', 'open')->count()];
         DB::table('source_connections')->where('id', $c->id)->update(['last_sync_at' => now(), 'last_success_at' => now(), 'last_error' => null, 'status' => 'active',

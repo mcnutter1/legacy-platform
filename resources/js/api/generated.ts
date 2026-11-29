@@ -1772,6 +1772,8 @@ export interface Liabilities {
   status?: 'active' | 'paid_off' | 'defaulted' | 'refinanced' | null;
   interest_ytd?: Decimal | null;
   interest_ytd_as_of?: ISODate | null;
+  payment_day?: number | null;
+  payee?: string | null;
 }
 
 export interface LiabilityPayments {

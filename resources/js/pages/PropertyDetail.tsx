@@ -11,6 +11,10 @@ import { CoveragePanel } from '../components/insurance';
 import { DocumentsSection } from '../components/documents';
 import { RentalTaxPanel } from '../components/rentalTax';
 
+// Stay kinds that bring in rent (Stays & bookings) vs. the owner's own, maintenance and blocked nights (Use & participation).
+const RENTED = ['guest', 'family_main_home', 'family_fair_rent', 'below_fair_rent'];
+const UNRENTED = ['personal', 'family_free', 'donated', 'owner_maintenance', 'blocked'];
+
 export default function PropertyDetail() {
   const { id = '' } = useParams();
   const q = useResource('properties', id);
@@ -50,8 +54,15 @@ export default function PropertyDetail() {
           {tab === 'records' && <PublicRecordsPanel property={p} />}
           {tab === 'financing' && <FinancingPanel type="property" id={id} />}
           {tab === 'insurance' && <CoveragePanel type="property" id={id} />}
-          {tab === 'stays' && <ResourceSection type="property_stays" filter={{ property_id: id }} description="Guests at fair rent and family renting it as their main home count as rental days. You and family (even paying rent), donated stays and discounted stays count as personal days; their rent is still income. Availability alone never counts." />}
-          {tab === 'use' && <ResourceSection type="property_use_logs" filter={{ property_id: id }} description="Log participation hours with evidence. Material participation is evaluated separately from the vacation-home day tests." />}
+          {tab === 'stays' && <ResourceSection type="property_stays" filter={{ property_id: id, kind: RENTED.join(',') }} defaults={{ kind: 'guest' }} noun="booking"
+            description="Paid stays. Guests at fair rent and family renting it as their main home count as rental days; family paying fair rent and discounted stays are income but count as personal days. Your own use, maintenance and blocked nights are under Use & participation." />}
+          {tab === 'use' && (
+            <div className="space-y-6">
+              <ResourceSection type="property_stays" filter={{ property_id: id, kind: UNRENTED.join(',') }} defaults={{ kind: 'personal' }} columns={['check_in', 'check_out', 'kind', 'cancelled']} title="Personal use, maintenance & blocked nights" noun="night range"
+                description="Owner and family stays (including donated ones) are personal days. Nights spent working substantially full time on repairs and nights blocked off count as neither personal nor rental. Imported from the PMS where it's connected." />
+              <ResourceSection type="property_use_logs" filter={{ property_id: id }} title="Participation log" description="Log participation hours with evidence. Material participation is evaluated separately from the vacation-home day tests." />
+            </div>
+          )}
           {tab === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
           {tab === 'depreciation' && <DepreciationPanel property={p} />}
           {tab === 'valuations' && <ValuationsPanel type="property" id={id} />}

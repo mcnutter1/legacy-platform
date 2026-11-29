@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Services\AccountCurationService;
+use App\Services\BusinessService;
 use App\Services\Integrations\FinanceSyncService;
 use App\Services\Integrations\IntegrationService;
 use App\Services\Integrations\SyncService;
@@ -209,26 +210,7 @@ class IntegrationController extends ApiController
         $ctx = $this->ctx();
         $y = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
         $conns = $ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')->whereIn('provider', ['invoices', 'property_manager'])->get();
-        $entityIds = $ctx->constrain(DB::table('business_ledger_lines'), 'ledger')->whereNull('archived_at')->whereBetween('posted_on', ["{$y}-01-01", "{$y}-12-31"])
-            ->distinct()->pluck('entity_id')->merge($conns->where('provider', 'invoices')->map(fn ($c) => (json_decode((string) $c->config, true) ?: [])['entity_id'] ?? null)->filter())->unique();
-        $entities = $ctx->constrain(DB::table('legal_entities'), 'governance')->whereIn('id', $entityIds)->whereNull('archived_at')->get()->keyBy('id');
-        $businesses = [];
-        foreach ($entityIds as $eid) {
-            $totals = $ctx->constrain(DB::table('business_ledger_lines'), 'ledger')->where('entity_id', $eid)->whereNull('archived_at')
-                ->whereBetween('posted_on', ["{$y}-01-01", "{$y}-12-31"])->selectRaw('connection_id, account_ref, account_type, SUM(amount) as total, COUNT(*) as n')
-                ->groupBy('connection_id', 'account_ref', 'account_type')->get();
-            $sc = FinanceSyncService::scheduleC($totals, FinanceSyncService::accountMaps($totals->pluck('connection_id')));
-            $e = $entities[$eid] ?? null;
-            $owners = DB::table('ownership_interests')->where('subject_type', 'entity')->where('subject_id', $eid)->whereNull('archived_at')->count();
-            $conn = $conns->first(fn ($c) => ((json_decode((string) $c->config, true) ?: [])['entity_id'] ?? null) === $eid);
-            $businesses[] = ['entity_id' => $eid, 'name' => $e->name ?? 'Business', 'kind' => $e->kind ?? null, 'tax_classification' => $e->tax_classification ?? null,
-                'owners' => $owners, 'lines' => (int) $totals->sum('n'),
-                'book' => array_map(fn ($v) => Dec::round($v, 2), $sc['book']), 'schedule_c' => ['gross' => Dec::round($sc['gross'], 2), 'returns' => Dec::round($sc['returns'], 2),
-                    'cogs' => Dec::round($sc['cogs'], 2), 'expenses' => array_map(fn ($v) => Dec::round($v, 2), $sc['expenses']), 'net' => Dec::round($sc['net'], 2),
-                    'meals_nondeductible' => Dec::round($sc['meals_nondeductible'], 2), 'excluded' => Dec::round($sc['excluded'], 2), 'unmapped' => $sc['unmapped']],
-                'connection' => $conn ? ['id' => $conn->id, 'label' => $conn->label, 'status' => $conn->status, 'last_success_at' => $conn->last_success_at,
-                    'tax_estimate' => (json_decode((string) $conn->last_sync_stats, true) ?: [])['tax_estimate'] ?? null] : null];
-        }
+        $businesses = (new BusinessService($ctx))->list($y);
         $rentals = [];
         $props = $ctx->constrain(DB::table('properties'), 'real_estate')->whereNull('archived_at')->whereIn('kind', ['rental_ltr', 'rental_str', 'mixed', 'second_home'])->get();
         foreach ($props as $p) {

@@ -48,10 +48,11 @@ final class PeopleService
         $attention = $docs->whereIn('expiry', ['expired', 'expiring'])->map(fn ($d) => ['kind' => 'document', 'person_id' => $d['person_id'], 'person' => $this->name($d['person_id']),
             'label' => $d['label'], 'date' => $d['expires_on'], 'status' => $d['expiry'], 'link' => "family/people/{$d['person_id']}?tab=ids"])->values()->all();
         if ($this->ctx->canAny('governance')) {
+            $kinds = $this->entities()->pluck('kind', 'id');
             foreach ($this->ctx->constrain(DB::table('legal_obligations'), 'governance', 'read')->whereNull('archived_at')->where('status', 'open')
                 ->where('due_on', '<=', now()->addDays(60)->toDateString())->get() as $o) {
                 $attention[] = ['kind' => 'filing', 'entity_id' => $o->entity_id, 'label' => $o->title, 'date' => $o->due_on, 'status' => $o->due_on < now()->toDateString() ? 'expired' : 'expiring',
-                    'link' => $o->entity_id ? "family/entities/{$o->entity_id}?tab=filings" : 'family'];
+                    'link' => $o->entity_id ? (BusinessService::isBusiness($kinds[$o->entity_id] ?? null) ? 'businesses' : 'family/entities')."/{$o->entity_id}?tab=filings" : 'family'];
             }
         }
         if ($this->ctx->canAny('estate')) {

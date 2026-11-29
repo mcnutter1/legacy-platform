@@ -6,7 +6,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { to: 'net-worth', label: 'Net worth', icon: '◇' }, { to: 'accounts', label: 'Accounts', icon: '▤' }, { to: 'portfolio', label: 'Investments', icon: '◔' },
     { to: 'real-estate', label: 'Real estate', icon: '⌂' }, { to: 'assets', label: 'Assets', icon: '◆' }, { to: 'debts', label: 'Debts', icon: '⊖' },
   ] },
-  { group: 'Earnings & taxes', items: [{ to: 'employment', label: 'Employment', icon: '¤' }, { to: 'business-income', label: 'Businesses & rentals', icon: '▤' }, { to: 'tax', label: 'Taxes & Returns', icon: '§' }] },
+  { group: 'Earnings & taxes', items: [{ to: 'employment', label: 'Employment', icon: '¤' }, { to: 'businesses', label: 'Businesses & rentals', icon: '▤' }, { to: 'tax', label: 'Taxes & Returns', icon: '§' }] },
   { group: 'Planning', items: [{ to: 'planning', label: 'Retirement', icon: '↗' }, { to: 'forecasting', label: 'Forecasting', icon: '∿' }, { to: 'estate', label: 'Estate', icon: '⚖' }, { to: 'insurance', label: 'Insurance', icon: '☂' }] },
   { group: 'Family', items: [{ to: 'family', label: 'People & entities', icon: '⚇' }, { to: 'governance', label: 'Governance', icon: '✦' }, { to: 'vault', label: 'Vault', icon: '▣' }, { to: 'reports', label: 'Reports', icon: '⎙' }] },
   { group: 'Operations', items: [{ to: 'integrations', label: 'Integrations', icon: '⇄' }, { to: 'imports', label: 'Imports', icon: '⇪' }, { to: 'schedules', label: 'Schedules', icon: '◷' }, { to: 'year-close', label: 'Year close', icon: '▦' }] },

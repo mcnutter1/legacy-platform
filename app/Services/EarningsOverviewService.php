@@ -99,11 +99,11 @@ final class EarningsOverviewService
             'taxable' => Dec::round($d($w['box1'] ?? '0'), 2), 'pretax' => array_map(fn ($v) => Dec::round($d($v), 2), (array) ($w['pretax'] ?? [])),
             'federal_withholding' => Dec::round($d($w['fed_wh'] ?? '0'), 2), 'nj_withholding' => Dec::round($d($w['nj_wh'] ?? '0'), 2),
             'projected' => (bool) array_filter($w['facts'] ?? [], fn ($f) => str_starts_with($f, 'payroll_snapshot:'))], $inc['wages'] ?? []));
-        $add('business', 'Self-employment', 'business-income', array_map(fn ($c) => ['label' => $c['name'], 'amount' => Dec::sub(Dec::sub(Dec::sub(Dec::sub(
+        $add('business', 'Self-employment', 'businesses', array_map(fn ($c) => ['label' => $c['name'], 'amount' => Dec::sub(Dec::sub(Dec::sub(Dec::sub(
             $d($c['gross'] ?? '0'), $d($c['returns'] ?? '0')), $d($c['cogs'] ?? '0')), $sum(array_values($c['expenses'] ?? []), $d)),
             Dec::add($d($c['depreciation'] ?? '0'), $d($c['section_179'] ?? '0'), $d($c['home_office'] ?? '0')))], $inc['schedule_c'] ?? []));
         $byProp = collect($rentalResults)->keyBy('property_id');
-        $add('rentals', 'Rentals', 'business-income', array_map(function ($r) use ($byProp, $d, $sum) {
+        $add('rentals', 'Rentals', 'businesses', array_map(function ($r) use ($byProp, $d, $sum) {
             $res = $byProp[$r['property_id']] ?? null;
             $net = $res ? $d($res['allowed'] ?? $res['schedule_e']['net'] ?? '0')
                 : Dec::sub(Dec::sub($d($r['rents'] ?? '0'), $sum(array_values($r['expenses'] ?? []), $d)), $d($r['depreciation'] ?? '0'));

@@ -279,6 +279,16 @@ class BusinessAndRentalSourcesTest extends TestCase
 
         $view = $this->signIn($u)->getJson($this->wsUrl($ws, 'earnings/business-and-rentals'))->assertOk()->json('data.businesses.0');
         $this->assertSame(['3000.00', '4100.00', '1000.00'], [$view['book']['net'], $view['schedule_c']['net'], $view['schedule_c']['excluded']]);
+
+        $biz = $this->signIn($u)->getJson($this->wsUrl($ws, "businesses/{$entity->id}"))->assertOk()->json('data');
+        $this->assertSame([$view['book'], [$this->y]], [$biz['book'], $biz['pnl']['years']]);
+        $this->assertSame([$view['book']['net'], $view['book']['net']], [$biz['pnl']['monthly']['net']['total'], $biz['pnl']['annual']['net']['values'][0]]);
+        $this->assertCount(12, $biz['pnl']['monthly']['net']['values']);
+        $this->assertSame(['income', 'cogs', 'expense'], array_column($biz['pnl']['monthly']['sections'], 'type'));
+        $this->assertContains('Service Income', array_column($biz['pnl']['monthly']['sections'][0]['accounts'], 'name'));
+        $other = $this->makeUser('member-without-grants');
+        $this->addMember($ws, $other);
+        $this->signIn($other)->getJson($this->wsUrl($ws, "businesses/{$entity->id}"))->assertNotFound();
     }
 
     public function test_finance_tax_estimate_sets_an_unclassified_llc_to_disregarded_so_books_reach_schedule_c(): void

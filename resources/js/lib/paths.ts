@@ -29,7 +29,7 @@ const DETAIL: Record<string, (id: string) => string> = {
 const SECTION: Record<string, string> = {
   transactions: 'accounts', holdings: 'portfolio', lots: 'portfolio', instruments: 'portfolio', balance_snapshots: 'accounts',
   assets: 'assets', valuations: 'assets', liabilities: 'debts', liability_payments: 'debts',
-  employments: 'employment', payroll_snapshots: 'employment', business_ledger_lines: 'business-income', equity_tranches: 'employment', equity_events: 'employment', company_valuations: 'employment',
+  employments: 'employment', payroll_snapshots: 'employment', business_ledger_lines: 'businesses', equity_tranches: 'employment', equity_events: 'employment', company_valuations: 'employment',
   employment_roles: 'employment', employment_benefits: 'employment',
   tax_documents: 'tax', tax_residencies: 'tax', tax_strategies: 'tax',
   plans: 'planning', family_goals: 'planning',

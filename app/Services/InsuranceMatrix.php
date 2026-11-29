@@ -419,7 +419,7 @@ final class InsuranceMatrix
                 $this->rec('low', 'Business & entities', "Confirm {$e->name} still qualifies for home-business cyber cover",
                     'The endorsement only applies while the business is run from the insured home by resident relatives with no other employees, earns under $100,000 a year, and is not home sharing/rental, crypto mining, debt collection or social media influencing. Its claims share the household\'s cyber limit.', $subject);
             }
-            $rows[] = ['id' => $e->id, 'label' => $e->name, 'sublabel' => $e->kind === 'llc' ? 'LLC' : ucwords(str_replace('_', ' ', $e->kind)), 'link' => "family/entities/{$e->id}", 'cells' => $c];
+            $rows[] = ['id' => $e->id, 'label' => $e->name, 'sublabel' => $e->kind === 'llc' ? 'LLC' : ucwords(str_replace('_', ' ', $e->kind)), 'link' => "businesses/{$e->id}", 'cells' => $c];
         }
         // Claims-made E&O only answers claims for work after its retroactive date, and only while in force (or during a tail).
         foreach ($this->policies->where('kind', 'professional_liability')->whereNull('retroactive_date') as $p) {

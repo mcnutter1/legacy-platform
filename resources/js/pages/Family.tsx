@@ -8,6 +8,7 @@ import { Avatar, DueChip, IdDocumentsSection, Readiness } from '../components/pe
 import { AddRelativeDialog, FamilyMap, RelationshipList, type Edge } from '../components/familyMap';
 import { Advisors, Households } from '../components/familyDirectory';
 import { OwnershipEditor } from '../components/ownerScope';
+import { isBusiness } from '../components/business';
 import { date, humanize } from '../lib/format';
 
 export interface PersonCard {
@@ -49,6 +50,8 @@ export default function Family() {
         const nodes = d.people.map((p) => ({ id: p.id, name: p.name, birth_date: p.birth_date, age: p.age, stage: p.stage, expired: p.expired, expiring: p.expiring }));
         const nameOf = (id: string) => d.people.find((p) => p.id === id)?.name ?? 'Someone';
         const anchorNode = nodes.find((n) => n.id === anchor);
+        const entities = d.entities.filter((e) => !isBusiness(e.kind));
+        const businesses = d.entities.filter((e) => isBusiness(e.kind));
         return (
         <>
           <Tabs value={view} onChange={setView} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'map', label: 'Family map', count: d.edges.length || undefined },
@@ -72,7 +75,7 @@ export default function Family() {
               {records === 'relationships' && <ResourceSection type="relationships" />}
               {records === 'ids' && <IdDocumentsSection />}
               {records === 'people' && <ResourceSection type="persons" onOpen={(r) => nav(path(`family/people/${r.id}`))} description="People can exist without a login. Link a login under Access when someone joins." />}
-              {records === 'entities' && <ResourceSection type="legal_entities" onOpen={(r) => nav(path(`family/entities/${r.id}`))} />}
+              {records === 'entities' && <ResourceSection type="legal_entities" onOpen={(r) => nav(path(`${isBusiness(String(r.kind)) ? 'businesses' : 'family/entities'}/${r.id}`))} />}
               {records === 'roles' && <ResourceSection type="control_roles" description="Managers, officers, trustees and signatories." />}
               {records === 'filings' && <ResourceSection type="legal_obligations" description="Annual reports, franchise taxes, registered-agent renewals and other compliance dates." />}
               {records === 'ownership' && <ResourceSection type="ownership_interests" description="Effective-dated fractional ownership of accounts, properties, assets and entities." />}
@@ -82,7 +85,7 @@ export default function Family() {
           {view === 'overview' && <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label="People" value={String(d.totals.people)} hint={`${d.people.filter((p) => p.stage === 'minor').length} children`} />
-            <Stat label="Entities & trusts" value={String(d.totals.entities)} hint={`${d.entities.filter((e) => e.kind === 'trust').length} trusts`} />
+            <Stat label="Entities & trusts" value={String(entities.length)} hint={`${entities.filter((e) => e.kind === 'trust').length} trusts${businesses.length ? ` · ${businesses.length} business${businesses.length === 1 ? '' : 'es'}` : ''}`} />
             <Stat label="IDs & records" value={String(d.totals.documents)} tone={d.totals.expired ? 'negative' : 'neutral'}
               hint={d.totals.expired || d.totals.expiring ? `${d.totals.expired} expired · ${d.totals.expiring} due for renewal` : 'Nothing expiring'} />
             <Stat label="Family readiness" value={d.totals.readiness != null ? `${d.totals.readiness}%` : '—'} hint="Key documents and designations on file" />
@@ -120,10 +123,13 @@ export default function Family() {
               ))}</div>}
           </section>
 
-          {d.entities.length > 0 && (
+          {(entities.length > 0 || businesses.length > 0) && (
             <section aria-labelledby="entities-h" className="space-y-3">
-              <h2 id="entities-h" className="text-lg">Entities & trusts</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{d.entities.map((e) => (
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id="entities-h" className="text-lg">Entities & trusts</h2>
+                {businesses.length > 0 && <Link className="link text-sm" to={path('businesses')}>{businesses.length} business{businesses.length === 1 ? '' : 'es'} ({businesses.map((e) => e.name).join(', ')}) are under Businesses ›</Link>}
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{entities.map((e) => (
                 <Link key={e.id} to={path(`family/entities/${e.id}`)} className="card card-pad group block transition hover:border-pine/40 hover:shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0"><p className="eyebrow">{e.trust_type ? `${humanize(e.trust_type)} trust` : humanize(e.kind)}{e.jurisdiction ? ` · ${e.jurisdiction}` : ''}</p>

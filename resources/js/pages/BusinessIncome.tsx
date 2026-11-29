@@ -1,20 +1,15 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { ResourceSection } from '../components/resource';
+import { CardGrid, ResourceForm, ViewToggle, useMetaFor, useView } from '../components/resource';
 import { SourceIcon } from '../components/sources';
-import { Card, Empty, KeyValue, Money, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
-import { EntityCoverage, SubjectCoverage } from '../components/coverageMatrix';
-import { humanize, relative } from '../lib/format';
+import { Card, Dialog, Empty, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
+import { SubjectCoverage } from '../components/coverageMatrix';
+import { change, eligible, type Business } from '../components/business';
+import { date, humanize, money, relative } from '../lib/format';
 
 interface Conn { id: string; label: string; status: string; last_success_at: string | null }
-interface Business {
-  entity_id: string; name: string; kind: string | null; tax_classification: string | null; owners: number; lines: number;
-  book: { income: string; cogs: string; expense: string; net: string };
-  schedule_c: { gross: string; returns: string; cogs: string; expenses: Record<string, string>; net: string; meals_nondeductible: string; excluded: string; unmapped: number };
-  connection: (Conn & { tax_estimate: { net_business_income: string | null; business_tax: string | null } | null }) | null;
-}
 interface Rental {
   property_id: string; name: string; kind: string; rents: string; platform_fees: string; expenses: string; improvements: string; undetermined: number; undetermined_amount: string;
   days: Record<string, number>; stays: number; guest_stays: number; expenses_by_category: Record<string, string>; net: string; depreciation?: string;
@@ -22,16 +17,62 @@ interface Rental {
 }
 interface Data { year: number; businesses: Business[]; rentals: Rental[]; connections: { id: string; provider: string; label: string; status: string }[] }
 
-const LINE: Record<string, string> = {
-  advertising: 'Advertising', car_truck: 'Car & truck', commissions: 'Commissions & fees', contract_labor: 'Contract labor', depreciation: 'Depreciation', insurance: 'Insurance',
-  interest: 'Interest', legal_professional: 'Legal & professional', office: 'Office', rent: 'Rent or lease', repairs: 'Repairs', supplies: 'Supplies', taxes_licenses: 'Taxes & licenses',
-  travel: 'Travel', meals: 'Meals (deductible 50%)', utilities: 'Utilities', wages: 'Wages', other: 'Other',
-};
+const kindLabel = (b: Business) => (b.kind === 'llc' ? 'LLC' : humanize(b.kind ?? 'business'));
 
-function eligible(b: Business): string | null {
-  if (b.kind === 'sole_prop' || (b.kind === 'llc' && b.tax_classification === 'disregarded')) return b.owners > 0 ? null : 'Record the owner so this reaches the right Schedule C.';
-  if (b.kind === 'llc' && !b.tax_classification) return 'Set the LLC tax classification (disregarded for a single-member LLC) to report it on Schedule C.';
-  return 'Reported through a K-1, not Schedule C. Add the K-1 under Tax when it arrives.';
+function Growth({ now, before }: { now: string; before?: string | null }) {
+  const c = change(now, before);
+  return c == null ? null : <span className={`text-xs ${c >= 0 ? 'text-positive' : 'text-negative'}`}>{c >= 0 ? '▲' : '▼'} {Math.abs(c * 100).toFixed(0)}%</span>;
+}
+
+function BusinessCard({ b, year }: { b: Business; year: number }) {
+  const warn = b.status !== 'dissolved' ? eligible(b) : null;
+  const dissolved = b.status === 'dissolved';
+  return (
+    <div className={dissolved ? 'opacity-70' : ''}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="eyebrow">{kindLabel(b)}{b.jurisdiction ? ` · ${b.jurisdiction}` : ''}{b.tax_classification ? ` · ${humanize(b.tax_classification).toLowerCase()}` : ''}</p>
+          <p className="mt-1 flex items-center gap-2 truncate font-serif text-lg">{b.connection && <SourceIcon provider="invoices" size={18} />}{b.name}</p>
+        </div>
+        {b.status && <StatusBadge status={b.status} />}
+      </div>
+      {b.lines > 0 || Number(b.book.income) ? (
+        <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <div><dt className="text-xs text-muted">Revenue {year}</dt><dd className="num font-semibold"><Money value={b.book.income} /> <Growth now={b.book.income} before={b.prior_book?.income} /></dd></div>
+          <div><dt className="text-xs text-muted">Net profit</dt><dd className={`num font-semibold ${Number(b.book.net) < 0 ? 'text-negative' : ''}`}><Money value={b.book.net} /></dd></div>
+        </dl>
+      ) : <p className="mt-3 text-sm text-muted">{dissolved ? 'Dissolved' : 'No books'} in {year}.</p>}
+      <p className="mt-2 text-xs text-muted">
+        {b.connection ? `${b.connection.label}${b.connection.last_success_at ? ` · synced ${relative(b.connection.last_success_at)}` : ''}` : dissolved ? 'Historical records' : 'No books connected'}
+      </p>
+      {b.next_filing && <p className={`mt-1 text-xs ${b.next_filing.overdue ? 'text-negative' : 'text-ink-soft'}`}>Next filing: {b.next_filing.title} · {date(b.next_filing.due_on)}</p>}
+      {(warn || b.schedule_c.unmapped > 0) && <p className="mt-1 text-xs text-warning">{warn ?? `${b.schedule_c.unmapped} account(s) need a Schedule C line`}</p>}
+    </div>
+  );
+}
+
+function BusinessesTable({ rows, year, open }: { rows: Business[]; year: number; open: (b: Business) => void }) {
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <caption className="sr-only">Businesses with revenue and net profit for {year}</caption>
+        <thead><tr><th>Business</th><th>Status</th><th className="text-right">Revenue</th><th className="text-right">Costs</th><th className="text-right">Net profit</th>
+          <th className="text-right">{year - 1} net</th><th className="text-right">Schedule C net</th><th>Next filing</th></tr></thead>
+        <tbody>{rows.map((b) => (
+          <tr key={b.entity_id} className="cursor-pointer hover:bg-sunken/40" onClick={() => open(b)}>
+            <td><button type="button" className="link text-left" onClick={(e) => { e.stopPropagation(); open(b); }}>{b.name}</button><span className="block text-xs text-muted">{kindLabel(b)}{b.jurisdiction ? ` · ${b.jurisdiction}` : ''}</span></td>
+            <td>{b.status ? <StatusBadge status={b.status} /> : '—'}</td>
+            <td className="text-right"><Money value={b.book.income} cents /></td>
+            <td className="text-right"><Money value={Number(b.book.cogs) + Number(b.book.expense)} cents /></td>
+            <td className="text-right font-semibold"><Money value={b.book.net} cents /></td>
+            <td className="text-right">{b.prior_book ? <Money value={b.prior_book.net} cents /> : '—'}</td>
+            <td className="text-right"><Money value={b.schedule_c.net} cents /></td>
+            <td className="text-xs">{b.next_filing ? <span className={b.next_filing.overdue ? 'text-negative' : ''}>{b.next_filing.title} · {date(b.next_filing.due_on)}</span> : '—'}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
 }
 
 function sum(rows: Rental[], f: (r: Rental) => number): number {
@@ -133,68 +174,52 @@ function RentalCard({ r, year }: { r: Rental; year: number }) {
 
 export default function BusinessIncome() {
   const { path } = useWorkspace();
+  const nav = useNavigate();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
+  const [view, setView] = useView('businesses', 'cards');
+  const [adding, setAdding] = useState(false);
+  const meta = useMetaFor('legal_entities');
   const q = useWsQuery<Data>(['business-and-rentals'], 'earnings/business-and-rentals', { query: { year } });
+  const open = (b: Business) => nav(`${path(`businesses/${b.entity_id}`)}?year=${year}`);
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Earnings" title="Businesses & rentals"
-        description="Side-business books (McNutt Finance) and rental activity (Beach House PMS) for the year, as the tax engine will see them. Business profit feeds Schedule C and self-employment tax; rentals feed Schedule E with the vacation-home day tests."
+        description="Your businesses with their books, filings and coverage, plus rental activity for the year. Open a business for its P&L, taxes, transactions, people, filings, insurance and documents."
         actions={<>
           <label className="field"><span className="sr-only">Tax year</span>
             <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
           <Link className="btn-secondary" to={path('integrations')}>Manage connections</Link>
         </>} />
       <Query q={q}>
-        {(d) => (
+        {(d) => {
+          const active = d.businesses.filter((b) => b.status !== 'dissolved');
+          const total = (f: (b: Business) => string | undefined) => active.reduce((a, b) => a + Number(f(b) ?? 0), 0);
+          const rentNet = d.rentals.reduce((a, r) => a + Number(r.net) - Number(r.depreciation ?? 0), 0);
+          return (
           <>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <Stat label="Active businesses" value={String(active.length)} hint={d.businesses.length > active.length ? `${d.businesses.length - active.length} dissolved` : undefined} />
+              <Stat label={`Business revenue ${d.year}`} value={money(total((b) => b.book.income), { compact: true })} />
+              <Stat label="Business net profit" value={money(total((b) => b.book.net), { compact: true })} tone={total((b) => b.book.net) < 0 ? 'negative' : 'neutral'}
+                hint={active.some((b) => b.prior_book) ? `${d.year - 1}: ${money(total((b) => b.prior_book?.net), { compact: true })}` : undefined} />
+              <Stat label="Rental net after depreciation" value={money(rentNet, { compact: true })} tone={rentNet < 0 ? 'negative' : 'neutral'} hint={`${d.rentals.length} propert${d.rentals.length === 1 ? 'y' : 'ies'}`} />
+            </div>
+
             <section aria-labelledby="biz-h" className="space-y-4">
-              <h2 id="biz-h" className="text-xl">Side businesses</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="biz-h" className="text-xl">Businesses</h2>
+                {d.businesses.length > 0 && <ViewToggle label="Businesses view" view={view} onChange={setView} />}
+              </div>
               {d.businesses.length === 0 ? (
-                <Card><Empty title="No business books connected" action={<Link className="btn-primary" to={path('integrations')}>Connect McNutt Finance</Link>}>
-                  Connect each business's Finance account (one key per business). Until then, Schedule C uses transactions tagged to the business entity.</Empty></Card>
-              ) : d.businesses.map((b) => {
-                const warn = eligible(b);
-                const exp = Object.entries(b.schedule_c.expenses).filter(([, v]) => Number(v) !== 0);
-                return (
-                  <Card key={b.entity_id} title={<span className="flex items-center gap-2"><SourceIcon provider="invoices" size={22} />{b.name}</span>}
-                    subtitle={<>{humanize(b.kind ?? 'business')}{b.tax_classification ? ` · ${humanize(b.tax_classification)}` : ''} · {b.lines} cash events in {d.year}
-                      {b.connection?.last_success_at ? ` · synced ${relative(b.connection.last_success_at)}` : ''}</>}
-                    actions={b.connection ? <StatusBadge status={b.connection.status} label={humanize(b.connection.status)} /> : undefined}>
-                    {warn && <Notice tone="warning">{warn}</Notice>}
-                    <div className="mt-3 grid grid-cols-1 gap-6 md:grid-cols-2">
-                      <div>
-                        <h3 className="mb-2 text-sm font-semibold">Books (cash basis)</h3>
-                        <KeyValue items={[['Income', <Money key="i" value={b.book.income} cents />], ['Cost of goods sold', <Money key="c" value={b.book.cogs} cents />],
-                          ['Expenses', <Money key="e" value={b.book.expense} cents />], ['Net', <Money key="n" value={b.book.net} cents />]]} />
-                      </div>
-                      <div>
-                        <h3 className="mb-2 text-sm font-semibold">Schedule C view</h3>
-                        <div className="table-wrap">
-                          <table className="data-table">
-                            <caption className="sr-only">Schedule C lines for {b.name}</caption>
-                            <tbody>
-                              <tr><th scope="row">Gross receipts</th><td className="text-right"><Money value={b.schedule_c.gross} cents /></td></tr>
-                              {Number(b.schedule_c.returns) !== 0 && <tr><th scope="row">Returns &amp; allowances</th><td className="text-right"><Money value={b.schedule_c.returns} cents /></td></tr>}
-                              {Number(b.schedule_c.cogs) !== 0 && <tr><th scope="row">Cost of goods sold</th><td className="text-right"><Money value={b.schedule_c.cogs} cents /></td></tr>}
-                              {exp.map(([k, v]) => <tr key={k}><th scope="row">{LINE[k] ?? humanize(k)}</th><td className="text-right"><Money value={v} cents /></td></tr>)}
-                              <tr><th scope="row">Net profit</th><td className="text-right font-semibold"><Money value={b.schedule_c.net} cents /></td></tr>
-                            </tbody>
-                          </table>
-                        </div>
-                        <p className="mt-2 text-xs text-muted">
-                          {Number(b.schedule_c.meals_nondeductible) > 0 && <>Meals limited to 50% (<Money value={b.schedule_c.meals_nondeductible} cents /> not deducted). </>}
-                          {Number(b.schedule_c.excluded) !== 0 && <>Excluded from Schedule C: <Money value={b.schedule_c.excluded} cents /> (owner draws, income-tax payments). </>}
-                          {b.schedule_c.unmapped > 0 && <span className="text-warning">{b.schedule_c.unmapped} account(s) need a Schedule C line. </span>}
-                          {b.connection && <Link className="link" to={`${path('integrations')}?open=${b.connection.id}`}>Edit account mapping</Link>}
-                        </p>
-                        {b.connection?.tax_estimate && <p className="mt-1 text-xs text-muted">Finance's own estimate (provisional): added tax <Money value={b.connection.tax_estimate.business_tax} cents />.</p>}
-                      </div>
-                    </div>
-                    <EntityCoverage entityId={b.entity_id} revenue={b.book.income} section />
-                  </Card>
-                );
-              })}
+                <Card><Empty title="No businesses yet" action={<button className="btn-primary" onClick={() => setAdding(true)}>Add business</button>}>
+                  Add each LLC, corporation, partnership or sole proprietorship, then connect its books under Integrations.</Empty></Card>
+              ) : view === 'cards' ? (
+                <CardGrid items={d.businesses.map((b) => ({ ...b, id: b.entity_id }))} card={(b) => <BusinessCard b={b} year={d.year} />} onOpen={open}
+                  openLabel={(b) => `Open ${b.name}`} onAdd={() => setAdding(true)} addLabel="Add business" />
+              ) : (
+                <Card pad={false}><BusinessesTable rows={d.businesses} year={d.year} open={open} /></Card>
+              )}
             </section>
 
             <section aria-labelledby="rent-h" className="space-y-4">
@@ -215,9 +240,12 @@ export default function BusinessIncome() {
               <p className="text-xs text-muted">Rents include cleaning fees and kept damage deposits, net of refunds. Lodging taxes the PMS collected and remitted are not income. Reclassify family or donated stays on the property page; your changes survive re-syncs.</p>
             </section>
           </>
-        )}
+          );
+        }}
       </Query>
-      <ResourceSection type="business_ledger_lines" title="Business cash events" description="Read-only lines imported from connected books." />
+      <Dialog open={adding} onClose={() => setAdding(false)} title="Add business" wide>
+        {meta && <ResourceForm meta={meta} defaults={{ kind: 'llc', status: 'active' }} onSaved={(r) => { setAdding(false); nav(path(`businesses/${r.id}`)); }} onCancel={() => setAdding(false)} />}
+      </Dialog>
     </div>
   );
 }

@@ -230,7 +230,7 @@ function ConnectionBody({ c, provider }: { c: Connection; provider?: ProviderInf
             <Link className="link" to={path('schedules')}>Schedules &amp; run history</Link></p>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary btn-sm" disabled={busy !== null} onClick={() => startJob('sync', 'Sync')}>Sync now</button>
-            {rest && <Link className="btn-secondary btn-sm" to={path('business-income')}>Open Businesses &amp; rentals</Link>}
+            {rest && <Link className="btn-secondary btn-sm" to={path('businesses')}>Open Businesses &amp; rentals</Link>}
           </div>
           {c.last_sync_stats && (rest ? <RestSyncStats s={c.last_sync_stats} /> : <SyncStats s={c.last_sync_stats} />)}
           {!rest && <OptionsForm c={c} onSaved={refresh} />}

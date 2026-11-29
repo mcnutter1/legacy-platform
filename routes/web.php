@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccessController;
+use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\EarningsController;
 use App\Http\Controllers\Api\FamilyController;
 use App\Http\Controllers\Api\IntegrationController;
@@ -193,6 +194,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::put('/integrations/{connection}/account-map', [IntegrationController::class, 'accountMap'])->where('connection', $ulid);
         Route::get('/earnings/overview', [EarningsController::class, 'overview']);
         Route::get('/earnings/business-and-rentals', [IntegrationController::class, 'businessAndRentals']);
+        Route::get('/businesses/{entity}', [BusinessController::class, 'show'])->where('entity', $ulid);
         Route::post('/integrations/{connection}/preview', [IntegrationController::class, 'preview'])->where('connection', $ulid);
         Route::post('/integrations/{connection}/approve', [IntegrationController::class, 'approve'])->where('connection', $ulid);
         Route::post('/integrations/{connection}/sync', [IntegrationController::class, 'sync'])->where('connection', $ulid);

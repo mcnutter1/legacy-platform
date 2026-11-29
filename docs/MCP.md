@@ -18,7 +18,8 @@ connection, disconnect and connect again. Disconnect any time in Legacy → Sett
 | `docs.search` | Document titles and *reviewed* fields only (never raw text) |
 | `payroll.intake.write` | Submit paystubs for your review |
 | `records.read` | Read any record type in the household, ledger, investments, payroll, real estate, assets, debt, tax, planning, insurance, governance and estate areas — identifiers omitted |
-| `records.propose` | Propose creates, updates and archives that you apply with one click |
+| `records.propose` | Propose creates, updates, key-document renewals and archives that you apply with one click |
+| `docs.attach` | Upload documents you share; they are attached to a record only when you apply the proposal |
 | `alerts.read` | Action items, reminders and what's coming up |
 
 ## Tools
@@ -29,7 +30,7 @@ connection, disconnect and connect again. Disconnect any time in Legacy → Sett
 | Investments | `get_portfolio`, `get_market_today` |
 | Tax & planning | `get_tax_estimate`, `get_earnings_and_tax`, `get_plan_summary`, `run_plan_scenario`, `get_job_status` |
 | Records | `describe_record_types`, `search_records`, `list_records`, `get_record` |
-| Writing back | `propose_record_change`, `submit_paystub_values`, `start_paystub_intake`, `get_intake_status`, `list_employments` |
+| Writing back | `propose_record_change`, `upload_document`, `submit_paystub_values`, `start_paystub_intake`, `get_intake_status`, `list_employments` |
 | Documents | `search_documents` (+ `legacy://document/{id}` resources) |
 
 Tools outside the granted scopes are not listed and cannot be called. Every call is audited with the client id.
@@ -44,11 +45,25 @@ The assistant reads with `describe_record_types` / `get_record`, then calls `pro
               "fields": { "policy_id": "01…", "as_of": "2026-09-30", "cash_value": "41250.17", "surrender_value": "39000" } } }
 ```
 
-Fields are checked against the registry when proposed (known, writable, required present, never sensitive fields).
-Updates and archives record the record's `edit_version` and current values. The proposal appears in Action items as a
+Fields are checked against the registry when proposed (known, writable, required present). Identifier fields (document
+numbers, last 4) may be proposed from a document the user shared: they are encrypted in the proposal, shown as
+"sealed" in the diff, never returned to the connector, and decrypted only when applied.
+Updates, renewals and archives record the record's `edit_version` and current values. The proposal appears in Action items as a
 field-by-field diff with **Apply change**; applying runs as the approving member with their own access and normal
 validation, and fails with a conflict if the record was edited after the proposal. Free-form requests (no `change`) still
 land as a decision to resolve by hand.
+
+### Filing a document (read → match → upload → propose → apply)
+When the user shares any document (registration, ID, policy, certificate, statement…), the assistant:
+1. reads it itself and finds the record it belongs to with `search_records` / `list_records` / `get_record`;
+2. stores it with `upload_document` (base64, ≤ 10 MB; quarantined and virus-scanned; PDFs with scripts are refused, so
+   send an image of the page; to file one card from a sheet, crop it first and upload just that part);
+3. calls `propose_record_change` with the values it read and `attach_document_ids: [document_id]`. Existing key
+   documents (`person_documents`, `asset_documents`, `property_documents`) use `action: "renew"`, which moves the current
+   details into the document's history; values that flow to the parent (a registration's plate and expiry) update it.
+
+Applying links the file to the record's person, asset, property, policy or entity and sets the record's `document_id`.
+Nothing is linked or changed before then.
 
 ### Paystubs from an assistant
 When the assistant can read a paystub the user shared, `submit_paystub_values` sends the pay date, period and each line's

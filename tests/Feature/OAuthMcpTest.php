@@ -231,6 +231,42 @@ class OAuthMcpTest extends TestCase
         $this->rpc($tokens['access_token'], 'tools/call', ['name' => 'get_record', 'arguments' => ['type' => 'oauth_clients', 'id' => $person]])->assertJsonPath('result.isError', true);
     }
 
+    public function test_assistant_files_a_document_renews_a_key_document_and_attaches_it(): void
+    {
+        [$tokens, , $ws, $joint] = $this->connect(['records.read', 'records.propose', 'docs.attach']);
+        $u = \App\Models\User::first();
+        $call = fn (string $name, array $args) => $this->rpc($tokens['access_token'], 'tools/call', ['name' => $name, 'arguments' => $args])->assertOk();
+        $this->signIn($u);
+        $car = $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'Example sedan', 'kind' => 'vehicle'])->assertCreated()->json('data.id');
+        $reg = $this->send('POST', $this->wsUrl($ws, 'r/asset_documents'), ['scope_id' => $joint->id, 'asset_id' => $car, 'kind' => 'registration', 'number' => 'EXA123',
+            'issuing_authority' => 'NJ', 'expires_on' => '2026-11-30'])->assertCreated()->json('data.id');
+
+        $up = $call('upload_document', ['file_base64' => base64_encode("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF example registration 2027"), 'filename' => 'reg.pdf',
+            'title' => 'Example sedan registration 2026-27', 'doc_type' => 'registration', 'for_type' => 'asset_documents', 'for_id' => $reg])
+            ->assertJsonPath('result.isError', false)->json('result.structuredContent');
+        $this->assertSame('quarantined', $up['status']);
+        $this->assertSame(0, DB::table('document_links')->where('document_id', $up['document_id'])->count(), 'nothing is linked before approval');
+
+        $out = $call('propose_record_change', ['title' => 'Renew the sedan registration', 'attach_document_ids' => [$up['document_id']],
+            'change' => ['action' => 'renew', 'type' => 'asset_documents', 'record_id' => $reg, 'fields' => ['number' => 'EXA999', 'expires_on' => '2027-11-30', 'issued_on' => '2026-11-29']]])
+            ->assertJsonPath('result.isError', false)->json('result.structuredContent');
+        $this->assertStringNotContainsString('EXA999', (string) DB::table('review_items')->where('id', $out['proposal_id'])->value('evidence'), 'identifiers are sealed in the proposal');
+
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "review/{$out['proposal_id']}/apply"))->assertOk()->assertJsonPath('data.status', 'applied');
+        $row = $this->getJson($this->wsUrl($ws, "r/asset_documents/{$reg}"))->json('data');
+        $this->assertSame(['2027-11-30', 'EXA999', $up['document_id']], [$row['expires_on'], $row['number'], $row['document_id']]);
+        $this->assertCount(1, json_decode((string) DB::table('asset_documents')->where('id', $reg)->value('history'), true));
+        $this->assertSame(1, DB::table('document_links')->where('document_id', $up['document_id'])->where('subject_type', 'asset')->where('subject_id', $car)->count());
+        $this->assertSame('2027-11-30', substr((string) DB::table('assets')->where('id', $car)->value('registration_expires_on'), 0, 10));
+
+        // Without the upload permission, documents cannot be attached.
+        $m = \App\Models\Membership::where('workspace_id', $ws->id)->first();
+        $ctx = new \App\Support\AccessContext($u, $ws, $m, 'oauth', ...\App\Services\Mcp\OAuthService::domainsFor(['records.read', 'records.propose']));
+        $this->expectException(\App\Support\ApiError::class);
+        (new \App\Services\Mcp\McpServer($ctx, ['records.read', 'records.propose']))->call('propose_record_change', ['title' => 'x', 'attach_document_ids' => [$up['document_id']],
+            'change' => ['action' => 'update', 'type' => 'assets', 'record_id' => $car, 'fields' => ['color' => 'Blue']]]);
+    }
+
     public function test_structured_proposals_apply_with_one_click_and_detect_later_edits(): void
     {
         [$tokens, , $ws, $joint] = $this->connect(['records.read', 'records.propose']);

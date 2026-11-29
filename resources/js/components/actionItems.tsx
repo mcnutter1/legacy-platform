@@ -144,7 +144,7 @@ function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void })
   }
 }
 
-interface ProposedChange { action: 'create' | 'update' | 'archive'; type: string; record_id?: string; fields?: Record<string, unknown>; current?: Record<string, unknown>; title?: string | null }
+interface ProposedChange { action: 'create' | 'update' | 'renew' | 'archive'; type: string; record_id?: string; fields?: Record<string, unknown>; current?: Record<string, unknown>; title?: string | null; attach?: string[] }
 
 /** A connected assistant's proposed create/update/archive, shown as a diff and applied with one click. */
 function ProposedChangeView({ change }: { change: ProposedChange }) {
@@ -153,17 +153,20 @@ function ProposedChangeView({ change }: { change: ProposedChange }) {
   const label = (f: string) => humanize(f);
   const show = (v: unknown) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   const rows = Object.entries(change.fields ?? {});
+  const diff = change.action === 'update' || change.action === 'renew';
   return (
     <div className="rounded-lg border border-line">
       <p className="border-b border-line bg-sunken/50 px-3 py-2 text-sm"><strong>{humanize(change.action)}</strong> {def?.label.replace(/s$/, '').toLowerCase() ?? humanize(change.type)}{change.title ? `: ${change.title}` : ''}</p>
       {change.action === 'archive' ? <p className="px-3 py-2 text-sm text-ink-soft">The record will be archived (kept in history and audit trails).</p> : (
         <table className="data-table text-sm">
-          <thead><tr><th>Field</th>{change.action === 'update' && <th>Now</th>}<th>{change.action === 'update' ? 'Proposed' : 'Value'}</th></tr></thead>
+          <thead><tr><th>Field</th>{diff && <th>Now</th>}<th>{diff ? 'Proposed' : 'Value'}</th></tr></thead>
           <tbody>{rows.map(([k, v]) => (
-            <tr key={k}><td>{label(k)}</td>{change.action === 'update' && <td className="text-muted">{show(change.current?.[k])}</td>}<td className="font-medium">{show(v)}</td></tr>
+            <tr key={k}><td>{label(k)}</td>{diff && <td className="text-muted">{show(change.current?.[k])}</td>}<td className="font-medium">{show(v)}</td></tr>
           ))}</tbody>
         </table>
       )}
+      {change.action === 'renew' && <p className="border-t border-line px-3 py-2 text-xs text-muted">The current details move to this document's history.</p>}
+      {(change.attach?.length ?? 0) > 0 && <p className="border-t border-line px-3 py-2 text-xs text-ink-soft">Attaches {change.attach!.length} uploaded document{change.attach!.length === 1 ? '' : 's'} to the record when applied.</p>}
     </div>
   );
 }

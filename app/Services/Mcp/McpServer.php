@@ -81,19 +81,35 @@ final class McpServer
                 'description' => 'Status of a paystub intake draft and its review link.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['draft_id' => ['type' => 'string']], 'required' => ['draft_id'], 'additionalProperties' => false]],
             ['name' => 'propose_record_change', 'scope' => 'records.propose', 'title' => 'Propose a change', 'readOnly' => false,
-                'description' => 'Propose creating, updating or archiving a record. It lands in Action items with a field-by-field diff; a family member applies it with one click (or dismisses it). '
+                'description' => 'Propose creating, updating, renewing or archiving a record. It lands in Action items with a field-by-field diff; a family member applies it with one click (or dismisses it). '
                     .'Use describe_record_types for the record types and fields, and get_record for the current values. Send `change` for anything that maps to a record; '
-                    .'use only `details` for free-form requests. Nothing changes until it is applied in the app.',
+                    .'use only `details` for free-form requests. Nothing changes until it is applied in the app. '
+                    .'Filing a document the user shared: read it yourself, find the record it belongs to (search_records / list_records / get_record), upload it with upload_document, '
+                    .'then propose the values you read with `attach_document_ids` so the file is linked to that record when applied. For key documents (person_documents, asset_documents, '
+                    .'property_documents) that already exist, use action "renew": the current details move to the record\'s history. Identifier fields (document numbers, last 4) may be sent; '
+                    .'they are sealed until applied and never returned.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['domain' => ['type' => 'string', 'enum' => OAuthService::SCOPES['records.propose']['domains'], 'description' => 'Optional when `change` is given (taken from the record type).'],
                     'title' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Short summary shown in Action items, e.g. "Record Q3 cash value for the whole life policy".'],
                     'details' => ['type' => 'object', 'description' => 'Why, sources, or free-form request.'],
                     'change' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['action', 'type'], 'properties' => [
-                        'action' => ['type' => 'string', 'enum' => ['create', 'update', 'archive']],
-                        'type' => ['type' => 'string', 'description' => 'Record type from describe_record_types, e.g. policy_values, valuations, accounts, persons.'],
-                        'record_id' => ['type' => 'string', 'description' => 'Required for update and archive.'],
-                        'fields' => ['type' => 'object', 'description' => 'Field values to set (create/update). Money and quantities as decimal strings, dates as YYYY-MM-DD.'],
+                        'action' => ['type' => 'string', 'enum' => ['create', 'update', 'renew', 'archive']],
+                        'type' => ['type' => 'string', 'description' => 'Record type from describe_record_types, e.g. policy_values, valuations, accounts, persons, asset_documents.'],
+                        'record_id' => ['type' => 'string', 'description' => 'Required for update, renew and archive.'],
+                        'fields' => ['type' => 'object', 'description' => 'Field values to set (create/update/renew). Money and quantities as decimal strings, dates as YYYY-MM-DD.'],
                     ]],
+                    'attach_document_ids' => ['type' => 'array', 'maxItems' => 5, 'items' => ['type' => 'string'], 'description' => 'Documents from upload_document to link to the record when the change is applied (needs the docs.attach permission).'],
                     'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string']], 'required' => ['title'], 'additionalProperties' => false]],
+            ['name' => 'upload_document', 'scope' => 'docs.attach', 'title' => 'Upload a document', 'readOnly' => false,
+                'description' => 'Store a document the user shared (PDF or image, base64, max 10 MB) in their vault so it can be attached to a record. It is virus-scanned and quarantined until clean, '
+                    .'and not linked to anything until a proposal with attach_document_ids is applied. To file only part of a file (one card from a sheet of ID cards), crop or split it first and upload just that part. '
+                    .'Returns document_id. PDFs with embedded scripts are rejected; send an image of the page instead.',
+                'inputSchema' => ['type' => 'object', 'properties' => [
+                    'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string', 'maxLength' => 120],
+                    'title' => ['type' => 'string', 'maxLength' => 200, 'description' => 'e.g. "2020 Ram 1500 – NJ registration 2026–27".'],
+                    'doc_type' => ['type' => 'string', 'enum' => Registry::field(Registry::get('documents')['fields']['doc_type'])['values']],
+                    'for_type' => ['type' => 'string', 'description' => 'Record type it will be filed to (decides which family scope stores it).'],
+                    'for_id' => ['type' => 'string'], 'tax_year' => ['type' => 'integer']],
+                    'required' => ['file_base64', 'filename', 'title', 'doc_type'], 'additionalProperties' => false]],
             ['name' => 'get_daily_briefing', 'scope' => 'wealth.read', 'title' => 'Daily briefing', 'readOnly' => true,
                 'description' => 'The Home heads-up: net worth and its 30-day change, liquidity, liabilities, the current-year tax position (federal and state), what is due now, what is coming up, and data gaps.',
                 'inputSchema' => ['type' => 'object', 'properties' => [], 'additionalProperties' => false]],
@@ -169,6 +185,7 @@ final class McpServer
             'submit_paystub_values' => $this->paystubValues($args),
             'get_intake_status' => $this->intakeStatus((string) $args['draft_id']),
             'propose_record_change' => $this->propose($args),
+            'upload_document' => $this->uploadDocument($args),
             'get_daily_briefing' => $this->briefing(),
             'get_holdings' => (new \App\Services\HoldingsOverviewService($ctx))->build((string) $args['type']),
             'get_insurance_overview' => $this->insurance(),
@@ -472,6 +489,19 @@ final class McpServer
     private function propose(array $a): array
     {
         $change = isset($a['change']) && is_array($a['change']) ? $this->checkedChange($a['change']) : null;
+        $attach = array_values(array_unique(array_filter((array) ($a['attach_document_ids'] ?? []), fn ($d) => is_string($d) && Str::isUlid($d))));
+        if ($attach) {
+            if (! in_array('docs.attach', $this->scopes, true)) {
+                throw ApiError::forbidden('Attaching documents needs the "Upload documents" permission; reconnect and allow it.');
+            }
+            if (! $change || $change['action'] === 'archive') {
+                throw new ApiError('validation_failed', 'attach_document_ids needs a create, update or renew `change` to attach to.', 422);
+            }
+            if ($this->ctx->constrain(DB::table('documents'), 'vault', 'read')->whereNull('archived_at')->whereIn('id', $attach)->count() !== count($attach)) {
+                throw new ApiError('validation_failed', 'Unknown document in attach_document_ids; use the document_id from upload_document.', 422);
+            }
+            $change['attach'] = $attach;
+        }
         $domain = $change['domain'] ?? (string) ($a['domain'] ?? '');
         if ($domain === '' || ! in_array($domain, OAuthService::SCOPES['records.propose']['domains'], true)) {
             throw new ApiError('validation_failed', 'Give a domain, or a `change` whose record type belongs to one.', 422);
@@ -494,6 +524,39 @@ final class McpServer
             'note' => $change ? 'A family member can apply this with one click; it is checked again (and against later edits) when applied.' : 'Free-form request; someone will act on it in the app.'];
     }
 
+    private function uploadDocument(array $a): array
+    {
+        $bytes = base64_decode((string) ($a['file_base64'] ?? ''), true);
+        if ($bytes === false || $bytes === '' || strlen($bytes) > 10 * 1024 * 1024) {
+            throw new ApiError('invalid_file', 'file_base64 must be valid base64 under 10 MB.', 422);
+        }
+        // Stored in the scope of the record it is for, when the user can file there; otherwise their first writable vault scope.
+        $scopes = $this->ctx->scopeIds('vault', 'write');
+        $scope = null;
+        $forType = (string) ($a['for_type'] ?? '');
+        if ($forType !== '' && Str::isUlid((string) ($a['for_id'] ?? '')) && $this->exposable($forType)) {
+            $row = (new ResourceService($this->ctx))->find($forType, (string) $a['for_id']);
+            $scope = in_array($row->scope_id, $scopes, true) ? $row->scope_id : null;
+        }
+        $scope ??= $scopes[0] ?? null;
+        if (! $scope) {
+            throw ApiError::forbidden('You cannot add documents.');
+        }
+        try {
+            $stored = app(\App\Services\VaultService::class)->store($this->ctx, $bytes, ['scope_id' => $scope, 'filename' => basename((string) $a['filename']) ?: 'document',
+                'title' => mb_substr((string) $a['title'], 0, 200), 'doc_type' => (string) $a['doc_type'], 'tax_year' => $a['tax_year'] ?? null, 'origin' => 'mcp']);
+        } catch (ApiError $e) {
+            if (empty($e->details['duplicate_document_id'])) {
+                throw $e;
+            }
+
+            return ['document_id' => $e->details['duplicate_document_id'], 'status' => 'already_in_vault', 'note' => 'This exact file is already in the vault; attach this document_id.'];
+        }
+
+        return ['document_id' => $stored['document_id'], 'status' => $stored['status'],
+            'note' => 'Stored and quarantined until the virus scan passes. Pass this document_id in attach_document_ids on propose_record_change to file it to a record.'];
+    }
+
     /** Validate a structured change against the registry now, so the reviewer sees a clean diff and apply is predictable. */
     private function checkedChange(array $c): array
     {
@@ -505,16 +568,22 @@ final class McpServer
         $action = (string) ($c['action'] ?? '');
         $fields = is_array($c['fields'] ?? null) ? $c['fields'] : [];
         $bad = [];
+        $sealed = [];
         foreach ($fields as $k => $v) {
             $spec = $def['fields'][$k] ?? null;
-            if (! $spec || Registry::field($spec)['readonly'] || isset($def['sensitive'][$k]) || (! is_scalar($v) && $v !== null && Registry::field($spec)['type'] !== 'j')) {
+            if (! $spec || Registry::field($spec)['readonly'] || (! is_scalar($v) && $v !== null && Registry::field($spec)['type'] !== 'j')) {
                 $bad[] = $k;
+            } elseif (isset($def['sensitive'][$k])) {
+                // Identifiers read from a document go in, sealed until applied; they are never shown back to the connector.
+                $sealed[$k] = $v;
+                $fields[$k] = '•••• (identifier, sealed)';
             }
         }
         if ($bad) {
             throw new ApiError('validation_failed', 'These fields cannot be set here: '.implode(', ', $bad).'. Use describe_record_types.', 422);
         }
-        $out = ['action' => $action, 'type' => $type, 'domain' => $def['domain'], 'fields' => $fields];
+        $out = ['action' => $action, 'type' => $type, 'domain' => $def['domain'], 'fields' => $fields]
+            + ($sealed ? ['sealed' => \Illuminate\Support\Facades\Crypt::encryptString(json_encode($sealed))] : []);
         if ($action === 'create') {
             if (! $fields) {
                 throw new ApiError('validation_failed', 'Give the fields for the new record.', 422);
@@ -531,10 +600,13 @@ final class McpServer
 
             return $out;
         }
-        if (! in_array($action, ['update', 'archive'], true) || ! Str::isUlid((string) ($c['record_id'] ?? ''))) {
-            throw new ApiError('validation_failed', 'update and archive need a record_id.', 422);
+        if (! in_array($action, ['update', 'renew', 'archive'], true) || ! Str::isUlid((string) ($c['record_id'] ?? ''))) {
+            throw new ApiError('validation_failed', 'update, renew and archive need a record_id.', 422);
         }
-        if ($action === 'update' && ! $fields) {
+        if ($action === 'renew' && ! isset(\App\Services\KeyDocuments::TYPES[$type])) {
+            throw new ApiError('validation_failed', 'renew is for key documents (person_documents, asset_documents, property_documents).', 422);
+        }
+        if (in_array($action, ['update', 'renew'], true) && ! $fields) {
             throw new ApiError('validation_failed', 'Give the fields to change.', 422);
         }
         $svc = new ResourceService($this->ctx);

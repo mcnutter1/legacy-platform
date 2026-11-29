@@ -105,16 +105,28 @@ class WorkflowController extends ApiController
             throw ApiError::notFound();
         }
         $c = (json_decode((string) $row->evidence, true) ?: [])['change'] ?? null;
-        if ($row->kind !== 'proposal' || $row->status !== 'open' || ! is_array($c) || ! in_array($c['action'] ?? null, ['create', 'update', 'archive'], true)) {
+        if ($row->kind !== 'proposal' || $row->status !== 'open' || ! is_array($c) || ! in_array($c['action'] ?? null, ['create', 'update', 'renew', 'archive'], true)) {
             throw new ApiError('not_applicable', 'This item has no change to apply.', 409);
         }
+        $fields = (array) ($c['fields'] ?? []);
+        if (! empty($c['sealed'])) {
+            $fields = (json_decode(\Illuminate\Support\Facades\Crypt::decryptString($c['sealed']), true) ?: []) + $fields;
+        }
         $svc = new \App\Resources\ResourceService($ctx);
-        $recordId = DB::transaction(function () use ($svc, $c, $row, $ctx) {
+        $recordId = DB::transaction(function () use ($svc, $c, $row, $ctx, $fields) {
             $id = match ($c['action']) {
-                'create' => $svc->create($c['type'], (array) $c['fields'] + ['scope_id' => $c['scope_id'] ?? $row->scope_id])->id,
-                'update' => $svc->update($c['type'], (string) $c['record_id'], (array) $c['fields'], (int) $c['base_version'])->id,
+                'create' => $svc->create($c['type'], $fields + ['scope_id' => $c['scope_id'] ?? $row->scope_id])->id,
+                'update' => $svc->update($c['type'], (string) $c['record_id'], $fields, (int) $c['base_version'])->id,
+                'renew' => \App\Services\KeyDocuments::renew($ctx, $c['type'], (string) $c['record_id'], $fields + (! empty($c['attach']) && ! isset($fields['document_id']) ? ['document_id' => $c['attach'][0]] : []),
+                    (int) $c['base_version'])->id,
                 'archive' => tap((string) $c['record_id'], fn ($id) => $svc->archive($c['type'], $id, (int) $c['base_version'])),
             };
+            if (! empty($c['attach'])) {
+                \App\Services\DocumentAttach::attach($ctx, (array) $c['attach'], $c['type'], $id);
+            }
+            if (isset(\App\Services\KeyDocuments::TYPES[$c['type']]) && $c['action'] !== 'archive') {
+                \App\Services\KeyDocuments::afterSave($ctx, $c['type'], $id);
+            }
             DB::table('review_items')->where('id', $row->id)->update(['status' => 'resolved', 'resolved_by' => $ctx->user->id, 'resolved_at' => now(),
                 'resolution' => json_encode(['applied' => true, 'record_id' => $id]), 'updated_at' => now()]);
 

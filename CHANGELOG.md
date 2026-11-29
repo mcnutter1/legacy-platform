@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Claude connector (MCP) can file documents. A new `upload_document` tool (new `docs.attach` scope) stores a shared file
+  in the vault, quarantined and virus-scanned. `propose_record_change` gains `renew` for key documents and
+  `attach_document_ids`. Identifier fields read from a document are sealed in the proposal and never returned. Applying
+  links the file to the record's person, asset, property, policy or entity, sets `document_id`, and flows key-document
+  values (plate, expiry) to the parent. Nothing changes before approval. *Implemented; feature-tested.*
+  Needs human review (connector write path).
 - Key documents. Assets and properties get special documents like people's IDs: new `asset_documents` (registration,
   title, inspection, appraisal, grading report, warranty…) and `property_documents` (deed, owner's title policy, closing
   disclosure, survey, elevation certificate, rental permit…). The taxonomy now defines, per kind:

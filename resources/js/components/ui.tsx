@@ -77,25 +77,25 @@ export function PageHeader({ eyebrow, title, description, actions, crumbs, scope
 
 export interface StatItem { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative' | 'neutral' }
 
-/** The heading for a tab: its title, a sentence, and a few headline figures set as text (lighter than the page's stat panel). */
+/** A tab's lead-in: one sentence (the tab itself is the visible heading) and its key figures in a quiet band. */
 export function TabIntro({ title, description, facts = [], actions }: { title: string; description?: ReactNode; facts?: StatItem[]; actions?: ReactNode }) {
   const color = (t?: StatItem['tone']) => (t === 'positive' ? 'text-positive' : t === 'negative' ? 'text-negative' : 'text-ink');
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-xl">{title}</h2>
-          {description && <p className="mt-0.5 max-w-3xl text-sm text-muted">{description}</p>}
+      <h2 className="sr-only">{title}</h2>
+      {(description || actions) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {description && <p className="min-w-0 max-w-3xl text-sm text-ink-soft">{description}</p>}
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-      </div>
+      )}
       {facts.length > 0 && (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-0">
+        <dl className="flex flex-wrap gap-2">
           {facts.map((f) => (
-            <div key={f.label} className="min-w-0 sm:border-l sm:border-line sm:px-5 sm:first:border-l-0 sm:first:pl-0">
-              <dt className="text-xs text-muted">{f.label}</dt>
-              <dd className={`num text-base font-semibold ${color(f.tone)}`}>{f.value}</dd>
-              {f.hint && <dd className="text-xs text-muted">{f.hint}</dd>}
+            <div key={f.label} className="flex min-w-0 items-baseline gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-sm">
+              <dt className="text-muted">{f.label}</dt>
+              <dd className={`num font-semibold ${color(f.tone)}`}>{f.value}</dd>
+              {f.hint && <dd className="truncate text-xs text-muted">· {f.hint}</dd>}
             </div>
           ))}
         </dl>

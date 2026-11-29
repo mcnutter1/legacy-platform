@@ -741,6 +741,7 @@ final class Registry
                 ],
                 'list' => ['name', 'kind', 'carrier', 'term_end', 'premium', 'face_amount', 'status'],
                 'poly' => ['owner_id' => 'owner_type'],
+                'patterns' => ['carrier_rating' => '/^.{1,16}$/u'],
             ],
             'policy_coverages' => [
                 'domain' => 'insurance', 'label' => 'Coverages', 'title' => 'coverage', 'parent' => 'policy_id',

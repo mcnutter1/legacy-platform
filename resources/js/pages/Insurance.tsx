@@ -1,13 +1,14 @@
 import { Fragment, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, Empty, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, Dialog, Empty, FormError, KeyValue, Money, Notice, PageHeader, Query, StatPanel, StatusBadge, TabIntro, Tabs } from '../components/ui';
 import { CardGrid, CardLink, ResourceForm, ResourceSection, SectionHeader, ViewToggle, useMetaFor, useView } from '../components/resource';
 import { DocThumb } from '../components/documents';
 import { DueChip } from '../components/people';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { CATEGORIES, LIFE_KINDS, annualPremium, categoryOf, coveredItems, headline, kindLabel, protectedPeople, renewal, type Policy } from '../components/insurance';
+import { Legend, MatrixTable, Recommendations, type CoverageMatrixData } from '../components/coverageMatrix';
 import { date, humanize, money } from '../lib/format';
 
 const ENDED = ['lapsed', 'cancelled', 'expired'];
@@ -147,13 +148,50 @@ function Policies() {
 }
 
 interface Analysis { policies: number; annual_premiums: string; life_death_benefit: string; net_surrender_value: string; flags: { severity: string; code: string; message: string; policy_id?: string }[]; note: string }
+
+/** Every home, vehicle, person and the household against the coverages each needs, with the gaps and what to do about them. */
+function Coverage({ analysis }: { analysis: Analysis | undefined }) {
+  const { path } = useWorkspace();
+  const q = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix');
+  // Renewals and lapses are action items; the rest are policy-level checks.
+  const flags = (analysis?.flags ?? []).filter((f) => f.code !== 'renewal' && f.code !== 'lapsed');
+  return (
+    <Query q={q}>
+      {(m) => {
+        const high = m.recommendations.filter((r) => r.priority === 'high').length;
+        return (
+          <div className="space-y-6">
+            <TabIntro title="Coverage matrix" description="What each home, vehicle and person is insured for, read from the policies on file, and where the gaps are."
+              facts={[{ label: 'Covered', value: m.summary.covered, tone: 'positive' }, { label: 'Partial', value: m.summary.partial }, { label: 'Gaps', value: m.summary.gap, tone: m.summary.gap ? 'negative' : 'neutral' },
+                { label: 'To confirm', value: m.summary.review }, { label: 'High-priority actions', value: high, tone: high ? 'negative' : 'neutral' }]} />
+            <Card title="Gaps & recommendations" subtitle="Highest priority first. Rules of thumb to discuss with your agent, not advice.">
+              <Recommendations items={m.recommendations} />
+              {flags.length > 0 && (
+                <div className="mt-4 border-t border-line pt-3">
+                  <p className="eyebrow">Policy checks</p>
+                  <ul className="mt-2 space-y-2 text-sm">{flags.map((f, i) => <li key={i} className="flex items-start gap-3"><StatusBadge status={f.severity === 'high' ? 'failed' : f.severity === 'normal' ? 'needs_review' : 'draft'} label={humanize(f.code)} />
+                    <span>{f.message}{f.policy_id && <> <Link className="link" to={path(`insurance/${f.policy_id}`)}>Open policy</Link></>}</span></li>)}</ul>
+                </div>
+              )}
+            </Card>
+            <div className="flex flex-wrap items-center justify-between gap-2"><Legend /><p className="text-xs text-muted">Hover a cell for the policy, limit and deductible.</p></div>
+            {m.sections.map((s) => <MatrixTable key={s.id} s={s} />)}
+            <p className="text-xs text-muted">{m.note}</p>
+          </div>
+        );
+      }}
+    </Query>
+  );
+}
 interface Loss { loss: string; deductible: string; applicable_limit: string | null; primary_recovery: string; excess_recovery: string; uninsured: string; valuation_basis: string | null; exclusions_to_review: string[]; unknown_terms: string[]; note: string }
 interface QuoteCompare { baseline: Record<string, unknown>; quotes: { quote_id: string; carrier: string; premium: string; carrier_rating: string | null; differences: { field: string; kind: string; message: string }[] }[]; note: string }
 
 export default function Insurance() {
-  const { path } = useWorkspace();
   const a = useWsQuery<Analysis>(['insurance-analysis'], 'insurance/analysis');
-  const [tab, setTab] = useState('policies');
+  const mx = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') ?? 'coverage';
+  const setTab = (t: string) => setParams((p) => { p.set('tab', t); return p; }, { replace: true });
   const coverages = useResourceList('policy_coverages', { limit: 200 }, tab === 'loss');
   const cases = useResourceList('insurance_shopping_cases', { limit: 50 }, tab === 'shopping');
   const [cov, setCov] = useState('');
@@ -164,36 +202,17 @@ export default function Insurance() {
   const actions = useActionItems({ subject_type: 'policy' });
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Planning" title="Insurance" description="Policies grouped by what they protect, with coverages, insured people and property, documents and renewals; gaps, overlaps and umbrella requirements; loss scenarios and quote comparison. Coverage is never bound from here." />
+      <PageHeader eyebrow="Planning" title="Insurance" description="A coverage matrix across home, vehicles, liability, family and cyber with gaps and recommendations; policies with their coverages, documents and renewals; loss scenarios and quote comparison. Coverage is never bound from here." />
       <Query q={a}>
-        {(d) => {
-          // Renewals and lapses are action items; the rest are coverage-analysis findings.
-          const flags = d.flags.filter((f) => f.code !== 'renewal' && f.code !== 'lapsed');
-          return (
-            <>
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <Stat label="Active policies" value={d.policies} />
-                <Stat label="Annual premiums" value={money(d.annual_premiums)} />
-                <Stat label="Life death benefit" value={money(d.life_death_benefit, { compact: true })} />
-                <Stat label="Net surrender value" value={money(d.net_surrender_value, { compact: true })} />
-              </div>
-              {((actions.data ?? []).length > 0 || flags.length > 0) && (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  {(actions.data ?? []).length > 0 && <Card title="Action items" subtitle="Renewals and missing policy documents"><ActionList items={actions.data ?? []} limit={6} /></Card>}
-                  {flags.length > 0 && (
-                    <Card title="Coverage review" className={(actions.data ?? []).length ? '' : 'lg:col-span-2'}>
-                      <ul className="space-y-2 text-sm">{flags.map((f, i) => <li key={i} className="flex items-start gap-3"><StatusBadge status={f.severity === 'high' ? 'failed' : f.severity === 'normal' ? 'needs_review' : 'draft'} label={humanize(f.code)} />
-                        <span>{f.message}{f.policy_id && <> <Link className="link" to={path(`insurance/${f.policy_id}`)}>Open policy</Link></>}</span></li>)}</ul>
-                      <p className="mt-3 text-xs text-muted">{d.note}</p>
-                    </Card>
-                  )}
-                </div>
-              )}
-            </>
-          );
-        }}
+        {(d) => (
+          <StatPanel items={[{ label: 'Annual premiums', value: money(d.annual_premiums) }, { label: 'Active policies', value: d.policies },
+            { label: 'Life death benefit', value: money(d.life_death_benefit, { compact: true }) }, { label: 'Net surrender value', value: money(d.net_surrender_value, { compact: true }) },
+            { label: 'Coverage gaps', value: mx.data ? mx.data.summary.gap : '—', tone: mx.data?.summary.gap ? 'negative' : 'neutral', hint: mx.data ? `${mx.data.recommendations.filter((r) => r.priority === 'high').length} high priority` : undefined }]} />
+        )}
       </Query>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'policies', label: 'Policies' }, { id: 'claims', label: 'Claims' }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
+      {(actions.data ?? []).length > 0 && <Card title="Action items" subtitle="Renewals and missing policy documents"><ActionList items={actions.data ?? []} limit={6} /></Card>}
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'coverage', label: 'Coverage' }, { id: 'policies', label: 'Policies' }, { id: 'claims', label: 'Claims' }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
+      {tab === 'coverage' && <Coverage analysis={a.data} />}
       {tab === 'policies' && <Policies />}
       {tab === 'claims' && <ResourceSection type="insurance_claims" view="table" noun="claim" />}
       {tab === 'loss' && (

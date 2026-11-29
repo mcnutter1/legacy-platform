@@ -253,6 +253,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/estate/outlook', [RiskController::class, 'estateOutlook']);
         Route::post('/estate/quick-setup', [RiskController::class, 'estateQuickSetup']);
         Route::get('/insurance/analysis', [RiskController::class, 'insuranceAnalysis']);
+        Route::get('/insurance/matrix', [RiskController::class, 'insuranceMatrix']);
         Route::get('/insurance/schedule', [RiskController::class, 'insuranceSchedule']);
         Route::get('/insurance/policies/{policy}', [RiskController::class, 'insurancePolicy'])->where('policy', $ulid);
         Route::get('/insurance/coverage/{type}/{id}', [RiskController::class, 'coverageFor'])->where(['type' => 'property|asset', 'id' => $ulid]);

@@ -65,6 +65,15 @@ class RiskController extends ApiController
         return $this->ok($svc->analysis($this->ctx()));
     }
 
+    public function insuranceMatrix(): JsonResponse
+    {
+        if (! $this->ctx()->canAny('insurance')) {
+            throw \App\Support\ApiError::forbidden();
+        }
+
+        return $this->ok((new \App\Services\InsuranceMatrix($this->ctx()))->build());
+    }
+
     public function insuranceSchedule(InsuranceService $svc): JsonResponse
     {
         return $this->ok($svc->schedule($this->ctx()));

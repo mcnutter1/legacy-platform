@@ -3,6 +3,16 @@
 ## Unreleased — forecasting
 
 ### Added
+- Insurance makeover: a Coverage tab (now the default) with a coverage matrix. Each home, vehicle/boat, person, the
+  household's liability and cyber/identity exposure, and each valuable is checked against the coverages that area
+  needs. Cells read Covered, Partial, Gap, Confirm or Optional, with the limit, deductible and policy. A prioritised
+  "Gaps & recommendations" list covers: no flood or water backup, unconfirmed short-term-rental cover, uninsured
+  motorist below liability, no umbrella or an umbrella below net worth, excess UM, life under 10× salary or
+  employer-only, no disability, long-term care from 40, unscheduled valuables and stale appraisals, and missing cyber
+  or identity coverage. Policy checks moved into this tab; the page summary is now a stat panel with a coverage-gaps
+  count. `GET insurance/matrix`. Rules of thumb only, not advice. *Implemented; feature-tested.*
+- Snowball: saved account balances now include cash and margin debit from the portfolio summary (the portfolio list
+  values only positions), so balance history matches holdings.
 - Real estate › Purchase scenarios: model a home or rental you're considering without owning it (new
   `property_scenarios`, not in net worth). Start from the address lookup (NJ parcel, assessment, last year's tax, last
   sale, value estimates where configured) or manually; then price, closing costs, renovation and furnishing; mortgage

@@ -1,0 +1,440 @@
+<?php
+
+namespace App\Services;
+
+use App\Support\AccessContext;
+use App\Support\Dec;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The coverage matrix: what each home, vehicle, person and the household as a whole is insured for, read from the
+ * recorded policies and coverage lines, with the gaps and recommendations that follow. Rules of thumb, not advice;
+ * a missing line can mean "not recorded" as much as "not covered", and every finding says which.
+ */
+final class InsuranceMatrix
+{
+    private Collection $policies;
+
+    private Collection $lines;
+
+    private array $recs = [];
+
+    private string $today;
+
+    public function __construct(private readonly AccessContext $ctx) {}
+
+    public function build(): array
+    {
+        $this->today = now()->toDateString();
+        // In force today or starting later (a replacement bought ahead of the old one ending).
+        $this->policies = $this->ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereNull('archived_at')->where('status', 'active')
+            ->where(fn ($q) => $q->whereNull('term_end')->orWhere('term_end', '>=', $this->today))->get()->keyBy('id');
+        $this->lines = DB::table('policy_coverages')->whereIn('policy_id', $this->policies->keys())->whereNull('archived_at')->get();
+
+        $people = $this->ctx->canAny('household') ? $this->ctx->constrain(DB::table('persons'), 'household', 'read')->whereNull('archived_at')->whereNull('death_date')
+            ->orderBy('birth_date')->get(['id', 'display_name', 'birth_date']) : collect();
+        $props = $this->ctx->canAny('real_estate') ? $this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->where('status', 'owned')
+            ->whereNotIn('kind', ['land'])->orderBy('name')->get(['id', 'name', 'kind']) : collect();
+        $assets = $this->ctx->canAny('assets') ? $this->ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')
+            ->whereIn('kind', ['vehicle', 'boat', 'trailer', 'aircraft', 'jewelry', 'art', 'collectible', 'wine'])->orderBy('name')->get(['id', 'name', 'kind']) : collect();
+
+        $sections = array_values(array_filter([
+            $this->homes($props),
+            $this->vehicles($assets->whereIn('kind', ['vehicle', 'boat', 'trailer', 'aircraft'])),
+            $this->liability($props, $assets),
+            $this->family($people),
+            $this->cyber(),
+            $this->valuables($assets->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine'])),
+        ]));
+        $summary = ['covered' => 0, 'partial' => 0, 'gap' => 0, 'review' => 0];
+        foreach ($sections as $s) {
+            foreach ($s['rows'] as $r) {
+                foreach ($r['cells'] as $c) {
+                    if (isset($summary[$c['status']])) {
+                        $summary[$c['status']]++;
+                    }
+                }
+            }
+        }
+        $rank = ['high' => 0, 'medium' => 1, 'low' => 2];
+        usort($this->recs, fn ($a, $b) => [$rank[$a['priority']], $a['area']] <=> [$rank[$b['priority']], $b['area']]);
+
+        return ['sections' => $sections, 'recommendations' => $this->recs, 'summary' => $summary,
+            'note' => 'Read from the policies and coverage lines on file. A gap can mean the coverage is missing or just not recorded; check the declarations page before buying anything.'];
+    }
+
+    private function homes(Collection $props): ?array
+    {
+        if ($props->isEmpty()) {
+            return null;
+        }
+        $home = ['homeowners'];
+        $rows = [];
+        foreach ($props as $p) {
+            $rental = in_array($p->kind, ['rental_str', 'rental_ltr', 'mixed'], true);
+            $flood = $this->policiesCovering('property', $p->id, ['flood']);
+            $c = [
+                'dwelling' => $this->cell($this->find('property', $p->id, $home, '/dwelling|coverage a\b/')),
+                'contents' => $this->cell($this->find('property', $p->id, $home, '/personal property|contents/', '/replacement cost/')),
+                'replacement' => $this->cell($this->find('property', $p->id, $home, '/replacement cost/'), 'review'),
+                'loss_of_use' => $this->cell($this->find('property', $p->id, $home, '/loss of use|additional living|fair rental/')),
+                'liability' => $this->cell($this->find('property', $p->id, $home, '/liabil/', '/umbrella|excess|fungi|mold/')),
+                'flood' => $this->cell($flood->isEmpty() ? collect() : $this->find('property', $p->id, ['flood'], '/dwelling|building/')->whenEmpty(fn () => $this->lines->whereIn('policy_id', $flood->keys())->take(1))),
+                'water_backup' => $this->cell($this->find('property', $p->id, $home, '/water back|sewer|sump/')),
+                'equipment' => $this->cell($this->find('property', $p->id, $home, '/equipment breakdown/'), 'optional'),
+                'service_line' => $this->cell($this->find('property', $p->id, $home, '/service line|buried|utility line/'), 'optional'),
+                'rental' => $rental ? $this->cell($this->find('property', $p->id, [...$home, 'business_owners', 'general_liability'], '/short.?term|home.?shar|rental|landlord|fair rental|business pursuit/')
+                    ->merge($this->lines->whereIn('policy_id', $this->policies->whereIn('kind', ['business_owners', 'general_liability'])->keys())->take(1))) : ['status' => 'na'],
+            ];
+            $subject = ['type' => 'property', 'id' => $p->id, 'name' => $p->name];
+            if ($c['dwelling']['status'] === 'gap') {
+                $this->rec('high', 'Home & property', "No dwelling coverage recorded for {$p->name}", 'Add the homeowners (or landlord) policy and its declarations page, or insure the home.', $subject);
+            }
+            if ($c['flood']['status'] === 'gap') {
+                $this->rec('medium', 'Home & property', "No flood policy for {$p->name}", 'Homeowners policies exclude flood. Outside a high-risk zone a preferred-risk flood policy is usually inexpensive; get a quote and check the FEMA flood map.', $subject);
+            }
+            if ($c['water_backup']['status'] === 'gap') {
+                $this->rec('medium', 'Home & property', "No water backup coverage on {$p->name}", 'Sewer, drain and sump-pump backup is excluded unless endorsed. Add the endorsement (commonly $10K–$50K).', $subject);
+            }
+            if ($c['replacement']['status'] === 'review') {
+                $this->rec('low', 'Home & property', "Confirm replacement cost on {$p->name}", 'No replacement-cost line is recorded. Actual cash value settles contents and roofs after depreciation; check the declarations page.', $subject);
+            }
+            if ($rental && $c['rental']['status'] === 'gap') {
+                $this->rec('high', 'Home & property', ($p->kind === 'rental_str' ? 'Short-term rental' : 'Rental').' coverage not confirmed for '.$p->name,
+                    'Homeowners policies often exclude or limit paying guests and rental income. Confirm a home-sharing / short-term rental endorsement or a landlord policy covering guest liability and lost rent, and that the umbrella lists the rental.', $subject);
+            }
+            $rows[] = ['id' => $p->id, 'label' => $p->name, 'sublabel' => self::PROPERTY_LABEL[$p->kind] ?? ucfirst($p->kind), 'link' => "real-estate/{$p->id}", 'cells' => $c];
+        }
+
+        return ['id' => 'home', 'label' => 'Home & property', 'description' => 'Each home: the building, belongings, liability and the perils standard policies leave out.',
+            'columns' => self::cols(['dwelling' => 'Dwelling', 'contents' => 'Contents', 'replacement' => 'Replacement cost', 'loss_of_use' => 'Loss of use', 'liability' => 'Liability',
+                'flood' => 'Flood', 'water_backup' => 'Water backup', 'equipment' => 'Equipment breakdown', 'service_line' => 'Service line', 'rental' => 'Rental / guests']), 'rows' => $rows];
+    }
+
+    private function vehicles(Collection $vehicles): ?array
+    {
+        if ($vehicles->isEmpty()) {
+            return null;
+        }
+        $kinds = ['auto', 'boat'];
+        $rows = [];
+        $lowUm = [];
+        foreach ($vehicles as $v) {
+            $towed = $v->kind === 'trailer';
+            $liab = $this->find('asset', $v->id, $kinds, '/liabil|bodily injury/', '/uninsured|underinsured|passenger/');
+            $um = $this->find('asset', $v->id, $kinds, '/uninsured|underinsured/', '/property damage/');
+            $c = [
+                'liability' => $towed ? ['status' => 'na', 'note' => 'Follows the towing vehicle'] : $this->cell($liab),
+                'um' => $towed ? ['status' => 'na'] : $this->cell($um),
+                'medical' => $towed ? ['status' => 'na'] : $this->cell($this->find('asset', $v->id, $kinds, '/personal injury protection|\bpip\b|medical/')),
+                'physical' => $this->cell($this->find('asset', $v->id, $kinds, $v->kind === 'vehicle' ? '/collision|comprehensive/' : '/property damage|hull|physical damage|trailer|collision|comprehensive/', '/liabil|uninsured/')),
+                'roadside' => $this->cell($this->find('asset', $v->id, $kinds, '/roadside|towing|rental car|rental reimbursement/'), 'optional'),
+            ];
+            $lim = $this->max($liab);
+            $umLim = $this->max($um);
+            if (! $towed && $c['liability']['status'] === 'gap') {
+                $this->rec('high', 'Vehicles & watercraft', "No liability coverage recorded for {$v->name}", 'Add the policy that insures it, or its liability limits if they are missing.', ['type' => 'asset', 'id' => $v->id, 'name' => $v->name]);
+            }
+            if ($lim && $umLim && Dec::cmp($umLim, $lim) < 0) {
+                $c['um']['status'] = 'partial';
+                $c['um']['note'] = 'Below the liability limit';
+                foreach ($um->pluck('policy_id')->unique() as $pid) {
+                    $lowUm[$pid][] = $v->name;
+                }
+            }
+            $rows[] = ['id' => $v->id, 'label' => $v->name, 'sublabel' => ucfirst($v->kind), 'link' => "assets/{$v->id}", 'cells' => $c];
+        }
+        foreach ($lowUm as $pid => $names) {
+            $this->rec('medium', 'Vehicles & watercraft', 'Uninsured motorist below liability on '.$this->policies[$pid]->name,
+                'Uninsured/underinsured motorist coverage pays your own family when the at-fault driver has too little insurance. It is set lower than your liability limit on '.implode(', ', $names).'; matching it is usually inexpensive.', null, $pid);
+        }
+
+        return ['id' => 'vehicles', 'label' => 'Vehicles & watercraft', 'description' => 'Each car, boat and trailer: liability, uninsured motorist, medical and damage to the vehicle.',
+            'columns' => self::cols(['liability' => 'Liability', 'um' => 'Uninsured motorist', 'medical' => 'Medical / PIP', 'physical' => 'Physical damage', 'roadside' => 'Roadside & rental']), 'rows' => $rows];
+    }
+
+    private function liability(Collection $props, Collection $assets): array
+    {
+        $homeLiab = $this->find(null, null, ['homeowners'], '/liabil/', '/umbrella|excess|fungi|mold/');
+        $autos = $assets->where('kind', 'vehicle');
+        $weakest = null;
+        foreach ($autos as $v) {
+            $ls = $this->find('asset', $v->id, ['auto'], '/liabil|bodily injury/', '/uninsured|underinsured|passenger/');
+            $m = $this->max($ls);
+            if ($m !== null && ($weakest === null || Dec::cmp($m, $weakest[0]) < 0)) {
+                $weakest = [$m, $ls];
+            }
+        }
+        $umbrella = $this->find(null, null, null, '/umbrella|excess liab|personal excess/', '/uninsured/')
+            ->merge($this->lines->whereIn('policy_id', $this->policies->where('kind', 'umbrella')->keys())->filter(fn ($l) => $l->line_kind === 'coverage'));
+        $umbrellaLimit = $this->max($umbrella) ?? $this->policies->where('kind', 'umbrella')->max(fn ($p) => $p->face_amount !== null ? (float) $p->face_amount : null);
+        $excessUm = $this->find(null, null, null, '/excess (uninsured|underinsured|um)|umbrella.*(uninsured|underinsured)|(uninsured|underinsured).*(umbrella|excess)/');
+        $boats = $assets->where('kind', 'boat');
+        $rentals = $props->whereIn('kind', ['rental_str', 'rental_ltr', 'mixed']);
+        $c = [
+            'home' => $props->isEmpty() ? ['status' => 'na'] : $this->cell($homeLiab),
+            'auto' => $autos->isEmpty() ? ['status' => 'na'] : ($weakest ? $this->cell($weakest[1]) + ($autos->count() > 1 ? ['note' => 'Lowest across vehicles'] : []) : $this->cell(collect())),
+            'watercraft' => $boats->isEmpty() ? ['status' => 'na'] : $this->cell($this->find(null, null, ['boat'], '/liabil/', '/uninsured/')),
+            'umbrella' => $umbrella->isEmpty() && $umbrellaLimit === null ? ['status' => 'gap'] : $this->cell($umbrella),
+            'excess_um' => $excessUm->isEmpty() ? ['status' => 'review', 'note' => 'Not recorded'] : $this->cell($excessUm),
+            'employees' => $this->cell($this->find(null, null, null, '/workers.?comp|household employee|domestic employee/'), 'optional'),
+        ];
+        if ($c['umbrella']['status'] === 'gap') {
+            $this->rec('high', 'Liability', 'No umbrella (personal excess liability) policy', 'An umbrella sits over home, auto and boat liability for lawsuits beyond those limits. $1M–$5M is typically a few hundred dollars a year; carriers set minimum underlying limits.');
+        } else {
+            $nw = $this->netWorth();
+            if ($nw !== null && $umbrellaLimit !== null && Dec::cmp((string) $umbrellaLimit, $nw) < 0) {
+                $this->rec('medium', 'Liability', 'Umbrella limit is below net worth', 'The umbrella is $'.number_format((float) $umbrellaLimit).' against a net worth of about $'.number_format((float) $nw, 0).'. A common rule of thumb is an umbrella at least equal to net worth.');
+            }
+            $this->rec('low', 'Liability', 'Confirm the umbrella schedules every exposure', 'Check that the umbrella lists each vehicle'.($boats->count() ? ', the boat' : '').($rentals->count() ? ', the rental property' : '').' and any golf cart or recreational vehicle, and that underlying limits meet its requirements.');
+        }
+        if ($c['excess_um']['status'] === 'review' && $autos->count()) {
+            $this->rec('medium', 'Liability', 'Ask about excess uninsured motorist on the umbrella', 'Most umbrellas only pay when you are liable. Excess UM/UIM extends the umbrella to your family\'s injuries caused by an under-insured driver; many carriers offer it as an option.');
+        }
+
+        return ['id' => 'liability', 'label' => 'Liability & umbrella', 'description' => 'The household\'s protection against lawsuits: each underlying limit and the umbrella above them.',
+            'columns' => self::cols(['home' => 'Home liability', 'auto' => 'Auto liability', 'watercraft' => 'Watercraft liability', 'umbrella' => 'Umbrella', 'excess_um' => 'Excess UM / UIM', 'employees' => 'Household employees']),
+            'rows' => [['id' => 'household', 'label' => 'Household', 'sublabel' => null, 'link' => null, 'cells' => $c]]];
+    }
+
+    private function family(Collection $people): ?array
+    {
+        if ($people->isEmpty()) {
+            return null;
+        }
+        $salary = $this->ctx->canAny('compensation') ? $this->ctx->constrain(DB::table('employments'), 'compensation', 'read')->whereNull('archived_at')
+            ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $this->today))->get(['person_id', 'base_salary'])->groupBy('person_id') : collect();
+        $rows = [];
+        $noHealth = $noIdentity = [];
+        foreach ($people as $person) {
+            $age = $person->birth_date ? (int) floor((strtotime($this->today) - strtotime((string) $person->birth_date)) / 31557600) : null;
+            $adult = $age === null || $age >= 18;
+            $mine = $this->policiesFor($person->id);
+            $life = $mine->whereIn('kind', InsuranceService::LIFE_KINDS);
+            $face = $life->reduce(fn ($s, $p) => Dec::add($s, $this->personFace($p, $person->id)), '0');
+            $group = $life->filter(fn ($p) => $p->kind === 'group_life' || $p->employer_sponsored || $p->employment_id)->reduce(fn ($s, $p) => Dec::add($s, $this->personFace($p, $person->id)), '0');
+            $health = $mine->where('kind', 'health');
+            $dental = $health->filter(fn ($p) => preg_match('/dental/i', $p->name));
+            $vision = $health->filter(fn ($p) => preg_match('/vision/i', $p->name));
+            $medical = $health->reject(fn ($p) => preg_match('/dental|vision/i', $p->name));
+            $working = $salary->has($person->id);
+            $pay = $working ? $salary[$person->id]->reduce(fn ($s, $e) => Dec::add($s, Dec::norm((string) ($e->base_salary ?? '0'))), '0') : '0';
+            $disability = $mine->where('kind', 'disability');
+            $ltc = $mine->where('kind', 'long_term_care');
+            $ltcRider = $this->lines->whereIn('policy_id', $life->keys())->filter(fn ($l) => preg_match('/chronic illness|long.?term care/i', $l->coverage) && in_array($l->subject_id, [null, $person->id], true));
+            $identity = $this->lines->whereIn('policy_id', $mine->where('kind', 'cyber')->keys())->filter(fn ($l) => preg_match('/identity/i', $l->coverage) && $l->line_kind === 'coverage');
+            $subject = ['type' => 'person', 'id' => $person->id, 'name' => $person->display_name];
+
+            $lifeCell = $life->isEmpty() ? ['status' => $adult ? 'gap' : 'optional'] : ['status' => 'covered', 'limit' => $face, 'policies' => $this->refs($life)]
+                + (Dec::cmp($group, '0') > 0 ? ['note' => '$'.number_format((float) $group).' ends with employment'] : []);
+            if ($adult && $life->isEmpty()) {
+                $this->rec($working ? 'high' : 'medium', 'Family', "No life insurance recorded for {$person->display_name}", $working ? 'A working parent\'s income usually needs replacing for the family; term life is the inexpensive way to do it.' : 'A non-earning spouse\'s childcare and household work would cost money to replace; consider a term policy.', $subject);
+            } elseif ($adult && $working && Dec::cmp($pay, '0') > 0 && Dec::cmp($face, Dec::mul($pay, '10')) < 0) {
+                $lifeCell['status'] = 'partial';
+                $lifeCell['note'] = 'Under 10× salary';
+                $this->rec('medium', 'Family', "Life insurance for {$person->display_name} is under 10× salary", 'Total death benefit is $'.number_format((float) $face).' against $'.number_format((float) $pay).' of base pay. Rules of thumb run 10–15× income, adjusted for debts, education goals and assets.', $subject);
+            }
+            if ($adult && Dec::cmp($group, '0') > 0 && Dec::cmp($group, $face) === 0) {
+                $this->rec('medium', 'Family', "All of {$person->display_name}'s life insurance is through an employer", 'Group life ends with the job. Consider individual term coverage you own.', $subject);
+            }
+            $disabilityCell = $disability->isNotEmpty() ? $this->policyCell($disability) : ['status' => $adult && $working ? 'gap' : ($adult ? 'optional' : 'na')];
+            if ($disabilityCell['status'] === 'gap') {
+                $this->rec('high', 'Family', "No disability insurance recorded for {$person->display_name}", 'Long-term disability protects the income everything else depends on. Record any employer group LTD (it is commonly capped at a percentage of pay and taxable if the employer pays the premium) and consider an individual own-occupation policy to fill the gap.', $subject);
+            }
+            $ltcCell = $ltc->isNotEmpty() ? $this->policyCell($ltc)
+                : ($ltcRider->isNotEmpty() ? ['status' => 'partial', 'limit' => $this->max($ltcRider), 'text' => 'Chronic illness rider (reduces death benefit)', 'policies' => $this->refs($this->policies->only($ltcRider->pluck('policy_id')->unique()->all()))]
+                    : ['status' => $adult && ($age ?? 0) >= 40 ? 'gap' : ($adult ? 'optional' : 'na')]);
+            if ($ltcCell['status'] === 'gap') {
+                $this->rec('low', 'Family', "Plan for long-term care for {$person->display_name}", 'Long-term care is cheapest to insure in your 40s and 50s. Options include a traditional LTC policy, a hybrid life/LTC policy or a chronic-illness rider.', $subject);
+            }
+            if ($medical->isEmpty()) {
+                $noHealth[] = $person->display_name;
+            }
+            if (! $adult && $age !== null && $age >= 14 && $age < 16) {
+                $this->rec('low', 'Family', "{$person->display_name} will be driving soon", 'Adding a teen driver raises auto premiums and liability exposure; plan the auto and umbrella changes before they get a permit.', $subject);
+            }
+            $rows[] = ['id' => $person->id, 'label' => $person->display_name, 'sublabel' => $age !== null ? ($adult ? "Age {$age}" : "Child, {$age}") : null, 'link' => "family/people/{$person->id}", 'cells' => [
+                'life' => $lifeCell,
+                'health' => $medical->isNotEmpty() ? $this->policyCell($medical) : ['status' => 'gap'],
+                'dental' => $dental->isNotEmpty() ? $this->policyCell($dental) : ['status' => 'optional'],
+                'vision' => $vision->isNotEmpty() ? $this->policyCell($vision) : ['status' => 'optional'],
+                'disability' => $disabilityCell,
+                'ltc' => $ltcCell,
+                'identity' => $identity->isNotEmpty() ? $this->cell($identity) : ['status' => 'gap'],
+            ]];
+            if ($identity->isEmpty()) {
+                $noIdentity[] = $person->display_name;
+            }
+        }
+        if ($noHealth) {
+            $this->rec('high', 'Family', 'No health insurance recorded for '.self::names($noHealth), 'Add the medical plan that covers them.');
+        }
+        if ($noIdentity) {
+            $this->rec('low', 'Cyber & identity', 'No identity theft coverage for '.self::names($noIdentity), 'Identity recovery covers the costs and legal help to restore a stolen identity; it is often part of a family cyber policy.');
+        }
+
+        return ['id' => 'family', 'label' => 'Family: life, health & income', 'description' => 'Each person: death benefit, health plans, income protection and identity recovery.',
+            'columns' => self::cols(['life' => 'Life', 'health' => 'Medical', 'dental' => 'Dental', 'vision' => 'Vision', 'disability' => 'Disability', 'ltc' => 'Long-term care', 'identity' => 'Identity theft']), 'rows' => $rows];
+    }
+
+    private function cyber(): array
+    {
+        $k = ['cyber'];
+        $c = [
+            'attack' => $this->cell($this->find(null, null, $k, '/cyber attack|malware|data recovery|system restoration/')),
+            'extortion' => $this->cell($this->find(null, null, $k, '/extortion|ransom/')),
+            'fraud' => $this->cell($this->find(null, null, $k, '/online fraud|fraud(?!.*title)|scam/', '/crypto|title/')),
+            'breach' => $this->cell($this->find(null, null, $k, '/data breach/')),
+            'bullying' => $this->cell($this->find(null, null, $k, '/bully|harass/'), 'optional'),
+            'identity' => $this->cell($this->find(null, null, $k, '/identity (recovery|theft)/', '/case management|legal|wages|counsel/')),
+            'title' => $this->cell($this->find(null, null, $k, '/title fraud/'), 'optional'),
+            'business' => $this->cell($this->find(null, null, $k, '/home business|business/'), 'optional'),
+        ];
+        // A single cyber line without detail covers the policy's whole scope.
+        $generic = $this->find(null, null, $k, '/^cyber$/');
+        foreach (['attack', 'extortion', 'fraud', 'breach'] as $col) {
+            if ($c[$col]['status'] === 'gap' && $generic->isNotEmpty()) {
+                $c[$col] = $this->cell($generic, 'review') + ['note' => 'Recorded as one cyber limit'];
+            }
+        }
+        if ($this->policies->where('kind', 'cyber')->isEmpty()) {
+            $this->rec('medium', 'Cyber & identity', 'No personal cyber policy', 'Personal cyber policies cover online fraud and scams, ransomware, data recovery and identity theft, which homeowners policies mostly exclude.');
+        }
+        foreach ($this->policies->where('kind', 'cyber')->where('term_start', '>', $this->today) as $p) {
+            $this->rec('low', 'Cyber & identity', "{$p->name} starts ".date('M j, Y', strtotime((string) $p->term_start)), 'Report anything discovered before then to the previous carrier; claims must reach the insurer within 60 days of discovery.', null, $p->id);
+        }
+
+        return ['id' => 'cyber', 'label' => 'Cyber & identity', 'description' => 'The household\'s online risks: hacking, ransom, fraud and scams, data breaches, bullying and identity theft.',
+            'columns' => self::cols(['attack' => 'Cyber attack', 'extortion' => 'Extortion', 'fraud' => 'Online fraud', 'breach' => 'Data breach', 'bullying' => 'Cyberbullying',
+                'identity' => 'Identity recovery', 'title' => 'Home title fraud', 'business' => 'Home business']),
+            'rows' => [['id' => 'household', 'label' => 'Household', 'sublabel' => null, 'link' => null, 'cells' => $c]]];
+    }
+
+    private function valuables(Collection $items): ?array
+    {
+        if ($items->isEmpty()) {
+            return null;
+        }
+        $rows = [];
+        foreach ($items as $a) {
+            $lines = $this->lines->where('subject_type', 'asset')->where('subject_id', $a->id);
+            $appraised = DB::table('valuations')->where('subject_type', 'asset')->where('subject_id', $a->id)->whereIn('purpose', ['insurance', 'replacement'])->where('status', 'accepted')->max('as_of');
+            $subject = ['type' => 'asset', 'id' => $a->id, 'name' => $a->name];
+            $c = [
+                'scheduled' => $this->cell($lines),
+                'appraisal' => $appraised ? ['status' => $appraised >= now()->subYears(3)->toDateString() ? 'covered' : 'partial', 'text' => 'Appraised '.date('M Y', strtotime((string) $appraised))] : ['status' => 'gap'],
+            ];
+            if ($lines->isEmpty()) {
+                $this->rec('medium', 'Valuables', "{$a->name} is not scheduled", 'Homeowners policies cap theft of jewelry, art and collectibles at a few thousand dollars. Scheduling it on a valuable-articles floater covers loss and mysterious disappearance at an agreed value, usually with no deductible.', $subject);
+            }
+            if (! $appraised || $c['appraisal']['status'] === 'partial') {
+                $this->rec('low', 'Valuables', "Get a current appraisal for {$a->name}", 'Insurers schedule valuables at appraised value; refresh it every 3–5 years so the limit keeps up with replacement cost.', $subject);
+            }
+            $rows[] = ['id' => $a->id, 'label' => $a->name, 'sublabel' => ucfirst($a->kind), 'link' => "assets/{$a->id}", 'cells' => $c];
+        }
+
+        return ['id' => 'valuables', 'label' => 'Valuables', 'description' => 'Jewelry, art and collections: scheduled for agreed value, with a current appraisal.',
+            'columns' => self::cols(['scheduled' => 'Scheduled', 'appraisal' => 'Appraisal (3 yrs)']), 'rows' => $rows];
+    }
+
+    private const PROPERTY_LABEL = ['primary' => 'Primary home', 'second_home' => 'Second home', 'rental_ltr' => 'Long-term rental', 'rental_str' => 'Short-term rental', 'mixed' => 'Mixed use', 'commercial' => 'Commercial'];
+
+    private static function cols(array $m): array
+    {
+        return array_map(fn ($k, $v) => ['id' => $k, 'label' => $v], array_keys($m), $m);
+    }
+
+    private static function names(array $n): string
+    {
+        return count($n) > 1 ? implode(', ', array_slice($n, 0, -1)).' and '.end($n) : $n[0];
+    }
+
+    /**
+     * Coverage lines matching $re on policies of $kinds (null = any). For an item: its own lines plus the whole-policy lines of
+     * policies that insure it; for the household (no item): every matching line.
+     */
+    private function find(?string $type, ?string $id, ?array $kinds, string $re, ?string $not = null): Collection
+    {
+        $pids = $this->policies->when($kinds !== null, fn ($c) => $c->whereIn('kind', $kinds))->keys();
+        $covering = $id ? $this->lines->whereIn('policy_id', $pids)->where('subject_type', $type)->where('subject_id', $id)->pluck('policy_id')->unique() : $pids;
+
+        return $this->lines->whereIn('policy_id', $covering)->filter(fn ($l) => in_array($l->line_kind, ['coverage', 'endorsement'], true)
+            && (! $id || $l->subject_id === null || ($l->subject_type === $type && $l->subject_id === $id))
+            && preg_match($re.'i', $l->coverage) && (! $not || ! preg_match($not.'i', $l->coverage)))->values();
+    }
+
+    private function policiesCovering(string $type, string $id, array $kinds): Collection
+    {
+        $pids = $this->lines->where('subject_type', $type)->where('subject_id', $id)->pluck('policy_id')->unique();
+
+        return $this->policies->only($pids->all())->whereIn('kind', $kinds);
+    }
+
+    /** Policies insuring a person: named on the policy or on one of its lines. */
+    private function policiesFor(string $personId): Collection
+    {
+        $viaLines = $this->lines->where('subject_type', 'person')->where('subject_id', $personId)->pluck('policy_id')->unique()->all();
+
+        return $this->policies->filter(fn ($p) => in_array($p->id, $viaLines, true)
+            || collect(json_decode((string) $p->insured, true) ?: [])->contains(fn ($i) => is_array($i) && ($i['person_id'] ?? null) === $personId));
+    }
+
+    /** A person's death benefit on a policy: their own coverage line on a shared policy, else the face amount. */
+    private function personFace(object $p, string $personId): string
+    {
+        $own = $this->lines->where('policy_id', $p->id)->where('subject_type', 'person')->where('subject_id', $personId)->where('line_kind', 'coverage')
+            ->first(fn ($l) => preg_match('/death|life benefit|basic life|voluntary|spouse|child/i', $l->coverage) && $l->limit_amount !== null);
+
+        return Dec::norm((string) ($own->limit_amount ?? $p->face_amount ?? '0'));
+    }
+
+    private function cell(Collection $ls, string $empty = 'gap'): array
+    {
+        if ($ls->isEmpty()) {
+            return ['status' => $empty];
+        }
+        $limit = $this->max($ls);
+        $ded = $ls->filter(fn ($l) => $l->deductible !== null)->map(fn ($l) => Dec::norm((string) $l->deductible))->sort(fn ($a, $b) => Dec::cmp($a, $b))->first();
+        $text = $ls->first(fn ($l) => $l->limit_text !== null && $l->limit_text !== '')?->limit_text;
+        $refs = $this->refs($this->policies->only($ls->pluck('policy_id')->unique()->all()));
+        // A line with no amount and no text says only that the coverage exists.
+        $status = $limit === null && $text === null && $ded === null && $ls->count() === 1 && $ls->first()->coverage === 'Covered item' ? 'review' : 'covered';
+
+        return array_filter(['status' => $status, 'limit' => $limit, 'deductible' => $ded, 'text' => $limit === null ? $text : null, 'policies' => $refs], fn ($v) => $v !== null);
+    }
+
+    private function policyCell(Collection $policies): array
+    {
+        $face = $policies->filter(fn ($p) => $p->face_amount !== null)->map(fn ($p) => Dec::norm((string) $p->face_amount))->sort(fn ($a, $b) => Dec::cmp($b, $a))->first();
+
+        return array_filter(['status' => 'covered', 'limit' => $face, 'text' => $face ? null : $policies->first()->carrier, 'policies' => $this->refs($policies)], fn ($v) => $v !== null);
+    }
+
+    private function refs(Collection $policies): array
+    {
+        return $policies->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'starts' => $p->term_start && $p->term_start > $this->today ? $p->term_start : null])->values()->all();
+    }
+
+    private function max(Collection $ls): ?string
+    {
+        return $ls->filter(fn ($l) => $l->limit_amount !== null)->map(fn ($l) => Dec::norm((string) $l->limit_amount))->sort(fn ($a, $b) => Dec::cmp($b, $a))->first();
+    }
+
+    private function netWorth(): ?string
+    {
+        if (! $this->ctx->canAny('ledger')) {
+            return null;
+        }
+        try {
+            return app(NetWorthService::class)->compute($this->ctx)['net_worth'] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function rec(string $priority, string $area, string $title, string $detail, ?array $subject = null, ?string $policyId = null): void
+    {
+        $this->recs[] = array_filter(['priority' => $priority, 'area' => $area, 'title' => $title, 'detail' => $detail, 'subject' => $subject, 'policy_id' => $policyId], fn ($v) => $v !== null);
+    }
+}

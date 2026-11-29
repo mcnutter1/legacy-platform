@@ -87,5 +87,25 @@ class InsuranceScheduleImportTest extends TestCase
         $other = $this->makeUser('member-without-grants');
         $this->addMember($ws, $other);
         $this->assertSame([], $this->signIn($other)->getJson($this->wsUrl($ws, 'insurance/schedule'))->assertOk()->json('data'));
+        $this->signIn($other)->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertForbidden();
+
+        // The coverage matrix maps the same lines to each home, vehicle and person and lists what is missing.
+        $mx = $this->signIn($u)->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertOk()->json('data');
+        $sec = collect($mx['sections'])->keyBy('id');
+        $homeRow = $sec['home']['rows'][0]['cells'];
+        $this->assertSame(['covered', '1000000.0000'], [$homeRow['dwelling']['status'], $homeRow['dwelling']['limit']]);
+        $this->assertSame(['covered', 'gap', 'na'], [$homeRow['flood']['status'], $homeRow['water_backup']['status'], $homeRow['rental']['status']]);
+        $this->assertSame('5000000.0000', $sec['liability']['rows'][0]['cells']['umbrella']['limit'], 'an umbrella line on the homeowners policy counts');
+        $boatRow = collect($sec['vehicles']['rows'])->firstWhere('sublabel', 'Boat')['cells'];
+        $this->assertSame('covered', $boatRow['physical']['status']);
+        $people = collect($sec['family']['rows'])->keyBy('label');
+        $this->assertEquals(['covered', 600000], [$people['Alex Example']['cells']['life']['status'], (float) $people['Alex Example']['cells']['life']['limit']]);
+        $this->assertSame('$600,000 ends with employment', $people['Alex Example']['cells']['life']['note']);
+        $titles = array_column($mx['recommendations'], 'title');
+        $this->assertContains('No personal cyber policy', $titles);
+        $this->assertContains('No water backup coverage on 1 EXAMPLE CIR', $titles);
+        $this->assertContains('All of Alex Example\'s life insurance is through an employer', $titles);
+        $this->assertNotContains('No umbrella (personal excess liability) policy', $titles);
+        $this->assertSame('high', $mx['recommendations'][0]['priority']);
     }
 }

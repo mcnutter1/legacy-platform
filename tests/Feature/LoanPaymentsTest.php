@@ -39,10 +39,14 @@ class LoanPaymentsTest extends TestCase
             $tx($d($ago, 9), '-42.00', 'Bank of Ozarks Cafe', 'Restaurants');
         }
         $tx($d(1, 8), '-831.52', 'Bank of Ozarks', 'Loan Repayment');
+        $stmt = $this->send('POST', $this->wsUrl($ws, 'r/liability_payments'), ['scope_id' => $joint->id, 'liability_id' => $home, 'paid_on' => $d(1, 15), 'total' => '2500.00', 'interest' => '1200.00'])
+            ->assertCreated()->json('data.id');
 
         $ctx = new AccessContext($u, $ws, $m);
         $stats = DB::transaction(fn () => (new LoanPayments($ctx))->sync());
-        $this->assertSame([6, 2], [$stats['payments_created'], $stats['debts_matched']]);
+        $this->assertSame([5, 2], [$stats['payments_created'], $stats['debts_matched']]);
+        $this->assertSame(3, DB::table('liability_payments')->where('liability_id', $home)->count());
+        $this->assertNotNull(DB::table('liability_payments')->where('id', $stmt)->value('source_ref'), 'statement payment linked to its bank transaction');
         $this->assertSame(['Bank of Ozarks', 6], [DB::table('liabilities')->where('id', $boat)->value('payee'), (int) DB::table('liabilities')->where('id', $boat)->value('payment_day')]);
         $this->assertSame(['New Servicer Mortgage', 16], [DB::table('liabilities')->where('id', $home)->value('payee'), (int) DB::table('liabilities')->where('id', $home)->value('payment_day')], 'servicer change matched by amount');
         $this->assertSame(['Example Credit Union'], array_column($stats['unmatched'], 'payee'));

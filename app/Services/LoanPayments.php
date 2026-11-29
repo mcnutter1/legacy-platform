@@ -39,18 +39,22 @@ final class LoanPayments
                 continue;
             }
             $stats['debts_matched']++;
-            $seen = DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->get(['paid_on', 'total'])
-                ->map(fn ($p) => ['on' => substr((string) $p->paid_on, 0, 10), 'amount' => Dec::norm((string) $p->total)])->all();
+            $seen = DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->get(['id', 'paid_on', 'total', 'source_ref'])
+                ->map(fn ($p) => ['id' => $p->id, 'ref' => $p->source_ref, 'on' => substr((string) $p->paid_on, 0, 10), 'amount' => Dec::norm((string) $p->total)])->all();
             foreach ($mine as $t) {
                 $taken[$t['ref']] = true;
                 if (DB::table('liability_payments')->where('liability_id', $l->id)->where('source_ref', $t['ref'])->exists()) {
                     continue;
                 }
-                // The same payment re-issued under a new transaction id (pending → posted) lands within a few days.
-                if (collect($seen)->contains(fn ($p) => Dec::cmp($p['amount'], $t['amount']) === 0 && abs(strtotime($p['on']) - strtotime($t['posted_on'])) <= 3 * 86400)) {
+                // Already recorded (from a statement, or re-issued pending → posted under a new id) within a few days: link it, don't add it.
+                $dup = collect($seen)->first(fn ($p) => Dec::cmp($p['amount'], $t['amount']) === 0 && abs(strtotime($p['on']) - strtotime($t['posted_on'])) <= 3 * 86400);
+                if ($dup) {
+                    if (! $dup['ref'] && $dup['id']) {
+                        DB::table('liability_payments')->where('id', $dup['id'])->update(['source_ref' => $t['ref'], 'transaction_id' => $t['transaction_id'], 'updated_at' => now()]);
+                    }
                     continue;
                 }
-                $seen[] = ['on' => $t['posted_on'], 'amount' => $t['amount']];
+                $seen[] = ['id' => null, 'ref' => $t['ref'], 'on' => $t['posted_on'], 'amount' => $t['amount']];
                 DB::table('liability_payments')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $l->workspace_id, 'scope_id' => $l->scope_id, 'liability_id' => $l->id,
                     'paid_on' => $t['posted_on'], 'total' => $t['amount'], 'transaction_id' => $t['transaction_id'], 'source' => 'bank_transaction', 'source_ref' => $t['ref'],
                     'value_state' => 'actual', 'edit_version' => 1, 'created_by' => $this->ctx->user->id, 'updated_by' => $this->ctx->user->id, 'created_at' => now(), 'updated_at' => now()]);

@@ -38,6 +38,7 @@ class LoanPaymentsTest extends TestCase
             $tx($d($ago, 7), '-558.85', 'Example Credit Union', 'Loan Repayment');
             $tx($d($ago, 9), '-42.00', 'Bank of Ozarks Cafe', 'Restaurants');
         }
+        $tx($d(1, 8), '-831.52', 'Bank of Ozarks', 'Loan Repayment');
 
         $ctx = new AccessContext($u, $ws, $m);
         $stats = DB::transaction(fn () => (new LoanPayments($ctx))->sync());

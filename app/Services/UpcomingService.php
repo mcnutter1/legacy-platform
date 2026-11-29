@@ -86,7 +86,10 @@ final class UpcomingService
                     $next->day(min($day, $next->daysInMonth));
                 }
                 $last = DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->orderByDesc('paid_on')->first(['total', 'paid_on']);
-                $amount = $last ? Dec::norm($last->total) : Dec::add(Dec::norm($l->payment_amount), Dec::norm($l->escrow_amount ?? '0'));
+                // Loans paid in more than one installment a month (e.g. a HELOC with a fixed-rate portion) show the month's total.
+                $amount = $last ? Dec::norm((string) DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')
+                    ->where('paid_on', '>', Carbon::parse($last->paid_on)->subDays(28)->toDateString())->sum('total'))
+                    : Dec::add(Dec::norm($l->payment_amount), Dec::norm($l->escrow_amount ?? '0'));
                 $how = $l->payment_day ? " · usually paid around the {$this->ordinal($day)}" : ($assumed ? ' · assumed due the 1st' : '');
                 if ($next->lte($today->copy()->addDays(14))) {
                     $add('payment', $next->toDateString(), "{$l->name} payment", ($l->payee ?: $l->lender).$how.($last ? ' · last paid '.Carbon::parse($last->paid_on)->format('M j') : ''), Dec::round($amount, 2), "debts/{$l->id}");

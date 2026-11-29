@@ -39,6 +39,15 @@ return [
         'issuer' => env('STEPUP_TOTP_ISSUER', 'McNutt Legacy'),
     ],
 
+    // Server Manager helper (POST /srvmgr/helper). Pairing verifies manager tokens offline with its public key.
+    'srvmgr' => [
+        'enabled' => (bool) env('SRVMGR_ENABLED', true),
+        'manager_pubkey' => env('SRVMGR_MANAGER_PUBKEY', 'ZvGoIem5dIedvhNu_G3m7RmI3oFk0kv6e414Z2CmKKY'),
+        'helper_token' => env('SRVMGR_HELPER_TOKEN'),
+        'allowed_ips' => $csv(env('SRVMGR_ALLOWED_IPS', '')),
+        'state_path' => env('SRVMGR_STATE_PATH', storage_path('app/srvmgr/state.json')),
+    ],
+
     'vault' => [
         'root' => env('LEGACY_PRIVATE_STORAGE', storage_path('app/private-vault')),
         // Base64 32-byte key-encryption key; independent of APP_KEY so key custody can be separated.

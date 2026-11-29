@@ -38,6 +38,7 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
 | Stale authority in background jobs | Initiator re-authorized at execution; suspended members fail closed | `ComputeJobsTest::…fail_closed…` |
 | Audit tampering | Hash chain per workspace; append-only usage; metadata sanitized | `…audit_chain…`, `SafetyHelpersTest` |
 | Secrets in logs | Query strings never logged by Apache; token paths redacted; audit redaction regex; health masked | `…health_is_masked` |
+| Server Manager helper abuse | HMAC-signed requests only (±300 s, single-use nonce, plaintext token header ignored), 20 failures/10 min per IP; pairing gated by manager-signed Ed25519 unlock + claim; secret encrypted with `APP_KEY`; operational metadata only, read-only commands, no `migrate` | `ServerManagerHelperTest` |
 | Supply chain | Locked composer/npm/python deps; offline wheelhouse with SHA256SUMS; CI audit + secret scan | CI |
 | Neighbor app compromise | Separate user/pool/DB user; env 0640 root:mcnutt-legacy; vault 0700; code root-owned (app cannot modify) | `deploy/server/preflight.sh` |
 

@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
+        // Machine endpoint: no session, cookies or CSRF; requests are HMAC-signed.
+        then: fn () => \Illuminate\Support\Facades\Route::match(['GET', 'POST'], '/srvmgr/helper', \App\Http\Controllers\ServerManagerController::class),
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->replace(\Illuminate\Http\Middleware\TrustProxies::class, \App\Http\Middleware\TrustConfiguredProxies::class);
@@ -30,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // Bearer/PKCE-authenticated machine endpoints carry no browser session.
         $middleware->validateCsrfTokens(except: ['mcp', 'oauth/token', 'oauth/register', 'oauth/revoke']);
+        $middleware->preventRequestsDuringMaintenance(except: ['srvmgr/helper']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['payload', 'sig', 'code', 'token', 'totp']);

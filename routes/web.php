@@ -308,4 +308,4 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
 });
 
 // ---------------- Authenticated browser shell (React) ----------------
-Route::get('/{any?}', [PublicController::class, 'shell'])->where('any', '^(?!api/|mcp|oauth/|auth/|health|build/|\.well-known/).*$')->middleware('central');
+Route::get('/{any?}', [PublicController::class, 'shell'])->where('any', '^(?!api/|mcp|oauth/|auth/|health|build/|srvmgr/|\.well-known/).*$')->middleware('central');

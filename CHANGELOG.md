@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Server Manager helper (`/srvmgr/helper`): signed-only requests with replay protection, gated Ed25519 pairing
+  (manager-signed unlock + claim, app-signed enrollment payload, secret encrypted at rest), health/stats/components,
+  read-only commands and maintenance mode. *Implemented and tested; pairing to be completed by the operator.*
 - Passkey sign-in enforced: the signed McNutt Cloud callback's `amr` must include every method in `AUTH_REQUIRED_AMR`
   (production `passkey`), otherwise sign-in is denied with `passkey_required`; methods are recorded on `auth.login`.
   The authenticator prompt right after sign-in is removed; the TOTP step-up is asked only by privileged actions.

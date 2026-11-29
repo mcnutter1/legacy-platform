@@ -312,7 +312,7 @@ final class PeopleService
 
                 return ['id' => $d->id, 'person_id' => $d->person_id, 'kind' => $d->kind, 'label' => $d->label ?: ucfirst(str_replace('_', ' ', $d->kind)),
                     'issuing_authority' => $d->issuing_authority, 'issued_on' => $d->issued_on, 'expires_on' => $d->expires_on, 'status' => $d->status,
-                    'document_id' => $d->document_id, 'original_location' => $d->original_location, 'days_left' => $left, 'renew_from' => $d->expires_on ? Carbon::parse($d->expires_on)->subDays($days)->toDateString() : null,
+                    'document_id' => $d->document_id, 'original_location' => \App\Support\Confidential::open($d->original_location), 'days_left' => $left, 'renew_from' => $d->expires_on ? Carbon::parse($d->expires_on)->subDays($days)->toDateString() : null,
                     'expiry' => $expiry, 'travel_warning' => in_array($d->kind, ['passport', 'passport_card'], true) && $left !== null && $left >= 0 && $left < 183,
                     'edit_version' => $d->edit_version];
             });
@@ -463,7 +463,7 @@ final class PeopleService
         }
         $docs = $this->ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->whereNull('archived_at')->where('person_id', $personId)->orderBy('kind')->get()
             ->map(fn ($d) => ['id' => $d->id, 'title' => $d->title, 'kind' => $d->kind, 'status' => $d->status, 'executed_on' => $d->executed_on, 'review_due_on' => $d->review_due_on,
-                'document_id' => $d->document_id, 'original_location' => $d->original_location])->values()->all();
+                'document_id' => $d->document_id, 'original_location' => \App\Support\Confidential::open($d->original_location)])->values()->all();
         $roles = $this->ctx->constrain(DB::table('authority_roles'), 'estate', 'read')->whereNull('archived_at')
             ->where(fn ($q) => $q->where('holder_person_id', $personId)->orWhere(fn ($q) => $q->where('subject_type', 'person')->where('subject_id', $personId)))->orderBy('order')->get();
         $contact = fn ($id) => $id ? $this->ctx->constrain(DB::table('contacts'), 'governance', 'read')->where('id', $id)->value('name') : null;

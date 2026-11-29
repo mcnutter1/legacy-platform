@@ -54,6 +54,10 @@ final class ResourceService
         foreach ($def['heavy'] ?? [] as $h) {
             $casts[$h] = 'array';
         }
+        foreach (Registry::CONFIDENTIAL[$def['type']] ?? [] as $name) {
+            $spec = $def['fields'][$name] ?? null;
+            $casts[$name] = $spec !== null && Registry::field($spec)['type'] === 'j' ? \App\Casts\SealedJson::class : \App\Casts\Sealed::class;
+        }
 
         return array_filter($casts);
     }
@@ -524,6 +528,10 @@ final class ResourceService
                 $out[$k] = $v === null ? null : json_encode($v);
             } elseif (($casts[$k] ?? null) === 'encrypted') {
                 $out[$k] = $v === null ? null : encrypt($v, false);
+            } elseif (($casts[$k] ?? null) === \App\Casts\Sealed::class) {
+                $out[$k] = \App\Support\Confidential::seal($v);
+            } elseif (($casts[$k] ?? null) === \App\Casts\SealedJson::class) {
+                $out[$k] = \App\Support\Confidential::sealJson($v);
             } else {
                 $out[$k] = $v;
             }

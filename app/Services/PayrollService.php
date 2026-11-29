@@ -30,7 +30,7 @@ final class PayrollService
         if (! $emp || ! $ctx->can('compensation', 'write', $emp->scope_id)) {
             throw ApiError::forbidden('Choose an employment record you can update.');
         }
-        $fields = json_decode((string) $ex->fields, true) ?: [];
+        $fields = \App\Support\Confidential::openJson($ex->fields) ?: [];
         $overrides = (array) ($data['fields'] ?? []);
         $current = [];
         $ytd = [];
@@ -66,15 +66,15 @@ final class PayrollService
             $id = (string) Str::ulid();
             DB::table('payroll_snapshots')->insert([
                 'id' => $id, 'workspace_id' => $ctx->workspace->id, 'scope_id' => $emp->scope_id, 'employment_id' => $emp->id, 'person_id' => $emp->person_id,
-                'pay_date' => $payDate, 'period_start' => $overrides['period_start'] ?? (json_decode((string) $ex->fields, true)['period_start']['value'] ?? null),
-                'period_end' => $overrides['period_end'] ?? (json_decode((string) $ex->fields, true)['period_end']['value'] ?? null),
+                'pay_date' => $payDate, 'period_start' => $overrides['period_start'] ?? (\App\Support\Confidential::openJson($ex->fields)['period_start']['value'] ?? null),
+                'period_end' => $overrides['period_end'] ?? (\App\Support\Confidential::openJson($ex->fields)['period_end']['value'] ?? null),
                 'run_kind' => $data['run_kind'] ?? 'regular', 'status' => 'approved', 'gross' => $current['gross'], 'net' => $current['net'] ?? null,
                 'current' => json_encode($current), 'ytd' => json_encode($ytd), 'checks' => json_encode($checks), 'document_id' => $ex->document_id,
                 'extraction_id' => $ex->id, 'supersedes_id' => $supersedes, 'approved_by' => $ctx->user->id, 'approved_at' => now(),
                 'source' => 'extraction', 'source_ref' => $ex->id, 'value_state' => 'actual', 'created_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1,
             ]);
             DB::table('document_extractions')->where('id', $ex->id)->update(['status' => 'approved', 'reviewed_by' => $ctx->user->id, 'approved_at' => now(),
-                'overrides' => json_encode($overrides), 'target_type' => 'payroll_snapshot', 'target_id' => $id, 'updated_at' => now()]);
+                'overrides' => \App\Support\Confidential::sealJson($overrides), 'target_type' => 'payroll_snapshot', 'target_id' => $id, 'updated_at' => now()]);
             DB::table('review_items')->where('workspace_id', $ctx->workspace->id)->where('dedup_key', 'extraction:'.$ex->id)
                 ->update(['status' => 'resolved', 'resolved_by' => $ctx->user->id, 'resolved_at' => now(), 'resolution' => json_encode(['payroll_snapshot_id' => $id])]);
             Audit::log('payroll.approved', 'payroll_snapshot', $id, ['extraction_id' => $ex->id, 'edited_fields' => $edited], scopeId: $emp->scope_id);

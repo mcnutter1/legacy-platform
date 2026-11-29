@@ -148,7 +148,7 @@ final class InsuranceService
             return [
                 'id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'carrier' => $p->carrier, 'policy_number_last4' => $p->policy_number_last4, 'status' => $p->status,
                 'term_start' => $p->term_start, 'term_end' => $p->term_end, 'extended_term_end' => $p->extended_term_end, 'premium' => $p->premium, 'premium_frequency' => $p->premium_frequency,
-                'face_amount' => $p->face_amount, 'cash_value' => $p->cash_value, 'deductible' => $p->deductible, 'employer_sponsored' => (bool) $p->employer_sponsored || (bool) $p->employment_id, 'notes' => $p->notes,
+                'face_amount' => $p->face_amount, 'cash_value' => $p->cash_value, 'deductible' => $p->deductible, 'employer_sponsored' => (bool) $p->employer_sponsored || (bool) $p->employment_id, 'notes' => \App\Support\Confidential::open($p->notes),
                 'employment_id' => $p->employment_id, 'employer' => $job['employer'] ?? null, 'employment_end_on' => $job['end_on'] ?? null,
                 'edit_version' => $p->edit_version, 'scope_id' => $p->scope_id, 'agent' => $p->agent,
                 'loan_balance' => $p->loan_balance, 'cash_value_as_of' => $p->cash_value_as_of, 'carrier_rating' => $p->carrier_rating,

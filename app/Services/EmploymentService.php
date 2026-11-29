@@ -70,7 +70,7 @@ final class EmploymentService
             'arr' => $m->arr, 'arr_as_of' => $m->arr_as_of, 'arr_plan' => json_decode((string) $m->arr_plan, true) ?: [], 'revenue_multiple' => $m->revenue_multiple,
             'ebitda' => $m->ebitda, 'ebitda_multiple' => $m->ebitda_multiple,
             'company_value' => $m->company_value, 'performance_hurdle_moic' => $m->performance_hurdle_moic, 'below_hurdle_vesting' => $m->below_hurdle_vesting,
-            'expected_exit_on' => $m->expected_exit_on, 'notes' => $m->notes, 'edit_version' => $m->edit_version,
+            'expected_exit_on' => $m->expected_exit_on, 'notes' => \App\Support\Confidential::open($m->notes), 'edit_version' => $m->edit_version,
             'value' => EquityService::exitValue($m), 'share_price' => EquityService::exitPrice($m)])->values()->all();
         $out['pay_profile'] = $out['current'] ? (new PayProfile($this->ctx))->for($e->person_id) : null;
 

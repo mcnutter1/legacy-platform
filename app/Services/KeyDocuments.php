@@ -113,7 +113,7 @@ final class KeyDocuments
             $rs->update($type, $id, $data, $ifMatch);
             $history = self::details($doc->history);
             $history[] = $snapshot;
-            DB::table($type)->where('id', $id)->update(['history' => json_encode(array_values($history))]);
+            DB::table($type)->where('id', $id)->update(['history' => \App\Support\Confidential::sealJson(array_values($history))]);
             Audit::log("{$type}.renewed", $type, $id, ['previous_expires_on' => $snapshot['expires_on'] ?? null], scopeId: $doc->scope_id);
 
             return $rs->find($type, $id);

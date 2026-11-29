@@ -27,6 +27,62 @@ final class Registry
         .'green_card|visa|naturalization_certificate|marriage_certificate|divorce_decree|adoption_record|death_certificate|military_id|dd214|medicare_card|'
         .'health_insurance_card|vaccination_record|professional_license|firearm_license|hunting_fishing_license|boating_license|school_id|other';
 
+    /**
+     * Confidential columns, sealed at rest (App\Support\Confidential). Anything the server needs to query, match or
+     * aggregate on (names, amounts, dates, kinds, statuses, references, merchants, addresses used for lookups) stays clear;
+     * the free text, identifiers, contact details, medical details and estate terms around them are sealed.
+     */
+    public const CONFIDENTIAL = [
+        'persons' => ['notes', 'email', 'phone'],
+        'person_documents' => ['original_location', 'details', 'history', 'notes'],
+        'person_programs' => ['notes'],
+        'person_medical' => ['blood_type', 'allergies', 'medications', 'conditions', 'emergency_notes'],
+        'education_records' => ['notes'],
+        'relationships' => ['notes'],
+        'households' => ['address_line'],
+        'legal_entities' => ['ein_last4', 'notes'],
+        'contacts' => ['email', 'phone', 'address', 'notes'],
+        'decisions' => ['context', 'decision'],
+        'meetings' => ['minutes'],
+        'family_goals' => ['notes'],
+        'legal_obligations' => ['notes'],
+        'tasks' => ['description'],
+        'emergency_binders' => ['instructions'],
+        'trust_details' => ['distribution_terms'],
+        'beneficiary_designations' => ['conditions'],
+        'authority_roles' => ['conditions'],
+        'estate_documents' => ['original_location', 'provisions'],
+        'accounts' => ['restrictions'],
+        'transactions' => ['notes'],
+        'assets' => ['location'],
+        'asset_documents' => ['original_location', 'details', 'history', 'notes'],
+        'valuations' => ['rationale'],
+        'employment_roles' => ['notes'],
+        'employment_benefits' => ['notes'],
+        'equity_exit_models' => ['notes'],
+        'tax_units' => ['notes'],
+        'tax_residencies' => ['evidence'],
+        'tax_inputs' => ['override_reason'],
+        'tax_strategies' => ['professional_feedback'],
+        'property_documents' => ['number', 'original_location', 'details', 'history', 'notes'],
+        'property_scenarios' => ['notes'],
+        'property_tax_years' => ['notes'],
+        'property_tax_installments' => ['notes'],
+        'recorded_instruments' => ['notes'],
+        'property_improvements' => ['notes'],
+        'property_expenses' => ['notes'],
+        'insurance_policies' => ['notes'],
+        'policy_premiums' => ['notes'],
+        'policy_values' => ['notes'],
+        'insurance_shopping_cases' => ['decision'],
+        'insurance_quotes' => ['notes'],
+        'forecast_scenarios' => ['notes'],
+        'ss_profiles' => ['notes'],
+        'college_plans' => ['notes'],
+        'documents' => ['original_location'],
+        'document_extractions' => ['fields', 'overrides'],
+    ];
+
     public static function all(): array
     {
         static $defs = null;

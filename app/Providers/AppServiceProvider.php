@@ -16,6 +16,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        \App\Support\KeyRing::boot();
         SchemaMacros::register();
 
         $this->app->singleton(AuthGateway::class, function () {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccessController;
+use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\EarningsController;
 use App\Http\Controllers\Api\FamilyController;
@@ -196,6 +197,9 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/earnings/business-and-rentals', [IntegrationController::class, 'businessAndRentals']);
         Route::get('/businesses/{entity}', [BusinessController::class, 'show'])->where('entity', $ulid);
         Route::get('/rentals/{property}', [BusinessController::class, 'rental'])->where('property', $ulid);
+        Route::get('/backups', [BackupController::class, 'index']);
+        Route::post('/backups/restore/preview', [BackupController::class, 'preview']);
+        Route::post('/backups/restore', [BackupController::class, 'restore']);
         Route::post('/integrations/{connection}/preview', [IntegrationController::class, 'preview'])->where('connection', $ulid);
         Route::post('/integrations/{connection}/approve', [IntegrationController::class, 'approve'])->where('connection', $ulid);
         Route::post('/integrations/{connection}/sync', [IntegrationController::class, 'sync'])->where('connection', $ulid);

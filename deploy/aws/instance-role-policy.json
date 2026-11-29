@@ -1,0 +1,24 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UseTheKeyringKey",
+      "Effect": "Allow",
+      "Action": ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"],
+      "Resource": "@@KEY_ARN@@"
+    },
+    {
+      "Sid": "WriteAndReadSnapshotsNoDelete",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectAttributes"],
+      "Resource": "arn:aws:s3:::@@BUCKET@@/mcnutt-legacy/*"
+    },
+    {
+      "Sid": "ListOwnPrefix",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::@@BUCKET@@",
+      "Condition": { "StringLike": { "s3:prefix": ["mcnutt-legacy/*"] } }
+    }
+  ]
+}

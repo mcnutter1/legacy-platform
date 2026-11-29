@@ -820,7 +820,7 @@ final class McpServer
         }
         $ex = DB::table('document_extractions')->where('document_id', $d->id)->where('status', 'approved')->orderByDesc('created_at')->first();
         $fields = [];
-        foreach ((json_decode((string) $ex?->fields, true) ?: []) as $k => $v) {
+        foreach ((\App\Support\Confidential::openJson($ex?->fields) ?: []) as $k => $v) {
             // Approved, reviewed values only; quotes and identifiers are omitted.
             $fields[$k] = $v['value'] ?? $v['current'] ?? null;
         }

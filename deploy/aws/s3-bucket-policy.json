@@ -1,0 +1,28 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyInsecureTransport",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:*",
+      "Resource": ["arn:aws:s3:::@@BUCKET@@", "arn:aws:s3:::@@BUCKET@@/*"],
+      "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+    },
+    {
+      "Sid": "DenyUploadsWithoutTheKmsKey",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::@@BUCKET@@/*",
+      "Condition": { "StringNotEqualsIfExists": { "s3:x-amz-server-side-encryption-aws-kms-key-id": "@@KEY_ARN@@" } }
+    },
+    {
+      "Sid": "ServerRoleCannotDelete",
+      "Effect": "Deny",
+      "Principal": { "AWS": "arn:aws:iam::@@ACCOUNT@@:role/@@ROLE@@" },
+      "Action": ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutLifecycleConfiguration", "s3:PutBucketPolicy", "s3:PutObjectRetention", "s3:BypassGovernanceRetention"],
+      "Resource": ["arn:aws:s3:::@@BUCKET@@", "arn:aws:s3:::@@BUCKET@@/*"]
+    }
+  ]
+}

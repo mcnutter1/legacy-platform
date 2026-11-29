@@ -3,6 +3,7 @@ import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, KeyValue, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
 import { AuthenticatorSetup } from '../components/security';
+import { BackupsPanel } from '../components/backups';
 import { date, humanize, relative } from '../lib/format';
 
 interface Prefs { email_enabled: boolean; email_digest: string; quiet_start?: string | null; quiet_end?: string | null; timezone: string; muted_kinds?: string[] | null }
@@ -134,10 +135,11 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Admin" title="Settings" />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'security', label: 'Security' }, { id: 'notifications', label: 'Notifications' }, { id: 'privacy', label: 'Privacy & apps' }, ...(role === 'administrator' ? [{ id: 'ops', label: 'Operations' }] : [])]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'security', label: 'Security' }, { id: 'notifications', label: 'Notifications' }, { id: 'privacy', label: 'Privacy & apps' }, { id: 'backups', label: 'Backups & restore' }, ...(role === 'administrator' ? [{ id: 'ops', label: 'Operations' }] : [])]} />
       {tab === 'security' && <Security />}
       {tab === 'notifications' && <Notifications />}
       {tab === 'privacy' && <Privacy />}
+      {tab === 'backups' && <BackupsPanel />}
       {tab === 'ops' && <Operations />}
     </div>
   );

@@ -32,6 +32,10 @@ LOGROTATE_FILE="/etc/logrotate.d/${APP_SLUG}"
 BACKUP_SCRIPT="/usr/local/sbin/${APP_SLUG}-backup"
 RESTORE_CHECK_SCRIPT="/usr/local/sbin/${APP_SLUG}-restore-check"
 LE_SCRIPT="/usr/local/sbin/${APP_SLUG}-letsencrypt"
+KMS_SEAL_SCRIPT="/usr/local/sbin/${APP_SLUG}-kms-seal"
+# Memory-backed directory for the hour-long cache of KMS-unwrapped keys (cleared on reboot).
+KEY_RUN_DIR="/run/${APP_SLUG}"
+TMPFILES_FILE="/etc/tmpfiles.d/${APP_SLUG}.conf"
 CERT_DIR="${CERT_DIR:-/etc/letsencrypt/live/${DOMAIN}}"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 

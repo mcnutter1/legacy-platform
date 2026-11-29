@@ -1,0 +1,40 @@
+{
+  "Rules": [
+    {
+      "ID": "hourly-snapshots-3-days",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "mcnutt-legacy/snapshots/hourly/" },
+      "Expiration": { "Days": 3 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 31 }
+    },
+    {
+      "ID": "daily-snapshots-90-days",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "mcnutt-legacy/snapshots/daily/" },
+      "Expiration": { "Days": 90 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 31 }
+    },
+    {
+      "ID": "monthly-snapshots-7-years-cold",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "mcnutt-legacy/snapshots/monthly/" },
+      "Transitions": [{ "Days": 30, "StorageClass": "GLACIER_IR" }],
+      "Expiration": { "Days": 2557 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 31 }
+    },
+    {
+      "ID": "vault-ciphertext-infrequent-access",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "mcnutt-legacy/vault/" },
+      "Transitions": [{ "Days": 30, "StorageClass": "STANDARD_IA" }],
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 31 }
+    },
+    {
+      "ID": "cleanup",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 },
+      "Expiration": { "ExpiredObjectDeleteMarker": true }
+    }
+  ]
+}

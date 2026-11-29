@@ -48,6 +48,9 @@ class PreflightCommand extends Command
         $check('Private storage outside web root', ! str_starts_with(realpath($root) ?: $root, public_path()));
         $check('VAULT_ROOT_KEY is 32 bytes', strlen((string) base64_decode((string) config('legacy.vault.root_key'), true)) === 32, 'php -r "echo base64_encode(random_bytes(32));"');
         $check('Job directory writable', is_dir((string) config('legacy.vault.job_dir')) && is_writable((string) config('legacy.vault.job_dir')));
+        $this->info('Keys & backups');
+        $check('Keys sealed with AWS KMS', \App\Support\KeyRing::mode() === 'kms', 'sudo /usr/local/sbin/mcnutt-legacy-kms-seal', true);
+        $check('Offsite backups configured', \App\Services\Backup\BackupService::configured(), 'set BACKUP_S3_BUCKET', true);
         $scanner = collect(['/usr/bin/clamdscan', '/usr/bin/clamscan'])->first(fn ($p) => is_executable($p));
         $check('Malware scanner available', (bool) $scanner, 'install clamav or set VAULT_REQUIRE_SCAN=false knowingly', true);
         $this->info('Runner');

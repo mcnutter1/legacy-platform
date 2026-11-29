@@ -96,7 +96,7 @@ class VaultController extends ApiController
         $emps = DB::table('employments')->whereIn('id', $rows->where('target_type', 'employment')->pluck('target_id'))->pluck('employer_name', 'id');
 
         return $this->ok($rows->map(function ($x) use ($emps) {
-            $f = json_decode((string) $x->fields, true) ?: [];
+            $f = \App\Support\Confidential::openJson($x->fields) ?: [];
 
             return ['id' => $x->id, 'engine' => $x->engine, 'provided_by' => $x->engine === 'assistant' ? $x->model : null, 'document_id' => $x->document_id,
                 'employer' => $emps[$x->target_id] ?? ($f['employer']['value'] ?? null), 'pay_date' => $f['pay_date']['value'] ?? null,

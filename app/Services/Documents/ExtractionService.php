@@ -48,7 +48,7 @@ final class ExtractionService
         DB::table('document_extractions')->insert([
             'id' => $id, 'workspace_id' => $ctx->workspace->id, 'scope_id' => $doc->scope_id, 'document_id' => $doc->id, 'version_id' => $version->id,
             'schema' => $result['schema'] ?? ($params['schema'] ?? 'paystub'), 'schema_version' => (int) ($result['schema_version'] ?? 1), 'engine' => $engine,
-            'model' => $result['model'] ?? null, 'run_ref' => $result['run_ref'] ?? null, 'status' => $status, 'fields' => json_encode($result['fields'] ?? []),
+            'model' => $result['model'] ?? null, 'run_ref' => $result['run_ref'] ?? null, 'status' => $status, 'fields' => \App\Support\Confidential::sealJson($result['fields'] ?? []),
             'checks' => json_encode($checks), 'target_type' => isset($params['employment_id']) ? 'employment' : null, 'target_id' => $params['employment_id'] ?? null,
             'client_provenance' => $params['client_provenance'] ?? null, 'job_id' => $jobId, 'created_by' => $ctx->user->id,
             'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1,
@@ -78,7 +78,7 @@ final class ExtractionService
         DB::table('document_extractions')->insert([
             'id' => $id, 'workspace_id' => $ctx->workspace->id, 'scope_id' => $emp->scope_id, 'document_id' => $stored['document_id'] ?? null, 'version_id' => $stored['version_id'] ?? null,
             'schema' => 'paystub', 'schema_version' => 1, 'engine' => 'assistant', 'model' => mb_substr($client, 0, 120), 'status' => 'needs_review',
-            'fields' => json_encode($fields), 'checks' => json_encode($checks), 'target_type' => 'employment', 'target_id' => $emp->id,
+            'fields' => \App\Support\Confidential::sealJson($fields), 'checks' => json_encode($checks), 'target_type' => 'employment', 'target_id' => $emp->id,
             'client_provenance' => 'mcp:'.mb_substr($client, 0, 100), 'created_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1,
         ]);
         DB::table('review_items')->insertOrIgnore([

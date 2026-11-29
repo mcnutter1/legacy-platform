@@ -143,4 +143,29 @@ return [
 
     'backup_status_file' => env('LEGACY_BACKUP_STATUS_FILE'),
     'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    // Key custody. With KMS_SECRETS set, APP_KEY and the vault root key exist only as a KMS-encrypted keyring in the
+    // environment, unwrapped at boot by the instance role and cached in memory-backed /run (see App\Support\KeyRing).
+    'kms' => [
+        'driver' => env('KMS_DRIVER', 'aws'), // aws|local (local = dev/tests only)
+        'key_id' => env('KMS_KEY_ID'),
+        'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        'secrets' => env('KMS_SECRETS'),
+        'cache_path' => env('KMS_CACHE_PATH', '/run/mcnutt-legacy/keyring.json'),
+        'cache_ttl' => (int) env('KMS_CACHE_TTL', 3600),
+        'local_key' => env('KMS_LOCAL_KEY'),
+        'timeout' => 5,
+    ],
+
+    // Offsite snapshots: hourly encrypted table exports and vault ciphertext in S3 (Object Lock), verified daily and
+    // restored into a scratch database weekly. Element and bulk restores read the same snapshots.
+    'backup' => [
+        'driver' => env('BACKUP_DRIVER', 's3'), // s3|local
+        'bucket' => env('BACKUP_S3_BUCKET'),
+        'prefix' => trim((string) env('BACKUP_S3_PREFIX', 'mcnutt-legacy'), '/'),
+        'kms_key_id' => env('BACKUP_KMS_KEY_ID') ?: env('KMS_KEY_ID'),
+        'local_path' => env('BACKUP_LOCAL_PATH', storage_path('app/backups')),
+        'exclude_tables' => ['sessions', 'cache', 'cache_locks', 'password_reset_tokens', 'failed_jobs', 'jobs', 'job_batches'],
+        'scratch_path' => env('BACKUP_SCRATCH_PATH', env('LEGACY_JOB_DIR', storage_path('app/jobs'))),
+    ],
 ];

@@ -3,6 +3,18 @@
 ## Unreleased — forecasting
 
 ### Added
+- Key custody with AWS KMS. `APP_KEY` and the vault root key can be sealed into a KMS-encrypted keyring
+  (`KMS_SECRETS`, `legacy:kms-seal`, `mcnutt-legacy-kms-seal`), unwrapped by the instance role at boot and cached in
+  tmpfs for an hour; offline escrow (Argon2id) and `legacy:kms-recover` for disaster recovery. *Implemented; tested with
+  a local KMS stand-in; not yet enabled in production.* Needs human review (key custody, deploy).
+- Confidential fields sealed at rest: `Registry::CONFIDENTIAL` (notes, contact details, medical details, estate terms,
+  ID/document details and history, extraction results, locations of originals and more) are encrypted with the
+  KMS-held key; reads tolerate plaintext and `legacy:seal-fields` (hourly) seals existing and imported values. Columns
+  widened to text (migration 000043). *Implemented; tested.*
+- Offsite snapshots to S3: hourly encrypted table exports (per-snapshot KMS data key + SSE-KMS, Object Lock), incremental
+  vault copies, daily verification, weekly restore drill into scratch SQLite, element restore (Settings → Backups &
+  restore, with deleted child records) and bulk restore (`legacy:restore`). AWS setup in `deploy/aws/`. *Implemented;
+  tested against a local store; needs the AWS setup to run.*
 - Business pages. Businesses (LLC, corporation, S/C corp, partnership, sole proprietorship) open at `businesses/{id}`
   with Overview, P&L, Taxes (Schedule C view, tax forms, classification history), Transactions, People & roles,
   Ownership, Filings, Insurance and Documents. The P&L (`GET businesses/{entity}`, `BusinessService`) is cash basis by

@@ -206,21 +206,21 @@ final class ReportService
                     throw ApiError::notFound('Binder not found.');
                 }
                 $c = json_decode((string) $binder->contents, true) ?: [];
-                $contacts = $ctx->constrain(DB::table('contacts'), 'governance', 'read')->whereIn('id', (array) ($c['contact_ids'] ?? []))->get(['name', 'kind', 'organization', 'email', 'phone'])->map(fn ($r) => (array) $r)->all();
+                $contacts = $ctx->constrain(DB::table('contacts'), 'governance', 'read')->whereIn('id', (array) ($c['contact_ids'] ?? []))->get(['name', 'kind', 'organization', 'email', 'phone'])->map(fn ($r) => \App\Support\Confidential::openRow((array) $r, ['email', 'phone']))->all();
                 $policies = $ctx->canAny('insurance') ? $ctx->constrain(DB::table('insurance_policies'), 'insurance', 'read')->whereIn('id', (array) ($c['policy_ids'] ?? []))
                     ->get(['name', 'kind', 'carrier', 'agent', 'term_end', 'face_amount'])->map(fn ($r) => (array) $r)->all() : [];
                 $accounts = $ctx->canAny('ledger') ? $ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereIn('id', (array) ($c['account_ids'] ?? []))
                     ->get(['name', 'institution', 'kind', 'mask'])->map(fn ($r) => ['name' => $r->name, 'institution' => $r->institution, 'kind' => $r->kind, 'last4' => $this->mask($r->mask, $red, 'account_numbers')])->all() : [];
                 $estate = $ctx->canAny('estate') ? $ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->whereIn('id', (array) ($c['estate_document_ids'] ?? []))
-                    ->get(['title', 'kind', 'executed_on', 'original_location'])->map(fn ($r) => (array) $r)->all() : [];
-                $docs = $ctx->constrain(DB::table('documents'), 'vault', 'read')->whereIn('id', (array) ($c['document_ids'] ?? []))->get(['title', 'doc_type', 'original_location'])->map(fn ($r) => (array) $r)->all();
+                    ->get(['title', 'kind', 'executed_on', 'original_location'])->map(fn ($r) => \App\Support\Confidential::openRow((array) $r, ['original_location']))->all() : [];
+                $docs = $ctx->constrain(DB::table('documents'), 'vault', 'read')->whereIn('id', (array) ($c['document_ids'] ?? []))->get(['title', 'doc_type', 'original_location'])->map(fn ($r) => \App\Support\Confidential::openRow((array) $r, ['original_location']))->all();
 
                 return ['instructions' => [['instructions' => (string) $binder->instructions]], 'contacts' => $contacts, 'policies' => $policies, 'accounts' => $accounts,
                     'estate_documents' => $estate, 'document_locations' => $docs, '_methodology' => 'Emergency binder "'.$binder->name.'". No balances or full account numbers are included.'];
 
             case 'counsel_binder':
                 $entities = $ctx->constrain(DB::table('legal_entities'), 'governance', 'read')->whereNull('archived_at')->get(['id', 'name', 'kind', 'jurisdiction', 'formed_on', 'tax_classification', 'status'])->map(fn ($r) => (array) $r)->all();
-                $estateDocs = $ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->whereNull('archived_at')->get(['title', 'kind', 'person_id', 'executed_on', 'review_due_on', 'original_location', 'witness_status', 'notary_status', 'status'])->map(fn ($r) => (array) $r)->all();
+                $estateDocs = $ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->whereNull('archived_at')->get(['title', 'kind', 'person_id', 'executed_on', 'review_due_on', 'original_location', 'witness_status', 'notary_status', 'status'])->map(fn ($r) => \App\Support\Confidential::openRow((array) $r, ['original_location']))->all();
                 $bens = in_array('beneficiaries', $red, true) ? [] : $ctx->constrain(DB::table('beneficiary_designations'), 'estate', 'read')->whereNull('archived_at')
                     ->get(['subject_type', 'subject_id', 'beneficiary_type', 'beneficiary_id', 'beneficiary_label', 'tier', 'share_fraction', 'per_stirpes', 'verified_on'])->map(fn ($r) => (array) $r)->all();
                 $title = $ctx->constrain(DB::table('ownership_interests'), 'household', 'read')->whereNull('archived_at')->where('basis', 'legal_title')

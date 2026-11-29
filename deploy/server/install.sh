@@ -63,6 +63,9 @@ ensure_dirs() {
   chown root:root "$ACME_ROOT"; chmod 755 "$ACME_ROOT" "$ACME_ROOT/.well-known" "$ACME_ROOT/.well-known/acme-challenge"
   chown "$RUN_AS:$RUN_AS" "$LOG_DIR"; chmod 750 "$LOG_DIR"
   chown root:root "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
+  printf 'd %s 0700 %s %s -\n' "$KEY_RUN_DIR" "$RUN_AS" "$RUN_AS" > "$TMPFILES_FILE"
+  chmod 644 "$TMPFILES_FILE"
+  systemd-tmpfiles --create "$TMPFILES_FILE"
 }
 
 # --- 3. Environment & secrets (never overwritten once set) -----------------------
@@ -73,8 +76,11 @@ ensure_env() {
     log "Creating ${ENV_FILE} from the release template (first deploy)"
     install -m 640 -o root -g "$RUN_AS" "$NEW_RELEASE/.env.example" "$ENV_FILE"
   fi
-  [ -n "$(env_get APP_KEY)" ] || { env_set APP_KEY "base64:$(openssl rand -base64 32)"; log "Generated APP_KEY."; }
-  [ -n "$(env_get VAULT_ROOT_KEY)" ] || { env_set VAULT_ROOT_KEY "$(openssl rand -base64 32)"; log "Generated VAULT_ROOT_KEY — escrow it offline; it is NOT in database backups."; }
+  # Once sealed with KMS (KMS_SECRETS), APP_KEY and VAULT_ROOT_KEY stay blank here on purpose; never regenerate them.
+  if [ -z "$(env_get KMS_SECRETS)" ]; then
+    [ -n "$(env_get APP_KEY)" ] || { env_set APP_KEY "base64:$(openssl rand -base64 32)"; log "Generated APP_KEY."; }
+    [ -n "$(env_get VAULT_ROOT_KEY)" ] || { env_set VAULT_ROOT_KEY "$(openssl rand -base64 32)"; log "Generated VAULT_ROOT_KEY — escrow it offline; it is NOT in database backups."; }
+  fi
   [ -n "$(env_get DB_PASSWORD)" ] || env_set DB_PASSWORD "$(rand_alnum 32)"
   env_set APP_URL "https://${DOMAIN}"
   env_set LEGACY_RELEASE "$RELEASE"
@@ -187,7 +193,7 @@ render() { # template -> stdout with @@VAR@@ substitution
   sed -e "s|@@APP_SLUG@@|${APP_SLUG}|g" -e "s|@@RUN_AS@@|${RUN_AS}|g" -e "s|@@WEB_GROUP@@|${WEB_GROUP}|g" \
       -e "s|@@FPM_SOCK@@|${FPM_SOCK}|g" -e "s|@@LOG_DIR@@|${LOG_DIR}|g" -e "s|@@OPT_DIR@@|${OPT_DIR}|g" \
       -e "s|@@DATA_DIR@@|${DATA_DIR}|g" -e "s|@@ETC_DIR@@|${ETC_DIR}|g" -e "s|@@DOMAIN@@|${DOMAIN}|g" \
-      -e "s|@@ACME_ROOT@@|${ACME_ROOT}|g" -e "s|@@CERT_DIR@@|${CERT_DIR}|g" -e "s|@@APP_TAG@@|${APP_TAG}|g" "$1"
+      -e "s|@@ACME_ROOT@@|${ACME_ROOT}|g" -e "s|@@CERT_DIR@@|${CERT_DIR}|g" -e "s|@@APP_TAG@@|${APP_TAG}|g" -e "s|@@KEY_RUN_DIR@@|${KEY_RUN_DIR}|g" "$1"
 }
 
 ensure_fpm_pool() {
@@ -323,6 +329,7 @@ install_backup_scripts() {
   install -m 750 -o root -g root "$HERE/backup.sh" "$BACKUP_SCRIPT"
   install -m 750 -o root -g root "$HERE/restore-check.sh" "$RESTORE_CHECK_SCRIPT"
   install -m 644 -o root -g root "$HERE/common.sh" "/usr/local/sbin/${APP_SLUG}-common.sh"
+  install -m 750 -o root -g root "$HERE/kms-seal.sh" "$KMS_SEAL_SCRIPT"
   if [ ! -f "$ETC_DIR/backup.key" ]; then
     openssl rand -base64 48 > "$ETC_DIR/backup.key"
     log "Generated ${ETC_DIR}/backup.key — copy it offsite with legacy.env."

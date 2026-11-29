@@ -107,13 +107,13 @@ final class EstateInputBuilder
         }
         $trusts = [];
         foreach ($this->ctx->constrain(DB::table('trust_details as t'), 'estate', 'read', null, 't')->join('legal_entities as e', 'e.id', '=', 't.entity_id')->whereNull('t.archived_at')->get(['t.*', 'e.name']) as $t) {
-            $terms = json_decode((string) $t->distribution_terms, true) ?: [];
+            $terms = \App\Support\Confidential::openJson($t->distribution_terms) ?: [];
             $trusts[] = ['id' => $t->entity_id, 'name' => $t->name, 'settlor_ids' => json_decode((string) $t->settlor_person_ids, true) ?: [], 'revocable' => (bool) $t->revocable,
                 'beneficiaries' => $bens('trust', $t->entity_id), 'age_schedule' => $terms['age_schedule'] ?? [], 'marital' => (bool) ($terms['marital'] ?? false)];
         }
         $wills = [];
         foreach ($this->ctx->constrain(DB::table('estate_documents'), 'estate', 'read')->where('kind', 'will')->where('status', 'executed')->whereNull('archived_at')->get() as $w) {
-            $prov = json_decode((string) $w->provisions, true) ?: [];
+            $prov = \App\Support\Confidential::openJson($w->provisions) ?: [];
             if (! $w->person_id) {
                 continue;
             }

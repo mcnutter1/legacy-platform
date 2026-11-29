@@ -7,7 +7,8 @@ Host: shared McNutt Cloud server (`ubuntu@login.mcnutt.cloud`, 34.234.75.3). App
 | --- | --- | --- |
 | `/opt/mcnutt-legacy/releases/<ts>-<sha>` | root (read-only) | Immutable releases (vendor, public/build, runners/.venv) |
 | `/opt/mcnutt-legacy/current` | symlink | Active release |
-| `/etc/mcnutt-legacy/legacy.env` | root:mcnutt-legacy 0640 | All secrets/config (APP_KEY, VAULT_ROOT_KEY, DB, SSO, notifications) |
+| `/etc/mcnutt-legacy/legacy.env` | root:mcnutt-legacy 0640 | All secrets/config (DB, SSO, notifications). After KMS sealing, `APP_KEY`/`VAULT_ROOT_KEY` are blank and `KMS_SECRETS` holds them KMS-encrypted |
+| `/run/mcnutt-legacy/keyring.json` | mcnutt-legacy 0600 (tmpfs) | One-hour cache of the KMS-unwrapped keys; memory only, gone on reboot (`/etc/tmpfiles.d/mcnutt-legacy.conf`) |
 | `/etc/mcnutt-legacy/backup.key` | root 0600 | Backup encryption key |
 | `/var/lib/mcnutt-legacy/{storage,vault,jobs}` | mcnutt-legacy | Laravel storage, encrypted vault, job scratch |
 | `/var/log/mcnutt-legacy` | mcnutt-legacy | php-fpm, scheduler, backup logs |
@@ -30,6 +31,10 @@ Host: shared McNutt Cloud server (`ubuntu@login.mcnutt.cloud`, 34.234.75.3). App
 | Restore drill | `sudo /usr/local/sbin/mcnutt-legacy-restore-check` |
 | Renew/issue TLS | `sudo /usr/local/sbin/mcnutt-legacy-letsencrypt` |
 | Rotate vault key | add old key to `VAULT_PREVIOUS_KEYS=id:b64`, set new `VAULT_ROOT_KEY`/`VAULT_ROOT_KEY_ID`, `artisan config:cache`, `artisan legacy:vault-rewrap` |
+| Offsite snapshot now | `… artisan legacy:backup run` (hourly by the scheduler; `verify`, `drill`, `list [--from-store]`) |
+| Restore one record | Settings → Backups & restore → Restore a record (preview, then restore; step-up; audited) |
+| Bulk restore | `… artisan legacy:restore <snapshot> [--table=…] [--workspace=…] [--mode=missing\|overwrite] [--vault] [--dry-run]` (takes a fresh snapshot first) |
+| Seal plaintext confidential fields | `… artisan legacy:seal-fields` (hourly by the scheduler; `--dry-run` counts) |
 | Build document previews | `artisan legacy:vault-thumbnails` (missing only; `--force` rebuilds). New uploads get one after their scan |
 
 ## First production setup (after first deploy)
@@ -57,9 +62,43 @@ Host: shared McNutt Cloud server (`ubuntu@login.mcnutt.cloud`, 34.234.75.3). App
    `${APP_URL}/integrations/oauth/callback` (registered automatically).
 6. Escrow `legacy.env` + `backup.key` offline (two places). Configure `OFFSITE_RSYNC_TARGET` for offsite copies.
 7. Have a CPA review and approve tax rule packs (Tax → Rule packs) before relying on "calculated" status.
+8. AWS key custody and offsite snapshots (see below).
+
+## AWS KMS key custody and S3 snapshots
+
+**One-time setup** (from a Mac with an AWS admin profile: `brew install awscli && aws configure`):
+1. `./deploy/aws/setup.sh` — creates (or reuses) the IAM role `mcnutt-legacy-server` with an instance profile attached
+   to the server (IMDSv2 only, hop limit 1), the KMS key `alias/mcnutt-legacy` (yearly rotation; only that role can use it,
+   and only with encryption context `app=mcnutt-legacy` or via S3), and the bucket `mcnutt-legacy-backups-<account>`:
+   versioned, Object Lock **compliance mode 30 days** (no one, including root, can delete or overwrite a snapshot for
+   30 days), public access blocked, ACLs disabled, SSE-KMS by default, TLS-only, uploads must name the key, the server
+   role cannot delete or change retention, and lifecycle keeps hourly 3 days, daily 90 days, monthly 7 years (Glacier IR).
+   Policy templates: `deploy/aws/*.json`.
+2. Add the printed lines (`AWS_DEFAULT_REGION`, `KMS_KEY_ID`, `BACKUP_S3_BUCKET`, `BACKUP_S3_PREFIX`) to `legacy.env`.
+3. `sudo /usr/local/sbin/mcnutt-legacy-kms-seal --escrow /root/legacy-keys.escrow` — seals `APP_KEY` and the vault key
+   into `KMS_SECRETS`, blanks them in `legacy.env`, rebuilds the config cache and reloads FPM. It asks for an escrow
+   passphrase (Argon2id); copy the escrow file offline (two places), keep the passphrase separately, then
+   `shred -u /root/legacy-keys.escrow /etc/mcnutt-legacy/legacy.env.pre-kms`.
+4. `… artisan legacy:backup run && … artisan legacy:backup verify && … artisan legacy:backup drill`; check Settings →
+   Backups & restore.
+
+**How it works.** The keys exist on disk only as KMS ciphertext; the app unwraps them with the instance role at boot and
+caches them for an hour in memory-backed `/run`. A stolen disk, snapshot, `legacy.env` or backup is unreadable without
+the role; every unwrap is in CloudTrail; disabling the key (or detaching the role) cuts access immediately. Each hourly
+snapshot exports every table (one consistent read) as gzipped JSON lines encrypted with its own KMS data key
+(XChaCha20-Poly1305), then S3 encrypts again with SSE-KMS. Confidential columns stay sealed inside it. New vault files
+(already encrypted) are copied incrementally. The manifest is HMAC-signed and carries the KMS-wrapped keyring, so a
+rebuild needs only the AWS account. Daily: download, checksum, decrypt and count every table, check every referenced vault
+file, decrypt one end to end, open sealed fields. Weekly: rebuild the snapshot into a throwaway SQLite database with the
+current migrations and check counts and invariants. The local `mcnutt-legacy-backup` (daily mysqldump) stays as a second copy.
+
+**Disaster recovery.** New server with the `mcnutt-legacy-server` instance profile → deploy → put `KMS_SECRETS` (from any
+snapshot manifest) and the AWS lines into `legacy.env` → `artisan migrate` → `artisan legacy:backup list --from-store` →
+`artisan legacy:restore <snapshot> --vault --force`. If the KMS key itself is lost: `sudo php artisan legacy:kms-recover
+<escrow file>` seals the escrowed keys under a new key. RPO 1 hour, RTO about an hour.
 
 ## SLOs and signals
-p95 authenticated read < 500 ms; jobs visible within one cron cycle; backups daily (RPO 24 h), restore ≤ 4 h (RTO).
+p95 authenticated read < 500 ms; jobs visible within one cron cycle; offsite snapshots hourly (RPO 1 h), restore ≤ 4 h (RTO).
 Signals: `/health` (masked), Settings → Operations (job counts, oldest queued job, outbox, delivery failures, backup status),
 `/var/log/mcnutt-legacy/*.log`, `storage/logs/laravel-*.log` (JSON-safe, correlation ids).
 

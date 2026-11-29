@@ -32,7 +32,7 @@ class EstateOutlookTest extends TestCase
 
         $body = ['wills' => [$one => ['has_will' => true, 'plan' => 'spouse_then_children'], $two => ['has_will' => false]], 'fill_beneficiaries' => true, 'scenarios' => true];
         $this->send('POST', $this->wsUrl($ws, 'estate/quick-setup'), $body)->assertOk()->assertJsonPath('data', ['wills' => 1, 'beneficiaries' => 4, 'scenarios' => 4]);
-        $will = json_decode((string) DB::table('estate_documents')->where('person_id', $one)->value('provisions'), true);
+        $will = \App\Support\Confidential::openJson(DB::table('estate_documents')->where('person_id', $one)->value('provisions'));
         $this->assertSame([['primary', $two], ['contingent', $kid]], array_map(fn ($b) => [$b['tier'], $b['id']], $will['residuary']));
         $this->assertSame(2, DB::table('beneficiary_designations')->where('subject_id', $ira)->count());
         $this->assertNull(DB::table('beneficiary_designations')->where('subject_id', $ira)->value('verified_on'), 'filled designations stay unverified');

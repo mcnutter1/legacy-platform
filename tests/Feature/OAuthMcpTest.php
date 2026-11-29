@@ -150,7 +150,8 @@ class OAuthMcpTest extends TestCase
         $this->assertTrue(collect($out['checks'])->firstWhere('check', 'net_components')['passed']);
         $ex = DB::table('document_extractions')->find($out['draft_id']);
         $this->assertSame(['assistant', 'needs_review', null, 'Test client'], [$ex->engine, $ex->status, $ex->document_id, $ex->model]);
-        $fields = json_decode($ex->fields, true);
+        $this->assertTrue(\App\Support\Confidential::isSealed($ex->fields), 'extracted values are sealed at rest');
+        $fields = \App\Support\Confidential::openJson($ex->fields);
         $this->assertSame(['5000', '110000'], [rtrim(rtrim($fields['gross']['current'], '0'), '.'), rtrim(rtrim($fields['gross']['ytd'], '0'), '.')]);
         $this->assertSame(1, DB::table('review_items')->where('subject_id', $ex->id)->where('kind', 'extraction_review')->count());
         $this->assertSame(0, DB::table('payroll_snapshots')->count(), 'nothing changes until approved in the app');
@@ -255,7 +256,7 @@ class OAuthMcpTest extends TestCase
         $this->signIn($u)->send('POST', $this->wsUrl($ws, "review/{$out['proposal_id']}/apply"))->assertOk()->assertJsonPath('data.status', 'applied');
         $row = $this->getJson($this->wsUrl($ws, "r/asset_documents/{$reg}"))->json('data');
         $this->assertSame(['2027-11-30', 'EXA999', $up['document_id']], [$row['expires_on'], $row['number'], $row['document_id']]);
-        $this->assertCount(1, json_decode((string) DB::table('asset_documents')->where('id', $reg)->value('history'), true));
+        $this->assertCount(1, \App\Support\Confidential::openJson(DB::table('asset_documents')->where('id', $reg)->value('history')));
         $this->assertSame(1, DB::table('document_links')->where('document_id', $up['document_id'])->where('subject_type', 'asset')->where('subject_id', $car)->count());
         $this->assertSame('2027-11-30', substr((string) DB::table('assets')->where('id', $car)->value('registration_expires_on'), 0, 10));
 

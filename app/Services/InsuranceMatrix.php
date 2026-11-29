@@ -395,12 +395,15 @@ final class InsuranceMatrix
             $mine = $this->lines->filter(fn ($l) => $l->line_kind === 'coverage' && (($l->subject_type === 'entity' && $l->subject_id === $e->id)
                 || str_contains($norm($l->coverage.' '.$l->limit_text), $norm($e->name)) || $ownedIds->contains($l->policy_id)));
             $of = fn (array $kinds, string $re) => $mine->filter(fn ($l) => in_array($this->policies[$l->policy_id]->kind, $kinds, true) && preg_match($re.'i', $l->coverage));
-            $cyber = $mine->filter(fn ($l) => $this->policies[$l->policy_id]->kind === 'cyber');
+            $cyber = $mine->filter(fn ($l) => $this->policies[$l->policy_id]->kind === 'cyber' || preg_match('/cyber/i', $l->coverage));
             $homeBusiness = $cyber->contains(fn ($l) => preg_match('/home business/i', $l->coverage));
+            $ownCyber = $cyber->contains(fn ($l) => ! preg_match('/home business/i', $l->coverage));
+            $professional = $this->cell($of(['professional_liability'], '/./'));
             $c = [
-                'cyber' => $this->cell($cyber) + ($homeBusiness ? ['note' => 'Home-business endorsement'] : []),
-                'general' => $this->cell($of(['general_liability', 'business_owners'], '/./')),
-                'professional' => $this->cell($of(['professional_liability'], '/./')),
+                'cyber' => $this->cell($cyber->sortByDesc(fn ($l) => (float) ($l->limit_amount ?? 0))) + ($homeBusiness && ! $ownCyber ? ['note' => 'Home-business endorsement'] : []),
+                // A consulting business with E&O rarely needs general liability unless clients visit or contracts demand it.
+                'general' => $this->cell($of(['general_liability', 'business_owners'], '/./'), $professional['status'] === 'covered' ? 'optional' : 'gap'),
+                'professional' => $professional,
                 'property' => $this->cell($of(['business_owners'], '/property|contents|equipment/'), 'optional'),
                 'workers' => $this->cell($of(['workers_comp', 'business_owners'], '/workers|employer/'), 'optional'),
             ];
@@ -412,11 +415,15 @@ final class InsuranceMatrix
             }
             if ($c['cyber']['status'] === 'gap') {
                 $this->rec('low', 'Business & entities', "No cyber cover for {$e->name}", 'A home-business endorsement on a personal cyber policy, or a small-business cyber policy, covers the business\'s data breaches, ransomware and funds-transfer fraud.', $subject, cell: ['business', $e->id, 'cyber']);
-            } elseif ($homeBusiness) {
+            } elseif ($homeBusiness && ! $ownCyber) {
                 $this->rec('low', 'Business & entities', "Confirm {$e->name} still qualifies for home-business cyber cover",
                     'The endorsement only applies while the business is run from the insured home by resident relatives with no other employees, earns under $100,000 a year, and is not home sharing/rental, crypto mining, debt collection or social media influencing. Its claims share the household\'s cyber limit.', $subject);
             }
             $rows[] = ['id' => $e->id, 'label' => $e->name, 'sublabel' => $e->kind === 'llc' ? 'LLC' : ucwords(str_replace('_', ' ', $e->kind)), 'link' => "family/entities/{$e->id}", 'cells' => $c];
+        }
+        // Claims-made E&O only answers claims for work after its retroactive date, and only while in force (or during a tail).
+        foreach ($this->policies->where('kind', 'professional_liability')->whereNull('retroactive_date') as $p) {
+            $this->rec('low', 'Business & entities', "Record the retroactive date on {$p->name}", 'Claims-made E&O covers only work done after the retroactive date. Keep it continuous when renewing or switching carriers, and buy a tail (extended reporting period) if the business closes.', null, $p->id);
         }
 
         return ['id' => 'business', 'label' => 'Business & entities', 'description' => 'Each operating business: cyber, liability to clients and the public, its own property and employees.',

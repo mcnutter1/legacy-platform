@@ -211,35 +211,7 @@ class IntegrationController extends ApiController
         $y = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
         $conns = $ctx->constrain(DB::table('source_connections'), 'ledger')->whereNull('archived_at')->whereIn('provider', ['invoices', 'property_manager'])->get();
         $businesses = (new BusinessService($ctx))->list($y);
-        $rentals = [];
-        $props = $ctx->constrain(DB::table('properties'), 'real_estate')->whereNull('archived_at')->whereIn('kind', ['rental_ltr', 'rental_str', 'mixed', 'second_home'])->get();
-        foreach ($props as $p) {
-            $stays = DB::table('property_stays')->where('property_id', $p->id)->whereNull('archived_at')->where('check_out', '>', "{$y}-01-01")->where('check_in', '<=', "{$y}-12-31")->get();
-            $conn = $conns->first(fn ($c) => ((json_decode((string) $c->config, true) ?: [])['property_id'] ?? null) === $p->id);
-            if ($stays->isEmpty() && ! $conn) {
-                continue;
-            }
-            $use = \App\Services\RealEstate\RentalUse::year($p, $y);
-            $rents = $use['rents'];
-            $fees = $use['platform_fees'];
-            $days = ['rental' => $use['days']['rental'], 'personal' => $use['days']['personal'], 'owner_maintenance' => $use['days']['maintenance'], 'blocked' => $use['days']['blocked'],
-                'available_unrented' => $use['days']['available_unrented']];
-            $exp = DB::table('property_expenses')->where('property_id', $p->id)->whereNull('archived_at')->whereBetween('incurred_on', ["{$y}-01-01", "{$y}-12-31"])
-                ->selectRaw('treatment, SUM(amount) as total, COUNT(*) as n')->groupBy('treatment')->get()->keyBy('treatment');
-            $byCategory = DB::table('property_expenses')->where('property_id', $p->id)->whereNull('archived_at')->where('treatment', 'expense')
-                ->whereBetween('incurred_on', ["{$y}-01-01", "{$y}-12-31"])->selectRaw('category, SUM(amount) as total')->groupBy('category')->pluck('total', 'category')
-                ->map(fn ($v) => Dec::round(Dec::norm((string) $v), 2))->sortKeys()->all();
-            $guest = $stays->where('cancelled', false)->where(fn ($s) => (\App\Services\RealEstate\RentalUse::KINDS[$s->kind][0] ?? null) === 'rental');
-            $depreciation = \App\Services\RealEstate\Depreciation::forYear($p, $y)['total'];
-            $rentals[] = ['property_id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'rents' => Dec::round($rents, 2), 'platform_fees' => Dec::round($fees, 2),
-                'expenses' => Dec::round(Dec::norm((string) ($exp['expense']->total ?? '0')), 2), 'improvements' => Dec::round(Dec::norm((string) ($exp['improvement']->total ?? '0')), 2),
-                'undetermined' => (int) ($exp['undetermined']->n ?? 0), 'undetermined_amount' => Dec::round(Dec::norm((string) ($exp['undetermined']->total ?? '0')), 2),
-                'days' => $days, 'stays' => $stays->count(), 'guest_stays' => $guest->count(), 'expenses_by_category' => (object) $byCategory,
-                'net' => Dec::round(Dec::sub(Dec::sub($rents, $fees), Dec::norm((string) ($exp['expense']->total ?? '0'))), 2),
-                'depreciation' => $depreciation,
-                'connection' => $conn ? ['id' => $conn->id, 'label' => $conn->label, 'status' => $conn->status, 'last_success_at' => $conn->last_success_at,
-                    'reconciliation' => collect((json_decode((string) $conn->last_sync_stats, true) ?: [])['reconciliation'] ?? [])->firstWhere('year', $y)] : null];
-        }
+        $rentals = (new \App\Services\RentalService($ctx))->list($y);
 
         return $this->ok(['year' => $y, 'businesses' => $businesses, 'rentals' => $rentals,
             'connections' => $conns->map(fn ($c) => ['id' => $c->id, 'provider' => $c->provider, 'label' => $c->label, 'status' => $c->status])->values()]);

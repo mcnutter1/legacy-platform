@@ -5067,6 +5067,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/rentals/{property}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_rentals_property",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/reports": {
             "post": {
                 "operationId": "post_workspaces_workspace_reports",

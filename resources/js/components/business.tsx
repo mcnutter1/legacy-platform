@@ -21,6 +21,13 @@ interface Row { values: string[]; total: string; prior?: string }
 interface Grid { sections: (Row & { type: string; label: string; accounts: (Row & { key: string; name: string; code: string | null })[] })[]; gross_profit: Row; net: Row }
 export interface Pnl { year: number; years: number[]; as_of: string | null; prior_through?: string; months: string[]; monthly: Grid | null; annual: Grid | null }
 
+export const RENTAL_KINDS = ['rental_ltr', 'rental_str', 'mixed', 'second_home', 'commercial'];
+export interface Rental {
+  property_id: string; name: string; kind: string; rents: string; platform_fees: string; expenses: string; improvements: string; undetermined: number; undetermined_amount: string;
+  days: Record<string, number>; stays: number; guest_stays: number; expenses_by_category: Record<string, string>; net: string; depreciation?: string;
+  connection: { id: string; label: string; status: string; last_success_at: string | null; reconciliation: { pms_gross_revenue: string | null; revenue_difference: string | null } | null } | null;
+}
+
 const LINE: Record<string, string> = {
   advertising: 'Advertising', car_truck: 'Car & truck', commissions: 'Commissions & fees', contract_labor: 'Contract labor', depreciation: 'Depreciation', insurance: 'Insurance',
   interest: 'Interest', legal_professional: 'Legal & professional', office: 'Office', rent: 'Rent or lease', repairs: 'Repairs', supplies: 'Supplies', taxes_licenses: 'Taxes & licenses',
@@ -77,11 +84,13 @@ function PctChange({ now, before }: { now: string; before?: string }) {
 }
 
 /** Cash-basis P&L: income, cost of goods sold and expenses by account, by month (with the same period last year) or by year. */
-export function ProfitAndLoss({ pnl, name }: { pnl: Pnl; name: string }) {
+export function ProfitAndLoss({ pnl, name, note, empty, grossLabel = 'Gross profit', netLabel = 'Net profit' }: {
+  pnl: Pnl; name: string; note?: string; empty?: string; grossLabel?: string; netLabel?: string;
+}) {
   const [view, setView] = useState<'month' | 'year'>('month');
   const [open, setOpen] = useState<Record<string, boolean>>({ income: true, cogs: true, expense: true });
   const grid = view === 'month' ? pnl.monthly : pnl.annual;
-  if (!grid || !pnl.years.length) return <p className="text-sm text-muted">No income or expenses recorded for this business yet. Connect its books under Integrations.</p>;
+  if (!grid || !pnl.years.length) return <p className="text-sm text-muted">{empty ?? 'No income or expenses recorded for this business yet. Connect its books under Integrations.'}</p>;
   const cols = view === 'month' ? pnl.months.map(MONTH) : pnl.years.map(String);
   const monthly = view === 'month';
   const thisYear = pnl.as_of ? Number(pnl.as_of.slice(5, 7)) : 12;
@@ -100,7 +109,7 @@ export function ProfitAndLoss({ pnl, name }: { pnl: Pnl; name: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted">Cash basis, from the business's books{pnl.as_of ? `, through ${pnl.as_of}` : ''}. Owner draws, transfers and balance-sheet lines are left out.</p>
+        <p className="text-xs text-muted">{note ?? `Cash basis, from the business's books${pnl.as_of ? `, through ${pnl.as_of}` : ''}. Owner draws, transfers and balance-sheet lines are left out.`}</p>
         <Segmented label="P&L period" value={view} onChange={setView} options={[['month', `By month · ${pnl.year}`], ['year', 'By year']]} />
       </div>
       <ChartFrame title={monthly ? `Income, costs and net profit by month, ${pnl.year}` : 'Income, costs and net profit by year'}
@@ -108,7 +117,7 @@ export function ProfitAndLoss({ pnl, name }: { pnl: Pnl; name: string }) {
         chart={<LineChart labels={cols} series={[
           { label: 'Income', values: upto(income?.values ?? []), color: color(0) },
           { label: 'Costs', values: upto(costVals), color: color(1) },
-          { label: 'Net profit', values: upto(grid.net.values), color: color(2), dashed: true },
+          { label: netLabel, values: upto(grid.net.values), color: color(2), dashed: true },
         ]} />}
         table={<table className="data-table"><caption className="sr-only">Income, costs and net profit</caption>
           <thead><tr><th>Period</th><th className="text-right">Income</th><th className="text-right">Costs</th><th className="text-right">Net profit</th></tr></thead>
@@ -122,8 +131,8 @@ export function ProfitAndLoss({ pnl, name }: { pnl: Pnl; name: string }) {
           <tbody>
             {grid.sections.map((s) => (
               <SectionRows key={s.type} open={open[s.type] ?? true} toggle={() => setOpen((o) => ({ ...o, [s.type]: !(o[s.type] ?? true) }))} s={s} row={row} span={cols.length + (monthly ? 4 : 2)} />
-            )).flatMap((el, i) => grid.sections[i]!.type === 'cogs' && grid.sections[i]!.accounts.length ? [el, row('Gross profit', grid.gross_profit, 'font-semibold', 'gp')] : [el])}
-            {row('Net profit', grid.net, 'border-t-2 border-ink/20 font-semibold', 'net')}
+            )).flatMap((el, i) => grid.sections[i]!.type === 'cogs' && grid.sections[i]!.accounts.length ? [el, row(grossLabel, grid.gross_profit, 'font-semibold', 'gp')] : [el])}
+            {row(netLabel, grid.net, 'border-t-2 border-ink/20 font-semibold', 'net')}
           </tbody>
         </table>
       </div>

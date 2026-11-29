@@ -188,6 +188,14 @@ class BusinessAndRentalSourcesTest extends TestCase
 
         $view = $this->signIn($u)->getJson($this->wsUrl($ws, 'earnings/business-and-rentals'))->assertOk()->json('data.rentals.0');
         $this->assertSame(['1850.00', 1, 7, 7], [$view['rents'], $view['undetermined'], $view['days']['rental'], $view['days']['personal']]);
+
+        $detail = $this->signIn($u)->getJson($this->wsUrl($ws, "rentals/{$prop}"))->assertOk()->json('data');
+        $this->assertSame([$view['rents'], $view['net']], [$detail['rents'], $detail['net']]);
+        $this->assertSame($detail['rents'], collect($detail['pnl']['monthly']['sections'])->firstWhere('type', 'income')['total'], 'P&L rents match the Schedule E view');
+        $this->assertContains('Not yet classified (repair or improvement)', array_column(collect($detail['pnl']['monthly']['sections'])->firstWhere('type', 'expense')['accounts'], 'name'));
+        $other = $this->makeUser('member-without-grants');
+        $this->addMember($ws, $other);
+        $this->signIn($other)->getJson($this->wsUrl($ws, "rentals/{$prop}"))->assertNotFound();
     }
 
     public function test_approval_starts_syncing_scheduler_reschedules_and_schedules_page_shows_full_run_output(): void

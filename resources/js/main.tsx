@@ -68,6 +68,7 @@ const router = createBrowserRouter([
       { path: 'employment/grants/:id', element: page(() => import('./pages/EquityGrant')) },
       { path: 'business-income', element: <Navigate to="../businesses" replace /> },
       { path: 'businesses', element: page(() => import('./pages/BusinessIncome')) },
+      { path: 'businesses/rentals/:id', element: page(() => import('./pages/RentalDetail')) },
       { path: 'businesses/:id', element: page(() => import('./pages/BusinessDetail')) },
       { path: 'schedules', element: page(() => import('./pages/Schedules')) },
       { path: 'equity', element: <Navigate to="../employment" replace /> },

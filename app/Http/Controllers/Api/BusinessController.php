@@ -15,4 +15,12 @@ final class BusinessController extends ApiController
 
         return $this->ok((new BusinessService($this->ctx()))->show($entity, $y));
     }
+
+    /** One rental property as a business: the year's Schedule E view, P&L by month and by year, and upcoming stays. */
+    public function rental(Request $r, string $property): JsonResponse
+    {
+        $y = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
+
+        return $this->ok((new \App\Services\RentalService($this->ctx()))->show($property, $y));
+    }
 }

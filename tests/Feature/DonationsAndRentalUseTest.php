@@ -100,6 +100,6 @@ class DonationsAndRentalUseTest extends TestCase
         $this->send('POST', $this->wsUrl($ws, 'r/property_expenses'), ['scope_id' => $joint->id, 'property_id' => $p['id'], 'incurred_on' => '2025-08-01', 'category' => 'repairs',
             'amount' => '1200', 'treatment' => 'undetermined'])->assertCreated();
         $todo = collect($this->getJson($this->wsUrl($ws, 'action-items'))->json('data'))->firstWhere('key', "classify_expenses:{$p['id']}");
-        $this->assertSame(['classify_expense', 'tax', "real-estate/{$p['id']}?tab=expenses", '1200'], [$todo['kind'], $todo['category'], $todo['link'], rtrim(rtrim($todo['amount'], '0'), '.')]);
+        $this->assertSame(['classify_expense', 'tax', "businesses/rentals/{$p['id']}?tab=expenses", '1200'], [$todo['kind'], $todo['category'], $todo['link'], rtrim(rtrim($todo['amount'], '0'), '.')]);
     }
 }

@@ -195,6 +195,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/earnings/overview', [EarningsController::class, 'overview']);
         Route::get('/earnings/business-and-rentals', [IntegrationController::class, 'businessAndRentals']);
         Route::get('/businesses/{entity}', [BusinessController::class, 'show'])->where('entity', $ulid);
+        Route::get('/rentals/{property}', [BusinessController::class, 'rental'])->where('property', $ulid);
         Route::post('/integrations/{connection}/preview', [IntegrationController::class, 'preview'])->where('connection', $ulid);
         Route::post('/integrations/{connection}/approve', [IntegrationController::class, 'approve'])->where('connection', $ulid);
         Route::post('/integrations/{connection}/sync', [IntegrationController::class, 'sync'])->where('connection', $ulid);

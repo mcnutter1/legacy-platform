@@ -4,17 +4,10 @@ import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { CardGrid, ResourceForm, ViewToggle, useMetaFor, useView } from '../components/resource';
 import { SourceIcon } from '../components/sources';
-import { Card, Dialog, Empty, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
-import { SubjectCoverage } from '../components/coverageMatrix';
-import { change, eligible, type Business } from '../components/business';
+import { Card, Dialog, Empty, Money, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
+import { change, eligible, type Business, type Rental } from '../components/business';
 import { date, humanize, money, relative } from '../lib/format';
 
-interface Conn { id: string; label: string; status: string; last_success_at: string | null }
-interface Rental {
-  property_id: string; name: string; kind: string; rents: string; platform_fees: string; expenses: string; improvements: string; undetermined: number; undetermined_amount: string;
-  days: Record<string, number>; stays: number; guest_stays: number; expenses_by_category: Record<string, string>; net: string; depreciation?: string;
-  connection: (Conn & { reconciliation: { pms_gross_revenue: string | null; revenue_difference: string | null } | null }) | null;
-}
 interface Data { year: number; businesses: Business[]; rentals: Rental[]; connections: { id: string; provider: string; label: string; status: string }[] }
 
 const kindLabel = (b: Business) => (b.kind === 'llc' ? 'LLC' : humanize(b.kind ?? 'business'));
@@ -90,12 +83,12 @@ function RentalsTable({ rentals, year }: { rentals: Rental[]; year: number }) {
         <tbody>
           {rentals.map((r) => (
             <tr key={r.property_id}>
-              <td><Link className="link" to={path(`real-estate/${r.property_id}`)}>{r.name}</Link><span className="block text-xs text-muted">{humanize(r.kind)} · {r.stays} stays</span></td>
+              <td><Link className="link" to={path(`businesses/rentals/${r.property_id}?year=${year}`)}>{r.name}</Link><span className="block text-xs text-muted">{humanize(r.kind)} · {r.stays} stays</span></td>
               <td className="text-right"><Money value={r.rents} cents /></td>
               <td className="text-right"><Money value={r.platform_fees} cents /></td>
               <td className="text-right"><Money value={r.expenses} cents /></td>
               <td className="text-right"><Money value={r.net} cents /></td>
-              <td className="text-right"><Link className="hover:underline" to={path(`real-estate/${r.property_id}?tab=depreciation`)}><Money value={r.depreciation ?? 0} cents /></Link></td>
+              <td className="text-right"><Link className="hover:underline" to={path(`businesses/rentals/${r.property_id}?tab=depreciation&year=${year}`)}><Money value={r.depreciation ?? 0} cents /></Link></td>
               <td className="num text-right">{r.days.rental}</td>
               <td className="num text-right">{r.days.personal}</td>
               <td className="text-xs">{r.undetermined > 0 ? <span className="text-warning">{r.undetermined} expense{r.undetermined === 1 ? '' : 's'}</span> : '—'}</td>
@@ -119,56 +112,20 @@ function RentalsTable({ rentals, year }: { rentals: Rental[]; year: number }) {
 }
 
 function RentalCard({ r, year }: { r: Rental; year: number }) {
-  const { path } = useWorkspace();
-  const diff = r.connection?.reconciliation?.revenue_difference;
-  const exp = Object.entries(r.expenses_by_category).filter(([, v]) => Number(v) !== 0);
   const rental = r.days.rental ?? 0;
   const personal = r.days.personal ?? 0;
+  const afterDep = Number(r.net) - Number(r.depreciation ?? 0);
   return (
-    <Card title={<span className="flex items-center gap-2"><SourceIcon provider="property_manager" size={22} /><Link className="link" to={path(`real-estate/${r.property_id}`)}>{r.name}</Link></span>}
-      subtitle={<>{humanize(r.kind)} · {r.stays} stays in {year}{r.connection?.last_success_at ? ` · synced ${relative(r.connection.last_success_at)}` : r.connection ? '' : ' · entered in Legacy'}</>}
-      actions={r.connection ? <StatusBadge status={r.connection.status} label={humanize(r.connection.status)} /> : undefined}>
-      {r.undetermined > 0 && <Notice tone="warning">{r.undetermined} expense{r.undetermined === 1 ? '' : 's'} (<Money value={r.undetermined_amount} cents />) need classifying as repair or improvement before the return is clean.</Notice>}
-      <div className="mt-3 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Activity</h3>
-          <KeyValue items={[
-            ['Rents', <Money key="r" value={r.rents} cents />],
-            ['Guest stays', String(r.guest_stays)],
-            ['Rental days', String(rental)],
-            ['Personal days', <span key="p">{personal}{r.days.owner_maintenance ? <span className="text-xs text-muted"> (+{r.days.owner_maintenance} maintenance)</span> : null}</span>],
-            ['Average per rental night', rental ? <Money key="a" value={Number(r.rents) / rental} cents /> : '—'],
-            ['Personal-use share', rental + personal ? `${((personal / (rental + personal)) * 100).toFixed(1)}%` : '—'],
-            ['Improvements (capitalized)', <Money key="i" value={r.improvements} cents />],
-          ]} />
-          {r.connection?.reconciliation && (
-            <p className="mt-2 text-xs text-muted">PMS gross revenue <Money value={r.connection.reconciliation.pms_gross_revenue} cents />
-              {diff != null && diff !== '0.00' && diff !== '-0.00' ? <span className="text-warning"> · differs from Legacy by {diff}</span> : ' · matches'}</p>
-          )}
-        </div>
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Schedule E view</h3>
-          <div className="table-wrap">
-            <table className="data-table">
-              <caption className="sr-only">Schedule E lines for {r.name}</caption>
-              <tbody>
-                <tr><th scope="row">Rents received</th><td className="text-right"><Money value={r.rents} cents /></td></tr>
-                {Number(r.platform_fees) !== 0 && <tr><th scope="row">Platform fees</th><td className="text-right"><Money value={r.platform_fees} cents /></td></tr>}
-                {exp.map(([k, v]) => <tr key={k}><th scope="row">{humanize(k)}</th><td className="text-right"><Money value={v} cents /></td></tr>)}
-                <tr><th scope="row">Net before depreciation &amp; limits</th><td className="text-right font-semibold"><Money value={r.net} cents /></td></tr>
-                <tr><th scope="row"><Link className="link" to={path(`real-estate/${r.property_id}?tab=depreciation`)}>Depreciation</Link></th><td className="text-right"><Money value={-Number(r.depreciation ?? 0)} cents /></td></tr>
-                <tr><th scope="row">Net after depreciation, before limits</th><td className="text-right font-semibold"><Money value={Number(r.net) - Number(r.depreciation ?? 0)} cents /></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-xs text-muted">
-            The vacation-home allocation (personal days), mortgage interest and passive-loss limits are applied in the tax calculation.{' '}
-            {r.connection && <Link className="link" to={`${path('integrations')}?open=${r.connection.id}`}>Manage connection</Link>}
-          </p>
-        </div>
-      </div>
-      <SubjectCoverage sectionId="home" subject={{ type: 'property', id: r.property_id }} section />
-    </Card>
+    <div>
+      <p className="eyebrow">Rental · {humanize(r.kind)}</p>
+      <p className="mt-1 flex items-center gap-2 truncate font-serif text-lg">{r.connection && <SourceIcon provider="property_manager" size={18} />}{r.name}</p>
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+        <div><dt className="text-xs text-muted">Rents {year}</dt><dd className="num font-semibold"><Money value={r.rents} /></dd></div>
+        <div><dt className="text-xs text-muted">Net after depreciation</dt><dd className={`num font-semibold ${afterDep < 0 ? 'text-negative' : ''}`}><Money value={afterDep} /></dd></div>
+      </dl>
+      <p className="mt-2 text-xs text-muted">{r.guest_stays} guest stays · {rental} rental / {personal} personal days{r.connection?.last_success_at ? ` · synced ${relative(r.connection.last_success_at)}` : ''}</p>
+      {r.undetermined > 0 && <p className="mt-1 text-xs text-warning">{r.undetermined} expense{r.undetermined === 1 ? '' : 's'} to classify</p>}
+    </div>
   );
 }
 
@@ -178,6 +135,7 @@ export default function BusinessIncome() {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [view, setView] = useView('businesses', 'cards');
+  const [rentView, setRentView] = useView('rentals', 'cards');
   const [adding, setAdding] = useState(false);
   const meta = useMetaFor('legal_entities');
   const q = useWsQuery<Data>(['business-and-rentals'], 'earnings/business-and-rentals', { query: { year } });
@@ -223,21 +181,20 @@ export default function BusinessIncome() {
             </section>
 
             <section aria-labelledby="rent-h" className="space-y-4">
-              <h2 id="rent-h" className="text-xl">Rental properties</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="rent-h" className="text-xl">Rental properties</h2>
+                {d.rentals.length > 0 && <ViewToggle label="Rentals view" view={rentView} onChange={setRentView} />}
+              </div>
               {d.rentals.length === 0 ? (
                 <Card><Empty title="No rental activity" action={<Link className="btn-primary" to={path('integrations')}>Connect Beach House PMS</Link>}>
-                  Connect the property-management system to bring in bookings, owner stays and expenses, or add stays on the property page.</Empty></Card>
+                  Connect the property-management system to bring in bookings, owner stays and expenses, or add stays on the rental page.</Empty></Card>
+              ) : rentView === 'cards' ? (
+                <CardGrid items={d.rentals.map((r) => ({ ...r, id: r.property_id }))} card={(r) => <RentalCard r={r} year={d.year} />}
+                  onOpen={(r) => nav(`${path(`businesses/rentals/${r.property_id}`)}?year=${year}`)} openLabel={(r) => `Open ${r.name} rental`} />
               ) : (
-                <>
-                  {d.rentals.length > 1 && (
-                    <Card title="All rental properties" subtitle={`${d.rentals.length} properties · ${d.year}`} pad={false}>
-                      <RentalsTable rentals={d.rentals} year={d.year} />
-                    </Card>
-                  )}
-                  {d.rentals.map((r) => <RentalCard key={r.property_id} r={r} year={d.year} />)}
-                </>
+                <Card pad={false}><RentalsTable rentals={d.rentals} year={d.year} /></Card>
               )}
-              <p className="text-xs text-muted">Rents include cleaning fees and kept damage deposits, net of refunds. Lodging taxes the PMS collected and remitted are not income. Reclassify family or donated stays on the property page; your changes survive re-syncs.</p>
+              <p className="text-xs text-muted">Rents include cleaning fees and kept damage deposits, net of refunds. Lodging taxes the PMS collected and remitted are not income. Open a rental for its P&amp;L, Schedule E view, stays, expenses and depreciation; the property itself (records, loans, value) stays under Real estate.</p>
             </section>
           </>
           );

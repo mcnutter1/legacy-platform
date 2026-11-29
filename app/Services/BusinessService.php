@@ -100,19 +100,24 @@ final class BusinessService
         $prior = $group($base()->whereBetween('posted_on', [($y - 1).'-01-01', ($y - 1).'-'.$cutoff]), null)->each(fn ($r) => $r->col = 'prior');
         $annual = $group($base(), 'SUBSTR(posted_on, 1, 4)');
 
+        $keyed = fn (Collection $rows) => $rows->each(fn ($r) => $r->key = $r->connection_id.'|'.$r->account_ref);
+
         return ['year' => $y, 'years' => $years, 'as_of' => $asOf, 'prior_through' => ($y - 1).'-'.$cutoff, 'months' => $months,
-            'monthly' => $this->grid($monthly->concat($prior), $months, true), 'annual' => $this->grid($annual, array_map('strval', $years), false)];
+            'monthly' => self::grid($keyed($monthly->concat($prior)), $months, true), 'annual' => self::grid($keyed($annual), array_map('strval', $years), false)];
     }
 
-    /** Accounts × columns grouped into income / COGS / expense sections, with gross profit and net rows. */
-    private function grid(Collection $rows, array $cols, bool $withPrior): array
+    /**
+     * Accounts × columns grouped into income / COGS / expense sections, with gross profit and net rows.
+     * Rows: {account_type, key, name, code, col (a column, or 'prior'), total}.
+     */
+    public static function grid(Collection $rows, array $cols, bool $withPrior, array $labels = self::SECTIONS): array
     {
         $zero = fn () => array_fill_keys($cols, '0');
         $sections = [];
-        foreach (self::SECTIONS as $type => $label) {
+        foreach (self::SECTIONS as $type => $default) {
             $accts = [];
             foreach ($rows->where('account_type', $type) as $r) {
-                $k = $r->connection_id.'|'.$r->account_ref;
+                $k = $r->key;
                 $accts[$k] ??= ['key' => $k, 'name' => $r->name ?: 'Uncategorized', 'code' => $r->code, 'values' => $zero(), 'prior' => '0'];
                 $amt = Dec::norm((string) $r->total);
                 if ($r->col === 'prior') {
@@ -122,10 +127,10 @@ final class BusinessService
                 }
             }
             uasort($accts, fn ($a, $b) => [(string) $a['code'], $a['name']] <=> [(string) $b['code'], $b['name']]);
-            $sections[$type] = ['type' => $type, 'label' => $label, 'accounts' => array_values($accts), 'row' => $this->sum($accts, $cols)];
+            $sections[$type] = ['type' => $type, 'label' => $labels[$type] ?? $default, 'accounts' => array_values($accts), 'row' => self::sum($accts, $cols)];
         }
-        $gross = $this->combine($sections['income']['row'], $sections['cogs']['row'], $cols);
-        $net = $this->combine($gross, $sections['expense']['row'], $cols);
+        $gross = self::combine($sections['income']['row'], $sections['cogs']['row'], $cols);
+        $net = self::combine($gross, $sections['expense']['row'], $cols);
         $fmt = function (array $row) use ($cols, $withPrior) {
             $out = ['values' => array_values(array_map(fn ($v) => Dec::round($v, 2), array_intersect_key($row['values'], array_flip($cols)))), 'total' => Dec::round($row['total'], 2)];
 
@@ -133,11 +138,11 @@ final class BusinessService
         };
 
         return ['sections' => array_values(array_map(fn ($s) => ['type' => $s['type'], 'label' => $s['label'],
-            'accounts' => array_map(fn ($a) => ['key' => $a['key'], 'name' => $a['name'], 'code' => $a['code']] + $fmt($this->sum([$a], $cols)), $s['accounts'])] + $fmt($s['row']), $sections)),
+            'accounts' => array_map(fn ($a) => ['key' => $a['key'], 'name' => $a['name'], 'code' => $a['code']] + $fmt(self::sum([$a], $cols)), $s['accounts'])] + $fmt($s['row']), $sections)),
             'gross_profit' => $fmt($gross), 'net' => $fmt($net)];
     }
 
-    private function sum(array $accts, array $cols): array
+    private static function sum(array $accts, array $cols): array
     {
         $row = ['values' => array_fill_keys($cols, '0'), 'prior' => '0'];
         foreach ($accts as $a) {
@@ -151,7 +156,7 @@ final class BusinessService
         return $row;
     }
 
-    private function combine(array $a, array $b, array $cols): array
+    private static function combine(array $a, array $b, array $cols): array
     {
         $row = ['values' => [], 'prior' => Dec::sub($a['prior'], $b['prior']), 'total' => Dec::sub($a['total'], $b['total'])];
         foreach ($cols as $c) {

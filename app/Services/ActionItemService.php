@@ -145,7 +145,7 @@ final class ActionItemService
                     $add("classify_expenses:{$x->id}", 'classify_expense', "Classify {$x->n} expense".($x->n == 1 ? '' : 's')." as repair or improvement: {$x->name}", $filing((int) substr((string) $x->first, 0, 4)),
                         ['type' => 'property', 'id' => $x->id, 'label' => $x->name], ['type' => 'properties', 'id' => $x->id, 'version' => (int) $x->edit_version, 'scope_id' => $x->scope_id],
                         ['amount' => Dec::norm((string) $x->total), 'detail' => 'Repairs are deducted on Schedule E; improvements are depreciated. The tax forecast stays an estimate until these are classified.',
-                            'link' => "real-estate/{$x->id}?tab=expenses"]);
+                            'link' => "businesses/rentals/{$x->id}?tab=expenses"]);
                 }
             }
         }

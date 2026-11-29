@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { DepreciationPanel } from '../components/depreciation';
 import { useResource } from '../api/hooks';
@@ -26,8 +26,21 @@ export default function PropertyDetail() {
             description={[p.normalized_address ?? [p.city, p.state].filter(Boolean).join(', '), p.block ? `Block ${p.block} Lot ${p.lot ?? '—'}${p.qualifier ? ` Qual ${p.qualifier}` : ''}` : null].filter(Boolean).join(' · ')}
             actions={<button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button>} />
           <Card>
-            <KeyValue items={[['Acquired', date(p.acquired_on as string)], ['Purchase price', money(p.purchase_price as string)], ['Land / building', `${money(p.land_value as string)} / ${money(p.building_value as string)}`],
-              ['Placed in service', date(p.placed_in_service_on as string)], ['Recovery period', p.recovery_years ? `${p.recovery_years} years` : '—'], ['Status', humanize(String(p.status))]]} />
+            {(() => {
+              const rental = ['rental_ltr', 'rental_str', 'mixed', 'commercial'].includes(String(p.kind));
+              const pair = (a: unknown, b: unknown) => `${money(a as string)} / ${money(b as string)}`;
+              const items: [string, ReactNode][] = [['Acquired', date(p.acquired_on as string)], ['Purchase price', money(p.purchase_price as string)]];
+              if (p.assessed_total) {
+                items.push(['Assessed land / improvements', <>{pair(p.assessed_land, p.assessed_improvement)}<span className="block text-xs text-muted">{money(p.assessed_total as string)} total · public record</span></>]);
+              }
+              // The depreciation basis split is yours to set (often from the assessed ratio); only rentals need it.
+              if (rental || p.land_value || p.building_value) {
+                items.push(['Basis land / building', pair(p.land_value, p.building_value)], ['Placed in service', date(p.placed_in_service_on as string)],
+                  ['Recovery period', p.recovery_years ? `${p.recovery_years} years` : '—']);
+              }
+              items.push(['Status', humanize(String(p.status))]);
+              return <KeyValue items={items} />;
+            })()}
           </Card>
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
             { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'stays', label: 'Stays & bookings' }, { id: 'use', label: 'Use & participation' }, { id: 'expenses', label: 'Expenses' },

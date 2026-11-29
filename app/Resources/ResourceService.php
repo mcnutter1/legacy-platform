@@ -157,7 +157,7 @@ final class ResourceService
             throw new ApiError('read_only', 'This resource is managed by the application.', 405);
         }
         $scopeId = $this->resolveWriteScope($def, $input['scope_id'] ?? null, $input['domain'] ?? null);
-        $data = $this->validate($def, $input, true);
+        $data = $this->validate($def, $input, true, $type);
         $this->assertVariantPatterns($def, $data, null);
         $this->assertRequiredWithout($def, $input, null);
         $this->assertRefs($def, $data);
@@ -192,7 +192,7 @@ final class ResourceService
         }
         $row = $this->find($type, $id, 'write');
         $this->assertVersion($row, $ifMatch);
-        $data = $this->validate($def, $input, false);
+        $data = $this->validate($def, $input, false, $type);
         $this->assertVariantPatterns($def, $data, $row);
         $this->assertRequiredWithout($def, $input, $row);
         $this->assertRefs($def, $data);
@@ -387,10 +387,20 @@ final class ResourceService
         }
     }
 
-    public function validate(array $def, array $input, bool $creating): array
+    private static array $lengths = [];
+
+    /** VARCHAR lengths per column (MySQL reports them; SQLite doesn't, so tests fall back to 255). */
+    private static function columnLengths(string $table): array
+    {
+        return self::$lengths[$table] ??= collect(\Illuminate\Support\Facades\Schema::getColumns($table))
+            ->mapWithKeys(fn ($c) => [$c['name'] => preg_match('/char\((\d+)\)/i', (string) $c['type'], $m) ? (int) $m[1] : null])->filter()->all();
+    }
+
+    public function validate(array $def, array $input, bool $creating, ?string $table = null): array
     {
         $rules = [];
         $data = [];
+        $lengths = $table ? self::columnLengths($table) : [];
         foreach ($def['fields'] as $name => $spec) {
             $f = Registry::field($spec);
             if ($f['readonly'] || ! array_key_exists($name, $input)) {
@@ -401,7 +411,7 @@ final class ResourceService
             }
             $r = [$f['required'] ? 'required' : 'nullable'];
             $r = array_merge($r, match ($f['type']) {
-                's' => ['string', 'max:255'],
+                's' => ['string', 'max:'.(($def['casts'][$name] ?? null) === 'encrypted' ? 255 : min(255, $lengths[$name] ?? 255))],
                 't' => ['string', 'max:20000'],
                 'i' => ['integer', 'between:-2147483648,2147483647'],
                 'y' => ['integer', 'between:1900,2200'],

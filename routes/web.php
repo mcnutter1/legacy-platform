@@ -198,6 +198,9 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/businesses/{entity}', [BusinessController::class, 'show'])->where('entity', $ulid);
         Route::get('/rentals/{property}', [BusinessController::class, 'rental'])->where('property', $ulid);
         Route::get('/backups', [BackupController::class, 'index']);
+        Route::get('/backups/snapshots/{snapshot}/tree', [BackupController::class, 'tree']);
+        Route::get('/backups/snapshots/{snapshot}/records', [BackupController::class, 'records']);
+        Route::post('/backups/restore/many', [BackupController::class, 'restoreMany']);
         Route::post('/backups/restore/preview', [BackupController::class, 'preview']);
         Route::post('/backups/restore', [BackupController::class, 'restore']);
         Route::post('/integrations/{connection}/preview', [IntegrationController::class, 'preview'])->where('connection', $ulid);

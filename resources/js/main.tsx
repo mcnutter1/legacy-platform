@@ -100,6 +100,7 @@ const router = createBrowserRouter([
       { path: 'reports', element: page(() => import('./pages/Reports')) },
       { path: 'access', element: page(() => import('./pages/Access')) },
       { path: 'settings', element: page(() => import('./pages/Settings')) },
+      { path: 'backups', element: page(() => import('./pages/Backups')) },
       { path: 'activity', element: page(() => import('./pages/Activity')) },
       { path: 'notifications', element: page(() => import('./pages/Notifications')) },
       { path: 'search', element: page(() => import('./pages/Search')) },

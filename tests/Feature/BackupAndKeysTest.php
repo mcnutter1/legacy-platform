@@ -137,6 +137,18 @@ class BackupAndKeysTest extends TestCase
             ->assertOk()->assertJsonPath('data.children', 1);
         $this->assertSame('In the safe', $this->getJson($this->wsUrl($ws, "r/person_documents/{$passport}"))->json('data.notes'));
 
+        // Browser: folder tree with statuses, record lists by status, and bulk restore of deleted records.
+        DB::table('person_documents')->where('id', $passport)->delete();
+        $tree = $this->getJson($this->wsUrl($ws, "backups/snapshots/{$snap}/tree"))->assertOk()->json('data.areas');
+        $types = collect($tree)->flatMap(fn ($a) => $a['types'])->keyBy('type');
+        $this->assertSame(1, $types['person_documents']['deleted']);
+        $this->assertSame(1, $types['accounts']['changed'], 'the earlier restore bumped the version');
+        $list = $this->getJson($this->wsUrl($ws, "backups/snapshots/{$snap}/records?type=person_documents&status=deleted"))->assertOk()->json('data');
+        $this->assertSame([$passport], array_column($list['records'], 'id'));
+        $this->send('POST', $this->wsUrl($ws, 'backups/restore/many'), ['snapshot_id' => $snap, 'type' => 'person_documents', 'ids' => [$passport]])
+            ->assertOk()->assertJsonPath('data.restored', 1);
+        $this->getJson($this->wsUrl($ws, "backups/snapshots/bogus/tree"))->assertNotFound();
+
         // Another member without grants can't see or restore anything from snapshots.
         $other = $this->makeUser('member-without-grants');
         $this->addMember($ws, $other);

@@ -5,7 +5,7 @@ import { useWorkspace } from '../app/workspace';
 import { ResourceSection } from '../components/resource';
 import { SourceIcon } from '../components/sources';
 import { Card, Empty, KeyValue, Money, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
-import { EntityCoverage } from '../components/coverageMatrix';
+import { EntityCoverage, SubjectCoverage } from '../components/coverageMatrix';
 import { humanize, relative } from '../lib/format';
 
 interface Conn { id: string; label: string; status: string; last_success_at: string | null }
@@ -126,6 +126,7 @@ function RentalCard({ r, year }: { r: Rental; year: number }) {
           </p>
         </div>
       </div>
+      <SubjectCoverage sectionId="home" subject={{ type: 'property', id: r.property_id }} section />
     </Card>
   );
 }

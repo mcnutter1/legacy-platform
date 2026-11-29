@@ -90,17 +90,22 @@ export function MatrixTable({ s }: { s: MatrixSection }) {
 
 /** A business's row of the coverage matrix and its open recommendations; hidden without insurance access. */
 export function EntityCoverage({ entityId, revenue, card, section }: { entityId: string; revenue?: string | number | null; card?: boolean; section?: boolean }) {
+  return <SubjectCoverage sectionId="business" subject={{ type: 'entity', id: entityId }} revenue={revenue} card={card} section={section} />;
+}
+
+/** One row of the coverage matrix (a home, vehicle, business…) with its open recommendations; hidden without insurance access. */
+export function SubjectCoverage({ sectionId, subject, revenue, card, section }: { sectionId: string; subject: { type: string; id: string }; revenue?: string | number | null; card?: boolean; section?: boolean }) {
   const { path } = useWorkspace();
   const q = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix', { retry: false });
-  const s = q.data?.sections.find((x) => x.id === 'business');
-  const row = s?.rows.find((r) => r.id === entityId);
+  const s = q.data?.sections.find((x) => x.id === sectionId);
+  const row = s?.rows.find((r) => r.id === subject.id);
   if (!s || !row) return null;
-  const recs = q.data!.recommendations.filter((r) => r.subject?.type === 'entity' && r.subject.id === entityId);
+  const recs = q.data!.recommendations.filter((r) => r.subject?.type === subject.type && r.subject.id === subject.id);
   const homeBusiness = row.cells.cyber?.note === 'Home-business endorsement';
   const body = (
     <div className="space-y-3">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        {s.columns.map((c) => row.cells[c.id] && (
+        {s.columns.map((c) => row.cells[c.id] && row.cells[c.id]!.status !== 'na' && (
           <div key={c.id} className="min-w-0"><dt className="mb-1 text-xs text-muted">{c.label}</dt><dd><Cell c={row.cells[c.id]!} /></dd></div>
         ))}
       </dl>

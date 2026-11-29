@@ -8,6 +8,7 @@ import { date, humanize, money } from '../lib/format';
 import { FinancingPanel, PublicRecordsPanel, ValuationsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
+import { SubjectCoverage } from '../components/coverageMatrix';
 import { DocumentsSection } from '../components/documents';
 import { RentalTaxPanel } from '../components/rentalTax';
 
@@ -54,7 +55,12 @@ export default function PropertyDetail() {
           {tab === 'documents' && <DocumentsSection subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
           {tab === 'records' && <PublicRecordsPanel property={p} />}
           {tab === 'financing' && <FinancingPanel type="property" id={id} />}
-          {tab === 'insurance' && <CoveragePanel type="property" id={id} />}
+          {tab === 'insurance' && (
+            <div className="space-y-6">
+              <SubjectCoverage sectionId="home" subject={{ type: 'property', id }} card />
+              <CoveragePanel type="property" id={id} />
+            </div>
+          )}
           {tab === 'stays' && <ResourceSection type="property_stays" filter={{ property_id: id, kind: RENTED.join(',') }} defaults={{ kind: 'guest' }} noun="booking"
             description="Paid stays. Guests at fair rent and family renting it as their main home count as rental days; family paying fair rent and discounted stays are income but count as personal days. Your own use, maintenance and blocked nights are under Use & participation." />}
           {tab === 'use' && (

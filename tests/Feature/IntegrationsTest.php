@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Monarch (OAuth) and Snowball (key) MCP sources: authorize, test, preview, approve, sync, de-dupe, conflicts, provenance. */
@@ -270,6 +271,14 @@ class IntegrationsTest extends TestCase
         $this->assertSame(1, DB::table('accounts')->count());
         $this->assertSame(2, DB::table('holdings')->count());
         $this->assertSame(1, DB::table('balance_snapshots')->count());
+
+        // The portfolio list values only the positions; the summary's margin debit is added to the balance.
+        $this->snowball['portfolios']['portfolios'][0]['value'] = 30600;
+        DB::table('portfolio_metrics')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $acct->scope_id, 'account_id' => $acct->id, 'connection_id' => $id,
+            'as_of' => now()->subDay()->toDateString(), 'cash' => '-1000', 'created_by' => $u->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $this->signIn($u)->send('POST', $this->wsUrl($ws, "integrations/{$id}/sync"))->assertStatus(202);
+        $this->work();
+        $this->assertEquals(29600, (float) DB::table('balance_snapshots')->where('account_id', $acct->id)->value('balance'));
     }
 
     public function test_hidden_and_ignored_accounts_are_left_out_and_duplicates_can_be_found_dismissed_and_merged(): void

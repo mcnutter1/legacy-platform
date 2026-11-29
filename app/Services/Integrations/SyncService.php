@@ -669,7 +669,16 @@ final class SyncService
     {
         $asOf = $a['as_of'] ?: $today;
         $q = DB::table('balance_snapshots')->where('account_id', $account->id)->where('as_of', $asOf)->where('source', $c->provider)->where('source_ref', $c->id)->whereNull('archived_at');
-        $vals = ['balance' => Dec::norm($a['balance']), 'currency' => $a['currency'], 'updated_at' => now()];
+        $bal = Dec::norm($a['balance']);
+        // Snowball's portfolio list values only the positions; the cash (or margin debit) from its summary belongs in the balance too.
+        if ($c->provider === 'snowball' && $a['holdings']) {
+            $cash = DB::table('portfolio_metrics')->where('account_id', $account->id)->where('connection_id', $c->id)->whereNull('archived_at')->orderByDesc('as_of')->value('cash');
+            $positions = array_reduce($a['holdings'], fn ($s, $h) => Dec::add($s, $h['market_value'] ?? '0'), '0');
+            if ($cash !== null && Dec::cmp(Dec::abs(Dec::sub($bal, $positions)), '1') <= 0) {
+                $bal = Dec::add($bal, Dec::norm((string) $cash));
+            }
+        }
+        $vals = ['balance' => $bal, 'currency' => $a['currency'], 'updated_at' => now()];
         if ($id = $q->value('id')) {
             DB::table('balance_snapshots')->where('id', $id)->update($vals);
 

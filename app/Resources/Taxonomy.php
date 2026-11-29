@@ -105,6 +105,8 @@ final class Taxonomy
             'marriage_certificate' => ['spouses' => 'Spouses', 'place' => 'Place of marriage', 'officiant' => 'Officiant', 'license_number' => 'License / registration no.'],
             'divorce_decree' => ['parties' => 'Parties'], 'death_certificate' => ['place' => 'Place of death'],
             'boating_license' => ['course_provider' => 'Course provider'], 'professional_license' => ['profession' => 'Profession'],
+            'firearm_license' => ['permit_type' => 'Permit type (FID, handgun purchase, carry)', 'name_on_document' => 'Name as printed', 'address_on_card' => 'Address on the card',
+                'issuing_agency' => 'Issuing police department'],
         ],
         // One current record per person; a new one is a renewal of it, keeping the old details as history.
         'single' => ['passport', 'passport_card', 'drivers_license', 'state_id', 'real_id', 'birth_certificate', 'social_security_card', 'global_entry', 'tsa_precheck', 'nexus',

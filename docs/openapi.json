@@ -15500,6 +15500,12 @@
                     },
                     "professional_license": {
                         "profession": "Profession"
+                    },
+                    "firearm_license": {
+                        "permit_type": "Permit type (FID, handgun purchase, carry)",
+                        "name_on_document": "Name as printed",
+                        "address_on_card": "Address on the card",
+                        "issuing_agency": "Issuing police department"
                     }
                 },
                 "single": [

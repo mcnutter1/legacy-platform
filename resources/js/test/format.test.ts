@@ -27,7 +27,7 @@ describe('recordPath', () => {
   it('routes detail types and falls back to sections', () => {
     expect(recordPath('accounts', 'X')).toBe('accounts/X');
     expect(recordPath('tax_run', 'R')).toBe('tax/runs/R');
-    expect(recordPath('liabilities', 'L')).toBe('debts');
+    expect(recordPath('liabilities', 'L')).toBe('debts/L');
     expect(recordPath('unknown_type', 'U')).toBe('records/unknown_type');
   });
 });

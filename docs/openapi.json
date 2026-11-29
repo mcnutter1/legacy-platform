@@ -10181,6 +10181,7 @@
                         "enum": [
                             "registration",
                             "title",
+                            "insurance_card",
                             "inspection",
                             "coast_guard_documentation",
                             "airworthiness_certificate",
@@ -23309,6 +23310,13 @@
                         "issuing_authority": "Issuing state",
                         "issued_on": "Issued"
                     },
+                    "insurance_card": {
+                        "number": "Policy no.",
+                        "issuing_authority": "Insurer",
+                        "issued_on": "Effective",
+                        "expires_on": "Expires",
+                        "renew_reminder_days": "Remind (days before expiry)"
+                    },
                     "inspection": {
                         "number": "Certificate / sticker no.",
                         "issuing_authority": "Inspection station",
@@ -23379,6 +23387,12 @@
                         "lienholder": "Lienholder",
                         "brand": "Title brand (clean, salvage\u2026)"
                     },
+                    "insurance_card": {
+                        "insured": "Named insured(s)",
+                        "naic": "Insurer NAIC no.",
+                        "agency": "Issuing agency",
+                        "claims_phone": "Claims phone"
+                    },
                     "inspection": {
                         "result": "Result",
                         "odometer": "Odometer at inspection"
@@ -23411,11 +23425,15 @@
                 "required": {
                     "registration": [
                         "expires_on"
+                    ],
+                    "insurance_card": [
+                        "expires_on"
                     ]
                 },
                 "single": [
                     "registration",
                     "title",
+                    "insurance_card",
                     "inspection",
                     "coast_guard_documentation",
                     "airworthiness_certificate"
@@ -23423,7 +23441,8 @@
                 "expected": {
                     "vehicle": [
                         "title",
-                        "registration"
+                        "registration",
+                        "insurance_card"
                     ],
                     "trailer": [
                         "title",
@@ -23484,6 +23503,7 @@
                     "values": [
                         "registration",
                         "title",
+                        "insurance_card",
                         "inspection",
                         "coast_guard_documentation",
                         "airworthiness_certificate",

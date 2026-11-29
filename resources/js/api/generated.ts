@@ -908,7 +908,7 @@ export interface AssetDocuments {
   created_at: string | null;
   updated_at: string | null;
   asset_id: Ulid;
-  kind: 'registration' | 'title' | 'inspection' | 'coast_guard_documentation' | 'airworthiness_certificate' | 'appraisal' | 'grading_report' | 'certificate_of_authenticity' | 'warranty' | 'bill_of_sale' | 'lien_release' | 'other';
+  kind: 'registration' | 'title' | 'insurance_card' | 'inspection' | 'coast_guard_documentation' | 'airworthiness_certificate' | 'appraisal' | 'grading_report' | 'certificate_of_authenticity' | 'warranty' | 'bill_of_sale' | 'lien_release' | 'other';
   label?: string | null;
   number?: string | null;
   issuing_authority?: string | null;

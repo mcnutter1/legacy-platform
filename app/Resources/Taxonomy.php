@@ -123,6 +123,7 @@ final class Taxonomy
         'kinds' => [
             'registration' => ['number' => 'Plate / registration no.', 'issuing_authority' => 'Issuing state'] + self::RENEWAL,
             'title' => ['number' => 'Title no.', 'issuing_authority' => 'Issuing state', 'issued_on' => 'Issued'],
+            'insurance_card' => ['number' => 'Policy no.', 'issuing_authority' => 'Insurer', 'issued_on' => 'Effective', 'expires_on' => 'Expires', 'renew_reminder_days' => 'Remind (days before expiry)'],
             'inspection' => ['number' => 'Certificate / sticker no.', 'issuing_authority' => 'Inspection station', 'issued_on' => 'Inspected on', 'expires_on' => 'Next inspection due',
                 'renew_reminder_days' => 'Remind (days before due)'],
             'coast_guard_documentation' => ['number' => 'Official no.', 'issuing_authority' => 'Issued by'] + self::RENEWAL,
@@ -138,16 +139,17 @@ final class Taxonomy
         'details' => [
             'registration' => ['registered_owner' => 'Registered owner(s)', 'vehicle_class' => 'Class / type', 'fee' => 'Fee paid'],
             'title' => ['owners' => 'Owner(s) on title', 'lienholder' => 'Lienholder', 'brand' => 'Title brand (clean, salvage…)'],
+            'insurance_card' => ['insured' => 'Named insured(s)', 'naic' => 'Insurer NAIC no.', 'agency' => 'Issuing agency', 'claims_phone' => 'Claims phone'],
             'inspection' => ['result' => 'Result', 'odometer' => 'Odometer at inspection'],
             'appraisal' => ['value' => 'Appraised value', 'purpose' => 'Purpose (insurance, estate…)'],
             'grading_report' => ['carat' => 'Carat weight', 'color_grade' => 'Color grade', 'clarity' => 'Clarity', 'cut' => 'Cut'],
             'warranty' => ['coverage' => 'What it covers'], 'bill_of_sale' => ['price' => 'Price'],
         ],
         'options' => ['registration' => ['issuing_authority' => 'us_states'], 'title' => ['issuing_authority' => 'us_states']],
-        'required' => ['registration' => ['expires_on']],
-        'single' => ['registration', 'title', 'inspection', 'coast_guard_documentation', 'airworthiness_certificate'],
+        'required' => ['registration' => ['expires_on'], 'insurance_card' => ['expires_on']],
+        'single' => ['registration', 'title', 'insurance_card', 'inspection', 'coast_guard_documentation', 'airworthiness_certificate'],
         // Keyed by the asset's kind.
-        'expected' => ['vehicle' => ['title', 'registration'], 'trailer' => ['title', 'registration'], 'boat' => ['title', 'registration'],
+        'expected' => ['vehicle' => ['title', 'registration', 'insurance_card'], 'trailer' => ['title', 'registration'], 'boat' => ['title', 'registration'],
             'aircraft' => ['registration', 'airworthiness_certificate'], 'jewelry' => ['appraisal'], 'art' => ['appraisal', 'certificate_of_authenticity'], 'collectible' => ['appraisal']],
         // Document field => asset field it keeps current (per asset kind where it differs).
         'flows' => ['registration' => ['expires_on' => 'registration_expires_on', 'issuing_authority' => 'registration_state',

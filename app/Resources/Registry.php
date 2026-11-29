@@ -65,19 +65,35 @@ final class Registry
                 'sensitive' => ['ssn_last4' => 'identity', 'email' => 'identity', 'phone' => 'identity'],
                 'casts' => ['ssn_last4' => 'encrypted'],
                 'patterns' => ['ssn_last4' => '/^\d{4}$/'],
+                'options' => ['citizenship' => 'countries'],
             ],
             'person_documents' => [
                 'domain' => 'household', 'label' => 'IDs & vital records', 'title' => 'label', 'order' => ['expires_on', 'asc'], 'parent' => 'person_id',
                 'fields' => [
                     'person_id' => 'ref:persons!', 'kind' => 'e:'.self::PERSON_DOC_KINDS.'!', 'label' => 's', 'number_last4' => 's', 'issuing_authority' => 's',
                     'issued_on' => 'd', 'expires_on' => 'd', 'renew_reminder_days' => 'i', 'status' => 'e:current|renewing|expired|lost|replaced',
-                    'original_location' => 's', 'document_id' => 'ref:documents', 'notes' => 't',
+                    'original_location' => 's', 'document_id' => 'ref:documents', 'details' => 'j', 'history' => '~j', 'notes' => 't',
                 ],
                 'list' => ['person_id', 'kind', 'label', 'issuing_authority', 'expires_on', 'status'],
                 'sensitive' => ['number_last4' => 'identity'],
                 'casts' => ['number_last4' => 'encrypted'],
                 'patterns' => ['number_last4' => '/^[A-Za-z0-9]{2,4}$/'],
+                'suggest' => ['issuing_authority' => 'id_authorities'],
                 'variants' => Taxonomy::PERSON_DOCUMENTS,
+            ],
+            'person_programs' => [
+                'domain' => 'household', 'label' => 'Programs & memberships', 'title' => 'program', 'order' => ['program', 'asc'], 'parent' => 'person_id',
+                'fields' => [
+                    'person_id' => 'ref:persons!', 'kind' => 'e:airline|hotel|car_rental|rail|cruise|card_rewards|membership|travel_service|other!', 'program' => 's!',
+                    'member_number' => 's', 'status_level' => 's', 'status_expires_on' => 'd', 'balance' => 'i', 'balance_as_of' => 'd', 'points_expire_on' => 'd',
+                    'document_id' => 'ref:documents', 'notes' => 't',
+                ],
+                'list' => ['person_id', 'kind', 'program', 'status_level', 'balance', 'status_expires_on'],
+                'search' => ['program'],
+                'sensitive' => ['member_number' => 'identity'],
+                'casts' => ['member_number' => 'encrypted'],
+                'suggest' => ['program' => 'programs'],
+                'variants' => Taxonomy::PERSON_PROGRAMS,
             ],
             'person_medical' => [
                 'domain' => 'household', 'label' => 'Medical & emergency info', 'parent' => 'person_id',
@@ -111,6 +127,7 @@ final class Registry
                 'fields' => ['name' => 's!', 'address_line' => 's', 'city' => 's', 'state' => 's', 'postal_code' => 's', 'effective_from' => 'd', 'effective_to' => 'd'],
                 'list' => ['name', 'city', 'state'],
                 'sensitive' => ['address_line' => 'identity'],
+                'options' => ['state' => 'us_states'],
             ],
             'household_members' => [
                 'domain' => 'household', 'label' => 'Household members', 'parent' => 'household_id',
@@ -144,6 +161,7 @@ final class Registry
                 'list' => ['name', 'kind', 'jurisdiction', 'tax_classification', 'status'],
                 'search' => ['name'],
                 'patterns' => ['ein_last4' => '/^\d{4}$/', 'fiscal_year_end' => '/^\d{2}-\d{2}$/'],
+                'suggest' => ['jurisdiction' => 'us_states'],
             ],
             'entity_classifications' => [
                 'domain' => 'governance', 'label' => 'Classification history', 'parent' => 'entity_id',
@@ -191,6 +209,7 @@ final class Registry
                     'status' => 'e:open|filed|waived|na', 'responsible_person_id' => 'ref:persons', 'notes' => 't',
                 ],
                 'list' => ['title', 'kind', 'entity_id', 'due_on', 'status'],
+                'suggest' => ['jurisdiction' => 'us_states'],
             ],
             'tasks' => [
                 'domain' => 'dynamic', 'label' => 'Tasks', 'title' => 'title', 'order' => ['due_on', 'asc'],
@@ -216,6 +235,7 @@ final class Registry
                     'funding_status' => 'e:unfunded|partial|funded|unknown', 'distribution_terms' => 'j', 'gst_exempt' => 'b', 'crummey_powers' => 'b',
                 ],
                 'list' => ['entity_id', 'trust_type', 'revocable', 'funding_status'],
+                'suggest' => ['governing_law' => 'us_states'],
             ],
             'beneficiary_designations' => [
                 'domain' => 'estate', 'label' => 'Beneficiary designations',
@@ -408,6 +428,19 @@ final class Registry
                 'sensitive' => ['serial_number' => 'identity', 'location' => 'identity', 'license_plate' => 'identity', 'registration_number' => 'identity'],
                 // Which attributes each kind tracks and what they're called (a vehicle's serial number is its VIN): see Taxonomy.
                 'variants' => Taxonomy::ASSETS,
+                'options' => ['registration_state' => 'us_states', 'color' => 'colors', 'condition' => 'conditions'],
+            ],
+            'asset_documents' => [
+                'domain' => 'assets', 'label' => 'Key documents', 'title' => 'label', 'order' => ['expires_on', 'asc'], 'parent' => 'asset_id',
+                'fields' => [
+                    'asset_id' => 'ref:assets!', 'kind' => 'e:'.implode('|', array_keys(Taxonomy::ASSET_DOCUMENTS['kinds'])).'!', 'label' => 's', 'number' => 's',
+                    'issuing_authority' => 's', 'issued_on' => 'd', 'expires_on' => 'd', 'renew_reminder_days' => 'i', 'status' => 'e:current|renewing|expired|lost|replaced',
+                    'original_location' => 's', 'document_id' => 'ref:documents', 'details' => 'j', 'history' => '~j', 'notes' => 't',
+                ],
+                'list' => ['asset_id', 'kind', 'label', 'number', 'expires_on', 'status'],
+                'sensitive' => ['number' => 'identity'],
+                'casts' => ['number' => 'encrypted'],
+                'variants' => Taxonomy::ASSET_DOCUMENTS,
             ],
             'valuations' => [
                 'domain' => 'assets', 'label' => 'Valuations', 'order' => ['as_of', 'desc'],
@@ -431,6 +464,7 @@ final class Registry
                     'employer_match_pct' => 'r', 'currency' => 'cur',
                 ],
                 'list' => ['person_id', 'employer_name', 'title', 'kind', 'start_on', 'end_on', 'base_salary'],
+                'options' => ['work_state' => 'us_states'],
             ],
             'employment_roles' => [
                 'domain' => 'compensation', 'label' => 'Job history', 'title' => 'title', 'order' => ['effective_on', 'desc'], 'parent' => 'employment_id',
@@ -521,6 +555,7 @@ final class Registry
             'tax_residencies' => [
                 'domain' => 'tax', 'label' => 'Tax residency',
                 'fields' => ['person_id' => 'ref:persons!', 'jurisdiction' => 's!', 'status' => 'e:resident|part_year|nonresident|domiciliary!', 'effective_from' => 'd', 'effective_to' => 'd', 'evidence' => 't'],
+                'suggest' => ['jurisdiction' => 'us_states'],
                 'list' => ['person_id', 'jurisdiction', 'status', 'effective_from', 'effective_to'],
             ],
             'tax_documents' => [
@@ -610,6 +645,17 @@ final class Registry
                 'search' => ['name', 'city', 'block', 'parcel_pin'],
                 'patterns' => ['tax_portal_url' => '/^https:\/\/wipp\.edmundsgovtech\.cloud\/view\/wippTaxes\/\d{1,12}\/?\?wippId=\d{1,8}$/', 'flood_zone' => '/^[A-Za-z0-9 .]{1,16}$/'],
                 'sensitive' => ['address_line' => 'identity', 'normalized_address' => 'identity', 'latitude' => 'identity', 'longitude' => 'identity'],
+                'options' => ['state' => 'us_states', 'country' => 'countries'],
+            ],
+            'property_documents' => [
+                'domain' => 'real_estate', 'label' => 'Key documents', 'title' => 'label', 'order' => ['issued_on', 'desc'], 'parent' => 'property_id',
+                'fields' => [
+                    'property_id' => 'ref:properties!', 'kind' => 'e:'.implode('|', array_keys(Taxonomy::PROPERTY_DOCUMENTS['kinds'])).'!', 'label' => 's', 'number' => 's',
+                    'issuing_authority' => 's', 'issued_on' => 'd', 'expires_on' => 'd', 'renew_reminder_days' => 'i', 'status' => 'e:current|renewing|expired|lost|replaced',
+                    'original_location' => 's', 'document_id' => 'ref:documents', 'details' => 'j', 'history' => '~j', 'notes' => 't',
+                ],
+                'list' => ['property_id', 'kind', 'label', 'issued_on', 'expires_on', 'status'],
+                'variants' => Taxonomy::PROPERTY_DOCUMENTS,
             ],
             'property_scenarios' => [
                 'domain' => 'real_estate', 'label' => 'Purchase scenarios', 'title' => 'name', 'order' => ['updated_at', 'desc'],
@@ -626,6 +672,7 @@ final class Registry
                 'search' => ['name', 'city', 'block'],
                 'patterns' => ['listing_url' => '/^https:\/\/[^\s]{4,490}$/'],
                 'sensitive' => ['address_line' => 'identity', 'normalized_address' => 'identity', 'latitude' => 'identity', 'longitude' => 'identity'],
+                'options' => ['state' => 'us_states'],
             ],
             'property_lookups' => [
                 'domain' => 'real_estate', 'label' => 'Public record lookups', 'readonly' => true, 'order' => ['created_at', 'desc'], 'parent' => 'property_id',
@@ -829,7 +876,7 @@ final class Registry
             'documents' => [
                 'domain' => 'vault', 'label' => 'Documents', 'title' => 'title', 'order' => ['created_at', 'desc'],
                 'fields' => [
-                    'title' => 's!', 'doc_type' => 'e:statement|paystub|w2|1099|k1|tax_return|tax_form|receipt|invoice|contract|deed|title|appraisal|policy|declarations|will|trust|poa|directive|id|insurance_card|warranty|photo|import_file|report|correspondence|other',
+                    'title' => 's!', 'doc_type' => 'e:statement|paystub|w2|1099|k1|tax_return|tax_form|receipt|invoice|contract|deed|title|registration|inspection|certificate|license|permit|survey|appraisal|policy|declarations|will|trust|poa|directive|id|insurance_card|warranty|manual|photo|import_file|report|correspondence|other',
                     'status' => '~s', 'tax_year' => 'y', 'current_version_id' => '~s', 'retention_policy' => 'e:indefinite|7y|10y|until_superseded|custom',
                     'retain_until' => 'd', 'legal_hold' => '~b', 'original_location' => 's', 'tags' => 'j', 'origin' => '~s', 'rejection_reason' => '~t',
                 ],

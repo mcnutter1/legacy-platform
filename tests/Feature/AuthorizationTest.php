@@ -83,6 +83,14 @@ class AuthorizationTest extends TestCase
         // The owner sees the identity field.
         $own = $this->signIn($owner)->getJson($this->wsUrl($ws, 'r/persons/'.$rows[0]['id']))->assertOk()->json('data');
         $this->assertSame('1234', $own['ssn_last4']);
+
+        // Program member numbers and key-document numbers are identity fields too.
+        $this->signIn($owner)->send('POST', $this->wsUrl($ws, 'r/person_programs'), ['scope_id' => $joint->id, 'person_id' => $rows[0]['id'], 'kind' => 'airline',
+            'program' => 'Example Air Miles', 'member_number' => 'EX1234567'])->assertCreated();
+        $prog = $this->signIn($cpa)->getJson($this->wsUrl($ws, 'r/person_programs'))->assertOk()->json('data.0');
+        $prog = $this->signIn($cpa)->getJson($this->wsUrl($ws, 'r/person_programs/'.$prog['id']))->assertOk()->json('data');
+        $this->assertSame(['Example Air Miles', null], [$prog['program'], $prog['member_number']]);
+        $this->assertSame('EX1234567', $this->signIn($owner)->getJson($this->wsUrl($ws, 'r/person_programs/'.$prog['id']))->json('data.member_number'));
     }
 
     public function test_expired_grants_stop_working(): void

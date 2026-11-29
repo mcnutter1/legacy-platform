@@ -46,7 +46,7 @@ final class PeopleService
         })->values()->all();
         $entities = $this->ctx->canAny('governance') ? $this->entities()->map(fn ($e) => $this->entityCard($e))->values()->all() : [];
         $attention = $docs->whereIn('expiry', ['expired', 'expiring'])->map(fn ($d) => ['kind' => 'document', 'person_id' => $d['person_id'], 'person' => $this->name($d['person_id']),
-            'label' => $d['label'], 'date' => $d['expires_on'], 'status' => $d['expiry'], 'link' => "family/people/{$d['person_id']}?tab=documents"])->values()->all();
+            'label' => $d['label'], 'date' => $d['expires_on'], 'status' => $d['expiry'], 'link' => "family/people/{$d['person_id']}?tab=ids"])->values()->all();
         if ($this->ctx->canAny('governance')) {
             foreach ($this->ctx->constrain(DB::table('legal_obligations'), 'governance', 'read')->whereNull('archived_at')->where('status', 'open')
                 ->where('due_on', '<=', now()->addDays(60)->toDateString())->get() as $o) {
@@ -334,9 +334,9 @@ final class PeopleService
         $doc = fn (array $kinds) => $this->has('person_documents', 'household', fn ($q) => $q->where('person_id', $p->id)->whereIn('kind', $kinds)->whereNotIn('status', ['lost', 'replaced']));
         $estate = fn (array $kinds) => $this->has('estate_documents', 'estate', fn ($q) => $q->where('person_id', $p->id)->whereIn('kind', $kinds)->whereIn('status', ['executed']));
         $items = [
-            ['key' => 'birth_certificate', 'label' => 'Birth certificate', 'tab' => 'documents', 'done' => $doc(['birth_certificate'])],
-            ['key' => 'ss_card', 'label' => 'Social Security card', 'tab' => 'documents', 'done' => $doc(['social_security_card'])],
-            ['key' => 'passport', 'label' => 'Passport', 'tab' => 'documents', 'done' => $this->has('person_documents', 'household', fn ($q) => $q->where('person_id', $p->id)
+            ['key' => 'birth_certificate', 'label' => 'Birth certificate', 'tab' => 'ids', 'done' => $doc(['birth_certificate'])],
+            ['key' => 'ss_card', 'label' => 'Social Security card', 'tab' => 'ids', 'done' => $doc(['social_security_card'])],
+            ['key' => 'passport', 'label' => 'Passport', 'tab' => 'ids', 'done' => $this->has('person_documents', 'household', fn ($q) => $q->where('person_id', $p->id)
                 ->whereIn('kind', ['passport', 'passport_card'])->where('status', 'current')->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString())))],
             ['key' => 'medical', 'label' => 'Medical & emergency info', 'tab' => 'health', 'done' => $this->has('person_medical', 'household', fn ($q) => $q->where('person_id', $p->id))],
         ];
@@ -346,7 +346,7 @@ final class PeopleService
             $items[] = ['key' => 'education_account', 'label' => '529 or education account', 'tab' => 'college', 'done' => $this->has('accounts', 'ledger', fn ($q) => $q
                 ->where(fn ($q) => $q->where('beneficiary_person_id', $p->id)->orWhere(fn ($q) => $q->where('owner_person_id', $p->id)->where(fn ($q) => $q->whereIn('kind', ['529', 'utma', 'coverdell'])->orWhere('tax_bucket', 'education')))))];
         } elseif (! $p->death_date) {
-            $items[] = ['key' => 'drivers_license', 'label' => "Driver's license or state ID", 'tab' => 'documents', 'done' => $doc(['drivers_license', 'state_id', 'real_id'])];
+            $items[] = ['key' => 'drivers_license', 'label' => "Driver's license or state ID", 'tab' => 'ids', 'done' => $doc(['drivers_license', 'state_id', 'real_id'])];
             $items[] = ['key' => 'will', 'label' => 'Will', 'tab' => 'estate', 'done' => $estate(['will'])];
             $items[] = ['key' => 'poa', 'label' => 'Financial power of attorney', 'tab' => 'estate', 'done' => $estate(['poa_financial'])];
             $items[] = ['key' => 'healthcare', 'label' => 'Healthcare proxy or directive', 'tab' => 'estate', 'done' => $estate(['healthcare_proxy', 'healthcare_directive'])];

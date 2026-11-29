@@ -73,6 +73,25 @@ final class ActionItemService
                     $a->registration_expires_on, ['type' => 'asset', 'id' => $a->id, 'label' => $a->name], $rec('assets', $a), ['detail' => $a->registration_state ? "{$a->registration_state} registration" : null]);
             }
         }
+        // Expiring key documents on assets and properties (warranties, inspections, rental permits…); a registration's expiry is tracked on the vehicle itself.
+        foreach (['asset_documents' => ['assets', 'asset_id', 'assets', 'asset'], 'property_documents' => ['real_estate', 'property_id', 'properties', 'property']] as $table => [$domain, $parent, $subjects, $docSubject]) {
+            if (! $ctx->canAny($domain)) {
+                continue;
+            }
+            $flowed = array_keys(array_filter(\App\Resources\Registry::get($table)['variants']['flows'] ?? [], fn ($f) => isset($f['expires_on'])));
+            $docs = $ctx->constrain(DB::table($table), $domain)->whereNull('archived_at')->whereIn('status', ['current', 'renewing'])->whereNotNull('expires_on')
+                ->whereNotIn('kind', $flowed ?: ['-'])->get();
+            $names = $docs->isEmpty() ? collect() : $ctx->constrain(DB::table($subjects), $domain)->whereIn('id', $docs->pluck($parent))->pluck('name', 'id');
+            foreach ($docs as $d) {
+                $window = (int) ($d->renew_reminder_days ?? 30);
+                if ($d->expires_on > $today->copy()->addDays(max($window, self::SOON_DAYS))->toDateString() || ! isset($names[$d->{$parent}])) {
+                    continue;
+                }
+                $what = ($d->label ?: ucfirst(str_replace('_', ' ', $d->kind))).' — '.$names[$d->{$parent}];
+                $add("keydoc:{$d->id}", 'document_renewal', ($d->expires_on < $today->toDateString() ? 'Expired: ' : 'Renew: ').$what, $d->expires_on,
+                    ['type' => $docSubject, 'id' => $d->{$parent}, 'label' => $names[$d->{$parent}]], $rec($table, $d), ['detail' => $d->status === 'renewing' ? 'Renewal in progress' : null]);
+            }
+        }
         if ($ctx->canAny('estate')) {
             foreach ($ctx->constrain(DB::table('estate_documents'), 'estate')->whereNull('archived_at')->where('status', 'executed')->whereNotNull('review_due_on')->where('review_due_on', '<=', $horizon)->get() as $e) {
                 $add("estate_review:{$e->id}", 'estate_review', "Review: {$e->title}", $e->review_due_on, ['type' => $e->entity_id ? 'entity' : 'person', 'id' => $e->entity_id ?? $e->person_id, 'label' => $e->title],

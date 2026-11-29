@@ -21,6 +21,9 @@ export interface FieldMeta {
   derived_from?: string | null;
   /** Required only when this other field is empty. */
   required_without?: string | null;
+  /** Pick-list name (see Meta.options); strict lists only accept their codes, others just suggest. */
+  options?: string | null;
+  strict?: boolean;
 }
 
 export interface ResourceMeta {
@@ -36,12 +39,25 @@ export interface ResourceMeta {
   searchable: boolean;
   date: string | null;
   /** Attributes that only apply to some kinds, with the kind's own label for each (e.g. serial_number → "VIN" for vehicles). */
-  variants?: { field: string; controls: string[]; kinds: Record<string, Record<string, string>>; hints?: Record<string, Record<string, string>>; required?: Record<string, string[]> } | null;
+  variants?: {
+    field: string; controls: string[]; kinds: Record<string, Record<string, string>>; hints?: Record<string, Record<string, string>>; required?: Record<string, string[]>;
+    /** Kind-specific extra fields kept in the record's `details` JSON. */
+    details?: Record<string, Record<string, string>>;
+    /** Per-kind pick-list for a field (always strict). */
+    options?: Record<string, Record<string, string>>;
+    /** Kinds with one current record per parent (renewed rather than added). */
+    single?: string[];
+    /** Kinds expected on file, keyed by the parent's kind or stage of life. */
+    expected?: Record<string, string[]>;
+    flows?: Record<string, Record<string, unknown>>;
+  } | null;
   fields: FieldMeta[];
 }
 
 export interface Meta {
   resources: Record<string, ResourceMeta>;
+  /** Pick-lists as [code, label] pairs. */
+  options?: Record<string, [string, string][]>;
   domains: Record<string, string>;
   actions: string[];
 }

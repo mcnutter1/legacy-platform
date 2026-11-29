@@ -6,7 +6,8 @@ import { useWorkspace } from '../app/workspace';
 import { Card, DecimalInput, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { RefLabel, ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { BarChart, ChartFrame, StackedBarChart, color } from '../components/charts';
-import { Avatar, IdDocumentsSection, Readiness } from '../components/people';
+import { Avatar, Readiness } from '../components/people';
+import { KeyDocumentsSection, ProgramsSection } from '../components/keyDocuments';
 import { DocumentsSection, type VaultDoc } from '../components/documents';
 import { AddRelativeDialog, type Edge } from '../components/familyMap';
 import { ActionList, useActionItems } from '../components/actionItems';
@@ -53,7 +54,7 @@ export default function PersonDetail() {
   const setTab = (t: string) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
   return (
     <Query q={q}>{(d) => {
-      const tabs = [['overview', 'Overview'], ['documents', 'IDs & documents'], ['health', 'Health'], ['money', 'Money & work'], ['insurance', 'Insurance'], ['estate', 'Estate & roles'],
+      const tabs = [['overview', 'Overview'], ['ids', 'IDs & vitals'], ['documents', 'Documents'], ['programs', 'Programs'], ['health', 'Health'], ['money', 'Money & work'], ['insurance', 'Insurance'], ['estate', 'Estate & roles'],
         ...(d.social_security ? [['social', 'Social Security']] : []), ...(d.college ? [['college', 'Education & college']] : [])] as [string, string][];
       const due = d.documents.filter((x) => x.expiry === 'expired' || x.expiry === 'expiring');
       const life = d.insurance.filter((p) => LIFE.test(p.kind) && p.roles.includes('insured') && p.status === 'active').reduce((t, p) => t + Number(p.face_amount ?? 0), 0);
@@ -69,9 +70,12 @@ export default function PersonDetail() {
             <Stat label="Net worth share" value={d.money.net_worth != null ? money(d.money.net_worth, { compact: true }) : '—'} hint={d.money.assumed ? `${d.money.assumed} items split by assumption` : 'Recorded ownership'} />
             <Stat label="Life insurance on them" value={life ? money(life, { compact: true }) : '—'} hint={`${d.insurance.length} polic${d.insurance.length === 1 ? 'y' : 'ies'} linked`} />
           </div>
-          <Tabs value={tab} onChange={setTab} tabs={tabs.map(([k, l]) => ({ id: k, label: l, count: k === 'documents' ? d.documents.length || undefined : k === 'insurance' ? d.insurance.length || undefined : undefined }))} />
+          <Tabs value={tab} onChange={setTab} tabs={tabs.map(([k, l]) => ({ id: k, label: l, count: k === 'ids' ? d.documents.length || undefined : k === 'documents' ? d.vault.length || undefined : k === 'insurance' ? d.insurance.length || undefined : undefined }))} />
           {tab === 'overview' && <Overview d={d} rec={rec.data} onTab={setTab} />}
-          {tab === 'documents' && <Documents d={d} />}
+          {tab === 'ids' && <KeyDocumentsSection type="person_documents" parentId={d.id} scopeId={d.scope_id} subjectKind={d.stage === 'deceased' ? undefined : d.stage} title="IDs & vital records"
+            description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Only the last 4 characters of a number are kept. Open one for its details, scan and earlier versions; renew it when a new one is issued." />}
+          {tab === 'documents' && <DocumentsSection subjectType="person" subjectId={d.id} scopeId={d.scope_id} docs={d.vault} />}
+          {tab === 'programs' && <ProgramsSection personId={d.id} scopeId={d.scope_id} />}
           {tab === 'health' && <Health d={d} />}
           {tab === 'money' && <MoneyTab d={d} />}
           {tab === 'insurance' && <InsuranceTab d={d} />}
@@ -130,15 +134,6 @@ function Overview({ d, rec, onTab }: { d: Detail; rec: AnyRecord | undefined; on
           </button></li>
         ))}</ul>
       </Card>
-    </div>
-  );
-}
-
-function Documents({ d }: { d: Detail }) {
-  return (
-    <div className="space-y-6">
-      <IdDocumentsSection personId={d.id} scopeId={d.scope_id} />
-      <DocumentsSection subjectType="person" subjectId={d.id} scopeId={d.scope_id} docs={d.vault} />
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import type { AnyRecord } from '../api/types';
+import { useNavigate } from 'react-router';
+import { useWorkspace } from '../app/workspace';
 import { useMeta } from '../api/hooks';
 import { CardLink, RefLabel, ResourceSection } from './resource';
 import { DocThumb } from './documents';
@@ -80,8 +82,11 @@ function IdRecordCard({ r, showPerson }: { r: AnyRecord; showPerson: boolean }) 
 
 /** IDs & vital records as cards (or a table) for one person, or everyone when no person is given. Click a card to view or edit; Add creates one. */
 export function IdDocumentsSection({ personId, scopeId, title = 'IDs & vital records' }: { personId?: string; scopeId?: string; title?: string }) {
+  const { path } = useWorkspace();
+  const nav = useNavigate();
   return (
     <ResourceSection type="person_documents" title={title} noun="ID or vital record" filter={personId ? { person_id: personId } : {}} defaults={{ status: 'current', ...(scopeId ? { scope_id: scopeId } : {}) }}
+      onOpen={(r) => nav(path(`key-documents/person_documents/${r.id}`))}
       columns={personId ? ['kind', 'label', 'issuing_authority', 'expires_on', 'status'] : undefined} card={(r) => <IdRecordCard r={r} showPerson={!personId} />}
       description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Only the last 4 characters of a number are kept; attach the scan when adding." />
   );

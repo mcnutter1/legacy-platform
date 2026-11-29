@@ -133,13 +133,15 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
   meta: ResourceMeta; record?: AnyRecord; defaults?: Record<string, unknown>; hidden?: string[]; onSaved?: (r: AnyRecord) => void; onCancel?: () => void;
 }) {
   const save = useSaveResource(meta.type);
+  const lists = useMeta().data?.options ?? {};
+  const detailDefs = meta.variants?.details;
   const { scopes } = useScopes(meta.domain === 'dynamic' ? undefined : meta.domain);
-  const editable = meta.fields.filter((f) => !f.readonly && !hidden.includes(f.name));
+  const editable = meta.fields.filter((f) => !f.readonly && !hidden.includes(f.name) && !(detailDefs && f.name === 'details'));
   const [vals, setVals] = useState<Record<string, unknown>>(() => {
     const init: Record<string, unknown> = { ...defaults };
     for (const f of meta.fields) {
       const v = record?.[f.name as keyof AnyRecord];
-      if (v !== undefined) init[f.name] = f.type === 'j' && v !== null ? JSON.stringify(v, null, 2) : f.type === 'r' && v !== null && v !== '' ? toPercent(v) : v;
+      if (v !== undefined) init[f.name] = detailDefs && f.name === 'details' ? (v ?? {}) : f.type === 'j' && v !== null ? JSON.stringify(v, null, 2) : f.type === 'r' && v !== null && v !== '' ? toPercent(v) : v;
     }
     if (!record && !meta.unscoped && scopes.length === 1) init.scope_id = scopes[0]?.id;
     return init;
@@ -168,6 +170,15 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
       data[f.name] = v;
     }
     for (const [k, v] of Object.entries(defaults)) if (!(k in data) && !record) data[k] = v;
+    if (detailDefs) {
+      const keys = Object.keys(detailDefs[String(vals[meta.variants!.field] ?? '')] ?? {});
+      const cur = (vals.details ?? {}) as Record<string, unknown>;
+      const next = Object.fromEntries(Object.entries(cur).filter(([k, v]) => (keys.includes(k) || !record) && v !== '' && v != null));
+      // Details of other kinds are kept; only this kind's keys are edited here.
+      const merged = { ...((record?.details ?? {}) as Record<string, unknown>), ...next };
+      for (const k of keys) if (!(k in next)) delete merged[k];
+      if (JSON.stringify(merged) !== JSON.stringify(record?.details ?? {})) data.details = Object.keys(merged).length ? merged : null;
+    }
     if (!meta.unscoped && (vals.scope_id || !record)) data.scope_id = vals.scope_id ?? record?.scope_id;
     save.mutate({ id: record?.id, data, version: record?.edit_version }, { onSuccess: (r) => onSaved?.(r.data) });
   };
@@ -202,7 +213,27 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
             );
           }
           let input: ReactNode;
-          if (f.type === 'enum') {
+          const kind = String(vals[meta.variants?.field ?? ''] ?? '');
+          const listName = meta.variants?.options?.[kind]?.[f.name] ?? f.options ?? null;
+          const strict = !!meta.variants?.options?.[kind]?.[f.name] || !!f.strict;
+          const list = listName ? lists[listName] ?? [] : null;
+          if (list && strict) {
+            const cur = String(v ?? '');
+            input = (
+              <select value={cur} onChange={(e) => set(f.name, e.target.value)} required={required}>
+                <option value="">— Select —</option>
+                {cur && !list.some(([c]) => c === cur) && <option value={cur}>{cur}</option>}
+                {list.map(([c, l]) => <option key={c} value={c}>{listName === 'us_states' || listName === 'countries' ? `${l} (${c})` : l}</option>)}
+              </select>
+            );
+          } else if (list) {
+            input = (
+              <>
+                <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={required} maxLength={255} placeholder={hint} list={`dl-${meta.type}-${f.name}`} />
+                <datalist id={`dl-${meta.type}-${f.name}`}>{list.map(([c, l]) => <option key={c} value={c}>{l !== c ? l : undefined}</option>)}</datalist>
+              </>
+            );
+          } else if (f.type === 'enum') {
             input = (
               <select value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={f.required}>
                 <option value="">— Select —</option>
@@ -244,6 +275,15 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
               <span>{label}{f.sensitive && <span className="ml-1 text-xs text-muted">(restricted)</span>}</span>
               {input}
               {err && <span className="text-xs text-negative">{err}</span>}
+            </label>
+          );
+        })}
+        {detailDefs && Object.entries(detailDefs[String(vals[meta.variants!.field] ?? '')] ?? {}).map(([k, l]) => {
+          const d = (vals.details ?? {}) as Record<string, unknown>;
+          return (
+            <label key={`details.${k}`} className="field">
+              <span>{l}</span>
+              <input value={String(d[k] ?? '')} maxLength={255} onChange={(e) => set('details', { ...d, [k]: e.target.value })} />
             </label>
           );
         })}

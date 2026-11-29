@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { useResource } from '../api/hooks';
+import { useMeta, useResource } from '../api/hooks';
 import { ResourceForm, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, PageHeader, Query, Tabs } from '../components/ui';
 import { FinancingPanel, ValuationsPanel } from '../components/property';
 import { TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { DocumentsSection } from '../components/documents';
+import { KeyDocumentsSection } from '../components/keyDocuments';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
 
@@ -15,7 +16,8 @@ export default function AssetDetail() {
   const q = useResource('assets', id);
   const meta = useMetaFor('assets');
   const [params] = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') ?? 'documents');
+  const [tab, setTab] = useState(params.get('tab') ?? 'key');
+  const lists = useMeta().data?.options ?? {};
   const actions = useActionItems({ subject_type: 'asset', subject_id: id });
   const [edit, setEdit] = useState(false);
   return (
@@ -32,12 +34,17 @@ export default function AssetDetail() {
                 const type = meta?.fields.find((x) => x.name === f)?.type;
                 if (v === null || v === undefined || v === '') return [label, '—'];
                 if ((a._redacted ?? []).includes(f)) return [label, '•••'];
+                const list = meta?.fields.find((x) => x.name === f)?.options;
+                const opt = list ? lists[list]?.find(([c]) => c === String(v))?.[1] : undefined;
+                if (opt) return [label, opt];
                 return [label, type === 'd' ? date(String(v)) : type === 'm' ? money(String(v)) : type === 'i' || type === 'pct' ? Number(v).toLocaleString() : String(v)];
               }),
               ['Status', humanize(String(a.status ?? '—'))]]} />
           </Card>
           {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
+          {tab === 'key' && <KeyDocumentsSection type="asset_documents" parentId={id} scopeId={String(a.scope_id ?? '')} subjectKind={String(a.kind)}
+            description="Registration, title, inspection, appraisal and other documents with their own numbers and dates. A registration keeps the plate, state and expiry above current; renew it each year to keep the old one in its history." />}
           {tab === 'documents' && <DocumentsSection subjectType="asset" subjectId={id} scopeId={String(a.scope_id ?? '')} docType={a.kind === 'vehicle' || a.kind === 'boat' || a.kind === 'trailer' || a.kind === 'aircraft' ? 'title' : 'appraisal'} />}
           {tab === 'financing' && <FinancingPanel type="asset" id={id} />}
           {tab === 'insurance' && <CoveragePanel type="asset" id={id} />}

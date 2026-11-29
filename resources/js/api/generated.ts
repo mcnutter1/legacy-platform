@@ -46,6 +46,30 @@ export interface PersonDocuments {
   status?: 'current' | 'renewing' | 'expired' | 'lost' | 'replaced' | null;
   original_location?: string | null;
   document_id?: Ulid | null;
+  details?: unknown | null;
+  history?: unknown | null;
+  notes?: string | null;
+}
+
+export interface PersonPrograms {
+  id: Ulid;
+  type: 'person_programs';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  person_id: Ulid;
+  kind: 'airline' | 'hotel' | 'car_rental' | 'rail' | 'cruise' | 'card_rewards' | 'membership' | 'travel_service' | 'other';
+  program: string;
+  member_number?: string | null;
+  status_level?: string | null;
+  status_expires_on?: ISODate | null;
+  balance?: number | null;
+  balance_as_of?: ISODate | null;
+  points_expire_on?: ISODate | null;
+  document_id?: Ulid | null;
   notes?: string | null;
 }
 
@@ -874,6 +898,31 @@ export interface Assets {
   quantity?: number | null;
 }
 
+export interface AssetDocuments {
+  id: Ulid;
+  type: 'asset_documents';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  asset_id: Ulid;
+  kind: 'registration' | 'title' | 'inspection' | 'coast_guard_documentation' | 'airworthiness_certificate' | 'appraisal' | 'grading_report' | 'certificate_of_authenticity' | 'warranty' | 'bill_of_sale' | 'lien_release' | 'other';
+  label?: string | null;
+  number?: string | null;
+  issuing_authority?: string | null;
+  issued_on?: ISODate | null;
+  expires_on?: ISODate | null;
+  renew_reminder_days?: number | null;
+  status?: 'current' | 'renewing' | 'expired' | 'lost' | 'replaced' | null;
+  original_location?: string | null;
+  document_id?: Ulid | null;
+  details?: unknown | null;
+  history?: unknown | null;
+  notes?: string | null;
+}
+
 export interface Valuations {
   id: Ulid;
   type: 'valuations';
@@ -1429,6 +1478,31 @@ export interface Properties {
   material_participation?: boolean | null;
   flood_zone?: string | null;
   flood_risk?: 'high' | 'moderate' | 'minimal' | null;
+}
+
+export interface PropertyDocuments {
+  id: Ulid;
+  type: 'property_documents';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  property_id: Ulid;
+  kind: 'deed' | 'owners_title_policy' | 'closing_disclosure' | 'survey' | 'elevation_certificate' | 'certificate_of_occupancy' | 'rental_permit' | 'building_permit' | 'home_warranty' | 'hoa_documents' | 'appraisal' | 'other';
+  label?: string | null;
+  number?: string | null;
+  issuing_authority?: string | null;
+  issued_on?: ISODate | null;
+  expires_on?: ISODate | null;
+  renew_reminder_days?: number | null;
+  status?: 'current' | 'renewing' | 'expired' | 'lost' | 'replaced' | null;
+  original_location?: string | null;
+  document_id?: Ulid | null;
+  details?: unknown | null;
+  history?: unknown | null;
+  notes?: string | null;
 }
 
 export interface PropertyScenarios {
@@ -2011,7 +2085,7 @@ export interface Documents {
   created_at: string | null;
   updated_at: string | null;
   title: string;
-  doc_type?: 'statement' | 'paystub' | 'w2' | '1099' | 'k1' | 'tax_return' | 'tax_form' | 'receipt' | 'invoice' | 'contract' | 'deed' | 'title' | 'appraisal' | 'policy' | 'declarations' | 'will' | 'trust' | 'poa' | 'directive' | 'id' | 'insurance_card' | 'warranty' | 'photo' | 'import_file' | 'report' | 'correspondence' | 'other' | null;
+  doc_type?: 'statement' | 'paystub' | 'w2' | '1099' | 'k1' | 'tax_return' | 'tax_form' | 'receipt' | 'invoice' | 'contract' | 'deed' | 'title' | 'registration' | 'inspection' | 'certificate' | 'license' | 'permit' | 'survey' | 'appraisal' | 'policy' | 'declarations' | 'will' | 'trust' | 'poa' | 'directive' | 'id' | 'insurance_card' | 'warranty' | 'manual' | 'photo' | 'import_file' | 'report' | 'correspondence' | 'other' | null;
   status?: string | null;
   tax_year?: number | null;
   current_version_id?: string | null;
@@ -2113,6 +2187,7 @@ export interface ReportManifests {
 export interface ResourceTypes {
   persons: Persons;
   person_documents: PersonDocuments;
+  person_programs: PersonPrograms;
   person_medical: PersonMedical;
   education_records: EducationRecords;
   relationships: Relationships;
@@ -2151,6 +2226,7 @@ export interface ResourceTypes {
   portfolio_metrics: PortfolioMetrics;
   lots: Lots;
   assets: Assets;
+  asset_documents: AssetDocuments;
   valuations: Valuations;
   employments: Employments;
   employment_roles: EmploymentRoles;
@@ -2173,6 +2249,7 @@ export interface ResourceTypes {
   tax_runs: TaxRuns;
   tax_strategies: TaxStrategies;
   properties: Properties;
+  property_documents: PropertyDocuments;
   property_scenarios: PropertyScenarios;
   property_lookups: PropertyLookups;
   property_tax_years: PropertyTaxYears;

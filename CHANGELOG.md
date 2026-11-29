@@ -3,6 +3,27 @@
 ## Unreleased — forecasting
 
 ### Added
+- Key documents. Assets and properties get special documents like people's IDs: new `asset_documents` (registration,
+  title, inspection, appraisal, grading report, warranty…) and `property_documents` (deed, owner's title policy, closing
+  disclosure, survey, elevation certificate, rental permit…). The taxonomy now defines, per kind:
+  - fields and labels, plus `details` (kind-specific extras kept in JSON);
+  - `single` kinds: one current record, a second gets a 409 asking you to renew;
+  - `expected` kinds per asset/property kind or stage of life, shown as a checklist;
+  - `flows`: a registration's plate, state and expiry go onto the vehicle, and an elevation certificate's flood zone
+    onto the property.
+
+  `POST key-documents/{type}/{id}/renew` moves the current details into `history` (numbers masked, the scan's Vault
+  version kept) and applies the new ones. A new scan is saved as a new version of the same Vault document. Each key
+  document has its own page (details, validity, scan, history, Renew). Assets and properties get a Key documents tab;
+  people get separate IDs & vitals, Documents and Programs tabs. Expiring asset and property documents are action items.
+  *Implemented; feature-tested.*
+- People › Programs: `person_programs` for frequent-flyer, hotel, car-rental, card-rewards and membership programs. The
+  member number is encrypted and needs identity access; status, balance and expiry are tracked per program.
+- Pick-lists: `Options` (US states, countries, colors, conditions, common ID issuers and loyalty programs). Registry
+  `options` (strict: select, validated) and `suggest` (typed with suggestions) are used for states, countries, vehicle
+  color and condition, citizenship, work state and jurisdictions. A document's "What it is" is now a dropdown of the
+  record's key-document kinds and common roles (with Other…), and it sets the document type. New vault types:
+  registration, inspection, certificate, license, permit, survey, manual.
 - Insurance › Coverage: exclude a recommendation (with an optional reason) for the whole household. Its matrix cell then
   reads as not needed, and you can restore it from the "excluded" list. Exclusions are stored as dismissed
   `review_items`, so they never show as action items. Properties gain `flood_zone` (FEMA zone) and `flood_risk`. Zone X

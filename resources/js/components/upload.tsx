@@ -13,13 +13,14 @@ export const isEditableImage = (f: File) => IMAGE.test(f.type);
 export function useVaultUpload() {
   const { id } = useWorkspace();
   const qc = useQueryClient();
-  return useCallback(async (file: File, o: { scopeId: string; docType?: string; title?: string; taxYear?: string }) => {
+  return useCallback(async (file: File, o: { scopeId: string; docType?: string; title?: string; taxYear?: string; documentId?: string }) => {
     const form = new FormData();
     form.set('file', file);
     form.set('scope_id', o.scopeId);
     form.set('doc_type', o.docType ?? 'other');
     if (o.title) form.set('title', o.title);
     if (o.taxYear) form.set('tax_year', o.taxYear);
+    if (o.documentId) form.set('document_id', o.documentId);
     form.set('origin', /Mobi/.test(navigator.userAgent) ? 'mobile' : 'upload');
     const r = await api<{ data: { document_id: string } }>(ws(id, 'vault/documents'), { method: 'POST', form });
     void qc.invalidateQueries({ queryKey: [id] });

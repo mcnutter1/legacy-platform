@@ -254,6 +254,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/estate/quick-setup', [RiskController::class, 'estateQuickSetup']);
         Route::get('/insurance/analysis', [RiskController::class, 'insuranceAnalysis']);
         Route::get('/insurance/matrix', [RiskController::class, 'insuranceMatrix']);
+        Route::post('/key-documents/{type}/{id}/renew', [\App\Http\Controllers\Api\KeyDocumentController::class, 'renew'])->whereIn('type', ['person_documents', 'asset_documents', 'property_documents']);
         Route::post('/insurance/recommendations/exclude', [RiskController::class, 'excludeRecommendation']);
         Route::get('/insurance/schedule', [RiskController::class, 'insuranceSchedule']);
         Route::get('/insurance/policies/{policy}', [RiskController::class, 'insurancePolicy'])->where('policy', $ulid);

@@ -92,6 +92,117 @@ final class Taxonomy
             'drivers_license' => ['issuing_authority' => 'e.g. NJ Motor Vehicle Commission', 'renew_reminder_days' => 'Default 60'],
             'social_security_card' => ['number_last4' => 'Only the last 4 digits are kept'],
         ],
+        // Kind-specific details kept in the record's `details` (shown and edited with the record, not as columns).
+        'details' => [
+            'passport' => ['name_on_document' => 'Name as printed', 'place_of_birth' => 'Place of birth (as printed)', 'nationality' => 'Nationality'],
+            'passport_card' => ['name_on_document' => 'Name as printed'],
+            'drivers_license' => ['name_on_document' => 'Name as printed', 'class' => 'Class', 'endorsements' => 'Endorsements / restrictions', 'real_id' => 'REAL ID compliant'],
+            'state_id' => ['name_on_document' => 'Name as printed'], 'real_id' => ['name_on_document' => 'Name as printed'],
+            'birth_certificate' => ['name_on_document' => 'Name as recorded', 'place' => 'Place of birth', 'parents' => 'Parents as recorded', 'registered_on' => 'Date registered'],
+            'social_security_card' => ['name_on_document' => 'Name as printed'],
+            'global_entry' => ['name_on_document' => 'Name as printed'], 'tsa_precheck' => ['name_on_document' => 'Name as printed'], 'nexus' => ['name_on_document' => 'Name as printed'],
+            'green_card' => ['category' => 'Category', 'country_of_birth' => 'Country of birth'], 'visa' => ['visa_type' => 'Visa type', 'entries' => 'Entries'],
+            'marriage_certificate' => ['spouses' => 'Spouses', 'place' => 'Place of marriage', 'officiant' => 'Officiant', 'license_number' => 'License / registration no.'],
+            'divorce_decree' => ['parties' => 'Parties'], 'death_certificate' => ['place' => 'Place of death'],
+            'boating_license' => ['course_provider' => 'Course provider'], 'professional_license' => ['profession' => 'Profession'],
+        ],
+        // One current record per person; a new one is a renewal of it, keeping the old details as history.
+        'single' => ['passport', 'passport_card', 'drivers_license', 'state_id', 'real_id', 'birth_certificate', 'social_security_card', 'global_entry', 'tsa_precheck', 'nexus',
+            'green_card', 'medicare_card', 'military_id', 'boating_license'],
+        // What each stage of life is expected to have on file.
+        'expected' => ['adult' => ['birth_certificate', 'social_security_card', 'passport', 'drivers_license'], 'minor' => ['birth_certificate', 'social_security_card', 'passport'],
+            'senior' => ['birth_certificate', 'social_security_card', 'passport', 'drivers_license', 'medicare_card']],
+    ];
+
+    private const RENEWAL = ['issued_on' => 'Issued', 'expires_on' => 'Expires', 'renew_reminder_days' => 'Start renewing (days before expiry)'];
+
+    /** Special documents an asset carries (registration, title, appraisal…): their own fields, validity and history. */
+    public const ASSET_DOCUMENTS = [
+        'field' => 'kind',
+        'controls' => ['number', 'issuing_authority', 'issued_on', 'expires_on', 'renew_reminder_days'],
+        'kinds' => [
+            'registration' => ['number' => 'Plate / registration no.', 'issuing_authority' => 'Issuing state'] + self::RENEWAL,
+            'title' => ['number' => 'Title no.', 'issuing_authority' => 'Issuing state', 'issued_on' => 'Issued'],
+            'inspection' => ['number' => 'Certificate / sticker no.', 'issuing_authority' => 'Inspection station', 'issued_on' => 'Inspected on', 'expires_on' => 'Next inspection due',
+                'renew_reminder_days' => 'Remind (days before due)'],
+            'coast_guard_documentation' => ['number' => 'Official no.', 'issuing_authority' => 'Issued by'] + self::RENEWAL,
+            'airworthiness_certificate' => ['number' => 'Certificate no.', 'issuing_authority' => 'Issued by', 'issued_on' => 'Issued'],
+            'appraisal' => ['number' => 'Report no.', 'issuing_authority' => 'Appraiser', 'issued_on' => 'Appraised on'],
+            'grading_report' => ['number' => 'Report no.', 'issuing_authority' => 'Lab (e.g. GIA)', 'issued_on' => 'Report date'],
+            'certificate_of_authenticity' => ['number' => 'Certificate no.', 'issuing_authority' => 'Issued by', 'issued_on' => 'Issued'],
+            'warranty' => ['number' => 'Contract no.', 'issuing_authority' => 'Provider', 'issued_on' => 'Starts', 'expires_on' => 'Ends', 'renew_reminder_days' => 'Remind (days before end)'],
+            'bill_of_sale' => ['number' => 'Reference no.', 'issuing_authority' => 'Seller', 'issued_on' => 'Purchased on'],
+            'lien_release' => ['number' => 'Reference no.', 'issuing_authority' => 'Lender', 'issued_on' => 'Released on'],
+            'other' => ['number' => 'Number', 'issuing_authority' => 'Issued by'] + self::RENEWAL,
+        ],
+        'details' => [
+            'registration' => ['registered_owner' => 'Registered owner(s)', 'vehicle_class' => 'Class / type', 'fee' => 'Fee paid'],
+            'title' => ['owners' => 'Owner(s) on title', 'lienholder' => 'Lienholder', 'brand' => 'Title brand (clean, salvage…)'],
+            'inspection' => ['result' => 'Result', 'odometer' => 'Odometer at inspection'],
+            'appraisal' => ['value' => 'Appraised value', 'purpose' => 'Purpose (insurance, estate…)'],
+            'grading_report' => ['carat' => 'Carat weight', 'color_grade' => 'Color grade', 'clarity' => 'Clarity', 'cut' => 'Cut'],
+            'warranty' => ['coverage' => 'What it covers'], 'bill_of_sale' => ['price' => 'Price'],
+        ],
+        'options' => ['registration' => ['issuing_authority' => 'us_states'], 'title' => ['issuing_authority' => 'us_states']],
+        'required' => ['registration' => ['expires_on']],
+        'single' => ['registration', 'title', 'inspection', 'coast_guard_documentation', 'airworthiness_certificate'],
+        // Keyed by the asset's kind.
+        'expected' => ['vehicle' => ['title', 'registration'], 'trailer' => ['title', 'registration'], 'boat' => ['title', 'registration'],
+            'aircraft' => ['registration', 'airworthiness_certificate'], 'jewelry' => ['appraisal'], 'art' => ['appraisal', 'certificate_of_authenticity'], 'collectible' => ['appraisal']],
+        // Document field => asset field it keeps current (per asset kind where it differs).
+        'flows' => ['registration' => ['expires_on' => 'registration_expires_on', 'issuing_authority' => 'registration_state',
+            'number' => ['vehicle' => 'license_plate', 'trailer' => 'license_plate', 'boat' => 'registration_number', 'aircraft' => 'registration_number']]],
+    ];
+
+    /** Special documents a property carries (deed, title policy, elevation certificate, rental permit…). */
+    public const PROPERTY_DOCUMENTS = [
+        'field' => 'kind',
+        'controls' => ['number', 'issuing_authority', 'issued_on', 'expires_on', 'renew_reminder_days'],
+        'kinds' => [
+            'deed' => ['number' => 'Book / page or instrument no.', 'issuing_authority' => 'County recorded in', 'issued_on' => 'Recorded on'],
+            'owners_title_policy' => ['number' => 'Policy no.', 'issuing_authority' => 'Title insurer', 'issued_on' => 'Effective'],
+            'closing_disclosure' => ['number' => 'File no.', 'issuing_authority' => 'Settlement agent', 'issued_on' => 'Closing date'],
+            'survey' => ['number' => 'Job no.', 'issuing_authority' => 'Surveyor', 'issued_on' => 'Survey date'],
+            'elevation_certificate' => ['number' => 'Certificate no.', 'issuing_authority' => 'Surveyor / engineer', 'issued_on' => 'Certified on'],
+            'certificate_of_occupancy' => ['number' => 'Certificate no.', 'issuing_authority' => 'Municipality', 'issued_on' => 'Issued'],
+            'rental_permit' => ['number' => 'Permit / license no.', 'issuing_authority' => 'Municipality'] + self::RENEWAL,
+            'building_permit' => ['number' => 'Permit no.', 'issuing_authority' => 'Municipality', 'issued_on' => 'Issued', 'expires_on' => 'Closes / expires'],
+            'home_warranty' => ['number' => 'Contract no.', 'issuing_authority' => 'Provider', 'issued_on' => 'Starts', 'expires_on' => 'Ends', 'renew_reminder_days' => 'Remind (days before end)'],
+            'hoa_documents' => ['issuing_authority' => 'Association', 'issued_on' => 'Dated'],
+            'appraisal' => ['number' => 'Report no.', 'issuing_authority' => 'Appraiser', 'issued_on' => 'Appraised on'],
+            'other' => ['number' => 'Number', 'issuing_authority' => 'Issued by'] + self::RENEWAL,
+        ],
+        'details' => [
+            'deed' => ['grantors' => 'Grantor(s)', 'grantees' => 'Grantee(s)', 'consideration' => 'Consideration'],
+            'owners_title_policy' => ['amount' => 'Coverage amount'],
+            'closing_disclosure' => ['price' => 'Price', 'loan_amount' => 'Loan amount', 'cash_to_close' => 'Cash to close'],
+            'elevation_certificate' => ['flood_zone' => 'FEMA flood zone', 'base_flood_elevation' => 'Base flood elevation', 'lowest_floor' => 'Lowest floor elevation'],
+            'rental_permit' => ['max_occupancy' => 'Max occupancy', 'min_stay' => 'Minimum stay'],
+            'appraisal' => ['value' => 'Appraised value', 'purpose' => 'Purpose'], 'building_permit' => ['work' => 'Work permitted'],
+        ],
+        'single' => ['owners_title_policy', 'elevation_certificate', 'certificate_of_occupancy', 'rental_permit', 'home_warranty'],
+        'expected' => ['primary' => ['deed', 'owners_title_policy', 'closing_disclosure'], 'second_home' => ['deed', 'owners_title_policy', 'closing_disclosure'],
+            'rental_str' => ['deed', 'owners_title_policy', 'closing_disclosure', 'rental_permit'], 'rental_ltr' => ['deed', 'owners_title_policy', 'closing_disclosure'],
+            'land' => ['deed', 'survey']],
+        'flows' => ['elevation_certificate' => ['details.flood_zone' => 'flood_zone']],
+    ];
+
+    /** Loyalty, rewards and membership programs on a person. */
+    public const PERSON_PROGRAMS = [
+        'field' => 'kind',
+        'controls' => ['status_level', 'status_expires_on', 'balance', 'balance_as_of', 'points_expire_on'],
+        'kinds' => [
+            'airline' => ['status_level' => 'Elite status', 'status_expires_on' => 'Status valid through', 'balance' => 'Miles', 'balance_as_of' => 'Balance as of', 'points_expire_on' => 'Miles expire'],
+            'hotel' => ['status_level' => 'Elite status', 'status_expires_on' => 'Status valid through', 'balance' => 'Points', 'balance_as_of' => 'Balance as of', 'points_expire_on' => 'Points expire'],
+            'car_rental' => ['status_level' => 'Status', 'status_expires_on' => 'Status valid through'],
+            'rail' => ['status_level' => 'Status', 'balance' => 'Points', 'balance_as_of' => 'Balance as of'],
+            'cruise' => ['status_level' => 'Tier', 'balance' => 'Points / nights', 'balance_as_of' => 'Balance as of'],
+            'card_rewards' => ['balance' => 'Points', 'balance_as_of' => 'Balance as of'],
+            'membership' => ['status_level' => 'Membership level', 'status_expires_on' => 'Renews / expires'],
+            'travel_service' => ['status_level' => 'Plan', 'status_expires_on' => 'Renews / expires'],
+            'other' => ['status_level' => 'Status', 'status_expires_on' => 'Valid through', 'balance' => 'Balance', 'balance_as_of' => 'Balance as of'],
+        ],
+        'hints' => ['travel_service' => ['status_level' => 'e.g. Priority Pass Prestige, CLEAR Plus'], 'membership' => ['status_level' => 'e.g. Executive']],
     ];
 
     public const ESTATE_DOCUMENTS = [
@@ -139,6 +250,8 @@ final class Taxonomy
             'receipt' => self::TAX, 'statement' => self::TAX, 'invoice' => self::TAX,
             'deed' => self::ORIGINAL, 'title' => self::ORIGINAL, 'will' => self::ORIGINAL, 'trust' => self::ORIGINAL, 'poa' => self::ORIGINAL, 'directive' => self::ORIGINAL,
             'id' => self::ORIGINAL, 'contract' => self::ORIGINAL, 'appraisal' => self::ORIGINAL, 'policy' => self::ORIGINAL, 'warranty' => self::ORIGINAL,
+            'registration' => self::ORIGINAL, 'certificate' => self::ORIGINAL, 'license' => self::ORIGINAL, 'permit' => self::ORIGINAL, 'survey' => self::ORIGINAL,
+            'inspection' => [], 'manual' => [],
             'declarations' => [], 'insurance_card' => [], 'photo' => [], 'import_file' => [], 'report' => [], 'correspondence' => [], 'other' => self::TAX + self::ORIGINAL,
         ],
         'required' => ['w2' => ['tax_year'], '1099' => ['tax_year'], 'k1' => ['tax_year'], 'tax_return' => ['tax_year']],

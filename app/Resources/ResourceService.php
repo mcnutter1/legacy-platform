@@ -3,6 +3,7 @@
 namespace App\Resources;
 
 use App\Models\Record;
+use App\Services\KeyDocuments;
 use App\Services\TitleService;
 use App\Support\AccessContext;
 use App\Support\ApiError;
@@ -160,6 +161,7 @@ final class ResourceService
         $this->assertVariantPatterns($def, $data, null);
         $this->assertRequiredWithout($def, $input, null);
         $this->assertRefs($def, $data);
+        isset(KeyDocuments::TYPES[$type]) && KeyDocuments::beforeCreate($this->ctx, $type, $data);
 
         return DB::transaction(function () use ($def, $data, $scopeId, $type) {
             $m = $this->model($def);
@@ -176,6 +178,7 @@ final class ResourceService
             Outbox::publish('record.created', ['type' => $type, 'id' => $m->id], $type, $m->id);
             $type === 'ownership_interests' && TitleService::syncDerived($this->ctx->workspace->id, (string) $m->subject_type, (string) $m->subject_id);
             $this->refreshDerivedBalances($type, $m->id);
+            isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $m->id);
 
             return $m->fresh() ?? $m;
         });
@@ -214,6 +217,7 @@ final class ResourceService
                 ($fresh->subject_id ?? null) !== $row->subject_id && TitleService::syncDerived($this->ctx->workspace->id, (string) $fresh->subject_type, (string) $fresh->subject_id);
             }
             $this->refreshDerivedBalances($type, $row->id);
+            isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $row->id);
 
             return $this->find($type, $row->id);
         });
@@ -413,6 +417,9 @@ final class ResourceService
             if (isset($def['patterns'][$name])) {
                 $r[] = 'regex:'.$def['patterns'][$name];
             }
+            if (isset($def['options'][$name])) {
+                $r[] = 'in:'.implode(',', array_keys(Options::LISTS[$def['options'][$name]]));
+            }
             $rules[$name] = $r;
             $data[$name] = $input[$name];
         }
@@ -453,6 +460,12 @@ final class ResourceService
             $value = $data[$name] ?? ($row && array_key_exists($v['field'], $data) ? $row->{$name} : null);
             if ($value !== null && $value !== '' && ! preg_match($re, (string) $value)) {
                 throw new ApiError('validation_failed', $message, 422, [$name => [$message]]);
+            }
+        }
+        foreach ($kind ? $v['options'][$kind] ?? [] : [] as $name => $list) {
+            $value = $data[$name] ?? null;
+            if ($value !== null && $value !== '' && ! isset(Options::LISTS[$list][$value])) {
+                throw new ApiError('validation_failed', 'Choose a value from the list.', 422, [$name => ['Choose a value from the list.']]);
             }
         }
     }

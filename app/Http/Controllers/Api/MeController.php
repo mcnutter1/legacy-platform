@@ -37,7 +37,8 @@ class MeController extends ApiController
 
     public function meta(): JsonResponse
     {
-        return $this->ok(['resources' => ResourceController::meta(), 'domains' => Domains::LABELS, 'actions' => Domains::ACTIONS]);
+        return $this->ok(['resources' => ResourceController::meta(), 'domains' => Domains::LABELS, 'actions' => Domains::ACTIONS,
+            'options' => array_combine(array_keys(\App\Resources\Options::LISTS), array_map([\App\Resources\Options::class, 'pairs'], array_keys(\App\Resources\Options::LISTS)))]);
     }
 
     public function stepupEnroll(Request $r): JsonResponse

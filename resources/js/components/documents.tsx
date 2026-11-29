@@ -10,7 +10,43 @@ import { date, humanize } from '../lib/format';
 
 export interface VaultDoc { id: string; title: string; doc_type: string | null; status: string | null; created_at: string; role: string | null; source?: string; link?: { id: string; version: number } | null; mime?: string | null }
 
-const DOC_TYPES = ['title', 'deed', 'appraisal', 'receipt', 'policy', 'declarations', 'contract', 'warranty', 'statement', 'tax_form', 'photo', 'id', 'correspondence', 'other'];
+const DOC_TYPES = ['title', 'registration', 'deed', 'appraisal', 'inspection', 'certificate', 'permit', 'receipt', 'policy', 'declarations', 'contract', 'warranty', 'manual', 'statement', 'tax_form', 'photo', 'id', 'correspondence', 'other'];
+
+// Common roles beyond a record's key-document kinds.
+const EXTRA_ROLES: Record<string, string[]> = {
+  asset: ['photo', 'receipt', 'manual', 'insurance_card', 'service_record', 'correspondence'],
+  property: ['photo', 'receipt', 'tax_bill', 'insurance', 'inspection_report', 'floor_plan', 'correspondence'],
+  person: ['medical', 'education', 'employment', 'financial', 'correspondence'],
+  default: ['statement', 'contract', 'receipt', 'correspondence', 'photo'],
+};
+const KEY_TYPE: Record<string, string> = { asset: 'asset_documents', property: 'property_documents', person: 'person_documents' };
+// The vault type a role implies.
+const ROLE_DOC_TYPE: Record<string, string> = {
+  registration: 'registration', coast_guard_documentation: 'registration', title: 'title', appraisal: 'appraisal', inspection: 'inspection', inspection_report: 'inspection',
+  warranty: 'warranty', home_warranty: 'warranty', deed: 'deed', owners_title_policy: 'policy', insurance: 'policy', insurance_card: 'insurance_card', survey: 'survey',
+  elevation_certificate: 'certificate', certificate_of_occupancy: 'certificate', certificate_of_authenticity: 'certificate', airworthiness_certificate: 'certificate',
+  grading_report: 'report', rental_permit: 'permit', building_permit: 'permit', closing_disclosure: 'contract', bill_of_sale: 'receipt', receipt: 'receipt', photo: 'photo',
+  manual: 'manual', tax_bill: 'tax_form', statement: 'statement', contract: 'contract', correspondence: 'correspondence',
+};
+
+/** "What it is": the record's key-document kinds and common roles, or Other with free text. */
+function RoleField({ subjectType, value, onChange }: { subjectType: string; value: string; onChange: (role: string, docType?: string) => void }) {
+  const meta = useMeta().data?.resources;
+  const keyMeta = KEY_TYPE[subjectType] ? meta?.[KEY_TYPE[subjectType]!] : undefined;
+  const opts = [...new Set([...Object.keys(keyMeta?.variants?.kinds ?? {}).filter((k) => k !== 'other'), ...(EXTRA_ROLES[subjectType] ?? EXTRA_ROLES.default!)])];
+  const [other, setOther] = useState(value !== '' && !opts.includes(value));
+  return (
+    <div className="field">
+      <span>What it is</span>
+      <select value={other ? '__other' : value} onChange={(e) => { const x = e.target.value; setOther(x === '__other'); onChange(x === '__other' ? '' : x, ROLE_DOC_TYPE[x]); }}>
+        <option value="">— Select —</option>
+        {opts.map((o) => <option key={o} value={o}>{humanize(o)}</option>)}
+        <option value="__other">Other…</option>
+      </select>
+      {other && <input className="mt-2" value={value} maxLength={32} onChange={(e) => onChange(e.target.value)} placeholder="Describe it" aria-label="What it is (other)" />}
+    </div>
+  );
+}
 const SOURCES: Record<string, string> = { id: 'ID record', estate: 'Estate document', recorded: 'Recorded document', policy: 'Policy', ownership: 'Ownership', valuation: 'Valuation',
   insurance: 'Insurance policy', tax: 'Tax form' };
 
@@ -97,13 +133,13 @@ export function DocumentsSection({ subjectType, subjectId, scopeId, docs, docTyp
           </table></div>
         )}
       </div>
-      {open && <DocumentDialog d={open} onClose={() => setOpen(null)} />}
+      {open && <DocumentDialog d={open} subjectType={subjectType} onClose={() => setOpen(null)} />}
       {adding && <AddDocumentDialog subjectType={subjectType} subjectId={subjectId} scopeId={scopeId} docType={docType} onClose={() => setAdding(false)} />}
     </section>
   );
 }
 
-function DocumentDialog({ d, onClose }: { d: VaultDoc; onClose: () => void }) {
+function DocumentDialog({ d, subjectType, onClose }: { d: VaultDoc; subjectType: string; onClose: () => void }) {
   const { path } = useWorkspace();
   const save = useSaveResource('document_links');
   const unlink = useArchiveResource('document_links');
@@ -116,7 +152,7 @@ function DocumentDialog({ d, onClose }: { d: VaultDoc; onClose: () => void }) {
           ['Added', date(d.created_at)], ['Status', <StatusBadge key="s" status={status(d)} />]]} />
         {d.link ? (
           <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: d.link!.id, data: { role: role || null }, version: d.link!.version }, { onSuccess: onClose }); }}>
-            <label className="field min-w-56 flex-1"><span>What it is</span><input value={role} maxLength={32} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Registration, Title, Appraisal" /></label>
+            <div className="min-w-56 flex-1"><RoleField subjectType={subjectType} value={role} onChange={(r) => setRole(r)} /></div>
             <button className="btn-secondary" disabled={save.isPending || role === (d.role ?? '')}>Save</button>
           </form>
         ) : <p className="text-xs text-muted">Attached {via(d) ?? 'elsewhere'}; change or remove it on that record.</p>}
@@ -150,14 +186,14 @@ function AddDocumentDialog({ subjectType, subjectId, scopeId, docType, onClose }
   const link = (documentId: string) => save.mutateAsync({ data: { scope_id: scopeId, document_id: documentId, subject_type: subjectType, subject_id: subjectId, role: role || null } });
   const send = async (f: File) => {
     setEditing(null); setErr(null); setBusy(f.name);
-    try { await link(await upload(f, { scopeId, docType: type, title: role || f.name, taxYear: wantsYear && /^\d{4}$/.test(taxYear) ? taxYear : undefined })); setDone((n) => n + 1); } catch (x) { setErr(x); } finally { setBusy(null); }
+    try { await link(await upload(f, { scopeId, docType: type, title: role ? humanize(role) : f.name, taxYear: wantsYear && /^\d{4}$/.test(taxYear) ? taxYear : undefined })); setDone((n) => n + 1); } catch (x) { setErr(x); } finally { setBusy(null); }
   };
   const take = (fs: File[]) => { for (const f of fs) { if (isEditableImage(f) && fs.length === 1) setEditing(f); else void send(f); } };
   return (
     <Dialog open onClose={onClose} title="Add document" wide>
       <div className="space-y-4">
         <div className={`grid grid-cols-1 gap-3 ${wantsYear ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-          <label className="field"><span>What it is (optional)</span><input value={role} maxLength={32} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Registration, Title, Appraisal" /></label>
+          <RoleField subjectType={subjectType} value={role} onChange={(r, t) => { setRole(r); if (t && types.includes(t)) setType(t); }} />
           <label className="field"><span>Document type</span>
             <select value={type} onChange={(e) => setType(e.target.value)}>{types.map((t) => <option key={t} value={t}>{humanize(t)}</option>)}</select></label>
           {wantsYear && <label className="field"><span>{docMeta?.variants?.kinds[type]?.tax_year ?? 'Tax year'}{needsYear ? ' *' : ''}</span>

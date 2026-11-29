@@ -137,5 +137,13 @@ class InsuranceScheduleImportTest extends TestCase
         $after = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'insurance/recommendations/exclude'), ['key' => $gap['key']])->assertOk()->json('data');
         $row = collect(collect($after['sections'])->firstWhere('id', 'business')['rows'])->firstWhere('id', $llc)['cells'];
         $this->assertSame(['optional', 'optional'], [$row['general']['status'], $row['professional']['status']]);
+
+        // A board seat shows in the liability matrix as Board service (D&O), with the recommendation pointing at it.
+        $this->assertSame('na', collect($after['sections'])->firstWhere('id', 'liability')['rows'][0]['cells']['board']['status']);
+        $alex = DB::table('persons')->where('display_name', 'Alex Example')->value('id');
+        $this->send('POST', $this->wsUrl($ws, 'r/employments'), ['scope_id' => $joint->id, 'person_id' => $alex, 'employer_name' => 'Example Board Co', 'kind' => 'board'])->assertCreated();
+        $mx = $this->signIn($u)->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertOk()->json('data');
+        $this->assertSame(['review', 'Example Board Co'], array_values(array_intersect_key(collect($mx['sections'])->firstWhere('id', 'liability')['rows'][0]['cells']['board'], array_flip(['status', 'note']))));
+        $this->assertSame(['liability', 'household', 'board'], collect($mx['recommendations'])->firstWhere('title', 'Confirm D&O protection for Example Board Co board seat')['cell']);
     }
 }

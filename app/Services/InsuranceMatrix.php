@@ -206,6 +206,9 @@ final class InsuranceMatrix
         $excessUm = $this->find(null, null, null, '/excess (uninsured|underinsured|um)|umbrella.*(uninsured|underinsured)|(uninsured|underinsured).*(umbrella|excess)/');
         $boats = $assets->where('kind', 'boat');
         $rentals = $props->whereIn('kind', ['rental_str', 'rental_ltr', 'mixed']);
+        $boards = $this->ctx->canAny('compensation') ? $this->ctx->constrain(DB::table('employments'), 'compensation', 'read')->whereNull('archived_at')->where('kind', 'board')
+            ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $this->today))->pluck('employer_name')->filter()->unique()->values() : collect();
+        $do = $this->lines->filter(fn ($l) => preg_match('/d&o|directors|officers/i', $l->coverage))->values();
         $c = [
             'home' => $props->isEmpty() ? ['status' => 'na'] : $this->cell($homeLiab),
             'auto' => $autos->isEmpty() ? ['status' => 'na'] : ($weakest ? $this->cell($weakest[1]) + ($autos->count() > 1 ? ['note' => 'Lowest across vehicles'] : []) : $this->cell(collect())),
@@ -213,7 +216,13 @@ final class InsuranceMatrix
             'umbrella' => $umbrella->isEmpty() && $umbrellaLimit === null ? ['status' => 'gap'] : $this->cell($umbrella),
             'excess_um' => $excessUm->isEmpty() ? ['status' => 'review', 'note' => 'Not recorded'] : $this->cell($excessUm),
             'employees' => $this->cell($this->find(null, null, null, '/workers.?comp|household employee|domestic employee/'), 'optional'),
+            'board' => $boards->isEmpty() ? ['status' => 'na'] : ($do->isEmpty() ? ['status' => 'review', 'note' => self::names($boards->all())] : $this->cell($do)),
         ];
+        if ($boards->isNotEmpty() && $do->isEmpty()) {
+            $this->rec('medium', 'Liability', 'Confirm D&O protection for '.self::names($boards->all()).' board '.($boards->count() > 1 ? 'seats' : 'seat'),
+                'Personal umbrellas exclude board service. Get a copy of the company\'s D&O policy (ideally with Side A cover) and its indemnification agreement; for nonprofit boards, add a nonprofit D&O endorsement to the umbrella.',
+                cell: ['liability', 'household', 'board']);
+        }
         if ($c['umbrella']['status'] === 'gap') {
             $this->rec('high', 'Liability', 'No umbrella (personal excess liability) policy', 'An umbrella sits over home, auto and boat liability for lawsuits beyond those limits. $1M–$5M is typically a few hundred dollars a year; carriers set minimum underlying limits.');
         } else {
@@ -228,7 +237,7 @@ final class InsuranceMatrix
         }
 
         return ['id' => 'liability', 'label' => 'Liability & umbrella', 'description' => 'The household\'s protection against lawsuits: each underlying limit and the umbrella above them.',
-            'columns' => self::cols(['home' => 'Home liability', 'auto' => 'Auto liability', 'watercraft' => 'Watercraft liability', 'umbrella' => 'Umbrella', 'excess_um' => 'Excess UM / UIM', 'employees' => 'Household employees']),
+            'columns' => self::cols(['home' => 'Home liability', 'auto' => 'Auto liability', 'watercraft' => 'Watercraft liability', 'umbrella' => 'Umbrella', 'excess_um' => 'Excess UM / UIM', 'employees' => 'Household employees', 'board' => 'Board service (D&O)']),
             'rows' => [['id' => 'household', 'label' => 'Household', 'sublabel' => null, 'link' => null, 'cells' => $c]]];
     }
 
@@ -434,14 +443,6 @@ final class InsuranceMatrix
     private function exposures(Collection $props): void
     {
         $has = fn (string $re) => $this->lines->contains(fn ($l) => preg_match($re.'i', $l->coverage));
-        if ($this->ctx->canAny('compensation')) {
-            $boards = $this->ctx->constrain(DB::table('employments'), 'compensation', 'read')->whereNull('archived_at')->where('kind', 'board')
-                ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $this->today))->pluck('employer_name')->unique();
-            if ($boards->isNotEmpty() && ! $has('/d&o|directors|officers/')) {
-                $this->rec('medium', 'Liability', 'Confirm D&O protection for '.self::names($boards->values()->all()).' board '.($boards->count() > 1 ? 'seats' : 'seat'),
-                    'Personal umbrellas exclude board service. Get a copy of the company\'s D&O policy (ideally with Side A cover) and its indemnification agreement; for nonprofit boards, add a nonprofit D&O endorsement to the umbrella.');
-            }
-        }
         if ($this->ctx->canAny('governance')) {
             $entities = $this->ctx->constrain(DB::table('legal_entities'), 'governance', 'read')->whereNull('archived_at')->whereNull('dissolved_on')
                 ->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'active'))->get(['id', 'name', 'kind']);

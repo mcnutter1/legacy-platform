@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Application step-up (RFC 6238 TOTP) for privileged actions, layered on a fresh central revalidation.
- * Upstream MFA is not asserted by the McNutt Cloud payload, so the app verifies its own factor.
+ * Upstream passkey/MFA is asserted only at sign-in (callback `amr`), so privileged actions verify the app's own factor.
  */
 final class StepUp
 {

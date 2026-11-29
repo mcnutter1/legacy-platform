@@ -81,5 +81,7 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
 - ID and vital-record numbers (`person_documents.number_last4`) keep at most the last 4 characters, encrypted at rest and
   redacted without the `identity` sensitivity domain; the people/entity summary endpoints never return them. Medical and
   emergency details (`person_medical`: blood type, allergies, medications, conditions, notes) are identity-redacted too.
-- MFA at McNutt Cloud is not asserted in the SSO payload, hence the app's own TOTP step-up.
+- McNutt Cloud requires password + TOTP + passkey for the `legacy` app and asserts the methods in the signed callback
+  `amr`; the app rejects sign-ins missing `AUTH_REQUIRED_AMR` (production: `passkey`) and records `amr` on `auth.login`.
+  The validate endpoint does not carry `amr`, so the app keeps its own TOTP step-up for privileged actions only.
 - Backups exclude `legacy.env` by design; losing the escrowed env makes vault files unrecoverable.

@@ -41,7 +41,7 @@ class McNuttAuthGateway implements AuthGateway
 
     public function accessDeniedUrl(string $reason, string $returnUrl): ?string
     {
-        $map = ['bad_signature' => 'invalid_signature', 'expired' => 'expired', 'not_authorized' => 'not_authorized'];
+        $map = ['bad_signature' => 'invalid_signature', 'expired' => 'expired', 'not_authorized' => 'not_authorized', 'passkey_required' => 'passkey_required'];
         if (! isset($map[$reason])) {
             return null;
         }
@@ -73,6 +73,12 @@ class McNuttAuthGateway implements AuthGateway
         if ($identity->issuedAt !== null && $identity->issuedAt < time() - $maxAge) {
             throw new AuthRejected('callback_too_old');
         }
+        // Sign-in methods are asserted only in the signed callback, not by the validate endpoint.
+        foreach ((array) config('legacy.auth.required_amr') as $method) {
+            if (! in_array($method, $identity->amr, true)) {
+                throw new AuthRejected($method === 'passkey' ? 'passkey_required' : 'mfa_required');
+            }
+        }
 
         // Replay protection: each signed callback may be redeemed once while it is valid.
         $sigHash = hash('sha256', $sig);
@@ -99,7 +105,7 @@ class McNuttAuthGateway implements AuthGateway
                 throw new AuthRejected('validation_mismatch');
             }
 
-            return $fresh;
+            return $fresh->withAuthMethods($identity->amr, $identity->authTime);
         }
 
         return $identity;
@@ -213,6 +219,8 @@ class McNuttAuthGateway implements AuthGateway
             sessionToken: isset($p['session_token']) ? (string) $p['session_token'] : null,
             expiresAt: $exp,
             issuedAt: isset($p['iat']) ? (int) $p['iat'] : null,
+            amr: array_values(array_filter((array) ($p['amr'] ?? []), 'is_string')),
+            authTime: isset($p['auth_time']) ? (int) $p['auth_time'] : null,
         );
     }
 

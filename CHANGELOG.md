@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Added
+- Passkey sign-in enforced: the signed McNutt Cloud callback's `amr` must include every method in `AUTH_REQUIRED_AMR`
+  (production `passkey`), otherwise sign-in is denied with `passkey_required`; methods are recorded on `auth.login`.
+  The authenticator prompt right after sign-in is removed; the TOTP step-up is asked only by privileged actions.
+  Needs human review (SSO).
 - Key custody with AWS KMS. `APP_KEY` and the vault root key can be sealed into a KMS-encrypted keyring
   (`KMS_SECRETS`, `legacy:kms-seal`, `mcnutt-legacy-kms-seal`), unwrapped by the instance role at boot and cached in
   tmpfs for an hour; offline escrow (Argon2id) and `legacy:kms-recover` for disaster recovery. *Implemented; tested with

@@ -40,8 +40,9 @@ class CentralSession
             'exp' => $id->expiresAt,
             'validated_at' => time(),
             'started_at' => time(),
+            'amr' => $id->amr,
         ]);
-        Audit::log('auth.login', 'user', $user->id);
+        Audit::log('auth.login', 'user', $user->id, ['amr' => $id->amr]);
         app(CentralRoleSync::class)->sync($user);
 
         return $user;

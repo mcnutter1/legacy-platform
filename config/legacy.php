@@ -17,6 +17,8 @@ return [
         'revalidate_seconds' => (int) env('AUTH_REVALIDATE_SECONDS', 300),
         'fresh_seconds' => (int) env('AUTH_FRESH_SECONDS', 60),
         'callback_max_age_seconds' => (int) env('AUTH_CALLBACK_MAX_AGE_SECONDS', 120),
+        // Sign-in methods McNutt Cloud must assert in the signed callback (e.g. "passkey,totp").
+        'required_amr' => $csv(env('AUTH_REQUIRED_AMR', '')),
         'validate_on_callback' => (bool) env('AUTH_VALIDATE_ON_CALLBACK', true),
         'allowed_principal_types' => ['user'],
         'http_timeout' => (int) env('AUTH_HTTP_TIMEOUT', 8),

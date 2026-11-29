@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Business pages. Businesses (LLC, corporation, S/C corp, partnership, sole proprietorship) open at `businesses/{id}`
+  with Overview, P&L, Taxes (Schedule C view, tax forms, classification history), Transactions, People & roles,
+  Ownership, Filings, Insurance and Documents. The P&L (`GET businesses/{entity}`, `BusinessService`) is cash basis by
+  account, by month with the same period last year, or by year; draws and balance-sheet lines are left out. The
+  Businesses & rentals page (now `businesses`) shows summary cards or a table; businesses no longer appear in the
+  People & entities list, and old entity links redirect. *Implemented; feature-tested.*
 - Claude connector (MCP) can file documents. A new `upload_document` tool (new `docs.attach` scope) stores a shared file
   in the vault, quarantined and virus-scanned. `propose_record_change` gains `renew` for key documents and
   `attach_document_ids`. Identifier fields read from a document are sealed in the proposal and never returned. Applying

@@ -27,6 +27,11 @@ class FamilyProfilesTest extends TestCase
         $post('college_plans', ['person_id' => $kid['id'], 'start_year' => 2034, 'school_type' => 'in_state_public', 'annual_cost' => '25000']);
         $acct = $post('accounts', ['name' => 'Example 529', 'kind' => '529', 'tax_bucket' => 'education', 'beneficiary_person_id' => $kid['id']]);
         $post('balance_snapshots', ['account_id' => $acct['id'], 'as_of' => now()->toDateString(), 'balance' => '42000']);
+        $shared = $post('accounts', ['name' => 'Example Shared 529', 'kind' => '529', 'tax_bucket' => 'education']);
+        $post('balance_snapshots', ['account_id' => $shared['id'], 'as_of' => now()->toDateString(), 'balance' => '10000']);
+        $post('ownership_interests', ['owner_type' => 'person', 'owner_id' => $kid['id'], 'subject_type' => 'account', 'subject_id' => $shared['id'], 'fraction' => '0.5']);
+        $utma = $post('accounts', ['name' => 'Example Custodial', 'kind' => 'utma']);
+        DB::table('accounts')->where('id', $utma['id'])->update(['owner_person_id' => $kid['id']]);
         $trust = $post('legal_entities', ['name' => 'Example Family Trust', 'kind' => 'trust', 'jurisdiction' => 'NJ', 'status' => 'active']);
         $post('control_roles', ['entity_id' => $trust['id'], 'person_id' => $parent['id'], 'role' => 'trustee']);
         $post('legal_obligations', ['title' => 'Trust return', 'kind' => 'trust_return', 'entity_id' => $trust['id'], 'due_on' => now()->addDays(20)->toDateString(), 'status' => 'open']);
@@ -52,6 +57,7 @@ class FamilyProfilesTest extends TestCase
         $this->assertSame('minor', $k['stage']);
         $this->assertSame('parent', $k['relations'][0]['kind']);
         $this->assertEquals(42000, $k['college']['accounts'][0]['value']);
+        $this->assertEquals(['Example 529' => 42000, 'Example Shared 529' => 5000], collect($k['college']['accounts'])->pluck('value', 'name')->all(), 'shared 529 at the kid\'s share; UTMA excluded');
         $this->assertSame(2034, (int) $k['college']['plans'][0]['start_year']);
         $this->assertTrue(collect($k['checklist']['items'])->firstWhere('key', 'education_account')['done']);
         $this->assertNull($k['social_security']);

@@ -344,8 +344,7 @@ final class PeopleService
         if ($minor) {
             $items[] = ['key' => 'guardian', 'label' => 'Guardian named', 'tab' => 'estate', 'done' => $this->has('authority_roles', 'estate', fn ($q) => $q->where('kind', 'guardian'))];
             $items[] = ['key' => 'college', 'label' => 'College plan', 'tab' => 'college', 'done' => $this->has('college_plans', 'planning', fn ($q) => $q->where('person_id', $p->id))];
-            $items[] = ['key' => 'education_account', 'label' => '529 or education account', 'tab' => 'college', 'done' => $this->has('accounts', 'ledger', fn ($q) => $q
-                ->where(fn ($q) => $q->where('beneficiary_person_id', $p->id)->orWhere(fn ($q) => $q->where('owner_person_id', $p->id)->where(fn ($q) => $q->whereIn('kind', ['529', 'utma', 'coverdell'])->orWhere('tax_bucket', 'education')))))];
+            $items[] = ['key' => 'education_account', 'label' => '529 or education account', 'tab' => 'college', 'done' => $this->ctx->canAny('ledger') && $this->educationAccounts($p->id)[0]->exists()];
         } elseif (! $p->death_date) {
             $items[] = ['key' => 'drivers_license', 'label' => "Driver's license or state ID", 'tab' => 'ids', 'done' => $doc(['drivers_license', 'state_id', 'real_id'])];
             $items[] = ['key' => 'will', 'label' => 'Will', 'tab' => 'estate', 'done' => $estate(['will'])];
@@ -517,13 +516,32 @@ final class PeopleService
         if (($age === null || $age >= 23) && $plans->isEmpty()) {
             return null;
         }
-        $accounts = $this->ctx->canAny('ledger') ? $this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('status', 'open')
-            ->where(fn ($q) => $q->where('beneficiary_person_id', $p->id)->orWhere(fn ($q) => $q->where('owner_person_id', $p->id)->where(fn ($q) => $q->whereIn('kind', ['529', 'utma', 'coverdell'])->orWhere('tax_bucket', 'education'))))
-            ->get()->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'value' => $this->worth()['account:'.$a->id] ?? 0.0])->values()->all() : [];
+        $accounts = [];
+        if ($this->ctx->canAny('ledger')) {
+            [$q, $shares] = $this->educationAccounts($p->id);
+            $accounts = $q->get()->map(function ($a) use ($p, $shares) {
+                $share = $a->beneficiary_person_id === $p->id ? 1.0 : (isset($shares[$a->id]) ? (float) $shares[$a->id] : 1.0);
+                $total = $this->worth()['account:'.$a->id] ?? 0.0;
+
+                return ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind, 'institution' => $a->institution, 'share' => $share, 'total' => $total, 'value' => $total * $share];
+            })->values()->all();
+        }
 
         return ['age' => $age, 'birth_year' => $p->birth_date ? (int) substr((string) $p->birth_date, 0, 4) : null, 'default_start_year' => $p->birth_date ? (int) substr((string) $p->birth_date, 0, 4) + 18 : (int) now()->year,
             'accounts' => $accounts, 'plans' => $plans->map(fn ($c) => (array) $c)->values()->all(), 'defaults' => self::COLLEGE_COSTS,
             'defaults_source' => 'College Board, Trends in College Pricing 2024: average published tuition, fees, housing and food (2024-25). Approximate; set your own.'];
+    }
+
+    /** Open 529/Coverdell/education-bucket accounts for a person (beneficiary, owner or recorded ownership share), and their shares. Custodial UTMA/UGMA money is the child's, not college savings. */
+    private function educationAccounts(string $personId): array
+    {
+        $shares = $this->ctx->canAny('household') ? $this->ctx->constrain(DB::table('ownership_interests'), 'household', 'read')->whereNull('archived_at')
+            ->where('subject_type', 'account')->where('owner_type', 'person')->where('owner_id', $personId)->pluck('fraction', 'subject_id') : collect();
+        $q = $this->ctx->constrain(DB::table('accounts'), 'ledger', 'read')->whereNull('archived_at')->where('status', 'open')
+            ->where(fn ($q) => $q->whereIn('kind', ['529', 'coverdell'])->orWhere('tax_bucket', 'education'))
+            ->where(fn ($q) => $q->where('beneficiary_person_id', $personId)->orWhere('owner_person_id', $personId)->orWhereIn('id', $shares->keys()));
+
+        return [$q, $shares];
     }
 
     // ---------------------------------------------------------------- entities

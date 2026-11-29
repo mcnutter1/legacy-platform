@@ -24,7 +24,7 @@ interface Policy { id: string; name: string; kind: string; carrier: string | nul
 interface Ss { has_record: boolean; birth_year: number; profile_id?: string; method?: string; pia?: number; computed_pia?: number; statement_pia?: number | null; fra?: { months: number; label: string; year: number };
   credits?: number; insured?: boolean; years_counted?: number; zero_years?: number; missing_years?: number[]; claim_options?: { age: number; factor: number; monthly: number; annual: number }[];
   years?: { year: number; earnings: number; source: string; counted: boolean }[]; assumptions?: string[]; sources?: string[] }
-interface College { age: number | null; birth_year: number | null; default_start_year: number; accounts: { id: string; name: string; kind: string; value: number }[]; plans: AnyRecord[];
+interface College { age: number | null; birth_year: number | null; default_start_year: number; accounts: { id: string; name: string; kind: string; institution?: string | null; share?: number; total?: number; value: number }[]; plans: AnyRecord[];
   defaults: Record<string, number>; defaults_source: string }
 interface Detail extends PersonCard {
   relations: { id: string; person_id: string; name: string; kind: string; age: number | null; current: boolean; edit_version: number }[];
@@ -352,8 +352,10 @@ function CollegeTab({ d, c }: { d: Detail; c: College }) {
         </Card>
       </div>
       <Card title="Accounts for college" pad={false}>
-        {c.accounts.length ? <ul className="divide-y divide-line">{c.accounts.map((a) => <li key={a.id} className="flex justify-between px-5 py-2.5"><span><WsLink to={`accounts/${a.id}`}>{a.name}</WsLink><span className="ml-2 text-xs text-muted">{humanize(a.kind)}</span></span><Money value={a.value} /></li>)}</ul>
-          : <p className="px-5 py-4 text-sm text-muted">No 529 or custodial account linked. Open the account and set its beneficiary person to {d.name}.</p>}
+        {c.accounts.length ? <ul className="divide-y divide-line">{c.accounts.map((a) => <li key={a.id} className="flex justify-between px-5 py-2.5">
+          <span><WsLink to={`accounts/${a.id}`}>{a.name}</WsLink><span className="block text-xs text-muted">{[a.kind === '529' ? '529 plan' : humanize(a.kind), a.institution].filter(Boolean).join(' · ')}</span></span>
+          <span className="text-right"><Money value={a.value} />{a.share != null && a.share < 1 && <span className="block text-xs text-muted">{Math.round(a.share * 100)}% share of <Money value={a.total} /></span>}</span></li>)}</ul>
+          : <p className="px-5 py-4 text-sm text-muted">No 529 or other education account linked. Open the account and set its beneficiary to {d.name}, or record {d.name}'s share under ownership.</p>}
       </Card>
       <ResourceSection type="education_records" title="Education history" filter={{ person_id: d.id }} defaults={{ scope_id: d.scope_id }} description="Schools, programs and graduation years, with annual tuition for private K-12." />
     </div>

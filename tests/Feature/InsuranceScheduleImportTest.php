@@ -107,5 +107,21 @@ class InsuranceScheduleImportTest extends TestCase
         $this->assertContains('All of Alex Example\'s life insurance is through an employer', $titles);
         $this->assertNotContains('No umbrella (personal excess liability) policy', $titles);
         $this->assertSame('high', $mx['recommendations'][0]['priority']);
+
+        // Excluding a recommendation removes it for the household, marks its cell not needed, and can be undone.
+        $water = collect($mx['recommendations'])->firstWhere('title', 'No water backup coverage on 1 EXAMPLE CIR');
+        $after = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'insurance/recommendations/exclude'), ['key' => $water['key'], 'note' => 'Slab home, no basement'])->assertOk()->json('data');
+        $this->assertNotContains($water['key'], array_column($after['recommendations'], 'key'));
+        $this->assertSame('Slab home, no basement', collect($after['excluded'])->firstWhere('key', $water['key'])['note']);
+        $this->assertSame('optional', collect($after['sections'])->firstWhere('id', 'home')['rows'][0]['cells']['water_backup']['status']);
+        $this->assertSame(0, DB::table('review_items')->where('status', 'open')->count(), 'exclusions are not action items');
+        $again = $this->signIn($u)->send('POST', $this->wsUrl($ws, 'insurance/recommendations/exclude'), ['key' => $water['key'], 'restore' => true])->assertOk()->json('data');
+        $this->assertContains($water['key'], array_column($again['recommendations'], 'key'));
+        $this->signIn($other)->send('POST', $this->wsUrl($ws, 'insurance/recommendations/exclude'), ['key' => $water['key']])->assertStatus(404);
+
+        $this->assertSame('high', \App\Services\InsuranceMatrix::floodRisk(null, 'AE'));
+        $this->assertSame('moderate', \App\Services\InsuranceMatrix::floodRisk(null, 'x500'));
+        $this->assertSame('minimal', \App\Services\InsuranceMatrix::floodRisk(null, 'X'));
+        $this->assertSame('high', \App\Services\InsuranceMatrix::floodRisk('high', 'X'));
     }
 }

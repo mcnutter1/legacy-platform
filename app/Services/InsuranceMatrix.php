@@ -35,7 +35,7 @@ final class InsuranceMatrix
         $people = $this->ctx->canAny('household') ? $this->ctx->constrain(DB::table('persons'), 'household', 'read')->whereNull('archived_at')->whereNull('death_date')
             ->orderBy('birth_date')->get(['id', 'display_name', 'birth_date']) : collect();
         $props = $this->ctx->canAny('real_estate') ? $this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->where('status', 'owned')
-            ->whereNotIn('kind', ['land'])->orderBy('name')->get(['id', 'name', 'kind']) : collect();
+            ->whereNotIn('kind', ['land'])->orderBy('name')->get(['id', 'name', 'kind', 'scope_id', 'flood_zone', 'flood_risk']) : collect();
         $assets = $this->ctx->canAny('assets') ? $this->ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')
             ->whereIn('kind', ['vehicle', 'boat', 'trailer', 'aircraft', 'jewelry', 'art', 'collectible', 'wine'])->orderBy('name')->get(['id', 'name', 'kind']) : collect();
 
@@ -47,6 +47,31 @@ final class InsuranceMatrix
             $this->cyber(),
             $this->valuables($assets->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine'])),
         ]));
+        // Recommendations a family member excluded; the cell they point at reads as not needed.
+        $dismissed = $this->ctx->canAny('insurance') ? $this->ctx->constrain(DB::table('review_items'), 'insurance', 'read')->where('kind', self::DISMISS_KIND)
+            ->where('status', 'dismissed')->whereNull('archived_at')->get(['dedup_key', 'resolution', 'resolved_at'])->keyBy(fn ($r) => substr((string) $r->dedup_key, strlen(self::DISMISS_PREFIX))) : collect();
+        $excluded = [];
+        foreach ($this->recs as $i => $r) {
+            if (! isset($dismissed[$r['key']])) {
+                continue;
+            }
+            $why = json_decode((string) $dismissed[$r['key']]->resolution, true)['note'] ?? null;
+            $excluded[] = $r + ['note' => $why, 'dismissed_at' => $dismissed[$r['key']]->resolved_at];
+            unset($this->recs[$i]);
+            if (isset($r['cell'])) {
+                [$sid, $rid, $col] = $r['cell'];
+                foreach ($sections as &$s) {
+                    foreach ($s['rows'] as &$row) {
+                        if ($s['id'] === $sid && $row['id'] === $rid && isset($row['cells'][$col]) && in_array($row['cells'][$col]['status'], ['gap', 'partial', 'review'], true)) {
+                            $row['cells'][$col] = ['status' => 'optional', 'note' => $why ? mb_substr($why, 0, 40) : 'Excluded'];
+                        }
+                    }
+                    unset($row);
+                }
+                unset($s);
+            }
+        }
+        $this->recs = array_values($this->recs);
         $summary = ['covered' => 0, 'partial' => 0, 'gap' => 0, 'review' => 0];
         foreach ($sections as $s) {
             foreach ($s['rows'] as $r) {
@@ -60,7 +85,7 @@ final class InsuranceMatrix
         $rank = ['high' => 0, 'medium' => 1, 'low' => 2];
         usort($this->recs, fn ($a, $b) => [$rank[$a['priority']], $a['area']] <=> [$rank[$b['priority']], $b['area']]);
 
-        return ['sections' => $sections, 'recommendations' => $this->recs, 'summary' => $summary,
+        return ['sections' => $sections, 'recommendations' => $this->recs, 'excluded' => $excluded, 'summary' => $summary,
             'note' => 'Read from the policies and coverage lines on file. A gap can mean the coverage is missing or just not recorded; check the declarations page before buying anything.'];
     }
 
@@ -91,18 +116,24 @@ final class InsuranceMatrix
             if ($c['dwelling']['status'] === 'gap') {
                 $this->rec('high', 'Home & property', "No dwelling coverage recorded for {$p->name}", 'Add the homeowners (or landlord) policy and its declarations page, or insure the home.', $subject);
             }
-            if ($c['flood']['status'] === 'gap') {
-                $this->rec('medium', 'Home & property', "No flood policy for {$p->name}", 'Homeowners policies exclude flood. Outside a high-risk zone a preferred-risk flood policy is usually inexpensive; get a quote and check the FEMA flood map.', $subject);
+            $risk = self::floodRisk($p->flood_risk, $p->flood_zone);
+            $zone = $p->flood_zone ? 'Zone '.strtoupper((string) $p->flood_zone) : null;
+            if ($c['flood']['status'] === 'gap' && $risk === 'minimal') {
+                $c['flood'] = ['status' => 'optional', 'note' => $zone ?? 'Minimal risk'];
+            } elseif ($c['flood']['status'] === 'gap' && $risk === 'high') {
+                $this->rec('high', 'Home & property', "{$p->name} is in a high-risk flood zone with no flood policy", ($zone ? "{$zone} is " : 'This is ').'a FEMA special flood hazard area, and homeowners policies exclude flood. Mortgage lenders require flood insurance there; get NFIP and private quotes.', $subject, cell: ['home', $p->id, 'flood']);
+            } elseif ($c['flood']['status'] === 'gap') {
+                $this->rec('medium', 'Home & property', "No flood policy for {$p->name}", 'Homeowners policies exclude flood. Outside a high-risk zone a preferred-risk flood policy is usually inexpensive. '.($risk === 'moderate' ? ($zone ? "{$zone} is " : 'It is ').'a moderate-risk area.' : 'Set the flood zone on the property (FEMA flood map) to sharpen this, or exclude it.'), $subject, cell: ['home', $p->id, 'flood']);
             }
             if ($c['water_backup']['status'] === 'gap') {
-                $this->rec('medium', 'Home & property', "No water backup coverage on {$p->name}", 'Sewer, drain and sump-pump backup is excluded unless endorsed. Add the endorsement (commonly $10K–$50K).', $subject);
+                $this->rec('medium', 'Home & property', "No water backup coverage on {$p->name}", 'Sewer, drain and sump-pump backup is excluded unless endorsed. Add the endorsement (commonly $10K–$50K).', $subject, cell: ['home', $p->id, 'water_backup']);
             }
             if ($c['replacement']['status'] === 'review') {
-                $this->rec('low', 'Home & property', "Confirm replacement cost on {$p->name}", 'No replacement-cost line is recorded. Actual cash value settles contents and roofs after depreciation; check the declarations page.', $subject);
+                $this->rec('low', 'Home & property', "Confirm replacement cost on {$p->name}", 'No replacement-cost line is recorded. Actual cash value settles contents and roofs after depreciation; check the declarations page.', $subject, cell: ['home', $p->id, 'replacement']);
             }
             if ($rental && $c['rental']['status'] === 'gap') {
                 $this->rec('high', 'Home & property', ($p->kind === 'rental_str' ? 'Short-term rental' : 'Rental').' coverage not confirmed for '.$p->name,
-                    'Homeowners policies often exclude or limit paying guests and rental income. Confirm a home-sharing / short-term rental endorsement or a landlord policy covering guest liability and lost rent, and that the umbrella lists the rental.', $subject);
+                    'Homeowners policies often exclude or limit paying guests and rental income. Confirm a home-sharing / short-term rental endorsement or a landlord policy covering guest liability and lost rent, and that the umbrella lists the rental.', $subject, cell: ['home', $p->id, 'rental']);
             }
             $rows[] = ['id' => $p->id, 'label' => $p->name, 'sublabel' => self::PROPERTY_LABEL[$p->kind] ?? ucfirst($p->kind), 'link' => "real-estate/{$p->id}", 'cells' => $c];
         }
@@ -190,7 +221,7 @@ final class InsuranceMatrix
             $this->rec('low', 'Liability', 'Confirm the umbrella schedules every exposure', 'Check that the umbrella lists each vehicle'.($boats->count() ? ', the boat' : '').($rentals->count() ? ', the rental property' : '').' and any golf cart or recreational vehicle, and that underlying limits meet its requirements.');
         }
         if ($c['excess_um']['status'] === 'review' && $autos->count()) {
-            $this->rec('medium', 'Liability', 'Ask about excess uninsured motorist on the umbrella', 'Most umbrellas only pay when you are liable. Excess UM/UIM extends the umbrella to your family\'s injuries caused by an under-insured driver; many carriers offer it as an option.');
+            $this->rec('medium', 'Liability', 'Ask about excess uninsured motorist on the umbrella', 'Most umbrellas only pay when you are liable. Excess UM/UIM extends the umbrella to your family\'s injuries caused by an under-insured driver; many carriers offer it as an option.', cell: ['liability', 'household', 'excess_um']);
         }
 
         return ['id' => 'liability', 'label' => 'Liability & umbrella', 'description' => 'The household\'s protection against lawsuits: each underlying limit and the umbrella above them.',
@@ -240,13 +271,13 @@ final class InsuranceMatrix
             }
             $disabilityCell = $disability->isNotEmpty() ? $this->policyCell($disability) : ['status' => $adult && $working ? 'gap' : ($adult ? 'optional' : 'na')];
             if ($disabilityCell['status'] === 'gap') {
-                $this->rec('high', 'Family', "No disability insurance recorded for {$person->display_name}", 'Long-term disability protects the income everything else depends on. Record any employer group LTD (it is commonly capped at a percentage of pay and taxable if the employer pays the premium) and consider an individual own-occupation policy to fill the gap.', $subject);
+                $this->rec('high', 'Family', "No disability insurance recorded for {$person->display_name}", 'Long-term disability protects the income everything else depends on. Record any employer group LTD (it is commonly capped at a percentage of pay and taxable if the employer pays the premium) and consider an individual own-occupation policy to fill the gap.', $subject, cell: ['family', $person->id, 'disability']);
             }
             $ltcCell = $ltc->isNotEmpty() ? $this->policyCell($ltc)
                 : ($ltcRider->isNotEmpty() ? ['status' => 'partial', 'limit' => $this->max($ltcRider), 'text' => 'Chronic illness rider (reduces death benefit)', 'policies' => $this->refs($this->policies->only($ltcRider->pluck('policy_id')->unique()->all()))]
                     : ['status' => $adult && ($age ?? 0) >= 40 ? 'gap' : ($adult ? 'optional' : 'na')]);
             if ($ltcCell['status'] === 'gap') {
-                $this->rec('low', 'Family', "Plan for long-term care for {$person->display_name}", 'Long-term care is cheapest to insure in your 40s and 50s. Options include a traditional LTC policy, a hybrid life/LTC policy or a chronic-illness rider.', $subject);
+                $this->rec('low', 'Family', "Plan for long-term care for {$person->display_name}", 'Long-term care is cheapest to insure in your 40s and 50s. Options include a traditional LTC policy, a hybrid life/LTC policy or a chronic-illness rider.', $subject, cell: ['family', $person->id, 'ltc']);
             }
             if ($medical->isEmpty()) {
                 $noHealth[] = $person->display_name;
@@ -326,10 +357,10 @@ final class InsuranceMatrix
                 'appraisal' => $appraised ? ['status' => $appraised >= now()->subYears(3)->toDateString() ? 'covered' : 'partial', 'text' => 'Appraised '.date('M Y', strtotime((string) $appraised))] : ['status' => 'gap'],
             ];
             if ($lines->isEmpty()) {
-                $this->rec('medium', 'Valuables', "{$a->name} is not scheduled", 'Homeowners policies cap theft of jewelry, art and collectibles at a few thousand dollars. Scheduling it on a valuable-articles floater covers loss and mysterious disappearance at an agreed value, usually with no deductible.', $subject);
+                $this->rec('medium', 'Valuables', "{$a->name} is not scheduled", 'Homeowners policies cap theft of jewelry, art and collectibles at a few thousand dollars. Scheduling it on a valuable-articles floater covers loss and mysterious disappearance at an agreed value, usually with no deductible.', $subject, cell: ['valuables', $a->id, 'scheduled']);
             }
             if (! $appraised || $c['appraisal']['status'] === 'partial') {
-                $this->rec('low', 'Valuables', "Get a current appraisal for {$a->name}", 'Insurers schedule valuables at appraised value; refresh it every 3–5 years so the limit keeps up with replacement cost.', $subject);
+                $this->rec('low', 'Valuables', "Get a current appraisal for {$a->name}", 'Insurers schedule valuables at appraised value; refresh it every 3–5 years so the limit keeps up with replacement cost.', $subject, cell: ['valuables', $a->id, 'appraisal']);
             }
             $rows[] = ['id' => $a->id, 'label' => $a->name, 'sublabel' => ucfirst($a->kind), 'link' => "assets/{$a->id}", 'cells' => $c];
         }
@@ -433,8 +464,69 @@ final class InsuranceMatrix
         }
     }
 
-    private function rec(string $priority, string $area, string $title, string $detail, ?array $subject = null, ?string $policyId = null): void
+    private function rec(string $priority, string $area, string $title, string $detail, ?array $subject = null, ?string $policyId = null, ?array $cell = null): void
     {
-        $this->recs[] = array_filter(['priority' => $priority, 'area' => $area, 'title' => $title, 'detail' => $detail, 'subject' => $subject, 'policy_id' => $policyId], fn ($v) => $v !== null);
+        // Stable across runs so an exclusion sticks: the area, the finding's wording and what it is about.
+        $key = substr(hash('sha256', $area.'|'.preg_replace('/\d[\d,.]*/', '#', $title).'|'.($subject['id'] ?? $policyId ?? '')), 0, 24);
+        $this->recs[] = array_filter(['key' => $key, 'priority' => $priority, 'area' => $area, 'title' => $title, 'detail' => $detail, 'subject' => $subject, 'policy_id' => $policyId, 'cell' => $cell], fn ($v) => $v !== null);
+    }
+
+    public const DISMISS_KIND = 'insurance_recommendation';
+
+    public const DISMISS_PREFIX = 'insurance_rec:';
+
+    /** FEMA zones: A* and V* are special flood hazard areas; B, C and shaded X (X500) are moderate; X is minimal. */
+    public static function floodRisk(?string $risk, ?string $zone): ?string
+    {
+        if ($risk) {
+            return $risk;
+        }
+        $z = strtoupper(trim((string) $zone));
+
+        return match (true) {
+            $z === '' => null,
+            (bool) preg_match('/^(A|V)/', $z) => 'high',
+            in_array($z, ['B', 'X500', 'X SHADED', 'SHADED X', '0.2 PCT ANNUAL CHANCE'], true) => 'moderate',
+            in_array($z, ['C', 'X', 'D'], true) => $z === 'D' ? null : 'minimal',
+            default => null,
+        };
+    }
+
+    /** Exclude a recommendation for the household (or bring it back). */
+    public function dismiss(string $key, ?string $note, bool $restore = false): void
+    {
+        $all = $this->build();
+        $rec = collect([...$all['recommendations'], ...$all['excluded']])->firstWhere('key', $key) ?? throw \App\Support\ApiError::notFound();
+        $scope = $this->scopeFor($rec);
+        if (! $scope) {
+            throw \App\Support\ApiError::forbidden('You cannot change insurance recommendations.');
+        }
+        $dedup = self::DISMISS_PREFIX.$key;
+        $row = DB::table('review_items')->where('workspace_id', $this->ctx->workspace->id)->where('dedup_key', $dedup)->first();
+        $vals = ['status' => $restore ? 'resolved' : 'dismissed', 'resolved_by' => $this->ctx->user->id, 'resolved_at' => now(), 'archived_at' => $restore ? now() : null,
+            'resolution' => json_encode(['note' => $note ? mb_substr($note, 0, 200) : null]), 'title' => mb_substr($rec['title'], 0, 255), 'updated_at' => now(), 'updated_by' => $this->ctx->user->id];
+        $id = $row->id ?? (string) \Illuminate\Support\Str::ulid();
+        if ($row) {
+            DB::table('review_items')->where('id', $row->id)->update($vals + ['edit_version' => $row->edit_version + 1]);
+        } elseif (! $restore) {
+            DB::table('review_items')->insert($vals + ['id' => $id, 'workspace_id' => $this->ctx->workspace->id, 'scope_id' => $scope,
+                'domain' => 'insurance', 'kind' => self::DISMISS_KIND, 'subject_type' => $rec['subject']['type'] ?? null, 'subject_id' => $rec['subject']['id'] ?? null,
+                'reason' => mb_substr($rec['detail'], 0, 2000), 'severity' => $rec['priority'] === 'high' ? 'high' : 'normal', 'dedup_key' => $dedup,
+                'created_by' => $this->ctx->user->id, 'created_at' => now(), 'edit_version' => 1]);
+        }
+        \App\Support\Audit::log($restore ? 'insurance.recommendation_restored' : 'insurance.recommendation_excluded', 'review_item', $id, ['key' => $key], scopeId: $scope);
+    }
+
+    private function scopeFor(array $rec): ?string
+    {
+        $writable = $this->ctx->scopeIds('insurance', 'write');
+        $subjectScope = match ($rec['subject']['type'] ?? null) {
+            'property' => DB::table('properties')->where('id', $rec['subject']['id'])->value('scope_id'),
+            'asset' => DB::table('assets')->where('id', $rec['subject']['id'])->value('scope_id'),
+            'person' => DB::table('persons')->where('id', $rec['subject']['id'])->value('scope_id'),
+            default => isset($rec['policy_id']) ? $this->policies[$rec['policy_id']]->scope_id ?? null : null,
+        };
+
+        return $subjectScope && in_array($subjectScope, $writable, true) ? $subjectScope : ($writable[0] ?? null);
     }
 }

@@ -1427,6 +1427,8 @@ export interface Properties {
   rental_allocation_method?: 'irs' | 'bolton' | null;
   active_participation?: boolean | null;
   material_participation?: boolean | null;
+  flood_zone?: string | null;
+  flood_risk?: 'high' | 'moderate' | 'minimal' | null;
 }
 
 export interface PropertyScenarios {

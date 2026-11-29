@@ -2640,6 +2640,35 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/insurance/recommendations/exclude": {
+            "post": {
+                "operationId": "post_workspaces_workspace_insurance_recommendations_exclude",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/insurance/schedule": {
             "get": {
                 "operationId": "get_workspaces_workspace_insurance_schedule",
@@ -12073,6 +12102,17 @@
                     },
                     "material_participation": {
                         "type": "boolean"
+                    },
+                    "flood_zone": {
+                        "type": "string"
+                    },
+                    "flood_risk": {
+                        "type": "string",
+                        "enum": [
+                            "high",
+                            "moderate",
+                            "minimal"
+                        ]
                     }
                 },
                 "required": [
@@ -26142,6 +26182,34 @@
                     "required": false,
                     "readonly": false,
                     "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "flood_zone",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null
+                },
+                {
+                    "name": "flood_risk",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "high",
+                        "moderate",
+                        "minimal"
+                    ],
                     "ref": null,
                     "poly_type_field": null,
                     "sensitive": null,

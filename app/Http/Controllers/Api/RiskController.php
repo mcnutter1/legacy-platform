@@ -74,6 +74,14 @@ class RiskController extends ApiController
         return $this->ok((new \App\Services\InsuranceMatrix($this->ctx()))->build());
     }
 
+    public function excludeRecommendation(Request $r): JsonResponse
+    {
+        $d = $this->validated($r, ['key' => ['required', 'string', 'size:24'], 'note' => ['nullable', 'string', 'max:200'], 'restore' => ['nullable', 'boolean']]);
+        (new \App\Services\InsuranceMatrix($this->ctx()))->dismiss($d['key'], $d['note'] ?? null, (bool) ($d['restore'] ?? false));
+
+        return $this->ok((new \App\Services\InsuranceMatrix($this->ctx()))->build());
+    }
+
     public function insuranceSchedule(InsuranceService $svc): JsonResponse
     {
         return $this->ok($svc->schedule($this->ctx()));

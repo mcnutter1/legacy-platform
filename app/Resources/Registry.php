@@ -604,10 +604,11 @@ final class Registry
                     'tax_portal_url' => 's', 'tax_portal_synced_at' => '~dt', 'tax_portal_status' => '~s', 'tax_portal_error' => '~s',
                     'tax_portal_interval_hours' => '~i', 'tax_portal_at' => '~s', 'tax_portal_paused' => '~b', 'tax_portal_next_at' => '~dt',
                     'rental_allocation_method' => 'e:irs|bolton', 'active_participation' => 'b', 'material_participation' => 'b',
+                    'flood_zone' => 's', 'flood_risk' => 'e:high|moderate|minimal',
                 ],
                 'list' => ['name', 'kind', 'city', 'state', 'block', 'lot', 'acquired_on', 'purchase_price', 'status'],
                 'search' => ['name', 'city', 'block', 'parcel_pin'],
-                'patterns' => ['tax_portal_url' => '/^https:\/\/wipp\.edmundsgovtech\.cloud\/view\/wippTaxes\/\d{1,12}\/?\?wippId=\d{1,8}$/'],
+                'patterns' => ['tax_portal_url' => '/^https:\/\/wipp\.edmundsgovtech\.cloud\/view\/wippTaxes\/\d{1,12}\/?\?wippId=\d{1,8}$/', 'flood_zone' => '/^[A-Za-z0-9 .]{1,16}$/'],
                 'sensitive' => ['address_line' => 'identity', 'normalized_address' => 'identity', 'latitude' => 'identity', 'longitude' => 'identity'],
             ],
             'property_scenarios' => [

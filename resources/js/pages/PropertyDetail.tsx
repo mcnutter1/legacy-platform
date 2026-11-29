@@ -43,6 +43,7 @@ export default function PropertyDetail() {
                   ['Recovery period', p.recovery_years ? `${p.recovery_years} years` : '—']);
               }
               items.push(['Status', humanize(String(p.status))]);
+              if (p.flood_zone || p.flood_risk) items.push(['Flood zone', [p.flood_zone ? `Zone ${String(p.flood_zone).toUpperCase()}` : null, p.flood_risk ? `${humanize(String(p.flood_risk))} risk` : null].filter(Boolean).join(' · ')]);
               return <KeyValue items={items} />;
             })()}
           </Card>

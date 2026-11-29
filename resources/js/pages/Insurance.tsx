@@ -165,7 +165,7 @@ function Coverage({ analysis }: { analysis: Analysis | undefined }) {
               facts={[{ label: 'Covered', value: m.summary.covered, tone: 'positive' }, { label: 'Partial', value: m.summary.partial }, { label: 'Gaps', value: m.summary.gap, tone: m.summary.gap ? 'negative' : 'neutral' },
                 { label: 'To confirm', value: m.summary.review }, { label: 'High-priority actions', value: high, tone: high ? 'negative' : 'neutral' }]} />
             <Card title="Gaps & recommendations" subtitle="Highest priority first. Rules of thumb to discuss with your agent, not advice.">
-              <Recommendations items={m.recommendations} />
+              <Recommendations items={m.recommendations} excluded={m.excluded} />
               {flags.length > 0 && (
                 <div className="mt-4 border-t border-line pt-3">
                   <p className="eyebrow">Policy checks</p>

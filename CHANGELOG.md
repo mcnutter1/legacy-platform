@@ -3,6 +3,11 @@
 ## Unreleased — forecasting
 
 ### Added
+- Insurance › Coverage: exclude a recommendation (with an optional reason) for the whole household. Its matrix cell then
+  reads as not needed, and you can restore it from the "excluded" list. Exclusions are stored as dismissed
+  `review_items`, so they never show as action items. Properties gain `flood_zone` (FEMA zone) and `flood_risk`. Zone X
+  / minimal risk makes flood cover optional, A/V zones raise a high-priority finding, and moderate or unknown stays
+  medium. *Implemented; feature-tested.* New migration (additive).
 - Insurance makeover: a Coverage tab (now the default) with a coverage matrix. Each home, vehicle/boat, person, the
   household's liability and cyber/identity exposure, and each valuable is checked against the coverages that area
   needs. Cells read Covered, Partial, Gap, Confirm or Optional, with the limit, deductible and policy. A prioritised

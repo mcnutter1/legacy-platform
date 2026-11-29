@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useCommand } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
+import { Dialog, FormError } from './ui';
 import { money } from '../lib/format';
 
 export type CellStatus = 'covered' | 'partial' | 'gap' | 'review' | 'optional' | 'na';
 export interface MatrixCell { status: CellStatus; limit?: string; deductible?: string; text?: string; note?: string; policies?: { id: string; name: string; starts: string | null }[] }
 export interface MatrixSection { id: string; label: string; description: string; columns: { id: string; label: string }[]; rows: { id: string; label: string; sublabel: string | null; link: string | null; cells: Record<string, MatrixCell> }[] }
-export interface Recommendation { priority: 'high' | 'medium' | 'low'; area: string; title: string; detail: string; subject?: { type: string; id: string; name: string }; policy_id?: string }
-export interface CoverageMatrixData { sections: MatrixSection[]; recommendations: Recommendation[]; summary: { covered: number; partial: number; gap: number; review: number }; note: string }
+export interface Recommendation { key: string; priority: 'high' | 'medium' | 'low'; area: string; title: string; detail: string; subject?: { type: string; id: string; name: string }; policy_id?: string; note?: string | null }
+export interface CoverageMatrixData { sections: MatrixSection[]; recommendations: Recommendation[]; excluded: Recommendation[]; summary: { covered: number; partial: number; gap: number; review: number }; note: string }
 
 export const STATUS: Record<CellStatus, { label: string; mark: string; cls: string }> = {
   covered: { label: 'Covered', mark: '✓', cls: 'bg-positive/10 text-positive border-positive/25' },
@@ -86,16 +88,25 @@ export function MatrixTable({ s }: { s: MatrixSection }) {
   );
 }
 
-export function Recommendations({ items }: { items: Recommendation[] }) {
+export function Recommendations({ items, excluded = [] }: { items: Recommendation[]; excluded?: Recommendation[] }) {
   const { path } = useWorkspace();
   const [area, setArea] = useState('all');
   const [all, setAll] = useState(false);
+  const [excluding, setExcluding] = useState<Recommendation | null>(null);
+  const [note, setNote] = useState('');
+  const [showExcluded, setShowExcluded] = useState(false);
+  const cmd = useCommand<{ key: string; note?: string; restore?: boolean }>('insurance/recommendations/exclude');
   const areas = [...new Set(items.map((r) => r.area))];
   const matching = items.filter((r) => area === 'all' || r.area === area);
   const shown = all ? matching : matching.slice(0, 8);
-  if (!items.length) return <p className="text-sm text-muted">No gaps found in the coverage on file.</p>;
+  const about = (r: Recommendation) => (
+    <>{r.area}
+      {r.subject && SUBJECT_PATH[r.subject.type] && <> · <Link className="link" to={path(`${SUBJECT_PATH[r.subject.type]}/${r.subject.id}`)}>{r.subject.name}</Link></>}
+      {r.policy_id && <> · <Link className="link" to={path(`insurance/${r.policy_id}`)}>Open policy</Link></>}</>
+  );
   return (
     <div className="space-y-3">
+      {!items.length && <p className="text-sm text-muted">No open gaps in the coverage on file.</p>}
       {areas.length > 1 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Area">
           {['all', ...areas].map((a) => (
@@ -107,20 +118,47 @@ export function Recommendations({ items }: { items: Recommendation[] }) {
         </div>
       )}
       <ul className="divide-y divide-line">
-        {shown.map((r, i) => (
-          <li key={i} className="flex items-start gap-3 py-2.5">
+        {shown.map((r) => (
+          <li key={r.key} className="flex items-start gap-3 py-2.5">
             <span className={`badge mt-0.5 shrink-0 ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
-            <div className="min-w-0 text-sm">
+            <div className="min-w-0 flex-1 text-sm">
               <p className="font-medium text-ink">{r.title}</p>
               <p className="text-ink-soft">{r.detail}</p>
-              <p className="mt-0.5 text-xs text-muted">{r.area}
-                {r.subject && SUBJECT_PATH[r.subject.type] && <> · <Link className="link" to={path(`${SUBJECT_PATH[r.subject.type]}/${r.subject.id}`)}>{r.subject.name}</Link></>}
-                {r.policy_id && <> · <Link className="link" to={path(`insurance/${r.policy_id}`)}>Open policy</Link></>}</p>
+              <p className="mt-0.5 text-xs text-muted">{about(r)}</p>
             </div>
+            <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => { setNote(''); setExcluding(r); }} aria-label={`Exclude: ${r.title}`}>Exclude</button>
           </li>
         ))}
       </ul>
       {matching.length > 8 && <button type="button" className="btn-ghost btn-sm" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${matching.length}`}</button>}
+      {excluded.length > 0 && (
+        <div className="border-t border-line pt-3">
+          <button type="button" className="text-xs text-ink-soft hover:text-ink" aria-expanded={showExcluded} onClick={() => setShowExcluded(!showExcluded)}>
+            {showExcluded ? '▾' : '▸'} {excluded.length} excluded
+          </button>
+          {showExcluded && (
+            <ul className="mt-2 divide-y divide-line">
+              {excluded.map((r) => (
+                <li key={r.key} className="flex items-start gap-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1"><p className="text-ink-soft line-through decoration-muted/50">{r.title}</p>
+                    <p className="text-xs text-muted">{r.note ? `“${r.note}” · ` : ''}{about(r)}</p></div>
+                  <button type="button" className="btn-ghost btn-sm shrink-0" disabled={cmd.isPending} onClick={() => cmd.mutate({ key: r.key, restore: true })}>Restore</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <Dialog open={!!excluding} onClose={() => setExcluding(null)} title="Exclude this recommendation">
+        {excluding && (
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); cmd.mutate({ key: excluding.key, note: note.trim() || undefined }, { onSuccess: () => setExcluding(null) }); }}>
+            <p className="text-sm text-ink-soft">{excluding.title}. It moves to the excluded list for everyone in the household and the matrix shows it as not needed. You can restore it any time.</p>
+            <label className="field"><span>Why (optional)</span><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Not in a flood zone; self-insuring" /></label>
+            <FormError error={cmd.error} />
+            <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={() => setExcluding(null)}>Cancel</button><button className="btn-primary" disabled={cmd.isPending}>Exclude</button></div>
+          </form>
+        )}
+      </Dialog>
     </div>
   );
 }

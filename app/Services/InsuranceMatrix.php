@@ -47,6 +47,7 @@ final class InsuranceMatrix
             $this->cyber(),
             $this->valuables($assets->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine'])),
         ]));
+        $this->exposures($props);
         // Recommendations a family member excluded; the cell they point at reads as not needed.
         $dismissed = $this->ctx->canAny('insurance') ? $this->ctx->constrain(DB::table('review_items'), 'insurance', 'read')->where('kind', self::DISMISS_KIND)
             ->where('status', 'dismissed')->whereNull('archived_at')->get(['dedup_key', 'resolution', 'resolved_at'])->keyBy(fn ($r) => substr((string) $r->dedup_key, strlen(self::DISMISS_PREFIX))) : collect();
@@ -370,6 +371,46 @@ final class InsuranceMatrix
     }
 
     private const PROPERTY_LABEL = ['primary' => 'Primary home', 'second_home' => 'Second home', 'rental_ltr' => 'Long-term rental', 'rental_str' => 'Short-term rental', 'mixed' => 'Mixed use', 'commercial' => 'Commercial'];
+
+    /** Exposures that come with wealth and roles rather than with a specific item: boards, entities, trusts, staff, high-value homes. */
+    private function exposures(Collection $props): void
+    {
+        $has = fn (string $re) => $this->lines->contains(fn ($l) => preg_match($re.'i', $l->coverage));
+        if ($this->ctx->canAny('compensation')) {
+            $boards = $this->ctx->constrain(DB::table('employments'), 'compensation', 'read')->whereNull('archived_at')->where('kind', 'board')
+                ->where(fn ($q) => $q->whereNull('end_on')->orWhere('end_on', '>=', $this->today))->pluck('employer_name')->unique();
+            if ($boards->isNotEmpty() && ! $has('/d&o|directors|officers/')) {
+                $this->rec('medium', 'Liability', 'Confirm D&O protection for '.self::names($boards->values()->all()).' board '.($boards->count() > 1 ? 'seats' : 'seat'),
+                    'Personal umbrellas exclude board service. Get a copy of the company\'s D&O policy (ideally with Side A cover) and its indemnification agreement; for nonprofit boards, add a nonprofit D&O endorsement to the umbrella.');
+            }
+        }
+        if ($this->ctx->canAny('governance')) {
+            $entities = $this->ctx->constrain(DB::table('legal_entities'), 'governance', 'read')->whereNull('archived_at')->whereNull('dissolved_on')
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'active'))->get(['id', 'name', 'kind']);
+            $businesses = $entities->whereIn('kind', ['llc', 'corporation', 's_corp', 'c_corp', 'partnership', 'sole_prop']);
+            if ($businesses->isNotEmpty() && $this->policies->whereIn('kind', ['general_liability', 'professional_liability', 'business_owners'])->isEmpty()) {
+                $this->rec('low', 'Business & entities', 'No business liability for '.self::names($businesses->pluck('name')->all()),
+                    'Homeowners and umbrella policies exclude business pursuits. If the entity consults, advises or has clients, professional liability (E&O) or a business owner\'s policy keeps a claim away from personal assets.');
+            }
+            if ($entities->where('kind', 'trust')->isNotEmpty() && $props->isNotEmpty()) {
+                $this->rec('low', 'Home & property', 'Name your trusts on the property and umbrella policies',
+                    'If a home is (or will be) deeded to '.self::names($entities->where('kind', 'trust')->pluck('name')->all()).', the trust and its trustees must be named insureds on the homeowners and umbrella policies or a claim can be denied.');
+            }
+        }
+        if ($has('/workers.?comp|household employee|domestic employee/') && ! $has('/employment practices|epli/')) {
+            $this->rec('low', 'Liability', 'Add employment practices liability for household staff',
+                'Workers compensation covers staff injuries, not claims of wrongful termination, discrimination or harassment. Many private-client umbrellas offer personal EPLI as an add-on.');
+        }
+        $private = '/chubb|pure|privilege|aig|private client|cincinnati|vault|berkley one|nationwide private|ace /';
+        foreach ($props as $p) {
+            $dwelling = $this->max($this->find('property', $p->id, ['homeowners'], '/dwelling/'));
+            $carriers = $this->policiesCovering('property', $p->id, ['homeowners'])->pluck('carrier')->filter();
+            if ($dwelling && Dec::cmp($dwelling, '1000000') >= 0 && $carriers->isNotEmpty() && ! $carriers->contains(fn ($c) => preg_match($private.'i', (string) $c))) {
+                $this->rec('low', 'Home & property', "Quote a high-value home carrier for {$p->name}",
+                    'Private-client carriers (e.g. Chubb, PURE, AIG Private Client, Cincinnati, Vault) typically add guaranteed or extended replacement cost, a cash-out option without rebuilding, no depreciation on contents, broader water cover and risk-consulting visits. Worth a comparison quote at this dwelling limit.', ['type' => 'property', 'id' => $p->id, 'name' => $p->name]);
+            }
+        }
+    }
 
     private static function cols(array $m): array
     {

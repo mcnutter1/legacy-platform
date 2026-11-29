@@ -217,6 +217,14 @@ final class ActionItemService
             }
         }
         $nw = $netWorth ?? ($ctx->canAny('assets') || $ctx->canAny('real_estate') ? app(NetWorthService::class)->compute($ctx) : ['unvalued' => []]);
+        if ($ctx->canAny('debt')) {
+            foreach ($ctx->constrain(DB::table('liabilities'), 'debt')->whereNull('archived_at')->where('status', 'active')->whereNotNull('payment_amount')->whereNull('first_payment_on')
+                ->get(['id', 'name', 'kind', 'scope_id', 'edit_version']) as $l) {
+                $add("payment_date:{$l->id}", 'missing_value', "Add the payment due date: {$l->name}", null, ['type' => 'liability', 'id' => $l->id, 'label' => $l->name],
+                    $rec('liabilities', $l), ['detail' => $l->kind === 'mortgage' ? 'Upcoming assumes the 1st until the first payment date is set' : 'Set the first payment date so the payment shows in Upcoming',
+                        'link' => "debts/{$l->id}"]);
+            }
+        }
         foreach ($nw['unvalued'] as $u) {
             if (in_array($u['type'], ['asset', 'property'], true)) {
                 $add("value:{$u['type']}:{$u['id']}", 'missing_value', "Record a current value: {$u['label']}", null, ['type' => $u['type'], 'id' => $u['id'], 'label' => $u['label']],

@@ -69,15 +69,17 @@ final class UpcomingService
         }
         if ($this->ctx->canAny('debt')) {
             foreach ($this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('status', 'active')->where('payment_frequency', 'monthly')
-                ->whereNotNull('payment_amount')->whereNotNull('first_payment_on')->get() as $l) {
-                $day = (int) substr((string) $l->first_payment_on, 8, 2);
+                ->whereNotNull('payment_amount')->where(fn ($q) => $q->whereNotNull('first_payment_on')->orWhere('kind', 'mortgage'))->get() as $l) {
+                // Mortgages are due on the 1st when the schedule isn't recorded; other loans need their first payment date.
+                $assumed = ! $l->first_payment_on;
+                $day = $assumed ? 1 : (int) substr((string) $l->first_payment_on, 8, 2);
                 $next = $today->copy()->day(min($day, $today->daysInMonth));
                 if ($next->lt($today)) {
                     $next = $today->copy()->addMonthNoOverflow()->startOfMonth();
                     $next->day(min($day, $next->daysInMonth));
                 }
                 if ($next->lte($today->copy()->addDays(14))) {
-                    $add('payment', $next->toDateString(), "{$l->name} payment", $l->lender, Dec::round(Dec::add(Dec::norm($l->payment_amount), Dec::norm($l->escrow_amount ?? '0')), 2), "debts/{$l->id}");
+                    $add('payment', $next->toDateString(), "{$l->name} payment", $l->lender.($assumed ? ' · assumed due the 1st' : ''), Dec::round(Dec::add(Dec::norm($l->payment_amount), Dec::norm($l->escrow_amount ?? '0')), 2), "debts/{$l->id}");
                 }
             }
         }

@@ -2,6 +2,8 @@
 const DETAIL: Record<string, (id: string) => string> = {
   accounts: (id) => `accounts/${id}`,
   properties: (id) => `real-estate/${id}`,
+  liabilities: (id) => `debts/${id}`,
+  liability: (id) => `debts/${id}`,
   equity_grants: (id) => `employment/grants/${id}`,
   persons: (id) => `family/people/${id}`,
   legal_entities: (id) => `family/entities/${id}`,

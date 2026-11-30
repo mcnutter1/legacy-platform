@@ -156,6 +156,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/properties/{property}/tax-installments', [PropertyController::class, 'projectTaxes'])->where('property', $ulid);
         Route::get('/properties/{property}/depreciation', [PropertyController::class, 'depreciation'])->where('property', $ulid);
         Route::post('/properties/{property}/tax-portal/sync', [PropertyController::class, 'syncTaxPortal'])->where('property', $ulid);
+        Route::get('/properties/{property}/tax-payments', [PropertyController::class, 'taxPayments'])->where('property', $ulid);
         Route::get('/properties/{property}/rental-use', [PropertyController::class, 'rentalUse'])->where('property', $ulid);
         Route::get('/title/{type}/{id}', [PropertyController::class, 'title'])->where(['type' => 'property|asset|account|liability', 'id' => $ulid]);
         Route::put('/title/{type}/{id}', [PropertyController::class, 'setTitle'])->where(['type' => 'property|asset|account|liability', 'id' => $ulid]);
@@ -253,6 +254,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/planning/retirement/setup', [PlanningController::class, 'setup']);
         Route::post('/planning/social-security/estimate', [PlanningController::class, 'socialSecurityEstimate']);
         Route::get('/debts/interest', [PlanningController::class, 'debtInterest']);
+        Route::get('/debts/payments', [PlanningController::class, 'debtPayments']);
         Route::get('/debts/{liability}', [PlanningController::class, 'debtDetail'])->where('liability', $ulid);
         Route::post('/debts/compare', [PlanningController::class, 'debtCompare']);
         Route::post('/debts/{liability}/amortize', [PlanningController::class, 'amortize']);

@@ -134,6 +134,12 @@ class PropertyController extends ApiController
         return $this->ok($res);
     }
 
+    /** Each installment as the collector (portal), the bank (Monarch) and any mortgage escrow see it. */
+    public function taxPayments(string $property): JsonResponse
+    {
+        return $this->ok((new \App\Services\RealEstate\PropertyTaxPayments($this->ctx()))->status($property));
+    }
+
     public function payTaxInstallment(Request $r, string $installment): JsonResponse
     {
         $d = $this->validated($r, ['paid_on' => 'required|date_format:Y-m-d', 'amount' => 'required|string|max:24']);

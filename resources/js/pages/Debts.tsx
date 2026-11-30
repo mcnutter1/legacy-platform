@@ -9,6 +9,7 @@ import { CardLink, ResourceForm, ResourceSection, useMetaFor } from '../componen
 import { ActionList, useActionItems } from '../components/actionItems';
 import { KindBreakdown, LtvBar, OverviewList, useHoldings, type Column } from '../components/holdings';
 import { ChartFrame, LineChart, color } from '../components/charts';
+import { LoanPaymentTracker } from '../components/loanTracker';
 import { date, humanize, money, pct, today } from '../lib/format';
 
 interface InterestRow {
@@ -223,7 +224,7 @@ export default function Debts() {
   const actions = useActionItems({ subject_type: 'liability' });
   const thisYear = new Date().getFullYear();
   const interest = useWsQuery<{ debts: { projected: string }[] }>(['debt-interest', thisYear], 'debts/interest', { query: { year: thisYear } });
-  const [tab, setTab] = useState('interest');
+  const [tab, setTab] = useState('payments');
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-6">
@@ -252,10 +253,11 @@ export default function Debts() {
       </Query>
       <OverviewList viewKey="debts-overview" title="Debts" q={q} active={(x) => x.status === 'active'} card={(x) => <DebtCard d={x} />} columns={COLUMNS}
         onOpen={(x) => nav(path(`debts/${x.id}`))} onAdd={() => setAdding(true)} addLabel="Add debt" endedLabel="Show paid off" />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'interest', label: 'Interest' }, { id: 'payoff', label: 'Payoff planning' }, { id: 'payments', label: 'Payments' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'payments', label: 'Payments' }, { id: 'interest', label: 'Interest' }, { id: 'payoff', label: 'Payoff planning' }]} />
       {tab === 'interest' && <InterestCard />}
       {tab === 'payoff' && <PayoffTools />}
-      {tab === 'payments' && <ResourceSection type="liability_payments" title="Payments" view="table" description="Principal, interest and escrow allocation per payment; used to reconcile to statements and for deductible interest." />}
+      {tab === 'payments' && <div className="space-y-6"><LoanPaymentTracker />
+        <ResourceSection type="liability_payments" title="Recorded payments" view="table" description="Principal, interest and escrow allocation per payment; used to reconcile to statements and for deductible interest." /></div>}
       <Dialog open={adding} onClose={() => setAdding(false)} title="Add debt" wide>
         {meta && adding && <ResourceForm meta={meta} defaults={{ status: 'active' }} onSaved={(r) => { setAdding(false); nav(path(`debts/${r.id}`)); }} onCancel={() => setAdding(false)} />}
       </Dialog>

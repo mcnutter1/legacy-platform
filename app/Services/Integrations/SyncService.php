@@ -328,6 +328,7 @@ final class SyncService
         if ($batch) {
             $loans = DB::transaction(fn () => (new \App\Services\LoanPayments($this->ctx))->sync());
             $stats += ['loan_payments' => $loans['payments_created'], 'untracked_loans' => count($loans['unmatched'])];
+            $stats += DB::transaction(fn () => (new \App\Services\RealEstate\PropertyTaxPayments($this->ctx))->sync());
         }
         $stats += ['transactions_staged' => $batch['rows'] ?? 0, 'import_batch_id' => $batch['batch_id'] ?? null, 'issues' => $snap['issues'],
             'open_conflicts' => DB::table('source_discrepancies')->where('workspace_id', $c->workspace_id)->whereIn('entity_id', $touched ?: ['-'])->where('status', 'open')->count()];

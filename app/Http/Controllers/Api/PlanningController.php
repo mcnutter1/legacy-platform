@@ -170,6 +170,14 @@ class PlanningController extends ApiController
         return $this->ok((new PlanInputBuilder($this->ctx()))->spendingBaseline(max(3, min(24, (int) $r->query('months', 12)))));
     }
 
+    /** Debts › Payments: each debt's monthly payments (paid, due, late, missed) and the next one. */
+    public function debtPayments(Request $r): JsonResponse
+    {
+        $id = $r->query('liability_id');
+
+        return $this->ok(['debts' => (new \App\Services\LoanTracker($this->ctx()))->debts(is_string($id) && \Illuminate\Support\Str::isUlid($id) ? $id : null)]);
+    }
+
     /** Debts › Interest: year-to-date and projected interest per debt, and where it lands on the return. */
     public function debtInterest(Request $r): JsonResponse
     {

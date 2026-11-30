@@ -139,6 +139,7 @@ final class PropertyTaxService
 
         return DB::transaction(function () use ($property, $data) {
             $stats = $this->recordPortal($property, $data);
+            $stats += (new PropertyTaxPayments($this->ctx))->sync();
             DB::table('properties')->where('id', $property->id)->update(['tax_portal_synced_at' => now(), 'tax_portal_status' => 'ok', 'tax_portal_error' => null, 'updated_at' => now()]);
             Audit::log('property_tax.portal_synced', 'properties', $property->id, array_diff_key($stats, ['overdue' => 1]), scopeId: $property->scope_id);
 
@@ -253,7 +254,7 @@ final class PropertyTaxService
     }
 
     /** Mark an installment paid and post its property_tax expense, reusing a matching expense already on file. */
-    private function postPaid(object $row, string $paidOn, string $amount, ?string $note): void
+    public function postPaid(object $row, string $paidOn, string $amount, ?string $note): void
     {
         $existing = DB::table('property_expenses')->where('property_id', $row->property_id)->where('category', 'property_tax')->whereNull('archived_at')
             ->whereBetween('incurred_on', [date('Y-m-d', strtotime($paidOn.' -45 days')), date('Y-m-d', strtotime($paidOn.' +45 days'))])

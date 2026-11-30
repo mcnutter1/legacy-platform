@@ -134,27 +134,7 @@ final class LoanPayments
     /** Loan-category outflows: committed transactions plus staged Monarch rows not yet committed (latest copy per transaction). */
     private function candidates(string $since): Collection
     {
-        $out = [];
-        foreach ($this->ctx->constrain(DB::table('transactions'), 'ledger')->whereNull('archived_at')->whereNull('superseded_by_id')->where('posted_on', '>=', $since)
-            ->where('amount', '<', 0)->get(['id', 'account_id', 'posted_on', 'amount', 'merchant', 'description', 'category', 'external_id']) as $t) {
-            if (preg_match(self::CATEGORY, (string) $t->category)) {
-                $ref = $t->external_id ?: "transaction:{$t->id}";
-                $out[$ref] = ['ref' => $ref, 'transaction_id' => $t->id, 'account_id' => $t->account_id, 'posted_on' => substr((string) $t->posted_on, 0, 10),
-                    'amount' => Dec::abs(Dec::norm((string) $t->amount)), 'merchant' => (string) ($t->merchant ?: $t->description), 'category' => $t->category];
-            }
-        }
-        $batches = $this->ctx->constrain(DB::table('import_batches'), 'ledger')->whereNull('archived_at')->whereNull('reversed_at')->whereNotNull('connection_id')->pluck('id');
-        foreach (DB::table('import_rows')->whereIn('batch_id', $batches)->whereNotNull('external_id')->whereNull('transaction_id')->orderBy('created_at')->get(['external_id', 'normalized']) as $r) {
-            $n = json_decode((string) $r->normalized, true) ?: [];
-            if (isset($out[$r->external_id]) && $out[$r->external_id]['transaction_id'] || ($n['posted_on'] ?? '') < $since || ! preg_match(self::CATEGORY, (string) ($n['category'] ?? ''))
-                || ! isset($n['amount']) || Dec::cmp(Dec::norm($n['amount']), '0') >= 0) {
-                continue;
-            }
-            $out[$r->external_id] = ['ref' => $r->external_id, 'transaction_id' => null, 'account_id' => $n['account_id'] ?? null, 'posted_on' => $n['posted_on'],
-                'amount' => Dec::abs(Dec::norm($n['amount'])), 'merchant' => (string) ($n['merchant'] ?? $n['description'] ?? ''), 'category' => $n['category']];
-        }
-
-        return collect(array_values($out))->sortBy('posted_on')->values();
+        return BankOutflows::list($this->ctx, $since, fn (string $category) => (bool) preg_match(self::CATEGORY, $category));
     }
 
     private static function norm(?string $s): string

@@ -1612,6 +1612,9 @@ export interface PropertyTaxInstallments {
   expense_id?: string | null;
   source?: string | null;
   notes?: string | null;
+  bank_paid_on?: ISODate | null;
+  bank_amount?: Decimal | null;
+  bank_payee?: string | null;
 }
 
 export interface RecordedInstruments {

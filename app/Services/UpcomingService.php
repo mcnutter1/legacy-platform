@@ -85,6 +85,12 @@ final class UpcomingService
                     $next = $today->copy()->addMonthNoOverflow()->startOfMonth();
                     $next->day(min($day, $next->daysInMonth));
                 }
+                // Already paid ahead of this due date (e.g. a few days early): the next one is a month later.
+                if (DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')
+                    ->whereBetween('paid_on', [$next->copy()->subDays(15)->toDateString(), $today->toDateString()])->exists()) {
+                    $next = $next->copy()->startOfMonth()->addMonthNoOverflow();
+                    $next->day(min($day, $next->daysInMonth));
+                }
                 $last = DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->orderByDesc('paid_on')->first(['total', 'paid_on']);
                 // Loans paid in more than one installment a month (e.g. a HELOC with a fixed-rate portion) show the month's total.
                 $amount = $last ? Dec::norm((string) DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')
@@ -104,6 +110,15 @@ final class UpcomingService
                 $what = ['guest' => 'Guest stay', 'personal' => 'Family stay', 'family_free' => 'Family stay', 'family_fair_rent' => 'Family stay (rent)', 'family_main_home' => 'Family tenant', 'below_fair_rent' => 'Discounted stay', 'owner_maintenance' => 'Maintenance', 'blocked' => 'Blocked'][$s->kind] ?? 'Stay';
                 $add('stay', substr((string) $s->check_in, 0, 10), "{$what} · {$props[$s->property_id]}", (int) $nights.' night'.($nights == 1 ? '' : 's').($s->channel ? " · {$s->channel}" : ''),
                     $s->kind === 'guest' && $s->payout !== null ? Dec::round(Dec::norm($s->payout), 2) : null, "real-estate/{$s->property_id}");
+            }
+            $escrowed = $this->ctx->canAny('debt') ? $this->ctx->constrain(DB::table('liabilities'), 'debt')->whereNull('archived_at')->where('status', 'active')
+                ->where('collateral_type', 'property')->where('escrow_amount', '>', 0)->get(['collateral_id', 'payee', 'lender'])->keyBy('collateral_id') : collect();
+            foreach (DB::table('property_tax_installments')->whereIn('property_id', $props->keys())->whereNull('archived_at')->whereIn('status', ['projected', 'billed'])
+                ->whereNull('bank_paid_on')->whereIn('property_id', $escrowed->keys())->whereBetween('due_on', [$from, $to])->orderBy('due_on')->get() as $i) {
+                $e = $escrowed[$i->property_id];
+                $add('payment', substr((string) $i->due_on, 0, 10), "Property tax {$i->tax_year} Q{$i->quarter} · {$props[$i->property_id]}",
+                    'Paid from escrow by '.($e->payee ?: $e->lender),
+                    Dec::round(Dec::norm($i->amount), 2), "real-estate/{$i->property_id}?tab=taxes");
             }
         }
         if ($this->ctx->canAny('household')) {

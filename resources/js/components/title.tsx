@@ -7,7 +7,7 @@ import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui';
 import { ResourceSection } from './resource';
-import { date, humanize, pct } from '../lib/format';
+import { date, humanize, money, pct } from '../lib/format';
 
 interface Owner { owner_type: 'person' | 'entity'; owner_id: string; name?: string; fraction: string; title_form?: string | null; effective_from?: string | null }
 interface Title { subject_type: string; subject_id: string; title_form: string | null; owners: Owner[]; complete: boolean; forms: Record<string, string> }
@@ -174,11 +174,18 @@ function TaxPortalCard({ property }: { property: AnyRecord }) {
   );
 }
 
+interface TaxStatus {
+  portal_linked: boolean; portal_synced_at: string | null; escrow: { debt_id: string; name: string; lender: string | null } | null;
+  installments: { id: string; tax_year: number; quarter: number; due_on: string; amount: string; status: string; state: 'paid' | 'due' | 'overdue' | 'upcoming' | 'waived'; paid_on: string | null; paid_amount: string | null;
+    portal: 'paid' | 'open' | 'past_due' | null; bank: { paid_on: string; amount: string; payee: string | null; interest: string | null } | null; escrow: boolean }[];
+}
+const TAX_STATE: Record<string, [string, string]> = { paid: ['Paid', 'completed'], due: ['Due', 'open'], overdue: ['Past due', 'failed'], upcoming: ['Upcoming', 'pending'], waived: ['Waived', 'archived'] };
+
 /** Assessment/levy history and NJ quarterly installments; paying posts a property-tax expense. */
 export function PropertyTaxesPanel({ property }: { property: AnyRecord }) {
-  const { id: wsId } = useWorkspace();
+  const { id: wsId, path } = useWorkspace();
   const qc = useQueryClient();
-  const inst = useResourceList('property_tax_installments', { filter: { property_id: property.id }, limit: 50 });
+  const inst = useWsQuery<TaxStatus>(['tax-payments', property.id], `properties/${property.id}/tax-payments`);
   const [paying, setPaying] = useState<AnyRecord | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const year = new Date().getFullYear();
@@ -189,22 +196,33 @@ export function PropertyTaxesPanel({ property }: { property: AnyRecord }) {
   return (
     <div className="space-y-6">
       <TaxPortalCard property={property} />
-      <Card title="Property tax installments" subtitle="New Jersey quarters are due Feb 1, May 1, Aug 1 and Nov 1 (10-day grace). Projected amounts come from last year’s levy until you enter your bill."
+      <Card title="Property tax installments" subtitle="New Jersey quarters are due Feb 1, May 1, Aug 1 and Nov 1 (10-day grace). Each quarter shows what the tax collector’s portal says and the matching payment from your bank (Monarch)."
         actions={<button className="btn-secondary btn-sm" onClick={project}>Project {year}</button>} pad={false}>
         <Query q={inst}>
-          {(p) => p.data.length === 0 ? <p className="p-5 text-sm text-muted">No installments yet. Look up public records or enter last year’s tax below, then project.</p> : (
-            <table className="data-table">
-              <thead><tr><th>Year</th><th>Quarter</th><th>Due</th><th className="text-right">Amount</th><th>Status</th><th>Paid</th><th /></tr></thead>
-              <tbody>{p.data.map((r) => (
-                <tr key={r.id}>
-                  <td className="num">{String(r.tax_year)}</td><td>Q{String(r.quarter)}</td><td className="num">{date(r.due_on as string)}</td>
-                  <td className="text-right"><Money value={r.amount as string} cents /></td>
-                  <td><StatusBadge status={r.status === 'projected' ? 'draft' : String(r.status)} label={humanize(String(r.status))} /></td>
-                  <td className="text-xs">{r.paid_on ? <>{date(r.paid_on as string)} · <Money value={r.paid_amount as string} cents /></> : '\u2014'}</td>
-                  <td>{r.status !== 'paid' && <button className="btn-secondary btn-sm" onClick={() => setPaying(r)}>Record payment</button>}</td>
-                </tr>
-              ))}</tbody>
-            </table>
+          {(s) => s.installments.length === 0 ? <p className="p-5 text-sm text-muted">No installments yet. Look up public records or enter last year’s tax below, then project.</p> : (
+            <>
+              {s.escrow && <p className="px-5 pt-4 text-sm">Paid from escrow by {s.escrow.lender ?? 'the servicer'} through <Link className="link" to={path(`debts/${s.escrow.debt_id}`)}>{s.escrow.name}</Link>, so the payments don’t appear in your bank transactions.</p>}
+              <div className="table-wrap">
+                <table className="data-table">
+                  <caption className="sr-only">Property tax installments with collector and bank status</caption>
+                  <thead><tr><th>Quarter</th><th>Due</th><th className="text-right">Amount</th><th>Status</th><th>Tax collector</th><th>Bank</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                  <tbody>{s.installments.map((r) => (
+                    <tr key={r.id}>
+                      <td className="num">{r.tax_year} Q{r.quarter}</td><td className="num">{date(r.due_on)}</td>
+                      <td className="text-right"><Money value={r.amount} cents />{r.status === 'projected' && <span className="block text-xs text-muted">projected</span>}</td>
+                      <td><StatusBadge status={TAX_STATE[r.state]?.[1] ?? 'pending'} label={TAX_STATE[r.state]?.[0] ?? humanize(r.state)} />
+                        {r.paid_on && <span className="block text-xs text-muted">{date(r.paid_on)}</span>}</td>
+                      <td className="text-sm">{r.portal === 'paid' ? <span className="text-positive">✓ Paid</span> : r.portal === 'past_due' ? <span className="text-negative">Balance due</span> : r.portal === 'open' ? 'Open' : <span className="text-muted">{s.portal_linked ? 'Not on portal' : 'Portal not linked'}</span>}</td>
+                      <td className="text-sm">{r.bank ? <><span className="text-positive">✓</span> {date(r.bank.paid_on)} · <Money value={r.bank.amount} cents />
+                        <span className="block text-xs text-muted">{r.bank.payee}{r.bank.interest && Number(r.bank.interest) > 0 ? ` · includes ${money(r.bank.interest, { cents: true })} interest` : ''}</span></>
+                        : r.escrow ? <span className="text-muted">Escrow</span> : r.state === 'paid' ? <span className="text-muted">Not found</span> : <span className="text-muted">—</span>}</td>
+                      <td>{r.state !== 'paid' && r.state !== 'waived' && <button className="btn-secondary btn-sm" onClick={() => setPaying(r as unknown as AnyRecord)}>Record payment</button>}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <p className="px-5 pb-2 pt-2 text-xs text-muted">Bank payments to the municipality are matched to the quarters they cover (late interest allowed) after each Monarch sync and portal refresh. “Not found” means the collector shows it paid but no bank payment was matched — it may predate your bank history or have come from another account.</p>
+            </>
           )}
         </Query>
         <div className="px-5 pb-4"><FormError error={err} /></div>

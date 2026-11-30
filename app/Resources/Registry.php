@@ -749,6 +749,7 @@ final class Registry
                 'fields' => [
                     'property_id' => 'ref:properties!', 'tax_year' => 'y!', 'quarter' => 'i!', 'due_on' => 'd!', 'amount' => 'm',
                     'status' => 'e:projected|billed|paid|appealed|waived', 'paid_on' => '~d', 'paid_amount' => '~m', 'expense_id' => '~s', 'source' => '~s', 'notes' => 't',
+                    'bank_paid_on' => '~d', 'bank_amount' => '~m', 'bank_payee' => '~s',
                 ],
                 'list' => ['tax_year', 'quarter', 'due_on', 'amount', 'status', 'paid_on', 'paid_amount'],
                 'filters' => ['tax_year'],

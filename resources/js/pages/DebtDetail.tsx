@@ -4,6 +4,7 @@ import { useResource, useWsQuery } from '../api/hooks';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { DocumentsSection } from '../components/documents';
+import { LoanPaymentTracker } from '../components/loanTracker';
 import { ChartFrame, LineChart, StackedBarChart, color } from '../components/charts';
 import { useWorkspace } from '../app/workspace';
 import { date, humanize, money, pct } from '../lib/format';
@@ -74,6 +75,7 @@ export default function DebtDetail() {
               );
             }}
           </Query>
+          {tab === 'payments' && <LoanPaymentTracker liabilityId={id} />}
           {tab === 'payments' && <ResourceSection type="liability_payments" filter={{ liability_id: id }} defaults={{ liability_id: id }} hidden={['liability_id']}
             description="Recorded payments with their principal, interest and escrow split. Interest on payments dated after a statement’s year-to-date figure is added to it." />}
           {tab === 'documents' && <DocumentsSection subjectType="liability" subjectId={id} scopeId={String(l.scope_id ?? '')} docType="statement" />}

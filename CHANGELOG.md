@@ -3,6 +3,14 @@
 ## Unreleased — forecasting
 
 ### Added
+- Loan payment tracker (Debts › Payments, and each debt's Payments tab): bank-matched and recorded payments counted
+  toward the nearest due date per month (paid, partly paid, due, late, not found), the usual monthly amount and the next
+  payment. Upcoming skips a payment already made early.
+- Property tax payments from the bank: outflows to the property's municipality (Monarch) settle the quarter(s) they
+  cover, allowing up to 15% late interest; an unpaid installment is marked paid with a property-tax expense on the
+  bank date. The property Taxes tab shows collector (portal), bank and escrow status per quarter; escrowed quarters
+  no longer raise "due" action items. *Implemented and tested (`LoanPaymentsTest`); not yet verified against a full
+  year of bank history.*
 - Server Manager helper (`/srvmgr/helper`): signed-only requests with replay protection, gated Ed25519 pairing
   (manager-signed unlock + claim, app-signed enrollment payload, secret encrypted at rest), health/stats/components,
   read-only commands and maintenance mode. *Implemented and tested; pairing to be completed by the operator.*

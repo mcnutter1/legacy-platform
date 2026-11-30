@@ -60,5 +60,52 @@ class LoanPaymentsTest extends TestCase
         $up = collect((new UpcomingService($ctx))->items(60, now()->startOfMonth()->addDays(2)))->where('kind', 'payment')->keyBy('title');
         $this->assertSame('831.52', $up['Example Boat Loan payment']['amount']);
         $this->assertStringContainsString('usually paid around the 6th', $up['Example Boat Loan payment']['detail']);
+
+        $track = collect((new \App\Services\LoanTracker($ctx))->debts())->keyBy('name');
+        $boatMonths = collect($track['Example Boat Loan']['months'])->keyBy('month');
+        $this->assertSame('paid', $boatMonths[now()->subMonthsNoOverflow(2)->format('Y-m')]['state']);
+        $this->assertSame(['paid', '831.52'], [$boatMonths[now()->subMonthNoOverflow()->format('Y-m')]['state'], $boatMonths[now()->subMonthNoOverflow()->format('Y-m')]['paid']], 'a re-posted copy is not double counted');
+        $this->assertSame('no_data', $boatMonths[now()->subMonthsNoOverflow(5)->format('Y-m')]['state']);
+        $this->assertSame('2500.00', $track['Example Mortgage']['expected']);
+    }
+
+    public function test_bank_property_tax_payments_settle_installments_and_report_status(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, $m, $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $ctx = new AccessContext($u, $ws, $m);
+        $checking = $this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Checking', 'kind' => 'checking'])->json('data.id');
+        $prop = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => '1 Example Lane', 'kind' => 'primary', 'status' => 'owned'])->assertCreated()->json('data.id');
+        DB::table('properties')->where('id', $prop)->update(['municipality' => 'Example Hills Twp']);
+        $inst = function (int $q, string $due, string $amt, string $status = 'billed') use ($ws, $joint, $prop) {
+            $id = (string) Str::ulid();
+            DB::table('property_tax_installments')->insert(['id' => $id, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'property_id' => $prop, 'tax_year' => (int) substr($due, 0, 4),
+                'quarter' => $q, 'due_on' => $due, 'amount' => $amt, 'status' => $status, 'source' => 'tax_portal', 'edit_version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+            return $id;
+        };
+        $due = now()->subDays(40)->toDateString();
+        $late = $inst(4, $due, '3000.00');
+        $next = $inst(1, now()->addDays(60)->toDateString(), '3100.00');
+        $tx = fn (string $on, string $amt, string $merchant, string $cat) => DB::table('transactions')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id,
+            'account_id' => $checking, 'posted_on' => $on, 'amount' => $amt, 'currency' => 'USD', 'kind' => 'spend', 'description' => $merchant, 'merchant' => $merchant, 'category' => $cat,
+            'external_id' => 'test:'.Str::random(8), 'fingerprint' => Str::random(32), 'source' => 'test', 'value_state' => 'actual', 'edit_version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $tx(now()->subDays(10)->toDateString(), '-3030.50', 'Example Hills', 'Taxes');
+        $tx(now()->subDays(9)->toDateString(), '-45.00', 'Example Hills Pizza', 'Restaurants');
+        $tx(now()->subDays(8)->toDateString(), '-3000.00', 'Example Hills Recreation', 'Taxes');
+
+        $stats = DB::transaction(fn () => (new \App\Services\RealEstate\PropertyTaxPayments($ctx))->sync());
+        $this->assertSame([1, 1], [$stats['tax_payments_matched'], $stats['tax_installments_paid']]);
+        $row = DB::table('property_tax_installments')->find($late);
+        $this->assertSame(['paid', '3030.50'], [$row->status, \App\Support\Dec::round((string) $row->bank_amount, 2)]);
+        $this->assertNotNull($row->expense_id, 'a property tax expense is posted');
+        $this->assertSame(0, DB::transaction(fn () => (new \App\Services\RealEstate\PropertyTaxPayments($ctx))->sync())['tax_payments_matched'], 'idempotent');
+
+        $s = $this->send('GET', $this->wsUrl($ws, "properties/{$prop}/tax-payments"))->assertOk()->json('data');
+        $byId = collect($s['installments'])->keyBy('id');
+        $this->assertSame(['paid', '30.50'], [$byId[$late]['state'], $byId[$late]['bank']['interest']]);
+        $this->assertSame('upcoming', $byId[$next]['state']);
+        $this->assertNull($s['escrow']);
     }
 }

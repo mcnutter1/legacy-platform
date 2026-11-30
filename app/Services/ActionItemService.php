@@ -198,10 +198,13 @@ final class ActionItemService
             }
         }
         if ($ctx->canAny('real_estate')) {
-            foreach ($ctx->constrain(DB::table('property_tax_installments'), 'real_estate')->whereNull('archived_at')->whereIn('status', ['projected', 'billed'])
+            $escrowed = $ctx->canAny('debt') ? $ctx->constrain(DB::table('liabilities'), 'debt')->whereNull('archived_at')->where('status', 'active')
+                ->where('collateral_type', 'property')->where('escrow_amount', '>', 0)->pluck('collateral_id')->flip() : collect();
+            foreach ($ctx->constrain(DB::table('property_tax_installments'), 'real_estate')->whereNull('archived_at')->whereIn('status', ['projected', 'billed'])->whereNull('bank_paid_on')
                 ->whereBetween('due_on', [$today->copy()->subDays(120)->toDateString(), $today->copy()->addDays(30)->toDateString()])->get() as $i) {
                 $late = $i->due_on < $today->copy()->subDays(10)->toDateString();
-                if ($late && ($i->status !== 'billed' || $i->source !== 'tax_portal')) {
+                // The mortgage servicer pays escrowed taxes; only a missed one needs attention.
+                if (($late && ($i->status !== 'billed' || $i->source !== 'tax_portal')) || (! $late && isset($escrowed[$i->property_id]))) {
                     continue;
                 }
                 $add("property_tax:{$i->id}", 'property_tax', ($late ? 'Property tax past due' : 'Property tax due')." (Q{$i->quarter} {$i->tax_year})", $i->due_on,

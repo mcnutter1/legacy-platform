@@ -412,7 +412,8 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
         ) : editing && (fullRecord.isLoading ? <Loading /> : !fullRecord.data ? <ErrorState error={fullRecord.error} retry={() => fullRecord.refetch()} /> : (
           meta.readonly ? <RecordDetails meta={meta} record={fullRecord.data} /> : (
             <>
-              <ResourceForm key={`${fullRecord.data.id}:${fullRecord.data.edit_version}`} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]}
+              {/* Keyed by id only: the refetch after saving bumps edit_version, and remounting would drop the close-on-save callback. */}
+              <ResourceForm key={fullRecord.data.id} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]}
                 onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
               <div className="mt-6 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
                 <span>Version {fullRecord.data.edit_version} · updated {date(fullRecord.data.updated_at)}</span>

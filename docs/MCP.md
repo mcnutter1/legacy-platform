@@ -87,7 +87,10 @@ return `assistant_upload` instead: a one-time `PUT https://legacy.mcnutt.cloud/u
 title/type, a paystub draft, or a paystub to extract). The assistant sends the raw bytes from its code sandbox
 (`curl -X PUT --data-binary @file -H "X-Content-SHA256: …"`); a SHA-256 or size mismatch is refused with what was
 received and the URL stays usable. Revoking the app or suspending the member cancels pending URLs. The sandbox must be
-allowed to reach `legacy.mcnutt.cloud` (Claude: Settings → Capabilities → code execution allowed domains).
+allowed to reach `legacy.mcnutt.cloud` (Claude: Settings → Capabilities → code execution allowed domains). When it
+cannot, the assistant fills the same URL with `send_upload_chunk`: the raw bytes split into ≤ 6000-byte chunks, each sent
+as base64 with the chunk's SHA-256. A corrupted chunk is rejected on its own and re-sent; chunks are held encrypted in the
+cache until the last arrives, then the file is stored exactly as a PUT would store it.
 
 ### Prompts
 `prompts/list` offers `file_paystub` and `file_document`: step-by-step workflows (map fields, self-check, submit, fix

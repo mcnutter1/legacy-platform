@@ -10,6 +10,8 @@ use App\Services\VaultService;
 use App\Support\AccessContext;
 use App\Support\ApiError;
 use App\Support\Audit;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -45,8 +47,63 @@ final class AssistantUploads
             'curl' => 'curl -sS --fail-with-body -X PUT -H "Content-Type: application/octet-stream"'.($sha256 ? ' -H "X-Content-SHA256: '.$sha256.'"' : ' -H "X-Content-SHA256: $(sha256sum FILE | cut -d\' \' -f1)"')
                 .' --data-binary @FILE '.$url,
             'how' => 'From your code sandbox, send the raw file bytes (not base64) with the curl command above, replacing FILE with the file path. The response reports the SHA-256 and size received; '
-                .'a mismatch is rejected and the URL stays usable for a retry. If your sandbox cannot reach '.parse_url($url, PHP_URL_HOST).', ask the user to allow that domain for code execution, '
-                .'or send the file as file_base64 with its sha256.'];
+                .'a mismatch is rejected and the URL stays usable for a retry.',
+            'if_network_blocked' => 'If curl cannot reach '.parse_url($url, PHP_URL_HOST).' (sandbox egress blocked), do NOT give up and do not retype the whole file: '
+                .'1) shrink it first if large (e.g. render the page as a grayscale JPEG ~1000 px wide); 2) in the sandbox split the raw bytes into chunks of at most 6000 bytes and print, '
+                .'for each chunk, its base64 and the SHA-256 of the chunk bytes; 3) call send_upload_chunk once per chunk with upload_url, index, total, data_base64 and chunk_sha256. '
+                .'A corrupted chunk is rejected on its own; re-send only that one. The last chunk stores the file and returns document_id. Also suggest the user allow this domain for code execution.'];
+    }
+
+    public const MAX_CHUNK_BYTES = 12000;
+
+    /**
+     * Fallback when the assistant's sandbox cannot reach this host: the same upload URL filled through tool calls in small
+     * chunks, each checked against its own SHA-256 so a mistyped chunk is caught and re-sent on its own. Chunks are held
+     * encrypted in the cache until the last one arrives, then the whole file goes through receive() as if PUT.
+     */
+    public static function chunk(AccessContext $ctx, string $token, int $index, int $total, string $base64, string $chunkSha): array
+    {
+        $token = basename(trim($token));
+        $link = preg_match('/^[A-Za-z0-9]{48}$/', $token) ? DB::table('upload_links')->where('token_hash', hash('sha256', $token))->where('purpose', 'assistant_upload')->first() : null;
+        $c = $link ? (json_decode((string) $link->context, true) ?: []) : [];
+        if (! $link || $link->used_at || now()->greaterThan($link->expires_at) || $link->membership_id !== $ctx->membership->id || ($c['client'] ?? null) !== $ctx->clientId) {
+            throw ApiError::notFound('Unknown, used or expired upload; ask for a new upload URL.');
+        }
+        $fail = fn (string $field, string $code, string $message, array $extra = []) => throw new ApiError('validation_failed', $message, 422, ['errors' => [['field' => $field, 'code' => $code, 'message' => $message]]] + $extra);
+        if ($total < 1 || $total > (int) ceil(self::MAX_BYTES / 1000) || $index < 0 || $index >= $total) {
+            $fail('index', 'out_of_range', 'index must be 0..total-1.');
+        }
+        $bytes = base64_decode(preg_replace('/\s+/', '', $base64), true);
+        if ($bytes === false || $bytes === '' || strlen($bytes) > self::MAX_CHUNK_BYTES) {
+            $fail('data_base64', 'invalid_base64', 'Each chunk must be valid base64 of at most '.self::MAX_CHUNK_BYTES.' bytes.');
+        }
+        $sha = hash('sha256', $bytes);
+        if (! hash_equals(strtolower($chunkSha), $sha)) {
+            $fail('data_base64', 'checksum_mismatch', "Chunk {$index} arrived corrupted (received {$sha}, ".strlen($bytes).' bytes). Re-send just this chunk.', ['received_sha256' => $sha, 'received_bytes' => strlen($bytes)]);
+        }
+        $key = 'upload-chunk:'.$link->token_hash;
+        $parts = Cache::get($key, []);
+        if (($parts['total'] ?? $total) !== $total) {
+            $fail('total', 'changed', 'total differs from earlier chunks; keep the same split.');
+        }
+        $parts['total'] = $total;
+        $parts['chunks'][$index] = Crypt::encryptString(base64_encode($bytes));
+        Cache::put($key, $parts, \Illuminate\Support\Carbon::parse($link->expires_at));
+        $missing = array_values(array_diff(range(0, $total - 1), array_keys($parts['chunks'])));
+        if ($missing) {
+            return ['status' => 'chunk_received', 'index' => $index, 'received' => $total - count($missing), 'total' => $total, 'missing' => $missing];
+        }
+        ksort($parts['chunks']);
+        $file = implode('', array_map(fn ($e) => base64_decode(Crypt::decryptString($e)), $parts['chunks']));
+        [$status, $body] = self::receive($token, $file, null);
+        if ($status === 201 || ($body['error'] ?? '') !== 'checksum_mismatch') {
+            Cache::forget($key);
+        }
+        if ($status !== 201) {
+            throw new ApiError((string) ($body['error'] ?? 'upload_failed'), (string) ($body['message'] ?? 'Upload failed.'), $status, array_diff_key($body, ['ok' => 1, 'error' => 1, 'message' => 1]));
+        }
+
+        return ['status' => 'uploaded'] + array_diff_key($body, ['ok' => 1]);
     }
 
     /** Store the bytes PUT to an upload URL. Returns [status, body]. */

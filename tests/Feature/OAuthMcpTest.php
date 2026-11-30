@@ -232,6 +232,22 @@ class OAuthMcpTest extends TestCase
         $put($up['upload_url'], $pdf, hash('sha256', $pdf))->assertNotFound();
         $this->assertSame('already_attached', $tool('attach_paystub_copy', ['draft_id' => $fixed['draft_id']])->json('result.structuredContent.status'));
 
+        // No network from the sandbox: the same kind of URL is filled in checked chunks through tool calls.
+        $img = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF ".str_repeat('chunked declarations page ', 600);
+        $curl = $tool('upload_document', ['sha256' => hash('sha256', $img), 'filename' => 'dec2.pdf', 'title' => 'Example declarations (chunked)', 'doc_type' => 'declarations'])
+            ->json('result.structuredContent.assistant_upload');
+        $this->assertStringContainsString('send_upload_chunk', $curl['if_network_blocked']);
+        $parts = str_split($img, 6000);
+        $send = fn (int $i, string $data, string $sha) => $tool('send_upload_chunk', ['upload_url' => $curl['upload_url'], 'index' => $i, 'total' => count($parts), 'data_base64' => base64_encode($data), 'chunk_sha256' => $sha]);
+        $this->assertSame([0, 1, 2], array_keys($parts));
+        $send(0, $parts[0], hash('sha256', $parts[0]))->assertJsonPath('result.structuredContent.missing', [1, 2]);
+        $send(1, $parts[1].'typo', hash('sha256', $parts[1]))->assertJsonPath('result.isError', true);
+        $send(2, $parts[2], hash('sha256', $parts[2]))->assertJsonPath('result.structuredContent.missing', [1]);
+        $done = $send(1, $parts[1], hash('sha256', $parts[1]))->json('result.structuredContent');
+        $this->assertSame(['uploaded', hash('sha256', $img)], [$done['status'], $done['sha256']]);
+        $this->assertSame('Example declarations (chunked)', DB::table('documents')->where('id', $done['document_id'])->value('title'));
+        $send(0, $parts[0], hash('sha256', $parts[0]))->assertJsonPath('result.isError', true);
+
         // Documents: base64 is checked against the sha256; the upload URL takes the raw file with its attributes.
         $doc = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF example declarations page";
         $tool('upload_document', ['file_base64' => base64_encode($doc), 'sha256' => hash('sha256', 'something else'), 'filename' => 'dec.pdf', 'title' => 'Declarations', 'doc_type' => 'declarations'])

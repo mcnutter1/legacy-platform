@@ -5,7 +5,8 @@
 ### Added
 - Assistant file uploads without base64: tools that take a file (`upload_document`, `submit_paystub_values`,
   `attach_paystub_copy`, `start_paystub_intake`) return a one-time `PUT /upload/{token}` URL bound to the member, app,
-  scope and purpose; the SHA-256/size the assistant gives is verified on arrival (base64 submissions too).
+  scope and purpose; the SHA-256/size the assistant gives is verified on arrival (base64 submissions too). When the
+  sandbox has no network, `send_upload_chunk` fills the same URL in ≤ 6000-byte chunks, each SHA-256-checked.
 - Strict validation of assistant submissions: paystubs are rejected with field-level errors for unknown fields, bad
   numbers or dates and any failed check (only net_components/ytd_progression can be acknowledged with a reason);
   record proposals (IDs, policies, registrations…) run the full apply-time validation (`ResourceService::preflight`).

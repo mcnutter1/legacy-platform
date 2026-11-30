@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { useWorkspace } from '../app/workspace';
 import { RENTAL_KINDS } from '../components/business';
-import { DepreciationPanel } from '../components/depreciation';
 import { useResource } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Notice, PageHeader, Query, Tabs } from '../components/ui';
@@ -32,7 +31,7 @@ export default function PropertyDetail() {
         const rental = RENTAL_KINDS.includes(String(p.kind));
         // Rental operations live on the rental page; old links to those tabs land there.
         if (rental && RENTAL_TABS[tab]) return <Navigate to={path(`businesses/rentals/${id}?tab=${RENTAL_TABS[tab]}`)} replace />;
-        const current = RENTAL_ONLY.includes(tab) ? 'records' : tab;
+        const current = RENTAL_ONLY.includes(tab) ? 'records' : tab === 'depreciation' ? 'improvements' : tab;
         return (
         <div className="space-y-6">
           <PageHeader eyebrow={humanize(String(p.kind))} title={String(p.name)}
@@ -53,7 +52,7 @@ export default function PropertyDetail() {
           </Card>
           <Tabs value={current} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
             { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' },
-            { id: 'depreciation', label: 'Depreciation' }]), { id: 'valuations', label: 'Valuations' }]} />
+            { id: 'improvements', label: 'Improvements' }]), { id: 'valuations', label: 'Valuations' }]} />
           {current === 'taxes' && <PropertyTaxesPanel property={p} />}
           {current === 'key' && <KeyDocumentsSection type="property_documents" parentId={id} scopeId={String(p.scope_id ?? '')} subjectKind={String(p.kind)}
             description="Deed, owner's title policy, closing disclosure, survey, elevation certificate, permits and warranties, each with its own numbers and dates. An elevation certificate's flood zone updates the property." />}
@@ -67,7 +66,10 @@ export default function PropertyDetail() {
             </div>
           )}
           {current === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
-          {current === 'depreciation' && <DepreciationPanel property={p} />}
+          {current === 'improvements' && <ResourceSection type="property_improvements" filter={{ property_id: id }} defaults={{ property_id: id, kind: 'building' }} title="Improvements" noun="improvement"
+            columns={['description', 'kind', 'placed_in_service_on', 'cost', 'disposed_on']}
+            hidden={['property_id', 'recovery_years', 'method', 'bonus_eligible', 'bonus_pct', 'section_179', 'prior_depreciation', 'annual_amount']}
+            description="Capital improvements (additions, renovations, new roof or systems) with the date completed and cost. They add to the home's cost basis, which lowers the taxable gain when it is sold; repairs and upkeep do not." />}
           {current === 'valuations' && <ValuationsPanel type="property" id={id} />}
           {current === 'ownership' && <TitlePanel type="property" id={id} />}
           <Dialog open={edit} onClose={() => setEdit(false)} title="Edit property" wide>

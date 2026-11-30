@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Property cost basis (`GET properties/{id}/basis`, Improvements tab and the property header): purchase price +
+  closing costs + improvements still in place − depreciation through last year (rental kinds only), with the gain at
+  the current value; a primary residence notes the §121 exclusion without applying it. *Implemented* (feature test),
+  not reviewed by a tax professional.
+- Improvements have a `project` (grouped with subtotals in the list) and a `contractor_id` (contact); contacts gain
+  `contractor` and `vendor` kinds.
 - Assistant file uploads without base64: tools that take a file (`upload_document`, `submit_paystub_values`,
   `attach_paystub_copy`, `start_paystub_intake`) return a one-time `PUT /upload/{token}` URL bound to the member, app,
   scope and purpose; the SHA-256/size the assistant gives is verified on arrival (base64 submissions too). When the

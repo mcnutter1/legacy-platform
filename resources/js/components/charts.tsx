@@ -234,9 +234,11 @@ export function Donut({ items, size = 180, mode = 'pct', legend = true, format =
   const [hover, setHover] = useState<number | null>(null);
   const hi = hover != null ? items[hover] : null;
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
-      <div className="relative" onPointerLeave={() => setHover(null)}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Allocation">
+    // Stacks unless its own container is wide enough for the ring and a legend side by side (narrow cards on wide screens).
+    <div className="@container w-full">
+    <div className="flex flex-col items-center gap-4 @md:flex-row">
+      <div className="relative shrink-0" onPointerLeave={() => setHover(null)}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Allocation" className="h-auto max-w-full">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#efece4" strokeWidth={22} />
         {items.map((it, i) => {
           const frac = Math.max(0, it.value) / total;
@@ -251,15 +253,16 @@ export function Donut({ items, size = 180, mode = 'pct', legend = true, format =
       </svg>
       {hi && <ChartTip pos={0.5} title={hi.label} rows={[{ label: 'Value', value: format(hi.value), color: color(hover!) }, { label: 'Share', value: `${((Math.max(0, hi.value) / total) * 100).toFixed(1)}%` }]} />}
       </div>
-      {legend && <ul className="space-y-1.5 text-sm">
+      {legend && <ul className="w-full min-w-0 space-y-1.5 text-sm @md:w-auto @md:flex-1">
         {items.map((it, i) => (
           <li key={it.label} className="flex items-center gap-2">
-            <span className="inline-block h-3 w-3 rounded-sm" style={{ background: color(i) }} aria-hidden="true" />
-            <span className="text-ink-soft">{it.label}</span>
-            <span className="num ml-auto pl-4 text-muted">{mode === 'amount' ? format(it.value) : `${((Math.max(0, it.value) / total) * 100).toFixed(1)}%`}</span>
+            <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: color(i) }} aria-hidden="true" />
+            <span className="min-w-0 truncate text-ink-soft" title={it.label}>{it.label}</span>
+            <span className="num ml-auto shrink-0 pl-4 text-muted">{mode === 'amount' ? format(it.value) : `${((Math.max(0, it.value) / total) * 100).toFixed(1)}%`}</span>
           </li>
         ))}
       </ul>}
+    </div>
     </div>
   );
 }

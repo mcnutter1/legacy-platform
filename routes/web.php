@@ -155,6 +155,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/property-tax-installments/{installment}/pay', [PropertyController::class, 'payTaxInstallment'])->where('installment', $ulid);
         Route::post('/properties/{property}/tax-installments', [PropertyController::class, 'projectTaxes'])->where('property', $ulid);
         Route::get('/properties/{property}/depreciation', [PropertyController::class, 'depreciation'])->where('property', $ulid);
+        Route::get('/properties/{property}/basis', [PropertyController::class, 'basis'])->where('property', $ulid);
         Route::post('/properties/{property}/tax-portal/sync', [PropertyController::class, 'syncTaxPortal'])->where('property', $ulid);
         Route::get('/properties/{property}/tax-payments', [PropertyController::class, 'taxPayments'])->where('property', $ulid);
         Route::get('/properties/{property}/rental-use', [PropertyController::class, 'rentalUse'])->where('property', $ulid);

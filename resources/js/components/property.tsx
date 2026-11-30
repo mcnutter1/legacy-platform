@@ -434,3 +434,53 @@ export function PublicRecordsPanel({ property }: { property: AnyRecord }) {
     </div>
   );
 }
+
+export interface CostBasis {
+  purchase_price: string | null; closing_costs: string | null; improvements: string; improvement_count: number; disposed_improvements: string;
+  projects: { project: string | null; count: number; total: string }[]; depreciation: string; depreciation_through: number;
+  adjusted_basis: string | null; value: string | null; value_method: string | null; value_as_of: string | null; gain: string | null;
+  primary_residence: boolean; missing: string[];
+}
+
+export function useCostBasis(id: string) {
+  return useWsQuery<CostBasis>(['property-basis', id], `properties/${id}/basis`);
+}
+
+/** Purchase price + closing costs + improvements (− depreciation on a rental) = adjusted basis, and the gain at today's value. */
+export function CostBasisCard({ id }: { id: string }) {
+  const q = useCostBasis(id);
+  return (
+    <Card title="Cost basis" subtitle="What the home cost you for tax purposes: the purchase price, closing costs and capital improvements still in place. A sale's taxable gain is the price (less selling costs) minus this basis.">
+      <Query q={q}>
+        {(b) => (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <Stat label="Purchase price" value={<Money value={b.purchase_price} />} />
+              <Stat label="Closing costs" value={b.closing_costs === null ? <span className="text-muted">Not entered</span> : <Money value={b.closing_costs} />} />
+              <Stat label="Improvements" value={<Money value={b.improvements} />} hint={`${b.improvement_count} improvement${b.improvement_count === 1 ? '' : 's'}${b.projects.length > 1 ? ` in ${b.projects.length} projects` : ''}`} />
+              <Stat label="Adjusted basis" value={<Money value={b.adjusted_basis} />}
+                hint={Number(b.depreciation) > 0 ? `After ${money(b.depreciation)} depreciation through ${b.depreciation_through}` : undefined} />
+            </div>
+            {b.projects.length > 1 && (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead><tr><th scope="col">Project</th><th scope="col" className="text-right">Improvements</th><th scope="col" className="text-right">Cost</th></tr></thead>
+                  <tbody>{b.projects.map((g) => (
+                    <tr key={g.project ?? ''}><td>{g.project ?? 'Other'}</td><td className="text-right num">{g.count}</td><td className="text-right"><Money value={g.total} cents /></td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+            {b.value !== null && b.adjusted_basis !== null && (
+              <p className="text-sm">
+                At today's value of <Money value={b.value} /> <span className="text-xs text-muted">({b.value_method}{b.value_as_of ? `, ${date(b.value_as_of)}` : ''})</span>, a sale would realize a gain of about <Money value={b.gain} /> before selling costs.
+                {b.primary_residence && ' As a main home owned and lived in for 2 of the last 5 years, up to $250,000 of gain ($500,000 married filing jointly) is excluded (IRC §121).'}
+              </p>
+            )}
+            {b.missing.length > 0 && <Notice>Add the {b.missing.map((m) => humanize(m).toLowerCase()).join(' and ')} (Edit property) to complete the basis. Closing costs that add to basis include title insurance, recording and transfer fees, and legal fees; not loan costs or prepaid interest.</Notice>}
+          </div>
+        )}
+      </Query>
+    </Card>
+  );
+}

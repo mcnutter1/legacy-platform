@@ -129,8 +129,10 @@ function RefSelect({ field, value, onChange, typeOverride }: { field: FieldMeta;
   );
 }
 
-export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved, onCancel }: {
+export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved, onCancel, suggestions = {} }: {
   meta: ResourceMeta; record?: AnyRecord; defaults?: Record<string, unknown>; hidden?: string[]; onSaved?: (r: AnyRecord) => void; onCancel?: () => void;
+  /** Values offered (not enforced) for free-text fields, e.g. existing group names. */
+  suggestions?: Record<string, string[]>;
 }) {
   const save = useSaveResource(meta.type);
   const lists = useMeta().data?.options ?? {};
@@ -267,6 +269,13 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
           } else if (MONEY.has(f.type) || DECIMAL.has(f.type) || f.type === 'i' || f.type === 'y') {
             input = <input inputMode="decimal" value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value.replace(/[$,\s]/g, ''))} required={required} placeholder={hint}
               pattern={f.type === 'i' || f.type === 'y' ? '-?\\d*' : '-?\\d*\\.?\\d*'} />;
+          } else if (suggestions[f.name]?.length) {
+            input = (
+              <>
+                <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={required} maxLength={255} placeholder={hint} list={`dl-${meta.type}-${f.name}`} />
+                <datalist id={`dl-${meta.type}-${f.name}`}>{suggestions[f.name]!.map((s) => <option key={s} value={s} />)}</datalist>
+              </>
+            );
           } else {
             input = <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} required={required} maxLength={f.type === 'cur' ? 3 : 255} placeholder={hint} />;
           }
@@ -358,11 +367,13 @@ export function CardGrid<T extends { id: string }>({ items, card, onOpen, openLa
 }
 
 /** List + create/edit dialogs for any registry resource, optionally filtered by a parent. Switches between cards and a table; click a card or row to view or edit. */
-export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact, card, view: initialView, noun: nounProp }: {
+export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact, card, view: initialView, noun: nounProp, groupBy, subtotal, ungrouped = 'Other' }: {
   type: string; filter?: Record<string, string>; defaults?: Record<string, unknown>; hidden?: string[]; title?: string; description?: ReactNode;
   columns?: string[]; emptyText?: ReactNode; extraActions?: ReactNode; onOpen?: (r: AnyRecord) => void; compact?: boolean;
   /** Card body for one record; the whole card opens the record, so use `CardLink` for any link inside. */
   card?: (r: AnyRecord) => ReactNode; view?: View; noun?: string;
+  /** Group rows by this field (its values are offered in the form), with a count and a `subtotal` money sum per group. */
+  groupBy?: string; subtotal?: string; ungrouped?: string;
 }) {
   const metaQ = useMeta();
   const meta = metaQ.data?.resources[type];
@@ -371,7 +382,7 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
   const [view, setView] = useView(type, initialView ?? (card ? 'cards' : 'table'));
   const cards = view === 'cards' && !compact;
   // List rows only carry the list columns; cards and the edit form need every field (scan, last 4, dates).
-  const list = useResourceList(type, { filter, cursor, q: q || undefined, limit: compact ? 10 : 50, full: cards ? 1 : undefined }, !!meta);
+  const list = useResourceList(type, { filter, cursor, q: q || undefined, limit: compact ? 10 : groupBy ? 200 : 50, full: cards || groupBy ? 1 : undefined }, !!meta);
   const [editing, setEditing] = useState<AnyRecord | 'new' | null>(null);
   const fullRecord = useResource(type, editing && editing !== 'new' ? editing.id : undefined);
   const archive = useArchiveResource(type);
@@ -379,6 +390,13 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
   const rows = list.data?.data ?? [];
   const open = (r: AnyRecord) => (onOpen ? onOpen(r) : setEditing(r));
   const noun = nounProp ?? meta.label.replace(/s$/, '').toLowerCase();
+  const groups = groupBy ? groupRows(rows, groupBy) : null;
+  const sum = (rs: AnyRecord[]) => rs.reduce((t, r) => t + Number(r[subtotal as keyof AnyRecord] ?? 0), 0);
+  const listBody = (rs: AnyRecord[], add: boolean) => cards ? (
+    <CardGrid items={rs} onOpen={open} openLabel={(r) => `Open ${r._title ?? noun}`} card={(r) => (card ? card(r) : <DefaultCard meta={meta} record={r} />)}
+      onAdd={add && meta.creatable ? () => setEditing('new') : undefined} addLabel={`Add ${noun}`} />
+  ) : <ResourceTable meta={meta} rows={rs} columns={columns} onSelect={open} />;
+  const suggestions = groupBy ? { [groupBy]: (groups ?? []).map((g) => g.key).filter((k): k is string => !!k) } : undefined;
   return (
     <section className="card">
       <SectionHeader title={title ?? meta.label} description={description}>
@@ -393,10 +411,24 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
             {emptyText ?? (meta.creatable ? 'Add the first record to get started.' : 'Records appear here when they are created by the application.')}</Empty>
         ) : (
           <>
-            {cards ? (
-              <CardGrid items={rows} onOpen={open} openLabel={(r) => `Open ${r._title ?? noun}`} card={(r) => (card ? card(r) : <DefaultCard meta={meta} record={r} />)}
-                onAdd={meta.creatable ? () => setEditing('new') : undefined} addLabel={`Add ${noun}`} />
-            ) : <ResourceTable meta={meta} rows={rows} columns={columns} onSelect={open} />}
+            {groups ? (
+              <div className="space-y-6">
+                {groups.map((g, i) => (
+                  <section key={g.key ?? ''} aria-label={g.key ?? ungrouped}>
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-1">
+                      <h3 className="font-medium">{g.key ?? ungrouped} <span className="text-xs font-normal text-muted">{g.rows.length} {g.rows.length === 1 ? noun : `${noun}s`}</span></h3>
+                      {subtotal && <span className="num text-sm font-medium">{money(sum(g.rows).toFixed(2), { cents: true })}</span>}
+                    </div>
+                    {listBody(g.rows, i === groups.length - 1)}
+                  </section>
+                ))}
+                {subtotal && groups.length > 1 && (
+                  <div className="flex items-baseline justify-between border-t-2 border-line-strong pt-2 text-sm font-medium">
+                    <span>Total · {rows.length} {rows.length === 1 ? noun : `${noun}s`}</span><span className="num">{money(sum(rows).toFixed(2), { cents: true })}</span>
+                  </div>
+                )}
+              </div>
+            ) : listBody(rows, true)}
             {(list.data?.next_cursor || cursor) && (
               <div className="mt-4 flex justify-end gap-2">
                 {cursor && <button className="btn-secondary btn-sm" onClick={() => setCursor(list.data?.prev_cursor ?? null)}>Previous</button>}
@@ -408,12 +440,12 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
       </div>
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? `Add ${noun}` : (editing?._title ?? (editing?.kind ? humanize(String(editing.kind)) : meta.label))} wide>
         {editing === 'new' ? (
-          <ResourceForm meta={meta} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
+          <ResourceForm meta={meta} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]} suggestions={suggestions} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
         ) : editing && (fullRecord.isLoading ? <Loading /> : !fullRecord.data ? <ErrorState error={fullRecord.error} retry={() => fullRecord.refetch()} /> : (
           meta.readonly ? <RecordDetails meta={meta} record={fullRecord.data} /> : (
             <>
               {/* Keyed by id only: the refetch after saving bumps edit_version, and remounting would drop the close-on-save callback. */}
-              <ResourceForm key={fullRecord.data.id} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]}
+              <ResourceForm key={fullRecord.data.id} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]} suggestions={suggestions}
                 onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
               <div className="mt-6 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
                 <span>Version {fullRecord.data.edit_version} · updated {date(fullRecord.data.updated_at)}</span>
@@ -428,6 +460,16 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
       </Dialog>
     </section>
   );
+}
+
+/** Rows grouped by a field's value in first-seen order; rows without a value come last. */
+function groupRows(rows: AnyRecord[], field: string): { key: string | null; rows: AnyRecord[] }[] {
+  const map = new Map<string | null, AnyRecord[]>();
+  for (const r of rows) {
+    const k = String(r[field as keyof AnyRecord] ?? '').trim() || null;
+    map.set(k, [...(map.get(k) ?? []), r]);
+  }
+  return [...map.entries()].sort(([a], [b]) => (a === null ? 1 : 0) - (b === null ? 1 : 0)).map(([key, rs]) => ({ key, rows: rs }));
 }
 
 export function RecordDetails({ meta, record }: { meta: ResourceMeta; record: AnyRecord }) {

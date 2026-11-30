@@ -256,7 +256,7 @@ export interface Contacts {
   created_at: string | null;
   updated_at: string | null;
   name: string;
-  kind: 'cpa' | 'attorney' | 'advisor' | 'broker' | 'insurance_agent' | 'banker' | 'physician' | 'emergency' | 'custodian' | 'trustee' | 'other';
+  kind: 'cpa' | 'attorney' | 'advisor' | 'broker' | 'insurance_agent' | 'banker' | 'physician' | 'contractor' | 'vendor' | 'emergency' | 'custodian' | 'trustee' | 'other';
   organization?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -1697,6 +1697,8 @@ export interface PropertyImprovements {
   updated_at: string | null;
   property_id: Ulid;
   description: string;
+  project?: string | null;
+  contractor_id?: Ulid | null;
   placed_in_service_on: ISODate;
   cost: Decimal;
   recovery_years?: Decimal | null;

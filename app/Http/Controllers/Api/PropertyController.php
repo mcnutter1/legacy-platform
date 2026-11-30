@@ -94,6 +94,12 @@ class PropertyController extends ApiController
             'schedule' => \App\Services\RealEstate\Depreciation::schedule($p, max($from, $year - 15), $year + 10)]);
     }
 
+    /** Adjusted cost basis: purchase + closing costs + improvements − depreciation, and the gain at today's value. */
+    public function basis(string $property): JsonResponse
+    {
+        return $this->ok((new \App\Services\RealEstate\CostBasis($this->ctx()))->for($property));
+    }
+
     /** Day counts for the vacation-home tests (IRC 280A) and rental income for a year, from stays and the use log. */
     public function rentalUse(Request $r, string $property): JsonResponse
     {

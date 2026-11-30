@@ -232,7 +232,7 @@ final class Registry
             'contacts' => [
                 'domain' => 'governance', 'label' => 'Professional & emergency contacts', 'title' => 'name',
                 'fields' => [
-                    'name' => 's!', 'kind' => 'e:cpa|attorney|advisor|broker|insurance_agent|banker|physician|emergency|custodian|trustee|other!',
+                    'name' => 's!', 'kind' => 'e:cpa|attorney|advisor|broker|insurance_agent|banker|physician|contractor|vendor|emergency|custodian|trustee|other!',
                     'organization' => 's', 'email' => 's', 'phone' => 's', 'address' => 't', 'notes' => 't', 'emergency' => 'b',
                 ],
                 'list' => ['name', 'kind', 'organization', 'emergency'],
@@ -787,11 +787,11 @@ final class Registry
                 'date' => 'log_date',
             ],
             'property_improvements' => [
-                'domain' => 'real_estate', 'label' => 'Depreciable assets', 'parent' => 'property_id',
-                'fields' => ['property_id' => 'ref:properties!', 'description' => 's!', 'placed_in_service_on' => 'd!', 'cost' => 'm!', 'recovery_years' => 'pct',
+                'domain' => 'real_estate', 'label' => 'Depreciable assets', 'parent' => 'property_id', 'order' => ['placed_in_service_on', 'asc'],
+                'fields' => ['property_id' => 'ref:properties!', 'description' => 's!', 'project' => 's', 'contractor_id' => 'ref:contacts', 'placed_in_service_on' => 'd!', 'cost' => 'm!', 'recovery_years' => 'pct',
                     'method' => 'e:SL-MM|SL|200DB|150DB|fixed', 'kind' => 'e:building|land_improvement|personal_property', 'bonus_eligible' => 'b', 'bonus_pct' => 'r',
                     'section_179' => 'm', 'prior_depreciation' => 'm', 'annual_amount' => 'm', 'disposed_on' => 'd', 'notes' => 't'],
-                'list' => ['property_id', 'description', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method'],
+                'list' => ['property_id', 'description', 'project', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method'],
             ],
             'property_expenses' => [
                 'domain' => 'real_estate', 'label' => 'Property expenses', 'order' => ['incurred_on', 'desc'], 'parent' => 'property_id',

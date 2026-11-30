@@ -6,7 +6,7 @@ import { useResource } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Notice, PageHeader, Query, Tabs } from '../components/ui';
 import { date, humanize, money } from '../lib/format';
-import { FinancingPanel, PublicRecordsPanel, ValuationsPanel } from '../components/property';
+import { CostBasisCard, FinancingPanel, PublicRecordsPanel, useCostBasis, ValuationsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { SubjectCoverage } from '../components/coverageMatrix';
@@ -25,6 +25,7 @@ export default function PropertyDetail() {
   const [params] = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'records');
   const [edit, setEdit] = useState(false);
+  const basis = useCostBasis(id);
   return (
     <Query q={q}>
       {(p) => {
@@ -42,6 +43,11 @@ export default function PropertyDetail() {
             {(() => {
               const pair = (a: unknown, b: unknown) => `${money(a as string)} / ${money(b as string)}`;
               const items: [string, ReactNode][] = [['Acquired', date(p.acquired_on as string)], ['Purchase price', money(p.purchase_price as string)]];
+              const b = basis.data;
+              if (b?.adjusted_basis) {
+                items.push(['Cost basis', <button key="b" type="button" className="text-left" onClick={() => setTab('improvements')}>{money(b.adjusted_basis)}
+                  <span className="block text-xs text-muted">{money(b.purchase_price)} purchase{b.closing_costs ? ` + ${money(b.closing_costs)} closing` : ''} + {money(b.improvements)} improvements{Number(b.depreciation) > 0 ? ` − ${money(b.depreciation)} depreciation` : ''}</span></button>]);
+              }
               if (p.assessed_total) {
                 items.push(['Assessed land / improvements', <>{pair(p.assessed_land, p.assessed_improvement)}<span className="block text-xs text-muted">{money(p.assessed_total as string)} total · public record</span></>]);
               }
@@ -66,10 +72,16 @@ export default function PropertyDetail() {
             </div>
           )}
           {current === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
-          {current === 'improvements' && <ResourceSection type="property_improvements" filter={{ property_id: id }} defaults={{ property_id: id, kind: 'building' }} title="Improvements" noun="improvement"
-            columns={['description', 'kind', 'placed_in_service_on', 'cost', 'disposed_on']}
-            hidden={['property_id', 'recovery_years', 'method', 'bonus_eligible', 'bonus_pct', 'section_179', 'prior_depreciation', 'annual_amount']}
-            description="Capital improvements (additions, renovations, new roof or systems) with the date completed and cost. They add to the home's cost basis, which lowers the taxable gain when it is sold; repairs and upkeep do not." />}
+          {current === 'improvements' && (
+            <div className="space-y-6">
+              <CostBasisCard id={id} />
+              <ResourceSection type="property_improvements" filter={{ property_id: id }} defaults={{ property_id: id, kind: 'building' }} title="Improvements" noun="improvement"
+                groupBy="project" subtotal="cost" ungrouped="Not in a project"
+                columns={['description', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'disposed_on']}
+                hidden={['property_id', 'recovery_years', 'method', 'bonus_eligible', 'bonus_pct', 'section_179', 'prior_depreciation', 'annual_amount']}
+                description="Capital improvements (additions, renovations, new roof or systems) with the date completed, cost and the contractor or vendor. Group related work into a project (e.g. “Backyard” or “Kitchen”). They add to the cost basis, which lowers the taxable gain when the home is sold; repairs and upkeep do not." />
+            </div>
+          )}
           {current === 'valuations' && <ValuationsPanel type="property" id={id} />}
           {current === 'ownership' && <TitlePanel type="property" id={id} />}
           <Dialog open={edit} onClose={() => setEdit(false)} title="Edit property" wide>

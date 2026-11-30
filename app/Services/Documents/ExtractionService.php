@@ -94,6 +94,28 @@ final class ExtractionService
         return ['extraction_id' => $id, 'status' => 'needs_review'];
     }
 
+    /** A corrected resubmission replaces earlier unapproved assistant drafts for the same paycheck, so only one waits for review. */
+    public function supersedeProvided(string $employmentId, string $payDate, string $keepId): int
+    {
+        $n = 0;
+        foreach (DB::table('document_extractions')->where('target_type', 'employment')->where('target_id', $employmentId)->where('engine', 'assistant')
+            ->where('status', 'needs_review')->where('id', '!=', $keepId)->get(['id', 'fields', 'document_id', 'version_id']) as $old) {
+            $f = \App\Support\Confidential::openJson($old->fields) ?: [];
+            if (($f['pay_date']['value'] ?? null) !== $payDate) {
+                continue;
+            }
+            DB::table('document_extractions')->where('id', $old->id)->update(['status' => 'rejected', 'updated_at' => now()]);
+            DB::table('review_items')->where('dedup_key', 'extraction:'.$old->id)->where('status', 'open')->update(['status' => 'dismissed', 'updated_at' => now()]);
+            // Keep a paper copy that was attached to the replaced draft.
+            if ($old->document_id) {
+                $this->attachCopy($keepId, ['document_id' => $old->document_id, 'version_id' => $old->version_id]);
+            }
+            $n++;
+        }
+
+        return $n;
+    }
+
     /** Attach an uploaded paper copy to an extraction that was created from provided values. */
     public function attachCopy(string $extractionId, array $stored): void
     {

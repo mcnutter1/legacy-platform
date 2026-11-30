@@ -18,8 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
-        // Machine endpoint: no session, cookies or CSRF; requests are HMAC-signed.
-        then: fn () => \Illuminate\Support\Facades\Route::match(['GET', 'POST'], '/srvmgr/helper', \App\Http\Controllers\ServerManagerController::class),
+        // Machine endpoints: no session, cookies or CSRF. The helper is HMAC-signed; uploads carry a one-time capability token.
+        then: function () {
+            \Illuminate\Support\Facades\Route::match(['GET', 'POST'], '/srvmgr/helper', \App\Http\Controllers\ServerManagerController::class);
+            \Illuminate\Support\Facades\Route::match(['PUT', 'POST'], '/upload/{token}', \App\Http\Controllers\AssistantUploadController::class)->where('token', '[A-Za-z0-9]{48}');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->replace(\Illuminate\Http\Middleware\TrustProxies::class, \App\Http\Middleware\TrustConfiguredProxies::class);

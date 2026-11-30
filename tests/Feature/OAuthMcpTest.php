@@ -159,7 +159,7 @@ class OAuthMcpTest extends TestCase
         $this->assertSame(['existing', $ex->id], [$again['status'], $again['draft_id']]);
         // Clients still holding the older tool list can send values through start_paystub_intake.
         $viaOld = $this->rpc($tokens['access_token'], 'tools/call', ['name' => 'start_paystub_intake', 'arguments' => ['employment_id' => $emp, 'idempotency_key' => 'old-tool-values',
-            'values' => ['pay_date' => '2026-10-30', 'gross' => ['current' => '5000.00', 'ytd' => '105000.00']]]])->json('result.structuredContent');
+            'values' => ['pay_date' => '2026-10-30', 'gross' => ['current' => '5000.00', 'ytd' => '105000.00'], 'net' => ['current' => '5000.00']]]])->json('result.structuredContent');
         $this->assertSame('awaiting_review', $viaOld['status']);
         $withAfterTax = $call(['employment_id' => $emp, 'idempotency_key' => 'after-tax-lines', 'values' => ['pay_date' => '2026-10-16', 'gross' => ['current' => '1000'],
             'federal_withholding' => ['current' => '100'], 'medicare' => ['current' => '14.50'], 'additional_medicare' => ['current' => '9.00'],
@@ -191,6 +191,70 @@ class OAuthMcpTest extends TestCase
         $this->assertSame('open', DB::table('review_items')->where('id', $item)->value('status'), 'the inbox cannot mark a paycheck done without approving it');
         $this->signIn($u)->send('POST', $this->wsUrl($ws, "vault/extractions/{$ex->id}/approve-paystub"), ['employment_id' => $emp])->assertCreated();
         $this->assertEquals(5000, (float) DB::table('payroll_snapshots')->value('gross'));
+    }
+
+    public function test_strict_validation_and_sandbox_uploads_for_parse_and_attach(): void
+    {
+        [$tokens, , $ws, $joint] = $this->connect(['payroll.intake.write', 'records.read', 'records.propose', 'docs.attach']);
+        $person = (string) Str::ulid();
+        $emp = (string) Str::ulid();
+        DB::table('persons')->insert(['id' => $person, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'display_name' => 'Example Earner', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        DB::table('employments')->insert(['id' => $emp, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'person_id' => $person, 'employer_name' => 'Example Corp',
+            'pay_frequency' => 'biweekly', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $tool = fn (string $name, array $args) => $this->rpc($tokens['access_token'], 'tools/call', ['name' => $name, 'arguments' => $args])->assertOk();
+        $put = fn (string $url, string $bytes, ?string $sha = null) => $this->call('PUT', (string) parse_url($url, PHP_URL_PATH), [], [], [],
+            array_filter(['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_X_CONTENT_SHA256' => $sha]), $bytes);
+        $values = ['pay_date' => '2026-11-13', 'period_start' => '2026-10-27', 'period_end' => '2026-11-09', 'gross' => ['current' => '5000.00', 'ytd' => '110000'],
+            'federal_withholding' => ['current' => '800.00'], 'social_security' => ['current' => '310'], 'medicare' => ['current' => '72.50'], 'net' => ['current' => '3817.50']];
+
+        // Mapping and arithmetic problems are rejected with field-level errors and nothing is saved.
+        $bad = $tool('submit_paystub_values', ['employment_id' => $emp, 'idempotency_key' => 'stub-key-1', 'values' => ['net' => ['current' => '3900.00'], 'bonus_pay' => ['current' => '1'],
+            'medicare' => ['current' => '72.50', 'ytd' => '10']] + $values])->assertJsonPath('result.isError', true)->json('result.content.0.text');
+        $errors = collect(json_decode($bad, true)['errors'])->pluck('field')->all();
+        $this->assertEqualsCanonicalizing(['values.bonus_pay', 'check.net_components', 'check.medicare_ytd_lt_current'], $errors);
+        $this->assertSame(0, DB::table('document_extractions')->count());
+        $this->assertSame(0, DB::table('review_items')->count());
+        // An unlisted line printed on the stub may be acknowledged; the same idempotency key is reusable after a rejection.
+        $first = $tool('submit_paystub_values', ['employment_id' => $emp, 'idempotency_key' => 'stub-key-1', 'values' => ['net' => ['current' => '3800.00']] + $values,
+            'acknowledge' => [['check' => 'net_components', 'reason' => 'Stub shows a $17.50 group term life imputed line']]])->assertJsonPath('result.isError', false)->json('result.structuredContent');
+        $fixed = $tool('submit_paystub_values', ['employment_id' => $emp, 'idempotency_key' => 'stub-key-2', 'values' => $values])->json('result.structuredContent');
+        $this->assertSame(1, $fixed['replaced_drafts'], 'a corrected draft replaces the earlier one for the same pay date');
+        $this->assertSame('rejected', DB::table('document_extractions')->where('id', $first['draft_id'])->value('status'));
+        $this->assertSame(1, DB::table('review_items')->where('kind', 'extraction_review')->where('status', 'open')->count());
+
+        // The paper copy goes straight from the sandbox: a corrupted upload is refused and the URL stays usable.
+        $pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF example paystub 2026-11-13";
+        $up = $fixed['paper_copy']['assistant_upload'];
+        $this->assertStringContainsString('--data-binary @FILE', $up['curl']);
+        $put($up['upload_url'], $pdf.'x', hash('sha256', $pdf))->assertStatus(422)->assertJsonPath('error', 'checksum_mismatch')->assertJsonPath('received_bytes', strlen($pdf) + 1);
+        $put($up['upload_url'], $pdf, hash('sha256', $pdf))->assertCreated()->assertJsonPath('sha256', hash('sha256', $pdf))->assertJsonPath('attached_to.id', $fixed['draft_id']);
+        $this->assertNotNull(DB::table('document_extractions')->where('id', $fixed['draft_id'])->value('document_id'));
+        $put($up['upload_url'], $pdf, hash('sha256', $pdf))->assertNotFound();
+        $this->assertSame('already_attached', $tool('attach_paystub_copy', ['draft_id' => $fixed['draft_id']])->json('result.structuredContent.status'));
+
+        // Documents: base64 is checked against the sha256; the upload URL takes the raw file with its attributes.
+        $doc = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF example declarations page";
+        $tool('upload_document', ['file_base64' => base64_encode($doc), 'sha256' => hash('sha256', 'something else'), 'filename' => 'dec.pdf', 'title' => 'Declarations', 'doc_type' => 'declarations'])
+            ->assertJsonPath('result.isError', true);
+        $url = $tool('upload_document', ['sha256' => hash('sha256', $doc), 'bytes' => strlen($doc), 'filename' => 'dec.pdf', 'title' => 'Example auto declarations 2027', 'doc_type' => 'declarations'])
+            ->json('result.structuredContent.assistant_upload.upload_url');
+        $stored = $put($url, $doc)->assertCreated()->json();
+        $this->assertSame(['Example auto declarations 2027', 'declarations'], [DB::table('documents')->where('id', $stored['document_id'])->value('title'), DB::table('documents')->where('id', $stored['document_id'])->value('doc_type')]);
+        $this->call('PUT', '/upload/'.str_repeat('a', 48), [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], $doc)->assertNotFound();
+
+        // Record changes are validated like applying them: bad dates and values are rejected field by field.
+        $pol = (string) Str::ulid();
+        DB::table('insurance_policies')->insert(['id' => $pol, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'name' => 'Example auto', 'kind' => 'auto',
+            'status' => 'active', 'premium_frequency' => 'annual', 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+        $rej = $tool('propose_record_change', ['title' => 'Renew auto policy', 'attach_document_ids' => [$stored['document_id']],
+            'change' => ['action' => 'update', 'type' => 'insurance_policies', 'record_id' => $pol, 'fields' => ['term_start' => '2026-13-01', 'premium_frequency' => 'fortnightly']]])
+            ->assertJsonPath('result.isError', true)->json('result.content.0.text');
+        $this->assertEqualsCanonicalizing(['fields.term_start', 'fields.premium_frequency'], collect(json_decode($rej, true)['errors'])->pluck('field')->unique()->values()->all());
+        $this->assertSame(0, DB::table('review_items')->where('kind', 'proposal')->count());
+
+        $prompts = collect($this->rpc($tokens['access_token'], 'prompts/list')->json('result.prompts'))->pluck('name')->all();
+        $this->assertSame(['file_paystub', 'file_document'], $prompts);
+        $this->assertStringContainsString('sha256', $this->rpc($tokens['access_token'], 'prompts/get', ['name' => 'file_paystub'])->json('result.messages.0.content.text'));
     }
 
     public function test_every_tool_schema_is_a_json_object_schema(): void

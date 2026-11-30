@@ -20,6 +20,11 @@ use Illuminate\Support\Str;
  */
 final class McpServer
 {
+    private const SHA_SCHEMA = ['type' => 'string', 'pattern' => '^[A-Fa-f0-9]{64}$', 'description' => 'Hex SHA-256 of the original file bytes (e.g. sha256sum in your sandbox). The server rejects a mismatch.'];
+
+    private const BYTES_SCHEMA = ['type' => 'integer', 'minimum' => 1, 'maximum' => 10485760, 'description' => 'Size of the original file in bytes.'];
+
+    private const PAYSTUB_ACKNOWLEDGEABLE = ['net_components', 'ytd_progression'];
     public function __construct(private readonly AccessContext $ctx, private readonly array $scopes) {}
 
     public function tools(): array
@@ -57,11 +62,14 @@ final class McpServer
                 'description' => 'Create a draft paystub intake for an employment record when you cannot read the paystub yourself. Returns a short-lived first-party upload link (or accepts the file as base64). If you can read the paystub, prefer submit_paystub_values. Values are confirmed by the user in the app before they change payroll.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['employment_id' => ['type' => 'string'], 'idempotency_key' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64],
                     'values' => ['type' => 'object', 'description' => 'Same as submit_paystub_values.values. When given, no upload is needed.'],
-                    'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string']], 'required' => ['employment_id', 'idempotency_key'], 'additionalProperties' => false]],
+                    'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'sha256' => self::SHA_SCHEMA, 'bytes' => self::BYTES_SCHEMA], 'required' => ['employment_id', 'idempotency_key'], 'additionalProperties' => false]],
             ['name' => 'submit_paystub_values', 'scope' => 'payroll.intake.write', 'title' => 'Submit paystub values', 'readOnly' => false,
                 'description' => 'Submit the values you read from a paystub the user shared: pay date, pay period, and for each line the this-period (current) and year-to-date (ytd) amounts. '
-                    .'Copy amounts exactly as printed (deductions as positive numbers) and omit lines that are not on the stub. Creates a draft in the user\'s Action items with arithmetic checks; '
-                    .'nothing changes payroll until they approve it in the app. Include the paystub file as file_base64 + filename to keep a paper copy, otherwise an optional upload link for the copy is returned.',
+                    .'Copy amounts exactly as printed (deductions as positive numbers) and omit lines that are not on the stub. The values are validated strictly before anything is saved: unknown fields, '
+                    .'non-numeric amounts, impossible dates, net that does not equal gross minus deductions, YTD below current or not following the prior paycheck, and duplicate pay dates are REJECTED with '
+                    .'field-level errors (nothing is saved; fix and resubmit with the same idempotency_key). Only if the printed stub really has a line outside this schema may you acknowledge the '
+                    .'net_components or ytd_progression check with a reason. A valid submission creates a draft in Action items (replacing earlier unapproved drafts for the same pay date); nothing changes payroll until the user approves it. '
+                    .'Paper copy: omit file_base64 and PUT the raw file from your sandbox to the returned paper_copy.assistant_upload.upload_url (preferred), or send file_base64 + sha256 for small files.',
                 'inputSchema' => ['type' => 'object', 'properties' => [
                     'employment_id' => ['type' => 'string', 'description' => 'From list_employments.'],
                     'idempotency_key' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64],
@@ -71,9 +79,16 @@ final class McpServer
                     ] + array_fill_keys(\App\Services\PayrollService::AMOUNT_FIELDS, ['type' => 'object', 'additionalProperties' => false,
                         'properties' => ['current' => ['type' => ['string', 'number']], 'ytd' => ['type' => ['string', 'number']]]])],
                     'run_kind' => ['type' => 'string', 'enum' => ['regular', 'off_cycle', 'bonus', 'correction', 'final', 'equity']],
-                    'file_base64' => ['type' => 'string', 'description' => 'Optional paper copy (PDF or image), base64-encoded, max 10 MB.'],
-                    'filename' => ['type' => 'string', 'maxLength' => 120],
+                    'acknowledge' => ['type' => 'array', 'maxItems' => 2, 'description' => 'Only when the printed stub itself explains a failed check.', 'items' => ['type' => 'object', 'additionalProperties' => false,
+                        'required' => ['check', 'reason'], 'properties' => ['check' => ['type' => 'string', 'enum' => self::PAYSTUB_ACKNOWLEDGEABLE], 'reason' => ['type' => 'string', 'minLength' => 10, 'maxLength' => 300]]]],
+                    'file_base64' => ['type' => 'string', 'description' => 'Optional paper copy (PDF or image), base64-encoded, max 10 MB. Prefer the upload URL.'],
+                    'filename' => ['type' => 'string', 'maxLength' => 120], 'sha256' => self::SHA_SCHEMA, 'bytes' => self::BYTES_SCHEMA,
                 ], 'required' => ['employment_id', 'idempotency_key', 'values'], 'additionalProperties' => false]],
+            ['name' => 'attach_paystub_copy', 'scope' => 'payroll.intake.write', 'title' => 'Attach the paystub file to a draft', 'readOnly' => false,
+                'description' => 'Attach the paystub PDF or image to a paystub draft (draft_id from submit_paystub_values) that has no copy yet. Omit file_base64 to get a one-time upload URL: '
+                    .'PUT the raw file from your code sandbox with the curl command in the result, giving its sha256 so the server confirms exactly what arrived. Or send file_base64 + sha256 for small files.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['draft_id' => ['type' => 'string'], 'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string', 'maxLength' => 120],
+                    'sha256' => self::SHA_SCHEMA, 'bytes' => self::BYTES_SCHEMA], 'required' => ['draft_id'], 'additionalProperties' => false]],
             ['name' => 'list_employments', 'scope' => 'payroll.intake.write', 'title' => 'Payroll profiles', 'readOnly' => true,
                 'description' => 'Employment records you can submit paystubs for.',
                 'inputSchema' => ['type' => 'object', 'properties' => [], 'additionalProperties' => false]],
@@ -87,7 +102,8 @@ final class McpServer
                     .'Filing a document the user shared: read it yourself, find the record it belongs to (search_records / list_records / get_record), upload it with upload_document, '
                     .'then propose the values you read with `attach_document_ids` so the file is linked to that record when applied. For key documents (person_documents, asset_documents, '
                     .'property_documents) that already exist, use action "renew": the current details move to the record\'s history. Identifier fields (document numbers, last 4) may be sent; '
-                    .'they are sealed until applied and never returned.',
+                    .'they are sealed until applied and never returned. The change is validated now exactly as applying it would be (field types, dates, allowed values, required fields '
+                    .'for the document or policy kind, references); an invalid change is REJECTED with field-level errors and nothing is saved, so fix the fields and call again.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['domain' => ['type' => 'string', 'enum' => OAuthService::SCOPES['records.propose']['domains'], 'description' => 'Optional when `change` is given (taken from the record type).'],
                     'title' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Short summary shown in Action items, e.g. "Record Q3 cash value for the whole life policy".'],
                     'details' => ['type' => 'object', 'description' => 'Why, sources, or free-form request.'],
@@ -100,16 +116,17 @@ final class McpServer
                     'attach_document_ids' => ['type' => 'array', 'maxItems' => 5, 'items' => ['type' => 'string'], 'description' => 'Documents from upload_document to link to the record when the change is applied (needs the docs.attach permission).'],
                     'subject_type' => ['type' => 'string'], 'subject_id' => ['type' => 'string']], 'required' => ['title'], 'additionalProperties' => false]],
             ['name' => 'upload_document', 'scope' => 'docs.attach', 'title' => 'Upload a document', 'readOnly' => false,
-                'description' => 'Store a document the user shared (PDF or image, base64, max 10 MB) in their vault so it can be attached to a record. It is virus-scanned and quarantined until clean, '
+                'description' => 'Store a document the user shared (PDF or image, max 10 MB) in their vault so it can be attached to a record. It is virus-scanned and quarantined until clean, '
                     .'and not linked to anything until a proposal with attach_document_ids is applied. To file only part of a file (one card from a sheet of ID cards), crop or split it first and upload just that part. '
-                    .'Returns document_id. PDFs with embedded scripts are rejected; send an image of the page instead.',
+                    .'Preferred: omit file_base64 and give sha256 (and bytes); you get a one-time upload_url to PUT the raw file to from your code sandbox with curl, and its response confirms the SHA-256 '
+                    .'received and returns document_id. Small files may be sent as file_base64 with sha256 so corruption is caught. PDFs with embedded scripts are rejected; send an image of the page instead.',
                 'inputSchema' => ['type' => 'object', 'properties' => [
-                    'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string', 'maxLength' => 120],
+                    'file_base64' => ['type' => 'string'], 'filename' => ['type' => 'string', 'maxLength' => 120], 'sha256' => self::SHA_SCHEMA, 'bytes' => self::BYTES_SCHEMA,
                     'title' => ['type' => 'string', 'maxLength' => 200, 'description' => 'e.g. "2020 Ram 1500 – NJ registration 2026–27".'],
                     'doc_type' => ['type' => 'string', 'enum' => Registry::field(Registry::get('documents')['fields']['doc_type'])['values']],
                     'for_type' => ['type' => 'string', 'description' => 'Record type it will be filed to (decides which family scope stores it).'],
                     'for_id' => ['type' => 'string'], 'tax_year' => ['type' => 'integer']],
-                    'required' => ['file_base64', 'filename', 'title', 'doc_type'], 'additionalProperties' => false]],
+                    'required' => ['filename', 'title', 'doc_type'], 'additionalProperties' => false]],
             ['name' => 'get_daily_briefing', 'scope' => 'wealth.read', 'title' => 'Daily briefing', 'readOnly' => true,
                 'description' => 'The Home heads-up: net worth and its 30-day change, liquidity, liabilities, the current-year tax position (federal and state), what is due now, what is coming up, and data gaps.',
                 'inputSchema' => ['type' => 'object', 'properties' => [], 'additionalProperties' => false]],
@@ -183,6 +200,7 @@ final class McpServer
             'list_employments' => $this->employments(),
             'start_paystub_intake' => $this->paystubIntake($args),
             'submit_paystub_values' => $this->paystubValues($args),
+            'attach_paystub_copy' => $this->attachPaystubCopy($args),
             'get_intake_status' => $this->intakeStatus((string) $args['draft_id']),
             'propose_record_change' => $this->propose($args),
             'upload_document' => $this->uploadDocument($args),
@@ -320,10 +338,7 @@ final class McpServer
             if (! config('legacy.features.chat_attachment_forwarding')) {
                 throw ApiError::unsupported('Attachment forwarding is disabled; use the upload link instead.');
             }
-            $bytes = base64_decode((string) $a['file_base64'], true);
-            if ($bytes === false || strlen($bytes) > 10 * 1024 * 1024) {
-                throw new ApiError('invalid_file', 'File must be valid base64 under 10 MB.');
-            }
+            $bytes = $this->decodeFile($a);
             $stored = app(\App\Services\VaultService::class)->store($this->ctx, $bytes, ['scope_id' => $emp->scope_id, 'filename' => basename((string) ($a['filename'] ?? 'paystub.pdf')),
                 'title' => 'Paystub via '.($this->ctx->clientId ?? 'MCP'), 'doc_type' => 'paystub', 'origin' => 'mcp']);
             app(JobService::class)->enqueue($this->ctx, 'document.extract', ['document_id' => $stored['document_id'], 'schema' => 'paystub', 'employment_id' => $emp->id,
@@ -342,7 +357,10 @@ final class McpServer
             'purpose' => 'paystub_mcp_key', 'context' => json_encode(['upload_token_hash' => hash('sha256', $token)]), 'expires_at' => now()->addMinutes(30), 'created_at' => now(), 'updated_at' => now()]);
 
         return ['status' => 'awaiting_upload', 'upload_url' => url('/u/'.$token), 'expires_in_minutes' => 30, 'draft_id' => hash('sha256', $token),
-            'note' => 'Open the link while signed in to McNutt Legacy to upload or photograph the paystub.',
+            'note' => 'The user can open upload_url while signed in to McNutt Legacy to upload or photograph the paystub.',
+            'assistant_upload' => AssistantUploads::create($this->ctx, ['kind' => 'paystub', 'scope_id' => $emp->scope_id, 'employment_id' => $emp->id,
+                'filename' => basename((string) ($a['filename'] ?? 'paystub.pdf')) ?: 'paystub.pdf', 'title' => 'Paystub — '.$emp->employer_name, 'doc_type' => 'paystub'],
+                isset($a['sha256']) ? (string) $a['sha256'] : null, isset($a['bytes']) ? (int) $a['bytes'] : null),
             'assistant_hint' => 'If you can read the paystub yourself, do not ask the user to upload it: call submit_paystub_values (or this tool again with a new idempotency_key and "values") '
                 .'with pay_date, period_start, period_end and each line\'s current and ytd amounts. That creates the review draft directly; no file transfer is needed.'];
     }
@@ -360,34 +378,60 @@ final class McpServer
         $v = (array) ($a['values'] ?? []);
         $client = ($this->ctx->clientId ? DB::table('oauth_clients')->where('client_id', $this->ctx->clientId)->value('name') : null) ?: 'a connected app';
         $evidence = ['confidence' => 0.9, 'page' => 1, 'quote' => 'Read by '.mb_substr($client, 0, 60)];
+        $errors = [];
+        $err = function (string $field, string $code, string $message) use (&$errors) {
+            $errors[] = ['field' => $field, 'code' => $code, 'message' => $message];
+        };
+        $allowed = array_merge(['pay_date', 'period_start', 'period_end', 'employer'], \App\Services\PayrollService::AMOUNT_FIELDS);
+        foreach (array_diff(array_keys($v), $allowed) as $k) {
+            $err("values.{$k}", 'unknown_field', 'Not a paystub field. Use one of: '.implode(', ', \App\Services\PayrollService::AMOUNT_FIELDS).'; put lines that fit none of them in post_tax_deductions or net_adjustments.');
+        }
         $date = fn ($x) => is_string($x) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $x) && checkdate((int) substr($x, 5, 2), (int) substr($x, 8, 2), (int) substr($x, 0, 4)) ? $x : null;
         $payDate = $date($v['pay_date'] ?? null);
         if (! $payDate) {
-            throw new ApiError('validation_failed', 'values.pay_date (YYYY-MM-DD) is required.', 422);
+            $err('values.pay_date', 'required', 'pay_date (YYYY-MM-DD, a real date) is required.');
+        } elseif ($payDate < '2000-01-01' || $payDate > now()->addDays(14)->toDateString()) {
+            $err('values.pay_date', 'out_of_range', 'pay_date must be a past date or within the next 14 days.');
         }
-        $fields = ['pay_date' => ['value' => $payDate] + $evidence];
+        $fields = $payDate ? ['pay_date' => ['value' => $payDate] + $evidence] : [];
         foreach (['period_start', 'period_end'] as $k) {
-            if ($d = $date($v[$k] ?? null)) {
+            if (isset($v[$k]) && $v[$k] !== '' && ! $date($v[$k])) {
+                $err("values.{$k}", 'format', "{$k} must be a real date as YYYY-MM-DD.");
+            } elseif ($d = $date($v[$k] ?? null)) {
                 $fields[$k] = ['value' => $d] + $evidence;
             }
         }
-        if (is_string($v['employer'] ?? null) && trim($v['employer']) !== '') {
+        $ps = $fields['period_start']['value'] ?? null;
+        $pe = $fields['period_end']['value'] ?? null;
+        if ($ps && $pe && $ps > $pe) {
+            $err('values.period_start', 'order', 'period_start is after period_end.');
+        }
+        if ($pe && $payDate && ($pe > date('Y-m-d', strtotime($payDate.' +16 days')) || $pe < date('Y-m-d', strtotime($payDate.' -62 days')))) {
+            $err('values.period_end', 'out_of_range', 'period_end is implausibly far from pay_date; check both dates on the stub.');
+        }
+        if (isset($v['employer']) && (! is_string($v['employer']) || mb_strlen($v['employer']) > 120)) {
+            $err('values.employer', 'format', 'employer must be text up to 120 characters.');
+        } elseif (is_string($v['employer'] ?? null) && trim($v['employer']) !== '') {
             $fields['employer'] = ['value' => mb_substr(trim($v['employer']), 0, 120)] + $evidence;
         }
         $current = [];
         $ytd = [];
-        $bad = [];
         foreach (\App\Services\PayrollService::AMOUNT_FIELDS as $k) {
             if (! isset($v[$k])) {
                 continue;
             }
             $x = is_array($v[$k]) ? $v[$k] : ['current' => $v[$k]];
+            foreach (array_diff(array_keys($x), ['current', 'ytd']) as $extra) {
+                $err("values.{$k}.{$extra}", 'unknown_field', 'Each line has only "current" and "ytd".');
+            }
             $c = self::amount($x['current'] ?? null);
             $y = self::amount($x['ytd'] ?? null);
-            if ((($x['current'] ?? '') !== '' && $c === null) || (($x['ytd'] ?? '') !== '' && $y === null)) {
-                $bad[] = $k;
-
-                continue;
+            foreach (['current' => $c, 'ytd' => $y] as $part => $parsed) {
+                if (($x[$part] ?? '') !== '' && ($x[$part] ?? null) !== null && $parsed === null) {
+                    $err("values.{$k}.{$part}", 'not_a_number', 'Use digits with an optional decimal point (e.g. 1234.56).');
+                } elseif ($parsed !== null && $k !== 'net_adjustments' && \App\Support\Dec::cmp($parsed, '0') < 0) {
+                    $err("values.{$k}.{$part}", 'negative', 'Enter deductions and earnings as positive numbers; only net_adjustments may be negative.');
+                }
             }
             if ($c === null && $y === null) {
                 continue;
@@ -396,24 +440,41 @@ final class McpServer
             $c !== null && $current[$k] = $c;
             $y !== null && $ytd[$k] = $y;
         }
-        if ($bad) {
-            throw new ApiError('validation_failed', 'These amounts are not plain numbers: '.implode(', ', $bad).'. Use digits with an optional decimal point.', 422);
-        }
-        if (! isset($current['gross'])) {
-            throw new ApiError('validation_failed', 'values.gross.current is required.', 422);
+        foreach (['gross', 'net'] as $k) {
+            if (! isset($current[$k]) && ! collect($errors)->contains(fn ($e) => str_starts_with($e['field'], "values.{$k}."))) {
+                $err("values.{$k}.current", 'required', "{$k}.current (this period) is required.");
+            }
         }
         $runKind = in_array($a['run_kind'] ?? 'regular', ['regular', 'off_cycle', 'bonus', 'correction', 'final', 'equity'], true) ? ($a['run_kind'] ?? 'regular') : 'regular';
-        $checks = app(\App\Services\PayrollService::class)->checks($emp->id, $payDate, $current, $ytd, $runKind);
-        $stored = null;
-        if (! empty($a['file_base64'])) {
-            $bytes = base64_decode((string) $a['file_base64'], true);
-            if ($bytes === false || $bytes === '' || strlen($bytes) > 10 * 1024 * 1024) {
-                throw new ApiError('invalid_file', 'file_base64 must be valid base64 under 10 MB.', 422);
+        $checks = $payDate && isset($current['gross']) ? app(\App\Services\PayrollService::class)->checks($emp->id, $payDate, $current, $ytd, $runKind) : [];
+        $acks = collect((array) ($a['acknowledge'] ?? []))->filter(fn ($x) => is_array($x) && in_array($x['check'] ?? null, self::PAYSTUB_ACKNOWLEDGEABLE, true)
+            && is_string($x['reason'] ?? null) && mb_strlen(trim($x['reason'])) >= 10)->keyBy('check');
+        foreach ($checks as &$check) {
+            if ($check['passed'] ?? true) {
+                continue;
             }
+            if (isset($acks[$check['check']])) {
+                $check['acknowledged'] = mb_substr(trim($acks[$check['check']]['reason']), 0, 300);
+
+                continue;
+            }
+            $err('check.'.$check['check'], 'check_failed', $check['message'].(in_array($check['check'], self::PAYSTUB_ACKNOWLEDGEABLE, true)
+                ? ' Re-read the stub; only if the printed stub explains it, resubmit with acknowledge: [{check, reason}].' : ''));
+        }
+        unset($check);
+        $bytes = ! empty($a['file_base64']) ? $this->decodeFile($a) : null;
+        if ($errors) {
+            Audit::log('payroll.values_rejected', 'employment', $emp->id, ['client' => $client, 'errors' => count($errors)], scopeId: $emp->scope_id);
+
+            throw new ApiError('validation_failed', 'Paystub rejected: '.count($errors).' problem(s). Nothing was saved; fix them and resubmit with the same idempotency_key.', 422, ['errors' => $errors]);
+        }
+        $stored = null;
+        if ($bytes !== null) {
             $stored = app(\App\Services\VaultService::class)->store($this->ctx, $bytes, ['scope_id' => $emp->scope_id,
                 'filename' => basename((string) ($a['filename'] ?? 'paystub.pdf')) ?: 'paystub.pdf', 'title' => 'Paystub '.$payDate.' — '.$emp->employer_name, 'doc_type' => 'paystub', 'origin' => 'mcp']);
         }
         $res = app(\App\Services\Documents\ExtractionService::class)->recordProvided($this->ctx, $emp, $fields, $checks, $client, $stored);
+        $replaced = app(\App\Services\Documents\ExtractionService::class)->supersedeProvided($emp->id, $payDate, $res['extraction_id']);
         DB::table('upload_links')->insert(['token_hash' => hash('sha256', $key), 'workspace_id' => $this->ctx->workspace->id, 'membership_id' => $this->ctx->membership->id,
             'purpose' => 'paystub_mcp_key', 'draft_id' => $res['extraction_id'], 'expires_at' => now()->addDay(), 'used_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $copy = ['status' => 'attached', 'note' => 'The copy is virus-scanned before it can be opened.'];
@@ -422,13 +483,64 @@ final class McpServer
             DB::table('upload_links')->insert(['token_hash' => hash('sha256', $token), 'workspace_id' => $this->ctx->workspace->id, 'membership_id' => $this->ctx->membership->id,
                 'purpose' => 'paystub_copy', 'context' => json_encode(['employment_id' => $emp->id, 'extraction_id' => $res['extraction_id'], 'client' => $this->ctx->clientId]),
                 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
-            $copy = ['status' => 'not_attached', 'optional_upload_url' => url('/u/'.$token), 'expires_in_hours' => 24,
-                'note' => 'Optional: the user can open this link while signed in to attach the paystub PDF or a photo as the paper copy.'];
+            $copy = ['status' => 'not_attached',
+                'assistant_upload' => AssistantUploads::create($this->ctx, ['kind' => 'paystub_copy', 'scope_id' => $emp->scope_id, 'extraction_id' => $res['extraction_id'],
+                    'filename' => basename((string) ($a['filename'] ?? 'paystub.pdf')) ?: 'paystub.pdf', 'title' => 'Paystub '.$payDate.' — '.$emp->employer_name, 'doc_type' => 'paystub'],
+                    isset($a['sha256']) ? (string) $a['sha256'] : null, isset($a['bytes']) ? (int) $a['bytes'] : null),
+                'optional_upload_url' => url('/u/'.$token), 'expires_in_hours' => 24,
+                'note' => 'Attach the paper copy: PUT the file from your sandbox to assistant_upload.upload_url, or the user can open optional_upload_url while signed in.'];
         }
 
         return ['draft_id' => $res['extraction_id'], 'status' => 'awaiting_review', 'review_url' => $this->extractionUrl($res['extraction_id']),
-            'checks' => array_map(fn ($c) => ['check' => $c['check'], 'passed' => $c['passed'], 'message' => $c['message']], $checks), 'paper_copy' => $copy,
-            'note' => 'Nothing changes payroll or tax estimates until the user approves these values in McNutt Legacy. If a check failed, re-read the stub; submit corrected values with a new idempotency key.'];
+            'checks' => array_map(fn ($c) => ['check' => $c['check'], 'passed' => $c['passed'], 'message' => $c['message']] + (isset($c['acknowledged']) ? ['acknowledged' => $c['acknowledged']] : []), $checks),
+            'replaced_drafts' => $replaced, 'paper_copy' => $copy,
+            'note' => 'Validated and saved as a draft. Nothing changes payroll or tax estimates until the user approves these values in McNutt Legacy.'];
+    }
+
+    /** Decode file_base64 strictly; when sha256/bytes are given they must match, so the assistant knows exactly what arrived. */
+    private function decodeFile(array $a): string
+    {
+        $bytes = base64_decode(preg_replace('/\s+/', '', (string) $a['file_base64']), true);
+        if ($bytes === false || $bytes === '' || strlen($bytes) > AssistantUploads::MAX_BYTES) {
+            throw new ApiError('invalid_file', 'file_base64 must be valid base64 of a file under 10 MB.', 422, ['errors' => [['field' => 'file_base64', 'code' => 'invalid_base64', 'message' => 'Not valid base64, empty, or over 10 MB.']]]);
+        }
+        $sha = hash('sha256', $bytes);
+        $want = isset($a['sha256']) ? strtolower((string) $a['sha256']) : null;
+        if (($want && ! hash_equals($want, $sha)) || (isset($a['bytes']) && (int) $a['bytes'] !== strlen($bytes))) {
+            throw new ApiError('checksum_mismatch', 'The decoded file does not match the sha256/bytes you gave; it was corrupted in transit and nothing was saved. Use the upload URL instead (omit file_base64).', 422,
+                ['errors' => [['field' => 'file_base64', 'code' => 'checksum_mismatch', 'message' => "Received {$sha} (".strlen($bytes).' bytes).']], 'received_sha256' => $sha, 'received_bytes' => strlen($bytes)]);
+        }
+
+        return $bytes;
+    }
+
+    private function attachPaystubCopy(array $a): array
+    {
+        $ex = Str::isUlid((string) $a['draft_id']) ? DB::table('document_extractions')->where('workspace_id', $this->ctx->workspace->id)->where('id', (string) $a['draft_id'])
+            ->where('engine', 'assistant')->where('schema', 'paystub')->first() : null;
+        if (! $ex || ! $this->ctx->can('vault', 'write', $ex->scope_id)) {
+            throw ApiError::notFound('No paystub draft with that draft_id.');
+        }
+        if ($ex->document_id) {
+            return ['draft_id' => $ex->id, 'status' => 'already_attached', 'note' => 'This draft already has its paper copy.'];
+        }
+        if (! in_array($ex->status, ['needs_review', 'approved'], true)) {
+            throw new ApiError('validation_failed', 'That draft was replaced or rejected; attach the copy to the current draft.', 422);
+        }
+        $emp = DB::table('employments')->find($ex->target_id);
+        $title = 'Paystub — '.($emp->employer_name ?? 'employer');
+        if (! empty($a['file_base64'])) {
+            $bytes = $this->decodeFile($a);
+            $stored = app(\App\Services\VaultService::class)->store($this->ctx, $bytes, ['scope_id' => $ex->scope_id,
+                'filename' => basename((string) ($a['filename'] ?? 'paystub.pdf')) ?: 'paystub.pdf', 'title' => $title, 'doc_type' => 'paystub', 'origin' => 'mcp']);
+            app(\App\Services\Documents\ExtractionService::class)->attachCopy($ex->id, $stored);
+
+            return ['draft_id' => $ex->id, 'status' => 'attached', 'document_id' => $stored['document_id'], 'sha256' => hash('sha256', $bytes), 'bytes' => strlen($bytes)];
+        }
+
+        return ['draft_id' => $ex->id, 'status' => 'awaiting_upload', 'assistant_upload' => AssistantUploads::create($this->ctx, ['kind' => 'paystub_copy', 'scope_id' => $ex->scope_id,
+            'extraction_id' => $ex->id, 'filename' => basename((string) ($a['filename'] ?? 'paystub.pdf')) ?: 'paystub.pdf', 'title' => $title, 'doc_type' => 'paystub'],
+            isset($a['sha256']) ? (string) $a['sha256'] : null, isset($a['bytes']) ? (int) $a['bytes'] : null)];
     }
 
     private static function amount(mixed $x): ?string
@@ -526,10 +638,7 @@ final class McpServer
 
     private function uploadDocument(array $a): array
     {
-        $bytes = base64_decode((string) ($a['file_base64'] ?? ''), true);
-        if ($bytes === false || $bytes === '' || strlen($bytes) > 10 * 1024 * 1024) {
-            throw new ApiError('invalid_file', 'file_base64 must be valid base64 under 10 MB.', 422);
-        }
+        $bytes = ! empty($a['file_base64']) ? $this->decodeFile($a) : null;
         // Stored in the scope of the record it is for, when the user can file there; otherwise their first writable vault scope.
         $scopes = $this->ctx->scopeIds('vault', 'write');
         $scope = null;
@@ -542,9 +651,14 @@ final class McpServer
         if (! $scope) {
             throw ApiError::forbidden('You cannot add documents.');
         }
+        $meta = ['scope_id' => $scope, 'filename' => basename((string) $a['filename']) ?: 'document', 'title' => mb_substr((string) $a['title'], 0, 200),
+            'doc_type' => (string) $a['doc_type'], 'tax_year' => isset($a['tax_year']) ? (int) $a['tax_year'] : null];
+        if ($bytes === null) {
+            return ['status' => 'awaiting_upload', 'assistant_upload' => AssistantUploads::create($this->ctx, ['kind' => 'document'] + $meta,
+                isset($a['sha256']) ? (string) $a['sha256'] : null, isset($a['bytes']) ? (int) $a['bytes'] : null)];
+        }
         try {
-            $stored = app(\App\Services\VaultService::class)->store($this->ctx, $bytes, ['scope_id' => $scope, 'filename' => basename((string) $a['filename']) ?: 'document',
-                'title' => mb_substr((string) $a['title'], 0, 200), 'doc_type' => (string) $a['doc_type'], 'tax_year' => $a['tax_year'] ?? null, 'origin' => 'mcp']);
+            $stored = app(\App\Services\VaultService::class)->store($this->ctx, $bytes, $meta + ['origin' => 'mcp']);
         } catch (ApiError $e) {
             if (empty($e->details['duplicate_document_id'])) {
                 throw $e;
@@ -553,7 +667,7 @@ final class McpServer
             return ['document_id' => $e->details['duplicate_document_id'], 'status' => 'already_in_vault', 'note' => 'This exact file is already in the vault; attach this document_id.'];
         }
 
-        return ['document_id' => $stored['document_id'], 'status' => $stored['status'],
+        return ['document_id' => $stored['document_id'], 'status' => $stored['status'], 'sha256' => hash('sha256', $bytes), 'bytes' => strlen($bytes),
             'note' => 'Stored and quarantined until the virus scan passes. Pass this document_id in attach_document_ids on propose_record_change to file it to a record.'];
     }
 
@@ -567,6 +681,7 @@ final class McpServer
         }
         $action = (string) ($c['action'] ?? '');
         $fields = is_array($c['fields'] ?? null) ? $c['fields'] : [];
+        $raw = $fields;
         $bad = [];
         $sealed = [];
         foreach ($fields as $k => $v) {
@@ -580,8 +695,13 @@ final class McpServer
             }
         }
         if ($bad) {
-            throw new ApiError('validation_failed', 'These fields cannot be set here: '.implode(', ', $bad).'. Use describe_record_types.', 422);
+            throw new ApiError('validation_failed', 'These fields cannot be set here: '.implode(', ', $bad).'. Use describe_record_types.', 422,
+                ['errors' => array_map(fn ($k) => ['field' => "fields.{$k}", 'code' => 'unknown_field', 'message' => 'Not a writable field of '.$type.'.'], $bad)]);
         }
+        $reject = function (array $errors) use ($type) {
+            throw new ApiError('validation_failed', "Change to {$type} rejected: ".count($errors).' problem(s). Nothing was saved; fix the fields and call again.', 422,
+                ['errors' => array_map(fn ($e) => ['field' => $e['field'] === '_' ? 'fields' : 'fields.'.$e['field']] + $e, $errors)]);
+        };
         $out = ['action' => $action, 'type' => $type, 'domain' => $def['domain'], 'fields' => $fields]
             + ($sealed ? ['sealed' => \Illuminate\Support\Facades\Crypt::encryptString(json_encode($sealed))] : []);
         if ($action === 'create') {
@@ -590,8 +710,11 @@ final class McpServer
             }
             $missing = array_keys(array_filter($def['fields'], fn ($s, $k) => Registry::field($s)['required'] && ! array_key_exists($k, $fields) && empty($def['derived_from'][$k]), ARRAY_FILTER_USE_BOTH));
             if ($missing) {
-                throw new ApiError('validation_failed', 'Missing required fields: '.implode(', ', $missing).'.', 422);
+                throw new ApiError('validation_failed', 'Missing required fields: '.implode(', ', $missing).'.', 422,
+                    ['errors' => array_map(fn ($k) => ['field' => "fields.{$k}", 'code' => 'required', 'message' => 'Required.'], $missing)]);
             }
+            $errors = array_values(array_filter((new ResourceService($this->ctx))->preflight($type, $raw), fn ($e) => empty($def['derived_from'][$e['field']])));
+            $errors && $reject($errors);
             // A child record (e.g. a cash value on a policy) belongs to its parent's scope.
             if (($parent = $def['parent'] ?? null) && ($ref = Registry::field($def['fields'][$parent])['ref']) && isset($fields[$parent])) {
                 $p = (new ResourceService($this->ctx))->find($ref, (string) $fields[$parent]);
@@ -611,6 +734,9 @@ final class McpServer
         }
         $svc = new ResourceService($this->ctx);
         $row = $svc->find($type, (string) $c['record_id']);
+        if ($action !== 'archive' && ($errors = $svc->preflight($type, $raw, $row))) {
+            $reject($errors);
+        }
         $current = $svc->present($def, $row);
 
         return $out + ['record_id' => $row->id, 'base_version' => (int) $row->edit_version, 'scope_id' => $row->scope_id, 'title' => $current['_title'] ?? null,
@@ -792,6 +918,29 @@ final class McpServer
             'futures' => $futures['active'] ? array_map(fn ($f) => array_intersect_key($f, array_flip(['index', 'price', 'change_pct'])), $futures['quotes']) : null,
             'news' => app(\App\Services\MarketNews::class)->digest($significant ?: array_slice($movers, 0, 2)),
             'note' => 'Delayed, unofficial quotes; dollar moves use current share counts. Funds that price once a day are not included.'];
+    }
+
+    private const PROMPTS = [
+        'file_paystub' => ['scope' => 'payroll.intake.write', 'title' => 'File a paystub', 'description' => 'Read a paystub, submit validated values and attach the file.',
+            'text' => "File the paystub I shared.\n1. Call list_employments and pick the matching employer.\n2. Read every line: pay date, period start/end, and for each line the current and YTD amounts exactly as printed (deductions as positive numbers). Map each line to the schema field; lines that fit none go to post_tax_deductions (deductions) or net_adjustments (reimbursements).\n3. Before submitting, check yourself: net = gross - all deductions + net_adjustments (within $1), every YTD >= current, dates are real and the period ends near the pay date.\n4. Call submit_paystub_values with a new idempotency_key. If it is rejected, read each error, re-read the stub, fix the values and resubmit with the same key. Never acknowledge a check unless the printed stub explains it.\n5. Attach the file: compute sha256 and size in your sandbox, then PUT the raw file to paper_copy.assistant_upload.upload_url with the curl command shown (not base64). Confirm the returned sha256 matches. If the sandbox cannot reach the site, tell me to allow the domain for code execution, or use attach_paystub_copy with file_base64 + sha256 for a small file.\n6. Tell me the review link and any acknowledged checks."],
+        'file_document' => ['scope' => 'records.propose', 'title' => 'File a document (ID, policy, registration, statement)', 'description' => 'Read a document, upload it, and propose the validated record change with the file attached.',
+            'text' => "File the document I shared.\n1. Identify what it is (ID card, passport, insurance policy or declarations page, vehicle registration, deed, statement...) and the record it belongs to: search_records / list_records / get_record. Use describe_record_types for the exact fields, allowed values and the required fields for that kind.\n2. Map what you read to those fields only: dates as YYYY-MM-DD, money as decimal strings, enums from the allowed values, references as record ids. Do not invent values; leave out what is not printed.\n3. Upload the file: call upload_document without file_base64 but with sha256 and bytes, then PUT the raw file to the returned upload_url with curl from your sandbox and check the sha256 in the response. Use the returned document_id.\n4. Call propose_record_change with the change (create, update, or renew for an existing key document) and attach_document_ids. If it is rejected, fix each field error and call again; nothing is saved until it passes.\n5. Tell me what you filed and the review link."],
+    ];
+
+    public function prompts(): array
+    {
+        return collect(self::PROMPTS)->filter(fn ($p) => in_array($p['scope'], $this->scopes, true))
+            ->map(fn ($p, $name) => ['name' => $name, 'title' => $p['title'], 'description' => $p['description'], 'arguments' => []])->values()->all();
+    }
+
+    public function prompt(string $name): array
+    {
+        $p = self::PROMPTS[$name] ?? null;
+        if (! $p || ! in_array($p['scope'], $this->scopes, true)) {
+            throw new ApiError('invalid_params', 'Unknown prompt.', 404);
+        }
+
+        return ['description' => $p['description'], 'messages' => [['role' => 'user', 'content' => ['type' => 'text', 'text' => $p['text']]]]];
     }
 
     public function resources(?string $cursor): array

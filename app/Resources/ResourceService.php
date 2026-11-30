@@ -188,6 +188,42 @@ final class ResourceService
         });
     }
 
+    /**
+     * Every check create/update would run, without writing: types, formats, allowed values, required fields (including
+     * per-kind Taxonomy attributes) and references. Returns field-level errors; empty means the change would apply.
+     *
+     * @return list<array{field:string, code:string, message:string}>
+     */
+    public function preflight(string $type, array $input, ?object $row = null): array
+    {
+        $def = $this->definition($type);
+        $errors = [];
+        $collect = function (ApiError $e) use (&$errors) {
+            $fields = $e->details && ! array_is_list($e->details) ? $e->details : ['_' => [$e->getMessage()]];
+            foreach ($fields as $field => $msgs) {
+                foreach ((array) $msgs as $msg) {
+                    $errors[] = ['field' => (string) $field, 'code' => $e->errorCode, 'message' => is_string($msg) ? $msg : $e->getMessage()];
+                }
+            }
+        };
+        try {
+            $data = $this->validate($def, $input, $row === null, $type);
+        } catch (ApiError $e) {
+            $collect($e);
+
+            return $errors;
+        }
+        foreach ([fn () => $this->assertVariantPatterns($def, $data, $row), fn () => $this->assertRequiredWithout($def, $input, $row), fn () => $this->assertRefs($def, $data)] as $check) {
+            try {
+                $check();
+            } catch (ApiError $e) {
+                $collect($e);
+            }
+        }
+
+        return $errors;
+    }
+
     public function update(string $type, string $id, array $input, ?int $ifMatch): Record
     {
         $def = $this->definition($type);

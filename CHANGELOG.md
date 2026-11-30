@@ -3,6 +3,14 @@
 ## Unreleased — forecasting
 
 ### Added
+- Assistant file uploads without base64: tools that take a file (`upload_document`, `submit_paystub_values`,
+  `attach_paystub_copy`, `start_paystub_intake`) return a one-time `PUT /upload/{token}` URL bound to the member, app,
+  scope and purpose; the SHA-256/size the assistant gives is verified on arrival (base64 submissions too).
+- Strict validation of assistant submissions: paystubs are rejected with field-level errors for unknown fields, bad
+  numbers or dates and any failed check (only net_components/ytd_progression can be acknowledged with a reason);
+  record proposals (IDs, policies, registrations…) run the full apply-time validation (`ResourceService::preflight`).
+  Corrected paystub drafts replace earlier unapproved ones. MCP prompts `file_paystub` and `file_document`.
+  *Implemented and tested (`OAuthMcpTest`).* Needs human review (new unauthenticated capability endpoint).
 - Loan payment tracker (Debts › Payments, and each debt's Payments tab): bank-matched and recorded payments counted
   toward the nearest due date per month (paid, partly paid, due, late, not found), the usual monthly amount and the next
   payment. Upcoming skips a payment already made early.

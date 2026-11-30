@@ -13,12 +13,10 @@ import { CoveragePanel } from '../components/insurance';
 import { SubjectCoverage } from '../components/coverageMatrix';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { DocumentsSection } from '../components/documents';
-import { RentalTaxPanel } from '../components/rentalTax';
 
-// Stay kinds that bring in rent (Stays & bookings) vs. the owner's own, maintenance and blocked nights (Use & participation).
-const RENTED = ['guest', 'family_main_home', 'family_fair_rent', 'below_fair_rent'];
-const UNRENTED = ['personal', 'family_free', 'donated', 'owner_maintenance', 'blocked'];
 const RENTAL_TABS: Record<string, string> = { stays: 'stays', use: 'use', expenses: 'expenses', depreciation: 'depreciation', tax: 'taxes' };
+// Rental-only tabs; stale links on a non-rental property fall back to the first tab.
+const RENTAL_ONLY = ['stays', 'use', 'tax'];
 
 export default function PropertyDetail() {
   const { id = '' } = useParams();
@@ -34,6 +32,7 @@ export default function PropertyDetail() {
         const rental = RENTAL_KINDS.includes(String(p.kind));
         // Rental operations live on the rental page; old links to those tabs land there.
         if (rental && RENTAL_TABS[tab]) return <Navigate to={path(`businesses/rentals/${id}?tab=${RENTAL_TABS[tab]}`)} replace />;
+        const current = RENTAL_ONLY.includes(tab) ? 'records' : tab;
         return (
         <div className="space-y-6">
           <PageHeader eyebrow={humanize(String(p.kind))} title={String(p.name)}
@@ -52,35 +51,25 @@ export default function PropertyDetail() {
               return <KeyValue items={items} />;
             })()}
           </Card>
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
-            { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'stays', label: 'Stays & bookings' }, { id: 'use', label: 'Use & participation' }, { id: 'expenses', label: 'Expenses' },
-            { id: 'depreciation', label: 'Depreciation' }]), { id: 'valuations', label: 'Valuations' }, ...(rental ? [] : [{ id: 'tax', label: 'Rental tax treatment' }])]} />
-          {tab === 'taxes' && <PropertyTaxesPanel property={p} />}
-          {tab === 'key' && <KeyDocumentsSection type="property_documents" parentId={id} scopeId={String(p.scope_id ?? '')} subjectKind={String(p.kind)}
+          <Tabs value={current} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
+            { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' },
+            { id: 'depreciation', label: 'Depreciation' }]), { id: 'valuations', label: 'Valuations' }]} />
+          {current === 'taxes' && <PropertyTaxesPanel property={p} />}
+          {current === 'key' && <KeyDocumentsSection type="property_documents" parentId={id} scopeId={String(p.scope_id ?? '')} subjectKind={String(p.kind)}
             description="Deed, owner's title policy, closing disclosure, survey, elevation certificate, permits and warranties, each with its own numbers and dates. An elevation certificate's flood zone updates the property." />}
-          {tab === 'documents' && <DocumentsSection subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
-          {tab === 'records' && <PublicRecordsPanel property={p} />}
-          {tab === 'financing' && <FinancingPanel type="property" id={id} />}
-          {tab === 'insurance' && (
+          {current === 'documents' && <DocumentsSection subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
+          {current === 'records' && <PublicRecordsPanel property={p} />}
+          {current === 'financing' && <FinancingPanel type="property" id={id} />}
+          {current === 'insurance' && (
             <div className="space-y-6">
               <SubjectCoverage sectionId="home" subject={{ type: 'property', id }} card />
               <CoveragePanel type="property" id={id} />
             </div>
           )}
-          {tab === 'stays' && <ResourceSection type="property_stays" filter={{ property_id: id, kind: RENTED.join(',') }} defaults={{ kind: 'guest' }} noun="booking"
-            description="Paid stays. Guests at fair rent and family renting it as their main home count as rental days; family paying fair rent and discounted stays are income but count as personal days. Your own use, maintenance and blocked nights are under Use & participation." />}
-          {tab === 'use' && (
-            <div className="space-y-6">
-              <ResourceSection type="property_stays" filter={{ property_id: id, kind: UNRENTED.join(',') }} defaults={{ kind: 'personal' }} columns={['check_in', 'check_out', 'kind', 'cancelled']} title="Personal use, maintenance & blocked nights" noun="night range"
-                description="Owner and family stays (including donated ones) are personal days. Nights spent working substantially full time on repairs and nights blocked off count as neither personal nor rental. Imported from the PMS where it's connected." />
-              <ResourceSection type="property_use_logs" filter={{ property_id: id }} title="Participation log" description="Log participation hours with evidence. Material participation is evaluated separately from the vacation-home day tests." />
-            </div>
-          )}
-          {tab === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
-          {tab === 'depreciation' && <DepreciationPanel property={p} />}
-          {tab === 'valuations' && <ValuationsPanel type="property" id={id} />}
-          {tab === 'ownership' && <TitlePanel type="property" id={id} />}
-          {tab === 'tax' && <RentalTaxPanel property={p} />}
+          {current === 'expenses' && <ResourceSection type="property_expenses" filter={{ property_id: id }} description="Classify each expense as a repair (deductible) or an improvement (capitalized). Undetermined items block a calculated tax status." />}
+          {current === 'depreciation' && <DepreciationPanel property={p} />}
+          {current === 'valuations' && <ValuationsPanel type="property" id={id} />}
+          {current === 'ownership' && <TitlePanel type="property" id={id} />}
           <Dialog open={edit} onClose={() => setEdit(false)} title="Edit property" wide>
             {meta && <ResourceForm meta={meta} record={p} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}
           </Dialog>

@@ -3,6 +3,11 @@
 ## Unreleased — forecasting
 
 ### Added
+- Print to PDF on property, rental, asset, business and employment pages (`GET print/{property|asset|business|employment}/{id}`):
+  a Dompdf report rendered on request with headline figures, fields grouped by topic, and related records (key documents,
+  recorded instruments, owners, loans, coverage, valuations, improvements with totals, expenses by year, roles, benefits,
+  grants, recent pay, tax forms, linked documents). Reads go through `ResourceService`, so it prints only what the reader
+  can see; each print is audited (`report.printed`).
 - Emailed imports (Imports › Email): each member gets an address per privacy scope they can file to
   (`name+workspace+scope@legacy.mcnutt.cloud`). SES (spam/virus scan, SPF/DKIM/DMARC) stores the raw message in S3 and
   notifies SQS via a KMS-encrypted SNS topic; `legacy:tick inbound` polls with the instance role and queues an

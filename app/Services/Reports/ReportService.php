@@ -119,7 +119,7 @@ final class ReportService
         return $s;
     }
 
-    private function pdf(string $html): string
+    public function pdf(string $html): string
     {
         $opts = new Options;
         $opts->set('isRemoteEnabled', false);

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Jobs\JobService;
 use App\Services\ExportService;
 use App\Services\Notifications\NotificationService;
+use App\Services\Reports\RecordReport;
 use App\Services\Reports\ReportService;
 use App\Support\ApiError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 /** Reports, export grants, review decisions (shown in Action items), jobs and notifications. */
@@ -36,6 +38,15 @@ class WorkflowController extends ApiController
         $this->privileged();
 
         return $this->ok($svc->create($this->ctx(), $manifest, $r->all()), 201);
+    }
+
+    /** Printable PDF of one property, asset, business or employment, rendered on request (no process spawn). */
+    public function printRecord(string $subject, string $id): Response
+    {
+        $out = (new RecordReport($this->ctx()))->pdf($subject, $id);
+
+        return response($out['pdf'], 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$out['filename'].'"',
+            'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function sendExport(Request $r, ExportService $svc, string $grant): JsonResponse

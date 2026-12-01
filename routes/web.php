@@ -295,6 +295,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/reports', [WorkflowController::class, 'createReport']);
         Route::post('/reports/{manifest}/download', [WorkflowController::class, 'reportDownload']);
         Route::post('/reports/{manifest}/exports', [WorkflowController::class, 'createExport']);
+        Route::get('/print/{subject}/{id}', [WorkflowController::class, 'printRecord'])->where(['subject' => 'property|asset|business|employment', 'id' => $ulid]);
         Route::get('/exports', [WorkflowController::class, 'exports']);
         Route::post('/exports/{grant}/send', [WorkflowController::class, 'sendExport']);
         Route::post('/exports/{grant}/revoke', [WorkflowController::class, 'revokeExport']);

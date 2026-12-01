@@ -75,6 +75,16 @@ export function PageHeader({ eyebrow, title, description, actions, crumbs, scope
   );
 }
 
+/** Opens a formatted PDF report of a property, asset, business or employment in a new tab (print or save from there). */
+export function PrintButton({ subject, id }: { subject: 'property' | 'asset' | 'business' | 'employment'; id: string }) {
+  const ws = useContext(WorkspaceContext);
+  if (!ws || !id) return null;
+  return (
+    <a className="btn-secondary btn-sm" href={`/api/v1/workspaces/${ws.id}/print/${subject}/${id}`} target="_blank" rel="noopener noreferrer"
+      title="Open a printable PDF report of this record">Print to PDF</a>
+  );
+}
+
 export interface StatItem { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative' | 'neutral' }
 
 /** A tab's lead-in: one sentence (the tab itself is the visible heading) and its key figures in a quiet band. */

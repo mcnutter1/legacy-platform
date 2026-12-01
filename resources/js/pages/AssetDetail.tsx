@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useMeta, useResource } from '../api/hooks';
 import { ResourceForm, useMetaFor } from '../components/resource';
-import { Card, Dialog, KeyValue, PageHeader, Query, Tabs } from '../components/ui';
+import { Card, Dialog, KeyValue, PageHeader, PrintButton, Query, Tabs } from '../components/ui';
 import { FinancingPanel, ValuationsPanel } from '../components/property';
 import { TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
@@ -26,7 +26,7 @@ export default function AssetDetail() {
         <div className="space-y-6">
           <PageHeader eyebrow={humanize(String(a.kind))} title={String(a.name)}
             description={[a.model_year, a.make, a.model].filter(Boolean).join(' ') || undefined}
-            actions={<button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button>} />
+            actions={<><PrintButton subject="asset" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
           <Card>
             <KeyValue items={[['Acquired', date(a.acquired_on as string)], ['Cost', money(a.cost as string)],
               ...Object.entries(meta?.variants?.kinds[String(a.kind)] ?? {}).map(([f, label]): [string, string] => {

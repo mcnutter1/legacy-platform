@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { ChartFrame, StackedBarChart, color } from '../components/charts';
 import { TrendChart } from '../components/trendChart';
@@ -44,6 +44,7 @@ export default function EmploymentDetail() {
           description={<>{[d.title, d.level].filter(Boolean).join(' · ') || 'Role not set'} · {tenure(d)} · <Link className="link" to={path('employment')}>All jobs</Link></>}
           actions={<>
             <StatusBadge status={d.current || d.upcoming ? 'active' : 'closed'} label={d.upcoming ? 'Upcoming' : d.current ? 'Current' : 'Past'} />
+            <PrintButton subject="employment" id={id} />
             <button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button>
           </>} />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

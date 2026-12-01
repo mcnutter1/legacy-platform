@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Card, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceSection } from '../components/resource';
 import { SubjectCoverage } from '../components/coverageMatrix';
 import { DepreciationPanel } from '../components/depreciation';
@@ -50,6 +50,7 @@ export default function RentalDetail() {
                 <select value={year} onChange={(e) => set('year', e.target.value)}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
               {r.connection && <StatusBadge status={r.connection.status} label={humanize(r.connection.status)} />}
               <Link className="btn-secondary btn-sm" to={path(`real-estate/${id}`)}>Property details</Link>
+              <PrintButton subject="property" id={id} />
             </>} />
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label={`Rents ${year}`} value={money(r.rents, { compact: true })} hint={growth != null ? `${growth >= 0 ? '+' : ''}${(growth * 100).toFixed(0)}% vs ${year - 1}` : `${r.guest_stays} guest stays`} />

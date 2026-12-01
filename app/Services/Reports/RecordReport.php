@@ -1,0 +1,385 @@
+<?php
+
+namespace App\Services\Reports;
+
+use App\Resources\Options;
+use App\Resources\Registry;
+use App\Resources\ResourceService;
+use App\Services\NetWorthService;
+use App\Services\RealEstate\CostBasis;
+use App\Support\AccessContext;
+use App\Support\ApiError;
+use App\Support\Audit;
+use App\Support\Dec;
+use Carbon\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * A printable PDF dossier of one property, asset, business or employment: its fields grouped by topic, then its
+ * related records (key documents, owners, loans, coverage, valuations, improvements, roles…). Every read goes through
+ * ResourceService, so the report shows exactly what the reader may see on screen.
+ */
+final class RecordReport
+{
+    private const ROW_LIMIT = 100;
+
+    /** subject => [resource type, polymorphic subject name, field groups, related sections]. */
+    private const SUBJECTS = [
+        'property' => ['type' => 'properties', 'poly' => 'property', 'groups' => [
+            'Overview' => ['kind', 'status', 'acquired_on', 'purchase_price', 'closing_costs', 'entity_id', 'year_built', 'living_area_sqft', 'lot_acres', 'property_class'],
+            'Location' => ['normalized_address', 'address_line', 'city', 'state', 'postal_code', 'county', 'municipality', 'block', 'lot', 'qualifier', 'parcel_pin', 'flood_zone', 'flood_risk'],
+            'Public record' => ['assessed_land', 'assessed_improvement', 'assessed_total', 'annual_property_tax', 'deed_book', 'deed_page', 'deed_date', 'last_sale_price'],
+            'Rental & depreciation' => ['placed_in_service_on', 'land_value', 'building_value', 'recovery_years', 'depreciation_method', 'prior_depreciation', 'converted_to_rental_on',
+                'fmv_at_conversion', 'rental_allocation_method', 'active_participation', 'material_participation'],
+        ], 'sections' => [
+            ['Key documents', 'property_documents', ['property_id' => '@'], ['kind', 'label', 'number', 'issuing_authority', 'issued_on', 'expires_on', 'status']],
+            ['Recorded instruments', 'recorded_instruments', ['property_id' => '@'], ['kind', 'recorded_on', 'book', 'page', 'instrument_number', 'consideration']],
+            ['Owners', 'ownership_interests', 'subject', ['owner_id', 'fraction', 'basis', 'title_form', 'effective_from']],
+            ['Loans', 'liabilities', 'collateral', ['name', 'lender', 'original_principal', 'current_balance', 'interest_rate', 'payment_amount', 'maturity_on']],
+            ['Insurance coverage', 'policy_coverages', 'subject', ['policy_id', 'coverage', 'limit_amount', 'deductible', 'valuation_basis']],
+            ['Valuations', 'valuations', 'subject', ['as_of', 'purpose', 'value', 'method', 'source']],
+            ['Improvements', 'property_improvements', ['property_id' => '@'], ['placed_in_service_on', 'project', 'description', 'contractor_id', 'cost'], 'cost'],
+            ['Property taxes', 'property_tax_years', ['property_id' => '@'], ['tax_year', 'assessed_land', 'assessed_improvement', 'assessed_total', 'tax_amount']],
+            ['Expenses', 'property_expenses', ['property_id' => '@'], ['incurred_on', 'category', 'amount', 'treatment'], 'amount'],
+            ['Documents', 'documents', 'links', []],
+        ]],
+        'asset' => ['type' => 'assets', 'poly' => 'asset', 'groups' => [
+            'Overview' => ['kind', 'status', 'acquired_on', 'cost', 'currency', 'liquidity', 'entity_id', 'disposed_on', 'disposal_amount', 'unfunded_commitment'],
+        ], 'sections' => [
+            ['Key documents', 'asset_documents', ['asset_id' => '@'], ['kind', 'label', 'number', 'issuing_authority', 'issued_on', 'expires_on', 'status']],
+            ['Owners', 'ownership_interests', 'subject', ['owner_id', 'fraction', 'basis', 'title_form', 'effective_from']],
+            ['Loans', 'liabilities', 'collateral', ['name', 'lender', 'original_principal', 'current_balance', 'interest_rate', 'payment_amount', 'maturity_on']],
+            ['Insurance coverage', 'policy_coverages', 'subject', ['policy_id', 'coverage', 'limit_amount', 'deductible', 'valuation_basis']],
+            ['Valuations', 'valuations', 'subject', ['as_of', 'purpose', 'value', 'method', 'source']],
+            ['Documents', 'documents', 'links', []],
+        ]],
+        'business' => ['type' => 'legal_entities', 'poly' => 'entity', 'groups' => [
+            'Overview' => ['kind', 'status', 'jurisdiction', 'formed_on', 'dissolved_on', 'tax_classification', 'fiscal_year_end', 'accounting_basis', 'registered_agent', 'ein_last4'],
+        ], 'sections' => [
+            ['Owners', 'ownership_interests', 'subject', ['owner_id', 'fraction', 'basis', 'interest_class', 'units', 'effective_from']],
+            ['Management & control', 'control_roles', ['entity_id' => '@'], ['person_id', 'role', 'effective_from', 'effective_to']],
+            ['Tax classification history', 'entity_classifications', ['entity_id' => '@'], ['classification', 'election_form', 'effective_from', 'effective_to']],
+            ['Trust details', 'trust_details', ['entity_id' => '@'], ['trust_type', 'revocable', 'grantor_trust', 'governing_law', 'funding_status']],
+            ['Compliance & filings', 'legal_obligations', ['entity_id' => '@'], ['title', 'kind', 'jurisdiction', 'due_on', 'recurrence', 'status']],
+            ['Properties', 'properties', ['entity_id' => '@'], ['name', 'kind', 'city', 'state', 'acquired_on', 'purchase_price', 'status'], 'purchase_price'],
+            ['Assets', 'assets', ['entity_id' => '@'], ['name', 'kind', 'acquired_on', 'cost', 'status'], 'cost'],
+            ['Accounts', 'accounts', ['owner_entity_id' => '@'], ['name', 'institution', 'kind', 'opened_on', 'status']],
+            ['Insurance coverage', 'policy_coverages', 'subject', ['policy_id', 'coverage', 'limit_amount', 'deductible']],
+            ['Valuations', 'valuations', 'subject', ['as_of', 'purpose', 'value', 'method', 'source']],
+            ['Documents', 'documents', 'links', []],
+        ]],
+        'employment' => ['type' => 'employments', 'poly' => 'employment', 'groups' => [
+            'Overview' => ['person_id', 'kind', 'title', 'employer_entity_id', 'start_on', 'end_on', 'work_state'],
+            'Compensation' => ['base_salary', 'bonus_target_pct', 'pay_frequency', 'retirement_deferral_pct', 'employer_match_pct', 'currency'],
+        ], 'sections' => [
+            ['Role & pay history', 'employment_roles', ['employment_id' => '@'], ['effective_on', 'title', 'level', 'department', 'base_salary', 'bonus_target_pct', 'change_reason']],
+            ['Benefits', 'employment_benefits', ['employment_id' => '@'], ['kind', 'name', 'provider', 'coverage_level', 'employee_cost', 'employer_cost', 'cost_frequency']],
+            ['Equity grants', 'equity_grants', ['employment_id' => '@'], ['company_name', 'grant_type', 'grant_date', 'units', 'strike_price', 'expiration_date', 'status']],
+            ['Recent pay', 'payroll_snapshots', ['employment_id' => '@'], ['pay_date', 'run_kind', 'gross', 'net', 'status'], null, 26],
+            ['Tax forms', 'tax_documents', ['employment_id' => '@'], ['tax_year', 'form', 'payer', 'status', 'corrected']],
+            ['Documents', 'documents', 'links', []],
+        ]],
+    ];
+
+    /** System bookkeeping that means nothing on paper. */
+    private const HIDDEN = ['latitude', 'longitude', 'records_source', 'mun_code', 'tax_portal_url', 'visibility', 'visibility_reason', 'source_roles', 'connection_id', 'external_ref'];
+
+    private const LABELS = ['ein_last4' => 'EIN', 'living_area_sqft' => 'Living area (sq ft)', 'lot_acres' => 'Lot (acres)', 'placed_in_service_on' => 'Placed in service',
+        'fmv_at_conversion' => 'FMV at conversion', 'normalized_address' => 'Address', 'address_line' => 'Street address', 'parcel_pin' => 'Parcel PIN', 'acquired_on' => 'Acquired',
+        'issued_on' => 'Issued', 'expires_on' => 'Expires', 'recorded_on' => 'Recorded', 'effective_from' => 'From', 'effective_to' => 'To', 'effective_on' => 'Effective',
+        'start_on' => 'Started', 'end_on' => 'Ended', 'formed_on' => 'Formed', 'dissolved_on' => 'Dissolved', 'disposed_on' => 'Disposed', 'opened_on' => 'Opened',
+        'due_on' => 'Due', 'as_of' => 'As of', 'maturity_on' => 'Matures', 'incurred_on' => 'Date', 'pay_date' => 'Pay date', 'owner_id' => 'Owner', 'policy_id' => 'Policy',
+        'contractor_id' => 'Contractor', 'person_id' => 'Person', 'employer_entity_id' => 'Employer entity', 'entity_id' => 'Held by entity', 'limit_amount' => 'Limit',
+        'bonus_target_pct' => 'Bonus target', 'retirement_deferral_pct' => 'Retirement deferral', 'employer_match_pct' => 'Employer match', 'tax_year' => 'Year',
+        'instrument_number' => 'Instrument no.', 'number' => 'Number', 'recovery_years' => 'Recovery period (years)', 'run_kind' => 'Run'];
+
+    private const NAMES = ['primary' => 'Primary residence', 'rental_ltr' => 'Long-term rental', 'rental_str' => 'Short-term rental', 'mixed' => 'Mixed use',
+        'llc' => 'LLC', 's_corp' => 'S corporation', 'c_corp' => 'C corporation', 'sole_prop' => 'Sole proprietorship', 'w2' => 'W-2', 'k1_partner' => 'K-1 partner',
+        'owners_title_policy' => "Owner's title policy", 'jtwros' => 'Joint with right of survivorship', 'SL-MM' => 'Straight line (mid-month)', 'RC' => 'Replacement cost',
+        'ACV' => 'Actual cash value', 'hoa_documents' => 'HOA documents', 'iso' => 'ISO', 'nso' => 'NSO', 'rsu' => 'RSU', 'psu' => 'PSU', 'espp' => 'ESPP', 'hsa' => 'HSA', 'fsa' => 'FSA'];
+
+    private readonly ResourceService $rs;
+
+    private array $titles = [];
+
+    public function __construct(private readonly AccessContext $ctx)
+    {
+        $this->rs = new ResourceService($ctx);
+    }
+
+    /** @return array{filename: string, pdf: string} */
+    public function pdf(string $subject, string $id): array
+    {
+        $data = $this->build($subject, $id);
+        $html = view('reports.record', ['r' => $data])->render();
+        Audit::log('report.printed', self::SUBJECTS[$subject]['type'], $id, ['subject' => $subject], scopeId: $data['scope_id']);
+
+        return ['filename' => Str::slug($data['title']).'-'.now()->format('Y-m-d').'.pdf', 'pdf' => app(ReportService::class)->pdf($html)];
+    }
+
+    public function build(string $subject, string $id): array
+    {
+        $cfg = self::SUBJECTS[$subject] ?? throw ApiError::notFound();
+        $def = $this->rs->definition($cfg['type']);
+        $row = $this->rs->present($def, $this->rs->find($cfg['type'], $id));
+        $kind = (string) ($row['kind'] ?? '');
+        $variantLabels = $def['variants']['kinds'][$kind] ?? [];
+        $label = fn (string $f) => $variantLabels[$f] ?? $this->label($f);
+
+        $used = ['name', 'employer_name', 'description', 'notes'];
+        $groups = [];
+        foreach ($cfg['groups'] as $title => $fields) {
+            $groups[$title] = $this->pairs($def, $row, $fields, $label);
+            $used = array_merge($used, $fields);
+        }
+        // Kind-specific fields (make/model, registration…) next, then anything else that has a value.
+        if ($variantLabels) {
+            $groups['Details'] = $this->pairs($def, $row, array_keys($variantLabels), $label);
+            $used = array_merge($used, array_keys($variantLabels));
+        }
+        $rest = array_values(array_filter(array_keys($def['fields']), fn ($f) => ! in_array($f, $used, true) && ! $this->variantOnly($def, $f)));
+        $groups['Other details'] = $this->pairs($def, $row, $rest, $label);
+
+        $highlights = $this->highlights($subject, $id, $row);
+        $sections = [];
+        foreach ($cfg['sections'] as $s) {
+            $sections[] = $this->section($s, $cfg['poly'], $id);
+        }
+
+        return [
+            'subject' => $subject, 'scope_id' => $row['scope_id'] ?? null,
+            'eyebrow' => match ($subject) {
+                'property' => 'Real estate · '.$this->human((string) $row['kind']),
+                'asset' => 'Asset · '.$this->human((string) $row['kind']),
+                'business' => 'Business · '.$this->human((string) $row['kind']),
+                default => 'Employment · '.$this->human((string) ($row['kind'] ?? '')),
+            },
+            'title' => (string) ($row['name'] ?? $row['employer_name'] ?? 'Record'),
+            'subtitle' => $this->subtitle($subject, $row),
+            'highlights' => $highlights,
+            'groups' => array_filter($groups),
+            'text' => array_filter(['Description' => $row['description'] ?? null, 'Notes' => is_string($row['notes'] ?? null) ? $row['notes'] : null]),
+            'sections' => $sections,
+            'workspace' => $this->ctx->workspace->name, 'printed_by' => $this->ctx->user->name, 'printed_at' => now()->format('M j, Y g:i A T'),
+        ];
+    }
+
+    private function subtitle(string $subject, array $row): ?string
+    {
+        return match ($subject) {
+            'property' => implode(' · ', array_filter([$row['normalized_address'] ?? implode(', ', array_filter([$row['city'] ?? null, $row['state'] ?? null])),
+                ! empty($row['block']) ? 'Block '.$row['block'].' Lot '.($row['lot'] ?? '—') : null])) ?: null,
+            'asset' => implode(' ', array_filter([$row['model_year'] ?? null, $row['make'] ?? null, $row['model'] ?? null])) ?: null,
+            'employment' => implode(' · ', array_filter([$row['title'] ?? null, $this->ref('persons', $row['person_id'] ?? null)])) ?: null,
+            default => implode(' · ', array_filter([$row['jurisdiction'] ?? null, isset($row['formed_on']) ? 'Formed '.$this->date($row['formed_on']) : null])) ?: null,
+        };
+    }
+
+    /** Headline figures across the top of the first page. */
+    private function highlights(string $subject, string $id, array $row): array
+    {
+        $out = [];
+        if ($subject === 'property') {
+            $b = (new CostBasis($this->ctx))->for($id);
+            $out = [['Purchase price', $this->money($b['purchase_price'])], ['Improvements', $this->money($b['improvements']).' ('.$b['improvement_count'].')'],
+                ['Cost basis', $this->money($b['adjusted_basis'])], ['Current value', $this->money($b['value'])]];
+            if (Dec::cmp((string) $b['depreciation'], '0') > 0) {
+                array_splice($out, 2, 0, [['Depreciation through '.$b['depreciation_through'], $this->money($b['depreciation'])]]);
+            }
+        } elseif ($subject === 'asset') {
+            [$value, , $asOf] = app(NetWorthService::class)->valuation('asset', $id, now()->toDateString());
+            $out = [['Cost', $this->money($row['cost'] ?? null)], ['Acquired', $this->date($row['acquired_on'] ?? null)], ['Current value', $this->money($value)], ['Valued as of', $this->date($asOf)]];
+        } elseif ($subject === 'employment') {
+            $out = [['Base salary', $this->money($row['base_salary'] ?? null)], ['Bonus target', $this->percent($row['bonus_target_pct'] ?? null)],
+                ['Started', $this->date($row['start_on'] ?? null)], ['Status', empty($row['end_on']) ? 'Current' : 'Ended '.$this->date($row['end_on'])]];
+        } else {
+            $out = [['Type', $this->human((string) $row['kind'])], ['Tax classification', $this->human((string) ($row['tax_classification'] ?? ''))], ['Formed', $this->date($row['formed_on'] ?? null)],
+                ['Status', $this->human((string) ($row['status'] ?? ''))]];
+        }
+
+        return array_values(array_filter($out, fn ($p) => $p[1] !== '—' && $p[1] !== ''));
+    }
+
+    private function section(array $s, string $poly, string $id): array
+    {
+        [$title, $type, $filter, $cols] = $s;
+        $total = $s[4] ?? null;
+        $limit = $s[5] ?? self::ROW_LIMIT;
+        if ($type === 'documents') {
+            return $this->documents($title, $poly, $id);
+        }
+        $def = $this->rs->definition($type);
+        $filter = match ($filter) {
+            'subject' => ['subject_type' => $poly, 'subject_id' => $id],
+            'collateral' => ['collateral_type' => $poly, 'collateral_id' => $id],
+            default => array_map(fn ($v) => $v === '@' ? $id : $v, $filter),
+        };
+        $rows = $this->rows($type, $filter, $limit + 1);
+        $more = count($rows) > $limit;
+        $rows = array_slice($rows, 0, $limit);
+        $out = ['title' => $title, 'columns' => [], 'rows' => [], 'total' => null, 'more' => $more];
+        foreach ($cols as $c) {
+            $t = isset($def['fields'][$c]) ? Registry::field($def['fields'][$c])['type'] : 's';
+            $out['columns'][] = ['label' => $this->label($c), 'num' => in_array($t, ['m', 'r', 'f', 'q', 'p', 'pct', 'i'], true)];
+        }
+        foreach ($rows as $r) {
+            $out['rows'][] = array_map(fn ($c) => $this->value($def, $c, $r), $cols);
+        }
+        if ($total && count($rows) > 1) {
+            $sum = Dec::add('0', ...array_map(fn ($r) => (string) ($r[$total] ?? '0'), $rows));
+            $out['total'] = array_map(fn ($c, $i) => $c === $total ? $this->money($sum) : ($i === 0 ? 'Total'.($more ? ' (shown)' : '') : ''), $cols, array_keys($cols));
+        }
+
+        return $out;
+    }
+
+    private function documents(string $title, string $poly, string $id): array
+    {
+        $links = $this->rows('document_links', ['subject_type' => $poly, 'subject_id' => $id], 200);
+        $docDef = $this->rs->definition('documents');
+        $rows = [];
+        foreach ($links as $l) {
+            try {
+                $d = $this->rs->present($docDef, $this->rs->find('documents', (string) $l['document_id']));
+            } catch (ApiError) {
+                continue;
+            }
+            $rows[$d['id']] = [$d['title'], $this->human((string) ($d['doc_type'] ?? '')), $d['tax_year'] ? (string) $d['tax_year'] : '—', $this->human((string) ($l['role'] ?? '')) ?: '—',
+                $this->date(substr((string) $d['created_at'], 0, 10))];
+        }
+
+        return ['title' => $title, 'rows' => array_values($rows), 'total' => null, 'more' => false,
+            'columns' => array_map(fn ($c) => ['label' => $c, 'num' => false], ['Title', 'Type', 'Tax year', 'Role', 'Added'])];
+    }
+
+    /** Visible rows of a related resource, presented (sensitive fields redacted) in the resource's own order. */
+    private function rows(string $type, array $filter, int $limit): array
+    {
+        $def = $this->rs->definition($type);
+        try {
+            $page = $this->rs->list($type, ['filter' => $filter, 'limit' => min(200, $limit)]);
+        } catch (ApiError) {
+            return [];
+        }
+
+        return array_map(fn ($r) => $this->rs->present($def, $r), $page->items());
+    }
+
+    private function pairs(array $def, array $row, array $fields, callable $label): array
+    {
+        $out = [];
+        foreach ($fields as $f) {
+            if (! isset($def['fields'][$f]) || in_array($f, self::HIDDEN, true) || str_starts_with($f, 'tax_portal_')) {
+                continue;
+            }
+            $spec = Registry::field($def['fields'][$f]);
+            if (in_array($spec['type'], ['j', 'dt'], true) || ($spec['type'] === 't' && in_array($f, ['notes', 'description'], true))) {
+                continue;
+            }
+            $v = $this->value($def, $f, $row);
+            if ($v !== '—') {
+                $out[] = [$label($f), $v];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Field belongs to a different asset kind's controls (e.g. odometer on a painting). */
+    private function variantOnly(array $def, string $field): bool
+    {
+        return in_array($field, $def['variants']['controls'] ?? [], true);
+    }
+
+    private function value(array $def, string $f, array $row): string
+    {
+        if (in_array($f, $row['_redacted'] ?? [], true)) {
+            return '•••';
+        }
+        $v = $row[$f] ?? null;
+        if ($v === null || $v === '') {
+            return '—';
+        }
+        $spec = Registry::field($def['fields'][$f] ?? 's');
+        if ($f === 'ein_last4') {
+            return '••-•••'.$v;
+        }
+        if (($list = $def['options'][$f] ?? null) && isset(Options::LISTS[$list][$v])) {
+            return (string) Options::LISTS[$list][$v];
+        }
+
+        return match ($spec['type']) {
+            'm' => $this->money($v),
+            'd' => $this->date($v),
+            'r', 'f' => $this->percent($v),
+            'b' => $v ? 'Yes' : 'No',
+            'i' => number_format((int) $v),
+            'q', 'p', 'pct' => rtrim(rtrim(number_format((float) $v, 4, '.', ','), '0'), '.'),
+            'enum' => $this->human((string) $v),
+            'ref' => $this->ref($spec['ref'], (string) $v),
+            'poly' => $this->ref(Registry::SUBJECT_MAP[(string) ($row[preg_replace('/_id$/', '_type', $f)] ?? '')] ?? '', (string) $v),
+            'j' => '—',
+            default => (string) $v,
+        };
+    }
+
+    /** Title of a referenced record the reader can see; hidden or missing records print as a dash. */
+    private function ref(string $type, ?string $id): string
+    {
+        if (! $type || ! $id) {
+            return '—';
+        }
+
+        return $this->titles[$type.':'.$id] ??= (function () use ($type, $id) {
+            try {
+                $def = $this->rs->definition($type);
+                $row = $this->rs->present($def, $this->rs->find($type, $id));
+
+                return (string) ($row['_title'] ?? $row['name'] ?? '—');
+            } catch (ApiError) {
+                return '—';
+            }
+        })();
+    }
+
+    private function label(string $f): string
+    {
+        return self::LABELS[$f] ?? ucfirst(str_replace('_', ' ', preg_replace('/_id$/', '', $f)));
+    }
+
+    private function human(string $v): string
+    {
+        return $v === '' ? '' : (self::NAMES[$v] ?? ucfirst(str_replace('_', ' ', $v)));
+    }
+
+    private function money(mixed $v): string
+    {
+        if ($v === null || $v === '') {
+            return '—';
+        }
+        $s = Dec::round(Dec::norm($v), 2);
+
+        return (str_starts_with($s, '-') ? '−$' : '$').number_format((float) ltrim($s, '-'), 2);
+    }
+
+    private function percent(mixed $v): string
+    {
+        if ($v === null || $v === '') {
+            return '—';
+        }
+
+        return rtrim(rtrim(number_format((float) Dec::mul(Dec::norm($v), '100'), 3), '0'), '.').'%';
+    }
+
+    private function date(mixed $v): string
+    {
+        if (! $v) {
+            return '—';
+        }
+        try {
+            return Carbon::parse((string) $v)->format('M j, Y');
+        } catch (\Throwable) {
+            return (string) $v;
+        }
+    }
+}

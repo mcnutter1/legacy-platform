@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { useResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, Dialog, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { DueChip } from '../components/people';
 import { DocumentsSection, type VaultDoc } from '../components/documents';
@@ -68,7 +68,7 @@ export function EntityView({ id, business = false }: { id: string; business?: bo
             actions={<>{business && (
               <label className="field"><span className="sr-only">Year</span>
                 <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-            )}{d.status && <StatusBadge status={d.status} />}<button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
+            )}{d.status && <StatusBadge status={d.status} />}{business && <PrintButton subject="business" id={id} />}<button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
           {business ? (
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Stat label={`Revenue ${year}`} value={b ? money(b.book.income, { compact: true }) : '—'}

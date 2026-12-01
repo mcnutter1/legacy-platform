@@ -4,7 +4,7 @@ import { useWorkspace } from '../app/workspace';
 import { RENTAL_KINDS } from '../components/business';
 import { useResource } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
-import { Card, Dialog, KeyValue, Notice, PageHeader, Query, Tabs } from '../components/ui';
+import { Card, Dialog, KeyValue, Notice, PageHeader, PrintButton, Query, Tabs } from '../components/ui';
 import { date, humanize, money } from '../lib/format';
 import { CostBasisCard, FinancingPanel, ImprovementsSection, PublicRecordsPanel, useCostBasis, ValuationsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
@@ -37,7 +37,7 @@ export default function PropertyDetail() {
         <div className="space-y-6">
           <PageHeader eyebrow={humanize(String(p.kind))} title={String(p.name)}
             description={[p.normalized_address ?? [p.city, p.state].filter(Boolean).join(', '), p.block ? `Block ${p.block} Lot ${p.lot ?? '—'}${p.qualifier ? ` Qual ${p.qualifier}` : ''}` : null].filter(Boolean).join(' · ')}
-            actions={<>{rental && <Link className="btn-primary btn-sm" to={path(`businesses/rentals/${id}`)}>Rental activity &amp; P&amp;L</Link>}<button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
+            actions={<>{rental && <Link className="btn-primary btn-sm" to={path(`businesses/rentals/${id}`)}>Rental activity &amp; P&amp;L</Link>}<PrintButton subject="property" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
           {rental && <Notice>Stays, personal use, rental expenses, depreciation and the rental tax treatment are on the <Link className="link" to={path(`businesses/rentals/${id}`)}>rental page</Link>.</Notice>}
           <Card>
             {(() => {

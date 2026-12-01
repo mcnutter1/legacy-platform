@@ -6,7 +6,8 @@ import { useArchiveResource, useCommand, useResourceList, useSaveResource, useWs
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, Query, Stat, StatusBadge } from './ui';
-import { ResourceForm, useMetaFor, useScopes } from './resource';
+import { ResourceForm, ResourceSection, useMetaFor, useScopes } from './resource';
+import { DocumentsSection } from './documents';
 import { date, humanize, money, pct } from '../lib/format';
 import { RecordedDocumentsPanel } from './title';
 import { JobStatus } from './security';
@@ -432,6 +433,24 @@ export function PublicRecordsPanel({ property }: { property: AnyRecord }) {
       {open && <RefreshRecordsDialog property={p} onClose={() => setOpen(false)} />}
       <RecordedDocumentsPanel property={p} clerkLinks={links.filter((l) => l.kind === 'clerk')} />
     </div>
+  );
+}
+
+/** Improvements grouped by project, each with its own invoices and documents; `depreciation` adds the rental depreciation fields. */
+export function ImprovementsSection({ property, depreciation }: { property: AnyRecord; depreciation?: boolean }) {
+  const id = String(property.id);
+  return (
+    <ResourceSection type="property_improvements" filter={{ property_id: id }} noun="improvement" groupBy="project" subtotal="cost" ungrouped="Not in a project"
+      title={depreciation ? 'Improvements & depreciable assets' : 'Improvements'}
+      defaults={depreciation ? { property_id: id, kind: 'building', method: 'SL-MM', recovery_years: '27.5' } : { property_id: id, kind: 'building' }}
+      columns={depreciation ? ['description', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method', 'depreciate']
+        : ['description', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'disposed_on']}
+      hidden={depreciation ? ['property_id', 'bonus_eligible'] : ['property_id', 'recovery_years', 'method', 'bonus_eligible', 'bonus_pct', 'section_179', 'prior_depreciation', 'annual_amount', 'depreciate']}
+      detail={(r) => <DocumentsSection subjectType="improvement" subjectId={r.id} scopeId={String(r.scope_id ?? property.scope_id ?? '')} docType="receipt"
+        title="Invoices & documents" description="Contracts, invoices, receipts and photos for this improvement. They also appear under the property's documents." />}
+      description={depreciation
+        ? <>Improvements are depreciated with the rental unless <em>Depreciate</em> is off. Lifespan: building improvements 27.5 years (39 nonresidential), SL-MM; appliances, furniture and carpet 5 years, 200DB; land improvements (patios, fences, landscaping) 15 years, 150DB. Enter bonus % and §179 as taken on the return, or method “fixed” with an annual amount to carry a prior return’s figure.</>
+        : 'Capital improvements (additions, renovations, new roof or systems) with the date completed, cost and the contractor or vendor. Group related work into a project and open one to attach its invoices. They add to the cost basis, which lowers the taxable gain when the home is sold; repairs and upkeep do not.'} />
   );
 }
 

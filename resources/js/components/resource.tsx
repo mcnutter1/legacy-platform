@@ -63,6 +63,7 @@ function DocumentLink({ id }: { id: string }) {
 const POLY: Record<string, string> = {
   account: 'accounts', asset: 'assets', property: 'properties', liability: 'liabilities', policy: 'insurance_policies', entity: 'legal_entities',
   person: 'persons', trust: 'legal_entities', plan: 'plans', equity_grant: 'equity_grants', holding: 'holdings', document: 'documents', charity: 'contacts', employment: 'employments',
+  improvement: 'property_improvements',
 };
 
 export function CellValue({ field, record }: { field: FieldMeta; record: AnyRecord }) {
@@ -367,13 +368,15 @@ export function CardGrid<T extends { id: string }>({ items, card, onOpen, openLa
 }
 
 /** List + create/edit dialogs for any registry resource, optionally filtered by a parent. Switches between cards and a table; click a card or row to view or edit. */
-export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact, card, view: initialView, noun: nounProp, groupBy, subtotal, ungrouped = 'Other' }: {
+export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [], title, description, columns, emptyText, extraActions, onOpen, compact, card, view: initialView, noun: nounProp, groupBy, subtotal, ungrouped = 'Other', detail }: {
   type: string; filter?: Record<string, string>; defaults?: Record<string, unknown>; hidden?: string[]; title?: string; description?: ReactNode;
   columns?: string[]; emptyText?: ReactNode; extraActions?: ReactNode; onOpen?: (r: AnyRecord) => void; compact?: boolean;
   /** Card body for one record; the whole card opens the record, so use `CardLink` for any link inside. */
   card?: (r: AnyRecord) => ReactNode; view?: View; noun?: string;
   /** Group rows by this field (its values are offered in the form), with a count and a `subtotal` money sum per group. */
   groupBy?: string; subtotal?: string; ungrouped?: string;
+  /** Extra content under the edit form of an existing record (e.g. its documents). */
+  detail?: (r: AnyRecord) => ReactNode;
 }) {
   const metaQ = useMeta();
   const meta = metaQ.data?.resources[type];
@@ -447,6 +450,7 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
               {/* Keyed by id only: the refetch after saving bumps edit_version, and remounting would drop the close-on-save callback. */}
               <ResourceForm key={fullRecord.data.id} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]} suggestions={suggestions}
                 onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
+              {detail && <div className="mt-6">{detail(fullRecord.data)}</div>}
               <div className="mt-6 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
                 <span>Version {fullRecord.data.edit_version} · updated {date(fullRecord.data.updated_at)}</span>
                 <button className="btn-danger btn-sm" disabled={archive.isPending}

@@ -3,13 +3,14 @@ import { useWsQuery, useSaveResource } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { Card, FormError, Money, Notice, Query, Stat } from './ui';
 import { BarChart, ChartFrame } from './charts';
-import { ResourceSection } from './resource';
+import { ImprovementsSection } from './property';
 import { date, humanize, money, pct } from '../lib/format';
 
-interface Component { id: string | null; description: string; kind: string; method: string; recovery_years: number; placed_in_service_on: string; cost: string; bonus_pct: string | null;
+interface Component { id: string | null; edit_version?: number; project?: string | null; description: string; kind: string; method: string; recovery_years: number; placed_in_service_on: string; cost: string; bonus_pct: string | null;
   section_179: string | null; prior_depreciation: string | null; annual_amount: string | null; disposed_on: string | null; amount: string; bonus: string; accumulated: string; remaining: string | null }
+interface Excluded { id: string; edit_version: number; description: string; project: string | null; kind: string; placed_in_service_on: string; cost: string }
 interface Dep {
-  year: number; total: string; components: Component[]; building_missing: boolean; schedule: { year: number; amount: string }[];
+  year: number; total: string; components: Component[]; excluded: Excluded[]; building_missing: boolean; schedule: { year: number; amount: string }[];
   basis: { purchase_price: string | null; closing_costs: string | null; land_value: string | null; building_value: string | null; placed_in_service_on: string | null;
     recovery_years: string | null; prior_depreciation: string | null; converted_to_rental_on: string | null; fmv_at_conversion: string | null; edit_version: number };
   suggested_split: { cost: string; building_ratio: string; building: string; land: string } | null;
@@ -22,6 +23,8 @@ export function DepreciationPanel({ property }: { property: AnyRecord }) {
   const [year, setYear] = useState(thisYear);
   const q = useWsQuery<Dep>(['depreciation', property.id, year], `properties/${property.id}/depreciation`, { query: { year } });
   const save = useSaveResource('properties');
+  const toggle = useSaveResource('property_improvements');
+  const setIncluded = (id: string, version: number, depreciate: boolean) => toggle.mutate({ id, version, data: { depreciate } });
   const [v, setV] = useState<Record<string, string> | null>(null);
   return (
     <Query q={q}>
@@ -74,16 +77,18 @@ export function DepreciationPanel({ property }: { property: AnyRecord }) {
               <FormError error={save.error} />
             </Card>
 
-            <Card title={`Components · ${d.year}`} pad={false}>
+            <Card title={`Components · ${d.year}`} subtitle="Untick an improvement to leave it out of depreciation (for example personal-use work or an item expensed instead)." pad={false}>
               {d.components.length === 0 ? <p className="p-5 text-sm text-muted">Nothing is being depreciated yet.</p> : (
                 <div className="table-wrap">
                   <table className="data-table">
                     <caption className="sr-only">Depreciation by component for {d.year}</caption>
-                    <thead><tr><th>Component</th><th>Method</th><th>In service</th><th className="text-right">Basis</th><th className="text-right">{d.year}</th><th className="text-right">Accumulated</th><th className="text-right">Remaining</th></tr></thead>
+                    <thead><tr><th className="w-0">Include</th><th>Component</th><th>Method</th><th>In service</th><th className="text-right">Basis</th><th className="text-right">{d.year}</th><th className="text-right">Accumulated</th><th className="text-right">Remaining</th></tr></thead>
                     <tbody>
                       {d.components.map((c, i) => (
                         <tr key={c.id ?? `b${i}`}>
-                          <td>{c.description}<span className="block text-xs text-muted">{humanize(c.kind)}</span></td>
+                          <td>{c.id ? <input type="checkbox" className="h-5 w-5 min-h-0" checked aria-label={`Include ${c.description}`} disabled={toggle.isPending}
+                            onChange={() => setIncluded(c.id!, c.edit_version ?? 1, false)} /> : null}</td>
+                          <td>{c.description}<span className="block text-xs text-muted">{humanize(c.kind)}{c.project ? ` · ${c.project}` : ''}</span></td>
                           <td className="text-sm">{METHOD[c.method] ?? c.method}{c.method !== 'fixed' && <span className="block text-xs text-muted">{c.recovery_years} years{c.bonus_pct ? ` · ${pct(c.bonus_pct, 0)} bonus` : ''}</span>}</td>
                           <td className="num">{date(c.placed_in_service_on)}{c.disposed_on && <span className="block text-xs text-muted">disposed {date(c.disposed_on)}</span>}</td>
                           <td className="text-right">{c.method === 'fixed' && Number(c.cost) === 0 ? '—' : <Money value={c.cost} />}</td>
@@ -92,11 +97,31 @@ export function DepreciationPanel({ property }: { property: AnyRecord }) {
                           <td className="text-right">{c.remaining === null ? '—' : <Money value={c.remaining} />}</td>
                         </tr>
                       ))}
-                      <tr><th scope="row" colSpan={4}>Total</th><td className="text-right font-semibold"><Money value={d.total} /></td><td className="text-right font-semibold"><Money value={totalAccum} /></td><td /></tr>
+                      <tr><th scope="row" colSpan={5}>Total</th><td className="text-right font-semibold"><Money value={d.total} /></td><td className="text-right font-semibold"><Money value={totalAccum} /></td><td /></tr>
                     </tbody>
                   </table>
                 </div>
               )}
+              {d.excluded.length > 0 && (
+                <div className="border-t border-line">
+                  <p className="px-5 pt-4 text-sm font-medium">Not depreciated</p>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <caption className="sr-only">Improvements left out of depreciation</caption>
+                      <tbody>{d.excluded.map((x) => (
+                        <tr key={x.id} className="text-muted">
+                          <td className="w-0"><input type="checkbox" className="h-5 w-5 min-h-0" checked={false} aria-label={`Include ${x.description}`} disabled={toggle.isPending}
+                            onChange={() => setIncluded(x.id, x.edit_version, true)} /></td>
+                          <td>{x.description}<span className="block text-xs">{humanize(x.kind)}{x.project ? ` · ${x.project}` : ''}</span></td>
+                          <td className="num">{date(x.placed_in_service_on)}</td>
+                          <td className="text-right"><Money value={x.cost} /></td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              <FormError error={toggle.error} />
             </Card>
 
             <Card title="Schedule" subtitle="Total depreciation by year with today's components; it changes as you add improvements or dispose of assets.">
@@ -104,8 +129,7 @@ export function DepreciationPanel({ property }: { property: AnyRecord }) {
                 table={<table className="data-table"><tbody>{d.schedule.map((s) => <tr key={s.year}><td className="num">{s.year}</td><td className="text-right"><Money value={s.amount} /></td></tr>)}</tbody></table>} />
             </Card>
 
-            <ResourceSection type="property_improvements" filter={{ property_id: String(property.id) }} defaults={{ property_id: String(property.id) }} hidden={['property_id', 'bonus_eligible']}
-              title="Depreciable assets" description="Improvements (27.5 or 39 years, SL-MM), furnishings and appliances (5 or 7 years, 200DB), land improvements (15 years, 150DB). Enter bonus % and §179 as taken on the return. Use method 'fixed' with an annual amount to carry a prior return's figure until the asset detail is on file." />
+            <ImprovementsSection property={property} depreciation />
           </div>
         );
       }}

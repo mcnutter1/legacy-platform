@@ -1710,6 +1710,7 @@ export interface PropertyImprovements {
   prior_depreciation?: Decimal | null;
   annual_amount?: Decimal | null;
   disposed_on?: ISODate | null;
+  depreciate?: boolean | null;
   notes?: string | null;
 }
 
@@ -2115,7 +2116,7 @@ export interface DocumentLinks {
   created_at: string | null;
   updated_at: string | null;
   document_id: Ulid;
-  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability';
+  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability' | 'improvement';
   subject_id: Ulid;
   role?: string | null;
 }

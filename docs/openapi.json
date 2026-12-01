@@ -13528,6 +13528,9 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "depreciate": {
+                        "type": "boolean"
+                    },
                     "notes": {
                         "type": "string"
                     }
@@ -15065,7 +15068,8 @@
                             "policy",
                             "employment",
                             "vehicle",
-                            "liability"
+                            "liability",
+                            "improvement"
                         ]
                     },
                     "subject_id": {
@@ -31534,6 +31538,20 @@
                     "strict": false
                 },
                 {
+                    "name": "depreciate",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false
+                },
+                {
                     "name": "notes",
                     "type": "t",
                     "required": false,
@@ -35165,7 +35183,8 @@
                         "policy",
                         "employment",
                         "vehicle",
-                        "liability"
+                        "liability",
+                        "improvement"
                     ],
                     "ref": null,
                     "poly_type_field": null,

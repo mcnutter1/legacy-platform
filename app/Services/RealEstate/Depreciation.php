@@ -84,8 +84,8 @@ final class Depreciation
                 'placed_in_service_on' => (string) $p->placed_in_service_on, 'cost' => $b, 'bonus_pct' => null, 'section_179' => null,
                 'prior_depreciation' => $p->prior_depreciation !== null ? Dec::norm($p->prior_depreciation) : null, 'annual_amount' => null, 'disposed_on' => null];
         }
-        foreach (DB::table('property_improvements')->where('property_id', $p->id)->whereNull('archived_at')->orderBy('placed_in_service_on')->get() as $i) {
-            $out[] = ['id' => $i->id, 'description' => $i->description, 'kind' => $i->kind, 'method' => $i->method ?: 'SL-MM',
+        foreach (DB::table('property_improvements')->where('property_id', $p->id)->whereNull('archived_at')->where('depreciate', true)->orderBy('placed_in_service_on')->get() as $i) {
+            $out[] = ['id' => $i->id, 'edit_version' => (int) $i->edit_version, 'project' => $i->project, 'description' => $i->description, 'kind' => $i->kind, 'method' => $i->method ?: 'SL-MM',
                 'recovery_years' => (float) ($i->recovery_years ?: 27.5), 'placed_in_service_on' => (string) $i->placed_in_service_on, 'cost' => Dec::norm($i->cost),
                 'bonus_pct' => $i->bonus_pct !== null ? Dec::norm($i->bonus_pct, 6) : null, 'section_179' => $i->section_179 !== null ? Dec::norm($i->section_179) : null,
                 'prior_depreciation' => $i->prior_depreciation !== null ? Dec::norm($i->prior_depreciation) : null,

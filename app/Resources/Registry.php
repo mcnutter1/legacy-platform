@@ -104,6 +104,7 @@ final class Registry
         'document' => 'documents', 'trust' => 'legal_entities', 'plan' => 'plans', 'equity_grant' => 'equity_grants',
         'transaction' => 'transactions', 'tax_unit' => 'tax_units', 'estate_document' => 'estate_documents',
         'contact' => 'contacts', 'payroll_snapshot' => 'payroll_snapshots', 'tax_run' => 'tax_runs', 'employment' => 'employments',
+        'improvement' => 'property_improvements',
     ];
 
     private static function definitions(): array
@@ -790,7 +791,7 @@ final class Registry
                 'domain' => 'real_estate', 'label' => 'Depreciable assets', 'parent' => 'property_id', 'order' => ['placed_in_service_on', 'asc'],
                 'fields' => ['property_id' => 'ref:properties!', 'description' => 's!', 'project' => 's', 'contractor_id' => 'ref:contacts', 'placed_in_service_on' => 'd!', 'cost' => 'm!', 'recovery_years' => 'pct',
                     'method' => 'e:SL-MM|SL|200DB|150DB|fixed', 'kind' => 'e:building|land_improvement|personal_property', 'bonus_eligible' => 'b', 'bonus_pct' => 'r',
-                    'section_179' => 'm', 'prior_depreciation' => 'm', 'annual_amount' => 'm', 'disposed_on' => 'd', 'notes' => 't'],
+                    'section_179' => 'm', 'prior_depreciation' => 'm', 'annual_amount' => 'm', 'disposed_on' => 'd', 'depreciate' => 'b', 'notes' => 't'],
                 'list' => ['property_id', 'description', 'project', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method'],
             ],
             'property_expenses' => [
@@ -945,7 +946,7 @@ final class Registry
             ],
             'document_links' => [
                 'domain' => 'vault', 'label' => 'Linked documents', 'parent' => 'document_id',
-                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability!', 'subject_id' => 'poly!', 'role' => 's'],
+                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability|improvement!', 'subject_id' => 'poly!', 'role' => 's'],
                 'list' => ['document_id', 'subject_type', 'subject_id', 'role'],
                 'poly' => ['subject_id' => 'subject_type'],
             ],

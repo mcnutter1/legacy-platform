@@ -6,7 +6,7 @@ import { useResource } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Notice, PageHeader, Query, Tabs } from '../components/ui';
 import { date, humanize, money } from '../lib/format';
-import { CostBasisCard, FinancingPanel, PublicRecordsPanel, useCostBasis, ValuationsPanel } from '../components/property';
+import { CostBasisCard, FinancingPanel, ImprovementsSection, PublicRecordsPanel, useCostBasis, ValuationsPanel } from '../components/property';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { SubjectCoverage } from '../components/coverageMatrix';
@@ -57,8 +57,8 @@ export default function PropertyDetail() {
             })()}
           </Card>
           <Tabs value={current} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
-            { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' },
-            { id: 'improvements', label: 'Improvements' }]), { id: 'valuations', label: 'Valuations' }]} />
+            { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' }]),
+            { id: 'improvements', label: 'Improvements' }, { id: 'valuations', label: 'Valuations' }]} />
           {current === 'taxes' && <PropertyTaxesPanel property={p} />}
           {current === 'key' && <KeyDocumentsSection type="property_documents" parentId={id} scopeId={String(p.scope_id ?? '')} subjectKind={String(p.kind)}
             description="Deed, owner's title policy, closing disclosure, survey, elevation certificate, permits and warranties, each with its own numbers and dates. An elevation certificate's flood zone updates the property." />}
@@ -75,11 +75,8 @@ export default function PropertyDetail() {
           {current === 'improvements' && (
             <div className="space-y-6">
               <CostBasisCard id={id} />
-              <ResourceSection type="property_improvements" filter={{ property_id: id }} defaults={{ property_id: id, kind: 'building' }} title="Improvements" noun="improvement"
-                groupBy="project" subtotal="cost" ungrouped="Not in a project"
-                columns={['description', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'disposed_on']}
-                hidden={['property_id', 'recovery_years', 'method', 'bonus_eligible', 'bonus_pct', 'section_179', 'prior_depreciation', 'annual_amount']}
-                description="Capital improvements (additions, renovations, new roof or systems) with the date completed, cost and the contractor or vendor. Group related work into a project (e.g. “Backyard” or “Kitchen”). They add to the cost basis, which lowers the taxable gain when the home is sold; repairs and upkeep do not." />
+              {rental && <Notice>Each improvement is depreciated with the rental unless you turn it off; the schedule is on the rental's <Link className="link" to={path(`businesses/rentals/${id}?tab=depreciation`)}>Depreciation</Link> tab.</Notice>}
+              <ImprovementsSection property={p} depreciation={rental} />
             </div>
           )}
           {current === 'valuations' && <ValuationsPanel type="property" id={id} />}

@@ -87,6 +87,8 @@ class PropertyController extends ApiController
         $from = $starts ? min(min($starts), $year - 1) : $year - 1;
 
         return $this->ok($d + ['year' => $year, 'property_id' => $p->id,
+            'excluded' => DB::table('property_improvements')->where('property_id', $p->id)->whereNull('archived_at')->where('depreciate', false)->orderBy('placed_in_service_on')
+                ->get(['id', 'edit_version', 'description', 'project', 'kind', 'placed_in_service_on', 'cost'])->map(fn ($i) => ['cost' => Dec::norm($i->cost), 'edit_version' => (int) $i->edit_version] + (array) $i)->values(),
             'basis' => ['purchase_price' => $p->purchase_price, 'closing_costs' => $p->closing_costs, 'land_value' => $p->land_value, 'building_value' => $p->building_value,
                 'placed_in_service_on' => $p->placed_in_service_on, 'recovery_years' => $p->recovery_years, 'prior_depreciation' => $p->prior_depreciation,
                 'converted_to_rental_on' => $p->converted_to_rental_on, 'fmv_at_conversion' => $p->fmv_at_conversion, 'edit_version' => (int) $p->edit_version],

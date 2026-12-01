@@ -16,7 +16,7 @@ final class SubjectDocuments
     public const SUBJECTS = [
         'person' => ['persons', 'household'], 'entity' => ['legal_entities', 'governance'], 'property' => ['properties', 'real_estate'],
         'asset' => ['assets', 'assets'], 'account' => ['accounts', 'ledger'], 'policy' => ['insurance_policies', 'insurance'], 'employment' => ['employments', 'compensation'],
-        'liability' => ['liabilities', 'debt'],
+        'liability' => ['liabilities', 'debt'], 'improvement' => ['property_improvements', 'real_estate'],
     ];
 
     public function __construct(private readonly AccessContext $ctx) {}
@@ -47,6 +47,12 @@ final class SubjectDocuments
         }
         if (in_array($type, ['person', 'entity'], true) && ($q = $from('estate_documents', 'estate'))) {
             $add($q->where($type === 'person' ? 'person_id' : 'entity_id', $id)->whereNotNull('document_id')->get(['document_id', 'title as label']), 'estate');
+        }
+        if ($type === 'property' && ($q = $from('property_improvements', 'real_estate'))) {
+            $names = $q->where('property_id', $id)->pluck('description', 'id');
+            $add($this->ctx->constrain(DB::table('document_links'), 'vault')->whereNull('archived_at')->where('subject_type', 'improvement')
+                ->whereIn('subject_id', $names->keys())->get(['document_id', 'subject_id'])
+                ->map(fn ($l) => (object) ['document_id' => $l->document_id, 'label' => $names[$l->subject_id]]), 'improvement');
         }
         if ($type === 'property' && ($q = $from('recorded_instruments', 'real_estate'))) {
             $add($q->where('property_id', $id)->whereNotNull('document_id')->get(['document_id', 'kind as label']), 'recorded');

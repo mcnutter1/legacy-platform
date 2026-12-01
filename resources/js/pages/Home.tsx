@@ -4,7 +4,7 @@ import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { color } from '../components/charts';
-import { TrendChart } from '../components/trendChart';
+import { Segmented, TrendChart } from '../components/trendChart';
 import { ActionList, type ActionItem } from '../components/actionItems';
 import { PreOpen, type ImpactPosition } from '../components/futures';
 import { accountHistory, intradayHistory, liveDay, quoteTime, useLiveQuotes, type AccountsOverview, type MarketHistory, type QuotedPosition } from '../components/movers';
@@ -158,8 +158,7 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
         <div>
           <p className={`num text-3xl font-semibold ${tone(day.gain)}`}>{signedMoney(day.gain, false)} <span className="text-lg">{base ? signedPct(day.gain / base, 2) : ''}</span></p>
           <p className="text-xs text-muted">On {money(day.quotedValue, { compact: true })} with live quotes{day.unquoted > 1 ? ` · ${money(day.unquoted, { compact: true })} in funds and private holdings priced once a day` : ''}</p>
-          {intraday && intraday.values.length > 2 && <div className="mt-3"><TrendChart title="Portfolio value today" summary={money(intraday.values[intraday.values.length - 1] ?? 0)} legend={false} intraday height={170}
-            times={intraday.times} lines={[{ label: 'Portfolio value', values: intraday.values, color: day.gain >= 0 ? '#2f7d5b' : '#b4532a' }]} /></div>}
+          {intraday && intraday.values.length > 2 && <IntradayChart intraday={intraday} history={history!} up={day.gain >= 0} />}
         </div>
         <div>
           <p className="eyebrow">Moving it most</p>
@@ -186,6 +185,47 @@ function MarketsToday({ positions, history }: { positions: Position[]; history: 
         );
       })()}
     </Card>
+  );
+}
+
+type IntradayView = 'change' | 'pct' | 'value';
+const VIEW_KEY = 'legacy.intraday-view';
+
+/**
+ * The day's path three ways: dollars gained or lost since the prior close (zero line), percent against the S&P 500
+ * (SPY), or total value on an axis fitted to the day's range with the prior close marked.
+ */
+function IntradayChart({ intraday, history, up }: { intraday: NonNullable<ReturnType<typeof intradayHistory>>; history: MarketHistory; up: boolean }) {
+  const [view, setView] = useState<IntradayView>(() => (localStorage.getItem(VIEW_KEY) as IntradayView | null) ?? 'change');
+  const pick = (v: IntradayView) => { setView(v); localStorage.setItem(VIEW_KEY, v); };
+  const start = intraday.values[0] ?? 0;
+  const moving = start - intraday.flat;
+  const change = intraday.values.map((v) => (v == null ? null : v - start));
+  const pctOf = change.map((v) => (v == null || !moving ? null : v / moving));
+  const spy = history.series.SPY;
+  let bench: (number | null)[] | null = null;
+  if (spy?.previous_close && spy.times.length) {
+    let at = -1;
+    bench = intraday.times.map((t) => {
+      while (at + 1 < spy.times.length && spy.times[at + 1]! * 1000 <= t) at++;
+      return at >= 0 ? spy.closes[at]! / spy.previous_close! - 1 : 0;
+    });
+  }
+  const last = (a: (number | null)[]) => a[a.length - 1] ?? 0;
+  const tint = up ? '#2f7d5b' : '#b4532a';
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex justify-end">
+        <Segmented label="Chart" value={view} onChange={pick} options={[['change', 'Gain/loss'], ['pct', bench ? '% vs S&P 500' : '%'], ['value', 'Value']]} />
+      </div>
+      {view === 'change' && <TrendChart title="Gain or loss today" summary={signedMoney(last(change), false)} legend={false} intraday height={170} format="signed"
+        times={intraday.times} lines={[{ label: 'Since prior close', values: change, color: tint }]} />}
+      {view === 'pct' && <TrendChart title="Percent change today" summary={signedPct(last(pctOf), 2)} intraday height={170} format="pct" times={intraday.times}
+        lines={[{ label: 'Your holdings', values: pctOf, color: tint }, ...(bench ? [{ label: 'S&P 500 (SPY)', values: bench, color: '#6b716c', dashed: true }] : [])]} />}
+      {view === 'value' && <TrendChart title="Portfolio value today" summary={money(last(intraday.values))} legend={false} intraday height={170}
+        reference={{ value: start, label: `Prior close ${money(start, { compact: true })}` }}
+        times={intraday.times} lines={[{ label: 'Portfolio value', values: intraday.values, color: tint }]} />}
+    </div>
   );
 }
 

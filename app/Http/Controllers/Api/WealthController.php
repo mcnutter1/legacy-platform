@@ -216,6 +216,8 @@ class WealthController extends ApiController
                 $symbols[$p['symbol']] = $p['asset_class'] === 'crypto' ? 'crypto' : 'security';
             }
         }
+        // Benchmark for the intraday "vs S&P 500" view.
+        $symbols['SPY'] ??= 'security';
 
         return $this->ok($svc->history($symbols, $range));
     }

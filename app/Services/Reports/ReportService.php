@@ -119,7 +119,7 @@ final class ReportService
         return $s;
     }
 
-    public function pdf(string $html): string
+    public function pdf(string $html, bool $pageNumbers = false): string
     {
         $opts = new Options;
         $opts->set('isRemoteEnabled', false);
@@ -129,6 +129,13 @@ final class ReportService
         $d->loadHtml($html);
         $d->setPaper('letter');
         $d->render();
+        if ($pageNumbers) {
+            $canvas = $d->getCanvas();
+            $font = $d->getFontMetrics()->getFont('DejaVu Sans');
+            $text = 'Page {PAGE_NUM} of {PAGE_COUNT}';
+            $w = $d->getFontMetrics()->getTextWidth('Page 99 of 99', $font, 6);
+            $canvas->page_text($canvas->get_width() - 36 - $w, $canvas->get_height() - 34, $text, $font, 6, [0.48, 0.53, 0.58]);
+        }
 
         return (string) $d->output();
     }

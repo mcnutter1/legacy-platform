@@ -27,7 +27,7 @@ final class RecordReport
     private const SUBJECTS = [
         'property' => ['type' => 'properties', 'poly' => 'property', 'groups' => [
             'Overview' => ['kind', 'status', 'acquired_on', 'purchase_price', 'closing_costs', 'entity_id', 'year_built', 'living_area_sqft', 'lot_acres', 'property_class'],
-            'Location' => ['normalized_address', 'address_line', 'city', 'state', 'postal_code', 'county', 'municipality', 'block', 'lot', 'qualifier', 'parcel_pin', 'flood_zone', 'flood_risk'],
+            'Location' => ['normalized_address', 'address_line', 'city', 'state', 'postal_code', 'country', 'county', 'municipality', 'block', 'lot', 'qualifier', 'parcel_pin', 'flood_zone', 'flood_risk'],
             'Public record' => ['assessed_land', 'assessed_improvement', 'assessed_total', 'annual_property_tax', 'deed_book', 'deed_page', 'deed_date', 'last_sale_price'],
             'Rental & depreciation' => ['placed_in_service_on', 'land_value', 'building_value', 'recovery_years', 'depreciation_method', 'prior_depreciation', 'converted_to_rental_on',
                 'fmv_at_conversion', 'rental_allocation_method', 'active_participation', 'material_participation'],
@@ -114,7 +114,7 @@ final class RecordReport
         $html = view('reports.record', ['r' => $data])->render();
         Audit::log('report.printed', self::SUBJECTS[$subject]['type'], $id, ['subject' => $subject], scopeId: $data['scope_id']);
 
-        return ['filename' => Str::slug($data['title']).'-'.now()->format('Y-m-d').'.pdf', 'pdf' => app(ReportService::class)->pdf($html)];
+        return ['filename' => Str::slug($data['title']).'-'.now()->format('Y-m-d').'.pdf', 'pdf' => app(ReportService::class)->pdf($html, true)];
     }
 
     public function build(string $subject, string $id): array
@@ -129,6 +129,10 @@ final class RecordReport
         $used = ['name', 'employer_name', 'description', 'notes'];
         $groups = [];
         foreach ($cfg['groups'] as $title => $fields) {
+            // The verified address already contains the street line.
+            if (! empty($row['normalized_address'])) {
+                $fields = array_values(array_diff($fields, ['address_line']));
+            }
             $groups[$title] = $this->pairs($def, $row, $fields, $label);
             $used = array_merge($used, $fields);
         }
@@ -215,12 +219,16 @@ final class RecordReport
             default => array_map(fn ($v) => $v === '@' ? $id : $v, $filter),
         };
         $rows = $this->rows($type, $filter, $limit + 1);
+        if ($type === 'policy_coverages') {
+            // Fees, taxes and credits are premium lines, not coverage.
+            $rows = array_values(array_filter($rows, fn ($r) => ! in_array($r['line_kind'] ?? null, ['fee', 'tax', 'credit'], true)));
+        }
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
         $out = ['title' => $title, 'columns' => [], 'rows' => [], 'total' => null, 'more' => $more];
         foreach ($cols as $c) {
             $t = isset($def['fields'][$c]) ? Registry::field($def['fields'][$c])['type'] : 's';
-            $out['columns'][] = ['label' => $this->label($c), 'num' => in_array($t, ['m', 'r', 'f', 'q', 'p', 'pct', 'i'], true)];
+            $out['columns'][] = ['label' => $this->label($c), 'num' => in_array($t, ['m', 'r', 'f', 'q', 'p', 'pct', 'i'], true), 'nowrap' => $t === 'd'];
         }
         foreach ($rows as $r) {
             $out['rows'][] = array_map(fn ($c) => $this->value($def, $c, $r), $cols);
@@ -249,7 +257,7 @@ final class RecordReport
         }
 
         return ['title' => $title, 'rows' => array_values($rows), 'total' => null, 'more' => false,
-            'columns' => array_map(fn ($c) => ['label' => $c, 'num' => false], ['Title', 'Type', 'Tax year', 'Role', 'Added'])];
+            'columns' => array_map(fn ($c) => ['label' => $c, 'num' => false, 'nowrap' => $c === 'Added'], ['Title', 'Type', 'Tax year', 'Role', 'Added'])];
     }
 
     /** Visible rows of a related resource, presented (sensitive fields redacted) in the resource's own order. */

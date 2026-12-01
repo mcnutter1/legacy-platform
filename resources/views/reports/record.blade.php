@@ -7,8 +7,6 @@
   @page { margin: 54px 48px 60px; }
   body { font-family: DejaVu Sans, Helvetica, Arial, sans-serif; font-size: 9.5px; color: #1f2933; line-height: 1.35; }
   .footer { position: fixed; bottom: -40px; left: 0; right: 0; font-size: 8px; color: #7b8794; border-top: 1px solid #e4e7eb; padding-top: 5px; }
-  .footer .right { float: right; }
-  .footer .page:after { content: "Page " counter(page) " of " counter(pages); }
   .eyebrow { font-size: 8.5px; letter-spacing: 1px; text-transform: uppercase; color: #486581; }
   h1 { font-size: 22px; margin: 2px 0 2px; color: #102a43; }
   .subtitle { color: #52606d; font-size: 10.5px; }
@@ -28,6 +26,8 @@
   table.grid td { padding: 3.5px 5px; border-bottom: 1px solid #e4e7eb; vertical-align: top; }
   table.grid tr { page-break-inside: avoid; }
   table.grid .num { text-align: right; white-space: nowrap; }
+  table.grid .nowrap { white-space: nowrap; }
+  .keep { page-break-inside: avoid; }
   table.grid tr.total td { font-weight: bold; border-top: 1.5px solid #9fb3c8; border-bottom: none; background: #f8fafc; }
   .text { white-space: pre-line; background: #f8fafc; border-left: 3px solid #bcccdc; padding: 6px 9px; }
   .muted { color: #7b8794; }
@@ -36,7 +36,6 @@
 </head>
 <body>
 <div class="footer">
-  <span class="right page"></span>
   McNutt Legacy · {{ $r['workspace'] }} · Confidential · Printed {{ $r['printed_at'] }} by {{ $r['printed_by'] }}
 </div>
 
@@ -76,12 +75,14 @@
     @php($empty[] = $s['title'])
     @continue
   @endif
+  {{-- Short tables stay on one page with their heading; long ones repeat the header row. --}}
+  <div class="{{ count($s['rows']) <= 15 ? 'keep' : '' }}">
   <h2>{{ $s['title'] }} <span class="count">({{ count($s['rows']) }}{{ $s['more'] ? '+' : '' }})</span></h2>
   <table class="grid">
     <thead><tr>@foreach($s['columns'] as $c)<th class="{{ $c['num'] ? 'num' : '' }}">{{ $c['label'] }}</th>@endforeach</tr></thead>
     <tbody>
       @foreach($s['rows'] as $row)
-      <tr>@foreach($row as $i => $v)<td class="{{ $s['columns'][$i]['num'] ? 'num' : '' }}">{{ $v }}</td>@endforeach</tr>
+      <tr>@foreach($row as $i => $v)<td class="{{ $s['columns'][$i]['num'] ? 'num' : '' }} {{ ($s['columns'][$i]['nowrap'] ?? false) ? 'nowrap' : '' }}">{{ $v }}</td>@endforeach</tr>
       @endforeach
       @if($s['total'])
       <tr class="total">@foreach($s['total'] as $i => $v)<td class="{{ $s['columns'][$i]['num'] ? 'num' : '' }}">{{ $v }}</td>@endforeach</tr>
@@ -89,6 +90,7 @@
     </tbody>
   </table>
   @if($s['more'])<p class="note">Showing the most recent {{ count($s['rows']) }}; see the app for the full list.</p>@endif
+  </div>
 @endforeach
 
 @if(count($empty))

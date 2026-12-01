@@ -40,7 +40,7 @@ final class RecordReport
             ['Valuations', 'valuations', 'subject', ['as_of', 'purpose', 'value', 'method', 'source']],
             ['Improvements', 'property_improvements', ['property_id' => '@'], ['placed_in_service_on', 'project', 'description', 'contractor_id', 'cost'], 'cost'],
             ['Property taxes', 'property_tax_years', ['property_id' => '@'], ['tax_year', 'assessed_land', 'assessed_improvement', 'assessed_total', 'tax_amount']],
-            ['Expenses', 'property_expenses', ['property_id' => '@'], ['incurred_on', 'category', 'amount', 'treatment'], 'amount'],
+            ['Expenses by year', 'expenses', 'summary', []],
             ['Documents', 'documents', 'links', []],
         ]],
         'asset' => ['type' => 'assets', 'poly' => 'asset', 'groups' => [
@@ -131,6 +131,7 @@ final class RecordReport
         foreach ($cfg['groups'] as $title => $fields) {
             // The verified address already contains the street line.
             if (! empty($row['normalized_address'])) {
+                $used[] = 'address_line';
                 $fields = array_values(array_diff($fields, ['address_line']));
             }
             $groups[$title] = $this->pairs($def, $row, $fields, $label);
@@ -212,6 +213,9 @@ final class RecordReport
         if ($type === 'documents') {
             return $this->documents($title, $poly, $id);
         }
+        if ($type === 'expenses') {
+            return $this->expenses($title, $id);
+        }
         $def = $this->rs->definition($type);
         $filter = match ($filter) {
             'subject' => ['subject_type' => $poly, 'subject_id' => $id],
@@ -258,6 +262,31 @@ final class RecordReport
 
         return ['title' => $title, 'rows' => array_values($rows), 'total' => null, 'more' => false,
             'columns' => array_map(fn ($c) => ['label' => $c, 'num' => false, 'nowrap' => $c === 'Added'], ['Title', 'Type', 'Tax year', 'Role', 'Added'])];
+    }
+
+    /** Property expenses for the last three years, totaled by category (the itemized list stays in the app). */
+    private function expenses(string $title, string $propertyId): array
+    {
+        $def = $this->rs->definition('property_expenses');
+        $from = (now()->year - 2).'-01-01';
+        $rows = $this->rs->query($def)->toBase()->where('property_expenses.property_id', $propertyId)->whereNull('property_expenses.archived_at')
+            ->where('property_expenses.incurred_on', '>=', $from)->get(['property_expenses.incurred_on', 'property_expenses.category', 'property_expenses.amount', 'property_expenses.treatment']);
+        $groups = [];
+        foreach ($rows as $r) {
+            $k = substr((string) $r->incurred_on, 0, 4).'|'.$r->category.'|'.$r->treatment;
+            $groups[$k] ??= ['count' => 0, 'total' => '0'];
+            $groups[$k]['count']++;
+            $groups[$k]['total'] = Dec::add($groups[$k]['total'], Dec::norm($r->amount));
+        }
+        uksort($groups, fn ($a, $b) => strcmp(substr($b, 0, 4), substr($a, 0, 4)) ?: Dec::cmp($groups[$b]['total'], $groups[$a]['total']));
+        $out = [];
+        foreach ($groups as $k => $g) {
+            [$year, $cat, $treatment] = explode('|', $k);
+            $out[] = [$year, $this->human($cat), $this->human($treatment), (string) $g['count'], $this->money($g['total'])];
+        }
+
+        return ['title' => $title, 'rows' => $out, 'total' => null, 'more' => false,
+            'columns' => [['label' => 'Year', 'num' => false], ['label' => 'Category', 'num' => false], ['label' => 'Treatment', 'num' => false], ['label' => 'Items', 'num' => true], ['label' => 'Total', 'num' => true]]];
     }
 
     /** Visible rows of a related resource, presented (sensitive fields redacted) in the resource's own order. */

@@ -26,6 +26,11 @@ class RecordReportTest extends TestCase
         }
         $this->send('POST', $this->wsUrl($ws, 'r/property_documents'), ['scope_id' => $joint->id, 'property_id' => $home, 'kind' => 'deed', 'number' => 'Book 1 Page 2',
             'issued_on' => '2020-01-02'])->assertCreated();
+        $year = now()->year;
+        foreach (['100.25', '50'] as $amt) {
+            $this->send('POST', $this->wsUrl($ws, 'r/property_expenses'), ['scope_id' => $joint->id, 'property_id' => $home, 'incurred_on' => "{$year}-02-01",
+                'category' => 'repairs', 'amount' => $amt, 'treatment' => 'expense'])->assertCreated();
+        }
 
         $r = (new RecordReport(new AccessContext($u, $ws, $m)))->build('property', $home);
         $this->assertSame('Example Shore', $r['title']);
@@ -38,6 +43,7 @@ class RecordReportTest extends TestCase
         $this->assertSame('Example Builders', $imp['rows'][0][3]);
         $this->assertSame('$30,000.50', $imp['total'][4]);
         $this->assertSame('Book 1 Page 2', collect($r['sections'])->firstWhere('title', 'Key documents')['rows'][0][2]);
+        $this->assertSame([[(string) $year, 'Repairs', 'Expense', '2', '$150.25']], collect($r['sections'])->firstWhere('title', 'Expenses by year')['rows']);
 
         $res = $this->get($this->wsUrl($ws, "print/property/{$home}"))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $res->getContent());

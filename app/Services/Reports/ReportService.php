@@ -134,7 +134,7 @@ final class ReportService
             $font = $d->getFontMetrics()->getFont('DejaVu Sans');
             $text = 'Page {PAGE_NUM} of {PAGE_COUNT}';
             $w = $d->getFontMetrics()->getTextWidth('Page 99 of 99', $font, 6);
-            $canvas->page_text($canvas->get_width() - 36 - $w, $canvas->get_height() - 34, $text, $font, 6, [0.48, 0.53, 0.58]);
+            $canvas->page_text($canvas->get_width() - 36 - $w, $canvas->get_height() - 27, $text, $font, 6, [0.48, 0.53, 0.58]);
         }
 
         return (string) $d->output();

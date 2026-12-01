@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\EarningsController;
 use App\Http\Controllers\Api\FamilyController;
+use App\Http\Controllers\Api\InboxController;
 use App\Http\Controllers\Api\IntegrationController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\MeController;
@@ -163,6 +164,14 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::put('/title/{type}/{id}', [PropertyController::class, 'setTitle'])->where(['type' => 'property|asset|account|liability', 'id' => $ulid]);
 
         // Vault, extraction, payroll, imports
+        Route::get('/inbox/addresses', [InboxController::class, 'addresses']);
+        Route::patch('/inbox/addresses/{address}', [InboxController::class, 'updateAddress'])->where('address', $ulid);
+        Route::get('/inbox/messages', [InboxController::class, 'index']);
+        Route::get('/inbox/messages/{message}', [InboxController::class, 'show'])->where('message', $ulid);
+        Route::post('/inbox/messages/{message}/file', [InboxController::class, 'file'])->where('message', $ulid);
+        Route::post('/inbox/messages/{message}/dismiss', [InboxController::class, 'dismiss'])->where('message', $ulid);
+        Route::post('/inbox/messages/{message}/release', [InboxController::class, 'release'])->where('message', $ulid);
+        Route::post('/inbox/attachments/{attachment}/discard', [InboxController::class, 'discard'])->where('attachment', $ulid);
         Route::post('/vault/documents', [VaultController::class, 'upload']);
         Route::get('/vault/linked', [VaultController::class, 'linked']);
         Route::get('/vault/documents/{document}/versions', [VaultController::class, 'versions']);

@@ -91,8 +91,11 @@ class McpController extends Controller
     {
         try {
             $out = $server->call($name, $args);
+            // Files (an email attachment) travel as extra MCP content blocks, not inside the JSON summary.
+            $extra = $out['_content'] ?? [];
+            unset($out['_content']);
 
-            return ['content' => [['type' => 'text', 'text' => json_encode($out, JSON_UNESCAPED_SLASHES)]], 'structuredContent' => $out, 'isError' => false];
+            return ['content' => [['type' => 'text', 'text' => json_encode($out, JSON_UNESCAPED_SLASHES)], ...$extra], 'structuredContent' => $out, 'isError' => false];
         } catch (ApiError $e) {
             if ($e->errorCode === 'unknown_tool') {
                 throw $e;

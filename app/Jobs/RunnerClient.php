@@ -14,7 +14,7 @@ final class RunnerClient
 {
     public const ALLOWED = [
         'tax.compute', 'tax.strategies', 'plan.project', 'plan.montecarlo', 'plan.stress', 'debt.amortize', 'debt.compare',
-        'estate.distribute', 'import.normalize', 'equity.model', 'document.extract', 'document.thumbnail', 'rental.classify', 'selfcheck',
+        'estate.distribute', 'import.normalize', 'equity.model', 'document.extract', 'document.thumbnail', 'rental.classify', 'mail.parse', 'selfcheck',
     ];
 
     public const SCHEMA_VERSION = 1;

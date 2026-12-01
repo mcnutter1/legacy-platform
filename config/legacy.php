@@ -179,4 +179,16 @@ return [
         'exclude_tables' => ['sessions', 'cache', 'cache_locks', 'password_reset_tokens', 'failed_jobs', 'jobs', 'job_batches'],
         'scratch_path' => env('BACKUP_SCRATCH_PATH', env('LEGACY_JOB_DIR', storage_path('app/jobs'))),
     ],
+
+    // Emailed imports: SES receives mail for the domain, stores the raw message in S3 and notifies an SQS queue
+    // (via SNS) that `legacy:tick inbound` polls with the instance role. Off until the queue URL is set.
+    'inbound' => [
+        'driver' => env('INBOUND_MAIL_DRIVER', 's3'), // s3|local (local = dev/tests: raw files under local_path)
+        'domain' => env('INBOUND_MAIL_DOMAIN', 'legacy.mcnutt.cloud'),
+        'queue_url' => env('INBOUND_MAIL_QUEUE_URL'),
+        'bucket' => env('INBOUND_MAIL_BUCKET'),
+        'region' => env('INBOUND_MAIL_REGION', env('AWS_DEFAULT_REGION', 'us-east-1')),
+        'local_path' => env('INBOUND_MAIL_LOCAL_PATH', storage_path('app/inbound')),
+        'max_attachments' => 25,
+    ],
 ];

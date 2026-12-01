@@ -38,6 +38,7 @@ final class JobService
         'integration.sync' => Handlers\IntegrationSyncHandler::class,
         'property.county_records' => Handlers\CountyRecordsHandler::class,
         'property.tax_portal' => Handlers\TaxPortalHandler::class,
+        'inbox.parse' => Handlers\InboxParseHandler::class,
     ];
 
     public const BULK = ['plan.montecarlo', 'plan.stress', 'import.normalize', 'document.extract', 'document.scan', 'report.build', 'yearclose.build', 'tax.strategies', 'integration.sync', 'property.county_records', 'property.tax_portal'];

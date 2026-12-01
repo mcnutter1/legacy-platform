@@ -20,6 +20,7 @@ connection, disconnect and connect again. Disconnect any time in Legacy → Sett
 | `records.read` | Read any record type in the household, ledger, investments, payroll, real estate, assets, debt, tax, planning, insurance, governance and estate areas — identifiers omitted |
 | `records.propose` | Propose creates, updates, key-document renewals and archives that you apply with one click |
 | `docs.attach` | Upload documents you share; they are attached to a record only when you apply the proposal |
+| `inbox.read` | Read email sent to your import addresses: the text and, after a clean virus scan, the attachments (PDF as an embedded file, images, CSV/text) |
 | `alerts.read` | Action items, reminders and what's coming up |
 
 ## Tools
@@ -32,6 +33,7 @@ connection, disconnect and connect again. Disconnect any time in Legacy → Sett
 | Records | `describe_record_types`, `search_records`, `list_records`, `get_record` |
 | Writing back | `propose_record_change`, `upload_document`, `submit_paystub_values`, `attach_paystub_copy`, `start_paystub_intake`, `get_intake_status`, `list_employments` |
 | Documents | `search_documents` (+ `legacy://document/{id}` resources) |
+| Emailed imports | `list_inbox`, `get_inbox_message`, `get_inbox_attachment` (`inbox.read`); `file_inbox_attachment`, `dismiss_inbox_message` (`docs.attach`) |
 
 Tools outside the granted scopes are not listed and cannot be called. Every call is audited with the client id.
 
@@ -93,10 +95,12 @@ as base64 with the chunk's SHA-256. A corrupted chunk is rejected on its own and
 cache until the last arrives, then the file is stored exactly as a PUT would store it.
 
 ### Prompts
-`prompts/list` offers `file_paystub` and `file_document`: step-by-step workflows (map fields, self-check, submit, fix
+`prompts/list` offers `file_paystub`, `file_document` and `process_inbox`: step-by-step workflows (map fields, self-check, submit, fix
 rejections, upload via URL with SHA-256) for the user to pick in the client.
 
 ## Guarantees
 - Read results are summaries with `as_of` dates; nothing the connector does changes records without approval in the app.
 - Suspending a member, revoking a grant or disconnecting the app stops access on the next request.
 - Document content is treated as untrusted data and is never executed as instructions.
+- The only file contents shared over MCP are emailed-import attachments, and only with the `inbox.read` scope the user
+  grants explicitly; they are returned after a clean scan, labelled untrusted, and each read is audited.

@@ -942,6 +942,8 @@ final class Registry
                 'list' => ['title', 'doc_type', 'status', 'tax_year', 'created_at'],
                 'search' => ['title'],
                 'no_create' => true,
+                // Email attachments wait in Imports › Email until filed.
+                'hide_flags' => ['inbox_pending'],
                 'variants' => Taxonomy::VAULT_DOCUMENTS,
             ],
             'document_links' => [

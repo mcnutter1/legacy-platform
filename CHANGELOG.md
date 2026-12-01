@@ -3,6 +3,14 @@
 ## Unreleased — forecasting
 
 ### Added
+- Emailed imports (Imports › Email): each member gets an address per privacy scope they can file to
+  (`name+workspace+scope@legacy.mcnutt.cloud`). SES (spam/virus scan, SPF/DKIM/DMARC) stores the raw message in S3 and
+  notifies SQS via a KMS-encrypted SNS topic; `legacy:tick inbound` polls with the instance role and queues an
+  `inbox.parse` job (Python `mail.parse`, no network) that holds attachments in the vault (`documents.inbox_pending`,
+  scanned, hidden from the Vault list) until the member files them (title, type, year, record link) or dismisses the
+  message. Mail from senders not on the address's list or failing DMARC is held. MCP: `inbox.read` scope with
+  `list_inbox`, `get_inbox_message`, `get_inbox_attachment` (file contents after a clean scan), and
+  `file_inbox_attachment` / `dismiss_inbox_message`; prompt `process_inbox`. AWS setup: `deploy/aws/INBOUND_EMAIL.md`.
 - Property cost basis (`GET properties/{id}/basis`, Improvements tab and the property header): purchase price +
   closing costs + improvements still in place − depreciation through last year (rental kinds only), with the gain at
   the current value; a primary residence notes the §121 exclusion without applying it. *Implemented* (feature test),

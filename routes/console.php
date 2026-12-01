@@ -17,6 +17,9 @@ $beat(Schedule::command('legacy:tick property_taxes')->everyFiveMinutes()->witho
 $beat(Schedule::command('legacy:tick alerts')->hourlyAt(15)->timezone('America/New_York')->withoutOverlapping(30), 'tick:alerts');
 $beat(Schedule::command('legacy:tick prune')->dailyAt('03:40')->withoutOverlapping(30), 'tick:prune');
 $beat(Schedule::command('legacy:tick integrations')->everyFiveMinutes()->withoutOverlapping(10), 'tick:integrations');
+// Emailed imports (no-op until INBOUND_MAIL_QUEUE_URL is set): drain the SES notification queue.
+$beat(Schedule::command('legacy:tick inbound')->everyMinute()->withoutOverlapping(3)->runInBackground()
+    ->when(fn () => \App\Services\Inbound\InboundStore::configured() && config('legacy.inbound.driver') === 's3'), 'tick:inbound');
 // Confidential columns: seal anything written in the clear by importers since the last pass.
 $beat(Schedule::command('legacy:seal-fields')->hourlyAt(35)->withoutOverlapping(30), 'seal-fields');
 // Offsite snapshots (no-ops until BACKUP_S3_BUCKET is set): hourly, verified daily, restore-drilled weekly.

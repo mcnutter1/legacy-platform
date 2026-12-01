@@ -97,6 +97,18 @@ snapshot manifest) and the AWS lines into `legacy.env` → `artisan migrate` →
 `artisan legacy:restore <snapshot> --vault --force`. If the KMS key itself is lost: `sudo php artisan legacy:kms-recover
 <escrow file>` seals the escrowed keys under a new key. RPO 1 hour, RTO about an hour.
 
+## Emailed imports (SES → S3 + SNS → SQS)
+Setup is `deploy/aws/INBOUND_EMAIL.md` (CloudShell). It creates the following:
+- SES domain identity with Easy DKIM, plus MX and DKIM records in Route 53.
+- A receipt rule (TLS required, spam and virus scan) added to the active rule set.
+- Bucket `mcnutt-legacy-inbound-<account>` (SSE-S3, TLS-only, SES-only writes, 7-day expiry).
+- KMS-encrypted SNS topic → SQS queue (SSE-SQS, 5 receives then the `-dlq`).
+- Inline role policy `mcnutt-legacy-inbound` (receive/delete on the queue, `GetObject` on `inbound/*`).
+
+Then set `INBOUND_MAIL_QUEUE_URL`, `INBOUND_MAIL_BUCKET`, `INBOUND_MAIL_DOMAIN` and `INBOUND_MAIL_REGION` in `legacy.env`. These are not secrets.
+
+`legacy:tick inbound` (every minute) drains the queue and queues `inbox.parse` jobs. Unknown recipients and virus-flagged mail are dropped and audited; failed parses show as *Failed* in the inbox. Messages that keep failing land in the dead-letter queue. Inspect them with `aws sqs receive-message --queue-url <dlq>` in CloudShell, fix the cause, then redrive from the SQS console.
+
 ## Server Manager (manage.mcnutt.cloud)
 Helper: `POST https://legacy.mcnutt.cloud/srvmgr/helper` (register this full URL as the helper URL). Actions: `health`,
 `stats` (counts only), `version`, `components` (database, worker, runner, vault, key custody, S3 snapshots, sign-in),

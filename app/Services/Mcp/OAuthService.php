@@ -24,6 +24,7 @@ final class OAuthService
         'docs.search' => ['domains' => ['vault'], 'actions' => ['read'], 'label' => 'Search document titles and reviewed fields'],
         'payroll.intake.write' => ['domains' => ['compensation', 'vault'], 'actions' => ['read', 'write'], 'label' => 'Submit paystubs for your review'],
         'docs.attach' => ['domains' => ['vault'], 'actions' => ['read', 'write'], 'label' => 'Upload documents you share so they can be filed to your records (attached when you approve)'],
+        'inbox.read' => ['domains' => ['vault'], 'actions' => ['read'], 'label' => 'Read email sent to your import addresses, including the text and attachments, so the assistant can file them for you'],
         'records.propose' => ['domains' => ['household', 'ledger', 'portfolio', 'compensation', 'real_estate', 'assets', 'debt', 'tax', 'planning', 'insurance', 'governance', 'estate'], 'actions' => ['read', 'write'], 'label' => 'Propose new records and changes for your one-click approval'],
         'records.read' => ['domains' => ['household', 'ledger', 'portfolio', 'compensation', 'real_estate', 'assets', 'debt', 'tax', 'planning', 'insurance', 'governance', 'estate'], 'actions' => ['read'],
             'label' => 'Read your records (people, accounts, properties, assets, debts, policies, jobs, tax, estate) — identifiers are never shared'],

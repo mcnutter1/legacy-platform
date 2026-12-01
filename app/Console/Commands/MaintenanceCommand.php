@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\File;
 
 class MaintenanceCommand extends Command
 {
-    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes}';
+    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes|inbound}';
 
     protected $description = 'Run one bounded maintenance task (outbox dispatch, email delivery, due-date alerts, pruning, scheduled integration syncs)';
 
@@ -30,6 +30,7 @@ class MaintenanceCommand extends Command
             'prune' => $this->prune(),
             'integrations' => $this->integrations(),
             'property_taxes' => $this->propertyTaxes(),
+            'inbound' => app(\App\Services\Inbound\InboundMail::class)->poll(50),
             default => ['error' => 'unknown task'],
         };
         if (array_filter($res, fn ($v) => is_int($v) && $v > 0)) {

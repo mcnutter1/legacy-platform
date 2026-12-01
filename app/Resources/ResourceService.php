@@ -101,6 +101,9 @@ final class ResourceService
         if (empty($params['archived'])) {
             $q->whereNull($table.'.archived_at');
         }
+        foreach ($def['hide_flags'] ?? [] as $flag) {
+            $q->where($table.'.'.$flag, false);
+        }
         $filterable = array_unique(array_merge($def['filters'] ?? [], array_filter([$def['parent'] ?? null]), $this->enumAndRefFields($def), ['scope_id', 'status']));
         foreach ((array) ($params['filter'] ?? []) as $field => $value) {
             if (in_array($field, $filterable, true) && (isset($def['fields'][$field]) || $field === 'scope_id') && is_scalar($value)) {

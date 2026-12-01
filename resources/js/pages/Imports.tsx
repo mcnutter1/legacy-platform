@@ -1,13 +1,31 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
 import { useWorkspace } from '../app/workspace';
-import { Card, FormError, Notice, PageHeader } from '../components/ui';
+import { Card, FormError, Notice, PageHeader, Tabs } from '../components/ui';
 import { ResourceSection, useScopes } from '../components/resource';
 import { JobStatus } from '../components/security';
+import { InboxAddresses, InboxList } from '../components/inbox';
 
 export default function Imports() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'files' ? 'files' : 'email';
+  return (
+    <div className="space-y-6">
+      <PageHeader eyebrow="Operations" title="Imports" description="Email documents to your import address and file them from the inbox, or stage a CSV export, preview every row and commit." />
+      <Tabs value={tab} onChange={(t) => setParams(t === 'email' ? {} : { tab: t }, { replace: true })} tabs={[{ id: 'email', label: 'Email' }, { id: 'files', label: 'File imports' }]} />
+      {tab === 'email' ? (
+        <div className="space-y-6">
+          <InboxList />
+          <InboxAddresses />
+        </div>
+      ) : <FileImports />}
+    </div>
+  );
+}
+
+function FileImports() {
   const { id, path } = useWorkspace();
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -35,7 +53,6 @@ export default function Imports() {
   };
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Operations" title="Imports" description="Stage a file, preview every row with match results, resolve exceptions, then commit. Re-importing the same file is a no-op; any batch can be reversed." />
       <Card title="New import">
         <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <label className="field"><span>Source</span>

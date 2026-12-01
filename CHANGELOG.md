@@ -9,6 +9,9 @@
   not reviewed by a tax professional.
 - Improvements have a `project` (grouped with subtotals in the list) and a `contractor_id` (contact); contacts gain
   `contractor` and `vendor` kinds.
+- Vault documents link to individual improvements (`subject_type=improvement`; also filed under the property), shown in
+  each improvement's dialog. Rentals keep the property's Improvements tab, and each improvement can be left out of
+  depreciation (`depreciate`), with the excluded ones listed on the Depreciation tab.
 - Assistant file uploads without base64: tools that take a file (`upload_document`, `submit_paystub_values`,
   `attach_paystub_copy`, `start_paystub_intake`) return a one-time `PUT /upload/{token}` URL bound to the member, app,
   scope and purpose; the SHA-256/size the assistant gives is verified on arrival (base64 submissions too). When the

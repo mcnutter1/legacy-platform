@@ -78,11 +78,11 @@ export function PreOpen({ positions, scopeLabel }: { positions: ImpactPosition[]
       <div className="grid grid-cols-1 gap-0 lg:grid-cols-[1fr_20rem]">
         <ul className="grid grid-cols-3 divide-x divide-line">
           {f.quotes.map((x) => (
-            <li key={x.code} className="min-w-0 px-3 py-3 sm:px-5 sm:py-4">
+            <li key={x.code} className="flex min-w-0 flex-col px-3 py-3 sm:px-5 sm:py-4">
               <p className="text-xs text-ink-soft"><span className="sm:hidden">{labels[x.code] ?? x.index}</span><span className="hidden sm:inline">{x.index}</span> <span className="text-muted">({x.code})</span></p>
               <p className="num mt-0.5 text-base font-semibold sm:text-lg">{x.price != null ? x.price.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'}</p>
               <p className={`num flex flex-wrap gap-x-1 text-xs sm:text-sm ${tone(x.change_pct)}`}><span>{x.change != null ? `${x.change >= 0 ? '+' : ''}${x.change.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : ''}</span><span>{signed(x.change_pct)}</span></p>
-              {x.spark.length > 1 && <div className="mt-1"><Sparkline values={x.spark} width={110} height={26} positive={(x.change_pct ?? 0) >= 0} /></div>}
+              {x.spark.length > 1 && <div className="mt-auto pt-1"><Sparkline values={x.spark} width={110} height={26} positive={(x.change_pct ?? 0) >= 0} /></div>}
             </li>
           ))}
         </ul>

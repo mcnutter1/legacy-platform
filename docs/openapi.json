@@ -1528,6 +1528,32 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/earnings/history": {
+            "get": {
+                "operationId": "get_workspaces_workspace_earnings_history",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/earnings/overview": {
             "get": {
                 "operationId": "get_workspaces_workspace_earnings_overview",

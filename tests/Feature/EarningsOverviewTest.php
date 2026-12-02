@@ -58,6 +58,7 @@ class EarningsOverviewTest extends TestCase
         $this->assertSame(['0.00', '10000.00', '10000.00'], [$d['monthly'][6]['wages'], $d['monthly'][6]['projected_wages'], $d['monthly'][11]['projected_wages']]);
         $this->assertSame([$y - 1, $y], array_column($d['history'], 'year'));
         $this->assertSame('18000.00', $d['history'][0]['total_tax']);
+        $this->assertSame($d['history'], $this->getJson($this->wsUrl($ws, 'earnings/history'))->assertOk()->json('data.years'), 'Returns & filings shows the same year over year');
         $this->assertSame(['W-2 not yet received'], $r['missing_inputs']);
 
         // A member with no tax or payroll grants sees nothing.
@@ -66,6 +67,7 @@ class EarningsOverviewTest extends TestCase
         $o = $this->signIn($other)->getJson($this->wsUrl($ws, "earnings/overview?year={$y}"))->assertOk()->json('data');
         $this->assertNull($o['unit']);
         $this->assertSame([], $o['history']);
+        $this->assertSame([], $this->getJson($this->wsUrl($ws, 'earnings/history'))->assertOk()->json('data.years'));
         $this->assertSame('0.00', $o['monthly'][5]['wages']);
         $this->assertSame('0.00', $o['paid']['federal_withholding']);
     }

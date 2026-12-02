@@ -476,6 +476,12 @@ final class EarningsOverviewService
             || DB::table('tax_inputs')->where('tax_unit_id', $run->tax_unit_id)->where('updated_at', '>', $since)->exists();
     }
 
+    /** Year over year across every tax unit the caller can read. */
+    public function yearHistory(): array
+    {
+        return $this->history($this->ctx->constrain(DB::table('tax_units'), 'tax', 'read', 'tax_year')->whereNull('archived_at')->orderBy('tax_year')->get());
+    }
+
     /** Latest completed run per year for trend lines. */
     private function history(Collection $units): array
     {

@@ -67,8 +67,10 @@ function pointerX(ev: PointerEvent<SVGSVGElement>, W: number) {
   return ((ev.clientX - rect.left) / rect.width) * W;
 }
 
-export function LineChart({ labels, series, band, height = 240, zero = true, format = (v: number) => money(v, { compact: true }) }: {
+/** `xTicks` labels chosen columns (e.g. month starts on a daily axis) instead of every nth label. */
+export function LineChart({ labels, series, band, height = 240, zero = true, format = (v: number) => money(v, { compact: true }), xTicks }: {
   labels: (string | number)[]; series: Series[]; band?: { low: (number | null)[]; high: (number | null)[]; color?: string; label?: string }; height?: number; zero?: boolean; format?: (v: number) => string;
+  xTicks?: { i: number; label: string }[];
 }) {
   const id = useId();
   const [hover, setHover] = useState<number | null>(null);
@@ -95,7 +97,8 @@ export function LineChart({ labels, series, band, height = 240, zero = true, for
           <text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b716c">{format(t)}</text>
         </g>
       ))}
-      {labels.map((l, i) => (i % every === 0 || i === labels.length - 1 ? <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b716c">{l}</text> : null))}
+      {xTicks ? xTicks.map((t) => <text key={t.i} x={x(t.i)} y={H - 8} textAnchor={t.i === 0 ? 'start' : 'middle'} fontSize="11" fill="#6b716c">{t.label}</text>)
+        : labels.map((l, i) => (i % every === 0 || i === labels.length - 1 ? <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b716c">{l}</text> : null))}
       {band && (
         <path
           d={(() => { const idx = band.high.map((_, i) => i).filter((i) => band.high[i] != null && band.low[i] != null); return idx.length < 2 ? '' : `${idx.map((i, k) => `${k === 0 ? 'M' : 'L'}${x(i)},${y(band.high[i]!)}`).join(' ')} ${[...idx].reverse().map((i) => `L${x(i)},${y(band.low[i]!)}`).join(' ')} Z`; })()}

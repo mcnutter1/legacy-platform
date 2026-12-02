@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Money, Query } from './ui';
-import { Segmented, TrendChart } from './trendChart';
+import { ChartFrame, LineChart, color } from './charts';
+import { Segmented } from './trendChart';
 import { date, money, relative } from '../lib/format';
 
 export interface Reductions {
@@ -99,16 +100,43 @@ function ChangeValue({ c }: { c: Change }) {
   return <>{c.from ?? '—'} → {c.to ?? '—'}</>;
 }
 
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * One point per day from Jan 1 to Dec 31 of the tax year (extended if the return was recalculated after year end),
+ * each day holding the latest calculation as of that day; blank before the first calculation and after today.
+ */
+function yearSeries(runs: ChangeRun[], year: number, metric: Metric) {
+  const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const last = runs.length ? new Date(runs[runs.length - 1]!.created_at) : null;
+  const end = new Date(year, 11, 31);
+  if (last && last > end) end.setTime(new Date(last.getFullYear(), last.getMonth() + 1, 0).getTime());
+  const byDay = new Map<string, number>();
+  for (const r of runs) byDay.set(dayKey(new Date(r.created_at)), n(r.figures[metric]));
+  const today = dayKey(new Date());
+  const labels: string[] = [];
+  const values: (number | null)[] = [];
+  const ticks: { i: number; label: string }[] = [];
+  // A calculation made before Jan 1 (an early forecast) sets the starting value.
+  const before = runs.filter((r) => dayKey(new Date(r.created_at)) < `${year}-01-01`).at(-1);
+  let cur: number | null = before ? n(before.figures[metric]) : null;
+  for (let d = new Date(year, 0, 1), i = 0; d <= end; d.setDate(d.getDate() + 1), i++) {
+    const k = dayKey(d);
+    if (byDay.has(k)) cur = byDay.get(k)!;
+    labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
+    values.push(k > today ? null : cur);
+    if (d.getDate() === 1) ticks.push({ i, label: d.getFullYear() === year ? MONTH[d.getMonth()]! : `${MONTH[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}` });
+  }
+  return { labels, values, ticks };
+}
+
 /** How the year's calculation moved over time and which inputs changed between each recalculation. */
 export function TaxChanges({ year, unit, refreshKey }: { year: number; unit?: string; refreshKey?: string }) {
   const q = useWsQuery<{ unit_id: string | null; runs: ChangeRun[] }>(['earnings-changes', year, unit, refreshKey], 'earnings/changes', { query: { year, unit } });
   const [metric, setMetric] = useState<Metric>('net');
   const [showAll, setShowAll] = useState(false);
   const label = METRICS.find(([k]) => k === metric)![1];
-  const chart = useMemo(() => {
-    const runs = q.data?.runs ?? [];
-    return { times: runs.map((r) => new Date(r.created_at).getTime()), values: runs.map((r) => n(r.figures[metric])) };
-  }, [q.data, metric]);
+  const chart = useMemo(() => yearSeries(q.data?.runs ?? [], year, metric), [q.data, year, metric]);
   return (
     <Card title="How the calculation has changed" subtitle="Every recalculation this year — after new paychecks, synced spending, tax forms or edits — and the inputs that moved it.">
       <Query q={q}>
@@ -123,9 +151,13 @@ export function TaxChanges({ year, unit, refreshKey }: { year: number; unit?: st
               <div>
                 <Segmented label="Figure" value={metric} onChange={setMetric} options={METRICS} />
                 <div className="mt-2">
-                  <TrendChart title={`${label} over time`} height={200} legend={false} format={metric === 'net' ? 'signed' : 'money'}
+                  <ChartFrame title={`${label} through ${year}`}
                     summary={`${label} ${metric === 'net' ? signed(n(latest.figures.net)) : money(latest.figures[metric])} now; ${signed(change)} since ${date(first.created_at)}.`}
-                    times={chart.times} lines={[{ label, values: chart.values }]} reference={metric === 'net' ? { value: 0, label: 'Break even' } : null} />
+                    chart={<LineChart labels={chart.labels} xTicks={chart.ticks} height={200} zero={metric === 'net'}
+                      series={[{ label: metric === 'net' ? 'Refund (+) / due (−)' : label, values: chart.values, color: color(0) }]} />}
+                    table={<table className="data-table"><thead><tr><th>Calculated</th><th>Why</th><th className="text-right">{label}</th></tr></thead>
+                      <tbody>{d.runs.map((r) => <tr key={r.run_id}><td>{date(r.created_at)}</td><td>{r.cause}</td>
+                        <td className="num text-right">{metric === 'net' ? signed(n(r.figures.net)) : money(r.figures[metric])}</td></tr>)}</tbody></table>} />
                 </div>
               </div>
               {log.length === 0 ? <p className="text-sm text-muted">Only one calculation so far; changes appear after the next one.</p> : (

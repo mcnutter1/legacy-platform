@@ -25,4 +25,10 @@ class EarningsController extends ApiController
 
         return $this->ok(['unit_id' => $unit?->id, 'runs' => $unit ? (new EarningsOverviewService($this->ctx()))->changes($unit->id) : []]);
     }
+
+    /** Latest calculation (or the return as filed) for each tax year. */
+    public function history(): JsonResponse
+    {
+        return $this->ok(['years' => (new EarningsOverviewService($this->ctx()))->yearHistory()]);
+    }
 }

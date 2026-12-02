@@ -206,6 +206,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::put('/integrations/{connection}/account-map', [IntegrationController::class, 'accountMap'])->where('connection', $ulid);
         Route::get('/earnings/overview', [EarningsController::class, 'overview']);
         Route::get('/earnings/changes', [EarningsController::class, 'changes']);
+        Route::get('/earnings/history', [EarningsController::class, 'history']);
         Route::get('/earnings/business-and-rentals', [IntegrationController::class, 'businessAndRentals']);
         Route::get('/businesses/{entity}', [BusinessController::class, 'show'])->where('entity', $ulid);
         Route::get('/rentals/{property}', [BusinessController::class, 'rental'])->where('property', $ulid);

@@ -21,13 +21,10 @@ interface Run {
 }
 interface Month { month: string; wages: string; net_pay: string; withholding: string; fica: string; business: string; rentals: string; projected_wages: string; projected_withholding: string; projected_fica: string }
 interface Payment { id: string; jurisdiction: string; kind: string; installment: number | null; due_on: string | null; paid_on: string | null; amount: string; status: string }
-interface History { year: number; run_id: string | null; status: string | null; kind: string | null; agi: string | null; total_tax: string | null; federal_tax: string | null; nj_tax: string | null;
-  effective_rate: string | null; balance_due: string | null; refund: string | null; payroll_gross: string; filed?: boolean; nj_filed?: boolean }
 interface Overview {
   year: number; years: number[]; units: { id: string; name: string; filing_status: string }[]; unit: { id: string; name: string; filing_status: string; state: string } | null;
   run: Run | null; pending: boolean; monthly: Month[];
   paid: { federal_withholding: string; nj_withholding: string; fica: string; federal_estimated: string; nj_estimated: string; payments: Payment[] };
-  history: History[];
   filed: Record<string, Record<string, string>>;
 }
 
@@ -200,7 +197,6 @@ export default function EarningsOverview() {
             ...(pretax > 0 ? [{ label: 'Pre-tax 401(k) & benefits', value: -pretax }] : []), { label: 'Federal income tax', value: -n(fed.total_tax) },
             ...(nj ? [{ label: 'NJ income tax', value: -n(nj.total_tax) }] : []), { label: 'Social Security & Medicare', value: -n(r.combined.fica) },
             { label: 'After tax', value: n(r.combined.after_tax), total: true }];
-          const hist = d.history.filter((h) => h.total_tax !== null || n(h.payroll_gross) > 0);
           return (
             <>
               {filedCard}
@@ -243,6 +239,10 @@ export default function EarningsOverview() {
                 ))}
               </div>
 
+              <Card title="Income by source" subtitle="What the forecast used. Expand a source to see each employer, business or property.">
+                {r.income.length ? <IncomeBreakdown groups={r.income} total={r.combined.total_income} /> : <p className="text-sm text-muted">No income in this forecast.</p>}
+              </Card>
+
               {r.deduction_choice && d.unit && (
                 <DeductionChoiceCard choice={r.deduction_choice} unitId={d.unit.id} rerun={{ kind: year >= thisYear ? 'forecast' : 'return', scenario: year >= thisYear ? 'forecast' : 'baseline' }}
                   onChanged={(x) => setJob(x.job.id)} />
@@ -262,10 +262,6 @@ export default function EarningsOverview() {
               <Card title="Where the money goes" subtitle="Income less income taxes and payroll taxes for the year.">
                 <ChartFrame title="Income to after-tax" summary={steps.map((s) => `${s.label} ${money(s.value)}`).join(', ')} chart={<Waterfall steps={steps} />}
                   table={<table className="data-table"><tbody>{steps.map((s) => <tr key={s.label}><th scope="row">{s.label}</th><td className="text-right"><Money value={s.value} /></td></tr>)}</tbody></table>} />
-              </Card>
-
-              <Card title="Income by source" subtitle="What the forecast used. Expand a source to see each employer, business or property.">
-                {r.income.length ? <IncomeBreakdown groups={r.income} total={r.combined.total_income} /> : <p className="text-sm text-muted">No income in this forecast.</p>}
               </Card>
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -333,40 +329,6 @@ export default function EarningsOverview() {
                         <td className="text-right"><Money value={m.business} /></td><td className="text-right"><Money value={m.rentals} /></td><td className="text-right"><Money value={m.projected_wages} /></td></tr>)}</tbody></table>} />
                 </div>
               </Card>
-
-              {hist.length > 0 && (
-                <Card title="Year over year" subtitle="Latest calculation for each year.">
-                  {hist.length > 1 && (
-                    <>
-                      <ChartFrame title="AGI and total tax by year" summary={hist.map((h) => `${h.year}: AGI ${money(h.agi)}, tax ${money(h.total_tax)}`).join('; ')}
-                        chart={<LineChart labels={hist.map((h) => h.year)} series={[
-                          { label: 'AGI', values: hist.map((h) => (h.agi === null ? null : n(h.agi))), color: color(0) },
-                          { label: 'Total tax', values: hist.map((h) => (h.total_tax === null ? null : n(h.total_tax))), color: color(1) },
-                          { label: 'Payroll gross', values: hist.map((h) => n(h.payroll_gross)), color: color(2), dashed: true },
-                        ]} />}
-                        table={<table className="data-table"><thead><tr><th>Year</th><th className="text-right">AGI</th><th className="text-right">Total tax</th><th className="text-right">Payroll gross</th></tr></thead>
-                          <tbody>{hist.map((h) => <tr key={h.year}><td>{h.year}</td><td className="text-right"><Money value={h.agi} /></td><td className="text-right"><Money value={h.total_tax} /></td>
-                            <td className="text-right"><Money value={h.payroll_gross} /></td></tr>)}</tbody></table>} />
-                      <Legend items={[{ label: 'AGI', color: color(0) }, { label: 'Total tax', color: color(1) }, { label: 'Payroll gross (approved paychecks)', color: color(2), dashed: true }]} />
-                    </>
-                  )}
-                  <div className="table-wrap mt-4">
-                    <table className="data-table">
-                      <thead><tr><th>Year</th><th className="text-right">AGI</th><th className="text-right">Federal</th><th className="text-right">NJ</th><th className="text-right">Effective</th>
-                        <th className="text-right">Refund / (due)</th><th>Status</th></tr></thead>
-                      <tbody>{[...hist].reverse().map((h) => (
-                        <tr key={h.year}>
-                          <td>{h.run_id ? <Link className="link" to={path(`tax/runs/${h.run_id}`)}>{h.year}</Link> : h.year}</td>
-                          <td className="text-right"><Money value={h.agi} /></td><td className="text-right"><Money value={h.federal_tax} /></td><td className="text-right"><Money value={h.nj_tax} /></td>
-                          <td className="num text-right">{h.effective_rate ? pct(h.effective_rate) : '—'}</td>
-                          <td className="text-right">{h.run_id || h.filed ? <Money value={n(h.refund) - n(h.balance_due)} /> : '—'}</td>
-                          <td>{h.status ? <StatusBadge status={h.status === 'filed' ? 'completed' : h.status} label={h.status === 'filed' ? (h.nj_filed ? 'Filed' : 'Filed (federal)') : undefined} /> : <span className="text-xs text-muted">No calculation</span>}</td>
-                        </tr>
-                      ))}</tbody>
-                    </table>
-                  </div>
-                </Card>
-              )}
 
               {(r.missing_inputs.length > 0 || r.assumptions.length > 0) && (
                 <Card title="What's behind this estimate">

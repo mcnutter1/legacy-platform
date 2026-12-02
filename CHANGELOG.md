@@ -12,7 +12,11 @@
 - How the calculation has changed (`GET earnings/changes?year=&unit=`): every completed non-strategy run for the tax
   unit with headline figures (refund/due, total tax, deductions & exclusions, taxable income) on a `TrendChart`, and the
   inputs that changed since the previous run, diffed from each run's stored `input_manifest` (no new tables). Recomputes
-  with identical inputs and results are folded away.
+  with identical inputs and results are folded away. The chart is the shared `LineChart` on a full-year daily axis
+  (Jan 1 – Dec 31, extended when a return is recalculated after year end) with month ticks (new `xTicks` prop), each day
+  holding the latest calculation as of that day.
+- Taxes & Returns layout: Income by source follows the summary cards; Year over year moved to Returns & filings
+  (`GET earnings/history`).
 - Engine trace nodes `scha.4` (medical above the AGI floor), `scha.10` (interest) and `scha.14` (gifts) — display only,
   no change to any computed value.
 - Print to PDF on property, rental, asset, business and employment pages (`GET print/{property|asset|business|employment}/{id}`):

@@ -102,6 +102,12 @@ class PropertyController extends ApiController
         return $this->ok((new \App\Services\RealEstate\CostBasis($this->ctx()))->for($property));
     }
 
+    /** The home inventory: systems & fixtures with life, warranty, service and replacement cost against the policy limits. */
+    public function systems(string $property): JsonResponse
+    {
+        return $this->ok((new \App\Services\RealEstate\HomeSystemService($this->ctx()))->inventory($property));
+    }
+
     /** Day counts for the vacation-home tests (IRC 280A) and rental income for a year, from stays and the use log. */
     public function rentalUse(Request $r, string $property): JsonResponse
     {

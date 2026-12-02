@@ -4,6 +4,7 @@ namespace App\Resources;
 
 use App\Models\Record;
 use App\Services\KeyDocuments;
+use App\Services\RealEstate\HomeSystems;
 use App\Services\TitleService;
 use App\Support\AccessContext;
 use App\Support\ApiError;
@@ -170,6 +171,7 @@ final class ResourceService
         $this->assertRefs($def, $data);
         $this->assertRefContext($def, $data, null);
         isset(KeyDocuments::TYPES[$type]) && KeyDocuments::beforeCreate($this->ctx, $type, $data);
+        $data = HomeSystems::prepare($type, $data, null);
 
         return DB::transaction(function () use ($def, $data, $scopeId, $type) {
             $m = $this->model($def);
@@ -187,6 +189,7 @@ final class ResourceService
             $type === 'ownership_interests' && TitleService::syncDerived($this->ctx->workspace->id, (string) $m->subject_type, (string) $m->subject_id);
             $this->refreshDerivedBalances($type, $m->id);
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $m->id);
+            in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $m->id, true);
 
             return $m->fresh() ?? $m;
         });
@@ -241,6 +244,7 @@ final class ResourceService
         $this->assertRequiredWithout($def, $input, $row);
         $this->assertRefs($def, $data);
         $this->assertRefContext($def, $data, $row);
+        $data = HomeSystems::prepare($type, $data, $row);
         $newScope = $input['scope_id'] ?? null;
         if ($newScope && $newScope !== $row->scope_id) {
             $this->resolveWriteScope($def, $newScope, $row->domain ?? null);
@@ -263,6 +267,7 @@ final class ResourceService
             }
             $this->refreshDerivedBalances($type, $row->id);
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $row->id);
+            in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $row->id, false);
 
             return $this->find($type, $row->id);
         });

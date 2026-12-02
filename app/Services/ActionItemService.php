@@ -235,6 +235,10 @@ final class ActionItemService
                 }
             }
         }
+        // Home systems: repairs, service due, warranties ending, end of life, and an incomplete inventory.
+        foreach ((new \App\Services\RealEstate\HomeSystemService($ctx))->actionItems() as [$key, $kind, $title, $due, $subject, $record, $extra]) {
+            $add($key, $kind, $title, $due, $subject, $record, $extra);
+        }
         $nw = $netWorth ?? ($ctx->canAny('assets') || $ctx->canAny('real_estate') ? app(NetWorthService::class)->compute($ctx) : ['unvalued' => []]);
         if ($ctx->canAny('debt')) {
             foreach ($ctx->constrain(DB::table('liabilities'), 'debt')->whereNull('archived_at')->where('status', 'active')->whereNotNull('payment_amount')->whereNull('first_payment_on')
@@ -287,6 +291,7 @@ final class ActionItemService
     private const KIND_CATEGORY = [
         'tax_payment' => 'tax', 'tax_missing_input' => 'tax', 'donation_receipt' => 'tax', 'donation_details' => 'tax', 'deduction_review' => 'tax', 'classify_expense' => 'tax',
         'election_83b' => 'tax', 'rmd' => 'tax', 'property_tax' => 'property', 'missing_value' => 'property', 'registration_renewal' => 'property',
+        'system_repair' => 'property', 'system_service' => 'property', 'system_warranty' => 'property', 'system_end_of_life' => 'property', 'system_info' => 'property',
         'policy_renewal' => 'insurance', 'missing_document' => 'insurance', 'id_renewal' => 'family', 'estate_review' => 'estate', 'filing' => 'estate',
         'grant_expiring' => 'work', 'vest_confirm' => 'work', 'stale_source' => 'accounts', 'task' => 'tasks',
     ];

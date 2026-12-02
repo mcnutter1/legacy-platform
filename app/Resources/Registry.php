@@ -71,6 +71,9 @@ final class Registry
         'recorded_instruments' => ['notes'],
         'property_improvements' => ['notes'],
         'property_expenses' => ['notes'],
+        'home_systems' => ['replacement_cost_note', 'notes'],
+        'home_system_warranties' => ['registration_number', 'notes'],
+        'home_system_services' => ['notes'],
         'insurance_policies' => ['notes'],
         'policy_premiums' => ['notes'],
         'policy_values' => ['notes'],
@@ -104,7 +107,7 @@ final class Registry
         'document' => 'documents', 'trust' => 'legal_entities', 'plan' => 'plans', 'equity_grant' => 'equity_grants',
         'transaction' => 'transactions', 'tax_unit' => 'tax_units', 'estate_document' => 'estate_documents',
         'contact' => 'contacts', 'payroll_snapshot' => 'payroll_snapshots', 'tax_run' => 'tax_runs', 'employment' => 'employments',
-        'improvement' => 'property_improvements',
+        'improvement' => 'property_improvements', 'home_system' => 'home_systems',
     ];
 
     private static function definitions(): array
@@ -812,6 +815,46 @@ final class Registry
                 'list' => ['property_id', 'incurred_on', 'category', 'amount', 'treatment'],
                 'date' => 'incurred_on',
             ],
+            // Mechanical systems, appliances and fixtures in a home; per-kind life, service and cost defaults come from Taxonomy.
+            'home_systems' => [
+                'ref_filters' => ['improvement_id' => ['property_id' => 'property_id'], 'replaces_id' => ['property_id' => 'property_id']],
+                'domain' => 'real_estate', 'label' => 'Systems & fixtures', 'title' => 'name', 'parent' => 'property_id', 'order' => ['name', 'asc'],
+                'fields' => [
+                    'property_id' => 'ref:properties!', 'kind' => 'e:'.implode('|', Taxonomy::homeSystemKinds()).'!', 'name' => 's!', 'category' => '~s', 'location' => 's',
+                    'manufacturer' => 's', 'model' => 's', 'serial_number' => 's', 'capacity' => 's', 'fuel' => 'e:natural_gas|propane|electric|oil|wood|solar|dual_fuel',
+                    'origin' => 'e:came_with_home|improvement|replacement|purchase', 'installed_on' => 'd', 'install_date_estimated' => 'b',
+                    'improvement_id' => 'ref:property_improvements', 'replaces_id' => 'ref:home_systems', 'installer_id' => 'ref:contacts', 'purchase_cost' => 'm',
+                    'quality_tier' => 'e:standard|premium|luxury', 'expected_life_years' => 'pct', 'service_interval_months' => 'i',
+                    'coverage_class' => 'e:'.implode('|', array_keys(Taxonomy::COVERAGE_CLASSES)), 'replacement_cost' => 'm', 'replacement_cost_as_of' => 'd',
+                    'replacement_cost_method' => 'e:quote|receipt|ai_research|appraisal|owner', 'replacement_cost_note' => 't',
+                    'condition' => 'e:excellent|good|fair|poor|failed', 'status' => 'e:in_service|needs_repair|replaced|removed', 'removed_on' => 'd', 'notes' => 't',
+                ],
+                'list' => ['name', 'kind', 'location', 'manufacturer', 'installed_on', 'status'],
+                'search' => ['name', 'manufacturer', 'model', 'location'],
+                'variants' => Taxonomy::homeSystems(),
+            ],
+            'home_system_warranties' => [
+                'domain' => 'real_estate', 'label' => 'Warranties', 'title' => 'provider', 'parent' => 'system_id', 'order' => ['ends_on', 'asc'],
+                'fields' => [
+                    'system_id' => 'ref:home_systems!', 'kind' => 'e:manufacturer|extended|installer|home_warranty|service_plan!', 'coverage' => 'e:parts|labor|parts_and_labor|unit_replacement|component',
+                    'covers' => 's', 'provider' => 's!', 'provider_id' => 'ref:contacts', 'starts_on' => 'd!', 'ends_on' => 'd', 'registered' => 'b', 'registration_number' => 's',
+                    'claim_contact' => 's', 'cost' => 'm', 'transferable' => 'b', 'document_id' => 'ref:documents', 'notes' => 't',
+                ],
+                'list' => ['system_id', 'kind', 'coverage', 'provider', 'starts_on', 'ends_on'],
+                'date' => 'ends_on',
+            ],
+            'home_system_services' => [
+                'ref_filters' => ['warranty_id' => ['system_id' => 'system_id'], 'expense_id' => ['property_id' => 'system_id.property_id']],
+                'domain' => 'real_estate', 'label' => 'Service history', 'title' => 'summary', 'parent' => 'system_id', 'order' => ['service_on', 'desc'],
+                'fields' => [
+                    'system_id' => 'ref:home_systems!', 'service_on' => 'd!', 'kind' => 'e:maintenance|repair|inspection|replacement|recall|installation!', 'summary' => 's!',
+                    'parts' => 's', 'provider_id' => 'ref:contacts', 'cost' => 'm', 'paid_by' => 'e:out_of_pocket|warranty|home_warranty|insurance|split|no_charge',
+                    'out_of_pocket' => 'm', 'warranty_id' => 'ref:home_system_warranties', 'next_due_on' => 'd', 'document_id' => 'ref:documents',
+                    'expense_id' => 'ref:property_expenses', 'notes' => 't',
+                ],
+                'list' => ['service_on', 'system_id', 'kind', 'summary', 'cost', 'paid_by', 'out_of_pocket'],
+                'date' => 'service_on',
+            ],
 
             // ---------------- Debt ----------------
             'liabilities' => [
@@ -957,7 +1000,7 @@ final class Registry
             ],
             'document_links' => [
                 'domain' => 'vault', 'label' => 'Linked documents', 'parent' => 'document_id',
-                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability|improvement!', 'subject_id' => 'poly!', 'role' => 's'],
+                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability|improvement|home_system!', 'subject_id' => 'poly!', 'role' => 's'],
                 'list' => ['document_id', 'subject_type', 'subject_id', 'role'],
                 'poly' => ['subject_id' => 'subject_type'],
             ],

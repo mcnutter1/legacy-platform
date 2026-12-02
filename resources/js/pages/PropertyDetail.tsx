@@ -12,6 +12,7 @@ import { CoveragePanel } from '../components/insurance';
 import { SubjectCoverage } from '../components/coverageMatrix';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { DocumentsSection } from '../components/documents';
+import { HomeSystemsPanel } from '../components/homeSystems';
 
 const RENTAL_TABS: Record<string, string> = { stays: 'stays', use: 'use', expenses: 'expenses', depreciation: 'depreciation', tax: 'taxes' };
 // Rental-only tabs; stale links on a non-rental property fall back to the first tab.
@@ -58,7 +59,8 @@ export default function PropertyDetail() {
           </Card>
           <Tabs value={current} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
             { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' }]),
-            { id: 'improvements', label: 'Improvements' }, { id: 'valuations', label: 'Valuations' }]} />
+            { id: 'improvements', label: 'Improvements' }, { id: 'systems', label: 'Systems & fixtures' }, { id: 'valuations', label: 'Valuations' }]} />
+          {current === 'systems' && <HomeSystemsPanel property={p} />}
           {current === 'taxes' && <PropertyTaxesPanel property={p} />}
           {current === 'key' && <KeyDocumentsSection type="property_documents" parentId={id} scopeId={String(p.scope_id ?? '')} subjectKind={String(p.kind)}
             description="Deed, owner's title policy, closing disclosure, survey, elevation certificate, permits and warranties, each with its own numbers and dates. An elevation certificate's flood zone updates the property." />}

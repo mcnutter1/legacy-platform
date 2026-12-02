@@ -12,6 +12,7 @@ import { date, humanize, money, pct } from '../lib/format';
 import { RecordedDocumentsPanel } from './title';
 import { JobStatus } from './security';
 import { Combobox, recordOption } from './refPicker';
+import { ImprovementSystems } from './homeSystems';
 
 export interface Parcel {
   pin: string; mun_code: string | null; municipality: string | null; county: string | null; block: string | null; lot: string | null; qualifier: string | null;
@@ -447,8 +448,9 @@ export function ImprovementsSection({ property, depreciation }: { property: AnyR
       columns={depreciation ? ['description', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method', 'depreciate']
         : ['description', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'disposed_on']}
       hidden={depreciation ? ['property_id', 'bonus_eligible'] : ['property_id', 'recovery_years', 'method', 'bonus_eligible', 'bonus_pct', 'section_179', 'prior_depreciation', 'annual_amount', 'depreciate']}
-      detail={(r) => <DocumentsSection subjectType="improvement" subjectId={r.id} scopeId={String(r.scope_id ?? property.scope_id ?? '')} docType="receipt"
-        title="Invoices & documents" description="Contracts, invoices, receipts and photos for this improvement. They also appear under the property's documents." />}
+      detail={(r) => <div className="space-y-6"><DocumentsSection subjectType="improvement" subjectId={r.id} scopeId={String(r.scope_id ?? property.scope_id ?? '')} docType="receipt"
+        title="Invoices & documents" description="Contracts, invoices, receipts and photos for this improvement. They also appear under the property's documents." />
+        <ImprovementSystems improvementId={r.id} propertyId={id} /></div>}
       description={depreciation
         ? <>Improvements are depreciated with the rental unless <em>Depreciate</em> is off. Lifespan: building improvements 27.5 years (39 nonresidential), SL-MM; appliances, furniture and carpet 5 years, 200DB; land improvements (patios, fences, landscaping) 15 years, 150DB. Enter bonus % and §179 as taken on the return, or method “fixed” with an annual amount to carry a prior return’s figure.</>
         : 'Capital improvements (additions, renovations, new roof or systems) with the date completed, cost and the contractor or vendor. Group related work into a project and open one to attach its invoices. They add to the cost basis, which lowers the taxable gain when the home is sold; repairs and upkeep do not.'} />

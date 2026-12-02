@@ -16,7 +16,7 @@ final class SubjectDocuments
     public const SUBJECTS = [
         'person' => ['persons', 'household'], 'entity' => ['legal_entities', 'governance'], 'property' => ['properties', 'real_estate'],
         'asset' => ['assets', 'assets'], 'account' => ['accounts', 'ledger'], 'policy' => ['insurance_policies', 'insurance'], 'employment' => ['employments', 'compensation'],
-        'liability' => ['liabilities', 'debt'], 'improvement' => ['property_improvements', 'real_estate'],
+        'liability' => ['liabilities', 'debt'], 'improvement' => ['property_improvements', 'real_estate'], 'home_system' => ['home_systems', 'real_estate'],
     ];
 
     public function __construct(private readonly AccessContext $ctx) {}
@@ -56,6 +56,18 @@ final class SubjectDocuments
         }
         if ($type === 'property' && ($q = $from('recorded_instruments', 'real_estate'))) {
             $add($q->where('property_id', $id)->whereNotNull('document_id')->get(['document_id', 'kind as label']), 'recorded');
+        }
+        if (in_array($type, ['property', 'home_system'], true) && ($q = $from('home_systems', 'real_estate'))) {
+            $names = $type === 'property' ? $q->where('property_id', $id)->pluck('name', 'id') : $q->where('id', $id)->pluck('name', 'id');
+            if ($type === 'property') {
+                $add($this->ctx->constrain(DB::table('document_links'), 'vault')->whereNull('archived_at')->where('subject_type', 'home_system')
+                    ->whereIn('subject_id', $names->keys())->get(['document_id', 'subject_id'])
+                    ->map(fn ($l) => (object) ['document_id' => $l->document_id, 'label' => $names[$l->subject_id]]), 'home_system');
+            }
+            $add($this->ctx->constrain(DB::table('home_system_warranties'), 'real_estate')->whereIn('system_id', $names->keys())->whereNull('archived_at')->whereNotNull('document_id')->get(['document_id', 'provider', 'system_id'])
+                ->map(fn ($w) => (object) ['document_id' => $w->document_id, 'label' => "Warranty — {$w->provider}"]), 'home_system');
+            $add($this->ctx->constrain(DB::table('home_system_services'), 'real_estate')->whereIn('system_id', $names->keys())->whereNull('archived_at')->whereNotNull('document_id')->get(['document_id', 'summary', 'service_on'])
+                ->map(fn ($s) => (object) ['document_id' => $s->document_id, 'label' => "Service {$s->service_on} — {$s->summary}"]), 'home_system');
         }
         if ($type === 'policy' && ($q = $from('insurance_policies', 'insurance'))) {
             $add($q->where('id', $id)->whereNotNull('document_id')->get(['document_id', DB::raw("'Policy document' as label")]), 'policy');

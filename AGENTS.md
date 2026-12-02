@@ -17,6 +17,7 @@ MCP: [docs/MCP.md](docs/MCP.md) · Changes: [CHANGELOG.md](CHANGELOG.md).
 | Compute jobs (leased, cron-run) and handlers | `app/Jobs/JobService.php`, `app/Jobs/Handlers/*`, `app/Jobs/RunnerClient.php` |
 | Calculators (owned by `runners/`, JSON over stdin/stdout) | `runners/legacy_runners/**`, tests in `runners/tests` |
 | Tax rule packs (versioned JSON, hashed, approved by a named reviewer) | `runners/legacy_runners/tax/packs/*.json` |
+| Home inventory (systems & fixtures, warranties, service, replacement cost) | `app/Services/RealEstate/HomeSystem*.php`, `Taxonomy::HOME_SYSTEM_CATALOG`, [docs/HOME_SYSTEMS.md](docs/HOME_SYSTEMS.md) |
 | MCP + OAuth facade | `app/Services/Mcp/*`, `app/Http/Controllers/{Mcp,OAuth}Controller.php` |
 | React UI | `resources/js/**` (pages in `resources/js/pages`) |
 | Deploy | `deploy.sh`, `deploy/build-artifact.sh`, `deploy/server/*`, `scripts/*` |

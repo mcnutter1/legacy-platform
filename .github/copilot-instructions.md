@@ -34,5 +34,8 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
   `ActionItemService::items()` (key `kind:id`, the record to update) and a quick action in `components/actionItems.tsx`.
   Items that need a person's decision are `review_items` (they show as action items). Due-now items are emailed by
   `AlertService` — don't add separate alert rules.
+- A home's mechanical systems, appliances and fixtures are `home_systems` (+ `home_system_warranties`, `home_system_services`)
+  under the property; kinds, lifespans, service intervals, coverage class and price bands live in `Taxonomy::HOME_SYSTEM_CATALOG`
+  and the inventory maths in `HomeSystemService` (docs/HOME_SYSTEMS.md). Add kinds there, not in UI code.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.
 - Tests: PHP feature tests use `Tests\TestCase` helpers (`makeUser`, `makeWorkspace`, `signIn`, `send`, `wsUrl`).

@@ -141,6 +141,8 @@ function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void })
     case 'task': return <TaskDone r={r} onDone={onDone} />;
     case 'estate_review': return <EstateReviewed r={r} onDone={onDone} />;
     case 'vest_confirm': return <VestConfirm item={item} r={r} onDone={onDone} />;
+    case 'system_service': return <LogService item={item} r={r} kind="maintenance" onDone={onDone} />;
+    case 'system_repair': return <LogService item={item} r={r} kind="repair" onDone={onDone} />;
     default: return null;
   }
 }
@@ -374,6 +376,34 @@ function EstateReviewed({ r, onDone }: { r: AnyRecord; onDone: () => void }) {
       <Field label="Next review *"><input type="date" required value={nextReview} onChange={(e) => setNextReview(e.target.value)} /></Field>
       <FormError error={u.err} />
       <div className="flex justify-end"><button className="btn-primary" disabled={u.busy}>Mark reviewed</button></div>
+    </form>
+  );
+}
+
+/** Log the service visit (or repair) on a home system: what was done, what it cost and who paid. */
+function LogService({ item, r, kind, onDone }: { item: ActionItem; r: AnyRecord; kind: 'maintenance' | 'repair'; onDone: () => void }) {
+  const save = useSaveResource('home_system_services');
+  const [v, setV] = useState({ service_on: today(), kind, summary: kind === 'maintenance' ? String(item.context?.task ?? 'Routine service') : '', parts: '', cost: '', paid_by: 'out_of_pocket', out_of_pocket: '', next_due_on: '', document_id: '' });
+  const num = (x: string) => x.replace(/[$,\s]/g, '');
+  const covered = ['warranty', 'home_warranty', 'insurance', 'no_charge'].includes(v.paid_by);
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate({ data: { scope_id: r.scope_id, system_id: r.id, service_on: v.service_on, kind: v.kind, summary: v.summary,
+      parts: v.parts || null, cost: v.cost || null, paid_by: v.paid_by, out_of_pocket: v.out_of_pocket || (covered ? '0' : v.cost || null), next_due_on: v.next_due_on || null,
+      document_id: v.document_id || null } }, { onSuccess: onDone }); }}>
+      <p className="text-sm text-ink-soft">{kind === 'repair' ? 'Repaired? Record what was fixed and who paid; the system goes back in service.' : 'Done? Record the visit; the next one is scheduled from it.'}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Field label="Date *"><input type="date" required value={v.service_on} onChange={(e) => setV({ ...v, service_on: e.target.value })} /></Field>
+        <Field label="Type"><select value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as typeof kind })}>{['maintenance', 'repair', 'inspection', 'replacement', 'recall'].map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</select></Field>
+        <Field label="Next due"><input type="date" value={v.next_due_on} onChange={(e) => setV({ ...v, next_due_on: e.target.value })} /></Field>
+        <Field label="What was done *" wide><input required maxLength={200} value={v.summary} onChange={(e) => setV({ ...v, summary: e.target.value })} /></Field>
+        <Field label="Parts"><input maxLength={200} value={v.parts} onChange={(e) => setV({ ...v, parts: e.target.value })} placeholder="e.g. inducer motor" /></Field>
+        <Field label="Total cost"><input inputMode="decimal" value={v.cost} onChange={(e) => setV({ ...v, cost: num(e.target.value) })} /></Field>
+        <Field label="Paid by"><select value={v.paid_by} onChange={(e) => setV({ ...v, paid_by: e.target.value })}>{['out_of_pocket', 'warranty', 'home_warranty', 'insurance', 'split', 'no_charge'].map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</select></Field>
+        <Field label="You paid"><input inputMode="decimal" value={v.out_of_pocket} placeholder={covered ? '0' : v.cost} onChange={(e) => setV({ ...v, out_of_pocket: num(e.target.value) })} /></Field>
+      </div>
+      <div className="field"><span>Invoice or receipt</span><DocumentField value={v.document_id} onChange={(x) => setV({ ...v, document_id: x })} scopeId={String(r.scope_id ?? '')} docType="receipt" title={`${String(r.name)} ${v.kind} ${v.service_on}`} /></div>
+      <FormError error={save.error} />
+      <div className="flex justify-end"><button className="btn-primary" disabled={save.isPending}>Save</button></div>
     </form>
   );
 }

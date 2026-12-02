@@ -260,4 +260,163 @@ final class Taxonomy
         ],
         'required' => ['w2' => ['tax_year'], '1099' => ['tax_year'], 'k1' => ['tax_year'], 'tax_return' => ['tax_year']],
     ];
+
+    /** Groups of home systems, in display order. */
+    public const HOME_SYSTEM_CATEGORIES = [
+        'hvac' => 'Heating & cooling', 'plumbing' => 'Water & plumbing', 'electrical' => 'Electrical & power', 'kitchen' => 'Kitchen appliances', 'laundry' => 'Laundry',
+        'exterior' => 'Roof & exterior', 'interior' => 'Interior finishes', 'outdoor' => 'Pool & outdoor', 'safety' => 'Safety & security', 'technology' => 'Smart home & tech',
+        'other' => 'Other',
+    ];
+
+    /** Which homeowners coverage a system normally falls under: A dwelling (built in), B other structures (detached), C personal property (freestanding). */
+    public const COVERAGE_CLASSES = ['dwelling' => 'Dwelling (Coverage A)', 'other_structures' => 'Other structures (Coverage B)', 'personal_property' => 'Personal property (Coverage C)'];
+
+    /** Year the replacement-cost bands are priced in; estimates are indexed forward from it. */
+    public const HOME_SYSTEM_PRICE_YEAR = 2025;
+
+    /**
+     * Mechanical systems, appliances and fixtures a home has. Per kind:
+     * [category, typical life low, high (years), service interval (months) or null, routine service, coverage class,
+     *  installed replacement cost [standard, premium, luxury] in HOME_SYSTEM_PRICE_YEAR dollars or null, capacity label or null, has a fuel].
+     * Lifespans follow the InterNACHI / NAHB life-expectancy tables; costs are national rule-of-thumb installed prices,
+     * not quotes (docs/HOME_SYSTEMS.md). A record's own expected life, interval, class and replacement cost override these.
+     */
+    private const HOME_SYSTEM_CATALOG = [
+        'furnace' => ['hvac', 15, 20, 12, 'Annual tune-up: burner, heat exchanger, flue and filter', 'dwelling', [4500, 7500, 12000], 'Output (BTU/h)', true],
+        'boiler' => ['hvac', 20, 30, 12, 'Annual service: burner, controls, relief valve and venting', 'dwelling', [7000, 11000, 16000], 'Output (BTU/h)', true],
+        'heat_pump' => ['hvac', 12, 15, 12, 'Annual service: coils, refrigerant charge, defrost and filter', 'dwelling', [7000, 11000, 16000], 'Capacity (tons)', false],
+        'central_ac' => ['hvac', 12, 15, 12, 'Spring service: clean condenser coil, check refrigerant and drain', 'dwelling', [5500, 8500, 12000], 'Capacity (tons)', false],
+        'air_handler' => ['hvac', 15, 20, 12, 'Replace the filter; inspect blower, coil and condensate drain', 'dwelling', [2500, 4000, 6000], 'Capacity (tons)', false],
+        'ductless_mini_split' => ['hvac', 12, 15, 12, 'Clean filters and heads; annual service', 'dwelling', [4000, 6000, 9000], 'Capacity (BTU/h)', false],
+        'humidifier' => ['hvac', 8, 12, 12, 'Replace the water panel before each heating season', 'dwelling', [600, 900, 1400], null, false],
+        'dehumidifier' => ['hvac', 5, 8, 12, 'Clean the filter and check the drain', 'personal_property', [300, 1800, 2800], 'Capacity (pints/day)', false],
+        'erv_hrv' => ['hvac', 15, 20, 12, 'Clean filters and core', 'dwelling', [2500, 4000, 6000], null, false],
+        'ductwork' => ['hvac', 25, 35, null, null, 'dwelling', [6000, 10000, 15000], null, false],
+        'thermostat' => ['hvac', 10, 15, null, null, 'dwelling', [250, 450, 700], null, false],
+        'water_heater_tank' => ['plumbing', 8, 12, 12, 'Flush the tank and test the relief valve; check the anode every 3 years', 'dwelling', [1800, 3000, 4500], 'Tank size (gal)', true],
+        'water_heater_tankless' => ['plumbing', 15, 20, 12, 'Descale the heat exchanger and clean the inlet filter', 'dwelling', [3500, 5000, 7000], 'Max flow (GPM)', true],
+        'water_softener' => ['plumbing', 10, 15, 12, 'Clean the brine tank; keep salt topped up', 'dwelling', [1500, 2500, 4000], 'Capacity (grains)', false],
+        'water_filtration' => ['plumbing', 10, 15, 12, 'Replace filters / cartridges and UV lamp', 'dwelling', [1000, 2500, 5000], null, false],
+        'well_pump' => ['plumbing', 10, 15, null, null, 'dwelling', [1500, 2500, 4000], 'Horsepower', false],
+        'sump_pump' => ['plumbing', 7, 10, 12, 'Test the pump and battery backup each spring', 'dwelling', [600, 1200, 2500], null, false],
+        'sewage_ejector' => ['plumbing', 7, 10, 12, 'Inspect the pump, float and check valve', 'dwelling', [1500, 2500, 3500], null, false],
+        'septic_system' => ['plumbing', 20, 40, 36, 'Pump and inspect the tank', 'dwelling', [8000, 15000, 25000], 'Tank size (gal)', false],
+        'plumbing_fixtures' => ['plumbing', 15, 25, null, null, 'dwelling', [3000, 8000, 20000], null, false],
+        'electrical_panel' => ['electrical', 25, 40, null, null, 'dwelling', [2000, 3500, 5000], 'Service (amps)', false],
+        'generator' => ['electrical', 20, 30, 12, 'Annual service: oil, filters, plugs and battery; confirm the weekly self-test', 'dwelling', [9000, 13000, 20000], 'Output (kW)', true],
+        'solar_pv' => ['electrical', 25, 30, 12, 'Check production and inverter alerts; inspect panels and mounts', 'dwelling', [30000, 45000, 65000], 'System size (kW DC)', false],
+        'solar_inverter' => ['electrical', 10, 15, null, null, 'dwelling', [2000, 3500, 5000], 'Capacity (kW)', false],
+        'battery_storage' => ['electrical', 10, 15, null, null, 'dwelling', [12000, 15000, 25000], 'Capacity (kWh)', false],
+        'ev_charger' => ['electrical', 10, 15, null, null, 'dwelling', [1200, 2000, 3000], 'Circuit (amps)', false],
+        'refrigerator' => ['kitchen', 10, 15, 6, 'Clean condenser coils; replace the water filter', 'personal_property', [1800, 4500, 14000], 'Capacity (cu ft)', false],
+        'freezer' => ['kitchen', 12, 16, null, null, 'personal_property', [800, 1500, 4000], 'Capacity (cu ft)', false],
+        'wine_refrigerator' => ['kitchen', 10, 12, null, null, 'personal_property', [1000, 3000, 7000], 'Bottles', false],
+        'beverage_center' => ['kitchen', 10, 12, null, null, 'personal_property', [800, 2000, 4500], null, false],
+        'ice_maker' => ['kitchen', 8, 10, 6, 'Clean and descale', 'personal_property', [1500, 3000, 5000], null, false],
+        'range' => ['kitchen', 13, 15, null, null, 'personal_property', [1200, 4000, 12000], 'Width (in)', true],
+        'wall_oven' => ['kitchen', 13, 15, null, null, 'dwelling', [2000, 4500, 9000], 'Configuration', true],
+        'cooktop' => ['kitchen', 13, 15, null, null, 'dwelling', [1000, 2500, 6000], 'Width (in)', true],
+        'range_hood' => ['kitchen', 14, 20, 3, 'Clean the grease filters', 'dwelling', [500, 1500, 4000], 'Airflow (CFM)', false],
+        'microwave' => ['kitchen', 9, 10, null, null, 'personal_property', [300, 900, 2500], null, false],
+        'dishwasher' => ['kitchen', 9, 12, 3, 'Clean the filter and spray arms', 'dwelling', [900, 1500, 2500], null, false],
+        'garbage_disposal' => ['kitchen', 10, 12, null, null, 'dwelling', [300, 500, 800], 'Horsepower', false],
+        'trash_compactor' => ['kitchen', 10, 12, null, null, 'personal_property', [900, 1500, 2200], null, false],
+        'warming_drawer' => ['kitchen', 15, 20, null, null, 'dwelling', [1200, 2000, 3000], null, false],
+        'washer' => ['laundry', 10, 13, 12, 'Clean the drum and gasket; replace supply hoses every 5 years', 'personal_property', [900, 1500, 2500], null, false],
+        'dryer' => ['laundry', 12, 14, 12, 'Clean the dryer vent duct (fire risk)', 'personal_property', [900, 1500, 2500], null, true],
+        'roof' => ['exterior', 20, 30, 12, 'Inspect after winter: shingles, flashing, vents', 'dwelling', [15000, 25000, 45000], 'Material', false],
+        'siding' => ['exterior', 25, 40, null, null, 'dwelling', [15000, 30000, 55000], 'Material', false],
+        'windows' => ['exterior', 20, 30, null, null, 'dwelling', [15000, 30000, 60000], 'Count', false],
+        'exterior_doors' => ['exterior', 25, 40, null, null, 'dwelling', [2000, 5000, 12000], 'Count', false],
+        'garage_door' => ['exterior', 20, 30, 12, 'Lubricate, balance and check the springs', 'dwelling', [1500, 3000, 6000], 'Count', false],
+        'garage_door_opener' => ['exterior', 10, 15, 12, 'Test the auto-reverse and photo eyes', 'dwelling', [500, 800, 1200], null, false],
+        'gutters' => ['exterior', 20, 30, 6, 'Clean gutters and downspouts', 'dwelling', [2000, 4000, 8000], null, false],
+        'chimney' => ['exterior', 50, 100, 12, 'Sweep and inspect (Level 1)', 'dwelling', [3000, 6000, 12000], null, false],
+        'deck' => ['exterior', 20, 30, 24, 'Clean and seal; check fasteners and ledger', 'dwelling', [15000, 30000, 60000], 'Area (sq ft)', false],
+        'fireplace' => ['interior', 30, 50, 12, 'Clean and inspect the firebox; service gas logs and pilot', 'dwelling', [3000, 6000, 12000], null, true],
+        'hardwood_floors' => ['interior', 30, 50, 120, 'Screen and recoat or refinish', 'dwelling', [15000, 30000, 60000], 'Area (sq ft)', false],
+        'carpet' => ['interior', 8, 12, null, null, 'dwelling', [3000, 6000, 12000], 'Area (sq ft)', false],
+        'tile_flooring' => ['interior', 40, 60, null, null, 'dwelling', [6000, 12000, 25000], 'Area (sq ft)', false],
+        'cabinetry' => ['interior', 25, 50, null, null, 'dwelling', [15000, 35000, 75000], null, false],
+        'countertops' => ['interior', 25, 50, null, null, 'dwelling', [4000, 9000, 20000], 'Material', false],
+        'built_ins' => ['interior', 30, 50, null, null, 'dwelling', [5000, 15000, 40000], null, false],
+        'wine_cellar_cooling' => ['interior', 10, 15, 12, 'Clean the coils and check the drain', 'dwelling', [3000, 6000, 10000], 'Capacity (BTU/h)', false],
+        'pool' => ['outdoor', 20, 30, 12, 'Open and close; inspect the shell, coping and equipment', 'other_structures', [50000, 85000, 130000], 'Volume (gal)', false],
+        'pool_heater' => ['outdoor', 8, 12, 12, 'Annual service before opening', 'other_structures', [3500, 5000, 7000], 'Output (BTU/h)', true],
+        'pool_pump' => ['outdoor', 8, 12, null, null, 'other_structures', [1200, 2000, 3000], 'Horsepower', false],
+        'pool_filter' => ['outdoor', 10, 15, 12, 'Clean or replace the filter media', 'other_structures', [800, 1500, 2500], null, false],
+        'pool_cover' => ['outdoor', 7, 10, null, null, 'other_structures', [2500, 6000, 15000], null, false],
+        'hot_tub' => ['outdoor', 10, 15, 3, 'Drain, clean and refill; replace the filter', 'other_structures', [6000, 10000, 18000], 'Seats', true],
+        'irrigation' => ['outdoor', 20, 25, 12, 'Spring start-up and fall blowout', 'other_structures', [3000, 5000, 8000], 'Zones', false],
+        'outdoor_kitchen' => ['outdoor', 15, 20, 12, 'Clean and cover; service the grill burners', 'other_structures', [10000, 25000, 50000], null, true],
+        'grill' => ['outdoor', 10, 15, null, null, 'personal_property', [1500, 4000, 8000], null, true],
+        'fence' => ['outdoor', 15, 30, null, null, 'other_structures', [5000, 12000, 25000], 'Length (ft)', false],
+        'shed' => ['outdoor', 20, 30, null, null, 'other_structures', [3000, 8000, 15000], null, false],
+        'patio' => ['outdoor', 25, 50, null, null, 'other_structures', [10000, 25000, 60000], 'Area (sq ft)', false],
+        'driveway' => ['outdoor', 20, 30, 36, 'Sealcoat (asphalt); fill cracks', 'other_structures', [5000, 10000, 20000], 'Material', false],
+        'outdoor_lighting' => ['outdoor', 15, 20, null, null, 'other_structures', [2000, 5000, 10000], null, false],
+        'smoke_detectors' => ['safety', 8, 10, 12, 'Test each unit; replace batteries; replace units at 10 years', 'dwelling', [400, 800, 1500], 'Count', false],
+        'co_detectors' => ['safety', 7, 10, 12, 'Test each unit; replace batteries', 'dwelling', [200, 400, 800], 'Count', false],
+        'fire_extinguishers' => ['safety', 10, 12, 12, 'Check the gauge and pin', 'personal_property', [100, 200, 400], 'Count', false],
+        'security_system' => ['safety', 10, 15, null, null, 'dwelling', [1500, 3000, 6000], null, false],
+        'radon_mitigation' => ['safety', 10, 15, 24, 'Check the manometer; re-test radon every 2 years', 'dwelling', [1200, 1800, 2500], null, false],
+        'water_leak_detection' => ['safety', 8, 10, 12, 'Test the automatic shutoff valve', 'dwelling', [800, 1500, 3000], null, false],
+        'fire_sprinklers' => ['safety', 40, 50, 12, 'Annual inspection', 'dwelling', [8000, 15000, 25000], null, false],
+        'network' => ['technology', 5, 7, null, null, 'personal_property', [500, 1500, 4000], null, false],
+        'home_automation' => ['technology', 10, 15, null, null, 'dwelling', [2000, 5000, 15000], null, false],
+        'security_cameras' => ['technology', 7, 10, null, null, 'dwelling', [1000, 2500, 6000], 'Count', false],
+        'audio_video' => ['technology', 8, 12, null, null, 'personal_property', [2000, 8000, 25000], null, false],
+        'other' => ['other', null, null, null, null, 'personal_property', null, null, false],
+    ];
+
+    /**
+     * What every home is expected to have, as groups any one kind satisfies; missing groups show as
+     * "not yet recorded" on the property (never as action items).
+     */
+    private const HOME_SYSTEM_EXPECTED = [
+        'Heating' => ['furnace', 'boiler', 'heat_pump', 'ductless_mini_split'], 'Water heater' => ['water_heater_tank', 'water_heater_tankless'],
+        'Electrical panel' => ['electrical_panel'], 'Roof' => ['roof'], 'Smoke detectors' => ['smoke_detectors'], 'CO detectors' => ['co_detectors'],
+        'Refrigerator' => ['refrigerator'], 'Oven or range' => ['range', 'wall_oven'], 'Dishwasher' => ['dishwasher'], 'Washer' => ['washer'], 'Dryer' => ['dryer'],
+    ];
+
+    /** One catalog entry, keyed for reading; null for an unknown kind. */
+    public static function homeSystem(?string $kind): ?array
+    {
+        $c = self::HOME_SYSTEM_CATALOG[$kind ?? ''] ?? null;
+        if (! $c) {
+            return null;
+        }
+        [$category, $lo, $hi, $months, $task, $class, $cost, $capacity, $fuel] = $c;
+
+        return ['kind' => $kind, 'category' => $category, 'life' => $lo === null ? null : [$lo, $hi], 'service_months' => $months, 'service_task' => $task,
+            'coverage_class' => $class, 'cost' => $cost, 'capacity_label' => $capacity, 'fuel' => $fuel];
+    }
+
+    /** @return list<string> */
+    public static function homeSystemKinds(): array
+    {
+        return array_keys(self::HOME_SYSTEM_CATALOG);
+    }
+
+    /** @return array<string, list<string>> */
+    public static function homeSystemExpected(?string $propertyKind): array
+    {
+        return in_array($propertyKind, ['land', 'commercial'], true) ? [] : self::HOME_SYSTEM_EXPECTED;
+    }
+
+    /** Registry variants for home_systems: capacity and fuel show (with the kind's own label) only where they apply. */
+    public static function homeSystems(): array
+    {
+        $kinds = [];
+        $catalog = [];
+        foreach (self::HOME_SYSTEM_CATALOG as $kind => $_) {
+            $c = self::homeSystem($kind);
+            $kinds[$kind] = array_filter(['capacity' => $c['capacity_label'], 'fuel' => $c['fuel'] ? 'Fuel' : null]);
+            $catalog[$kind] = ['category' => $c['category'], 'life' => $c['life'], 'service_months' => $c['service_months'], 'service_task' => $c['service_task'],
+                'coverage_class' => $c['coverage_class']];
+        }
+
+        return ['field' => 'kind', 'controls' => ['capacity', 'fuel'], 'kinds' => $kinds, 'catalog' => $catalog, 'categories' => self::HOME_SYSTEM_CATEGORIES,
+            'hints' => ['roof' => ['capacity' => 'e.g. asphalt architectural shingle'], 'wall_oven' => ['capacity' => 'e.g. double, 30 in'], 'countertops' => ['capacity' => 'e.g. quartz']]];
+    }
 }

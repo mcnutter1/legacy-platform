@@ -3,6 +3,22 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Home systems & fixtures** (property › *Systems & fixtures*; [docs/HOME_SYSTEMS.md](docs/HOME_SYSTEMS.md)): a home
+  inventory of mechanical systems, appliances and fixtures (`home_systems`) with warranties (`home_system_warranties`)
+  and service history (`home_system_services`). A taxonomy of ~85 kinds (`Taxonomy::HOME_SYSTEM_CATALOG`) supplies the
+  category, typical life, routine service and interval, homeowners coverage class, capacity label and an installed
+  replacement-cost band per quality tier. `GET properties/{id}/systems` returns each system's age against life,
+  warranty cover, next service, lifetime service cost split into out-of-pocket and warranty-paid, replacement cost
+  (record figure or indexed catalog estimate) and actual cash value, totals by coverage class against the homeowners
+  limits on file, and expected systems not yet recorded. Systems link to the improvement they came from (same property
+  enforced) and to the unit they replaced (which is retired automatically); a logged repair puts a system back in
+  service. Documents attach to a system and show under its property; emailed attachments can be filed to one.
+  Action items: needs repair, service due, warranty ending, approaching end of life and an incomplete inventory, with a
+  *Log service* quick action. The coverage matrix flags a contents limit below (high) or more than half used by
+  (medium) the inventoried appliances, and suggests equipment breakdown cover. MCP: `get_home_systems` tool and
+  `home_inventory` / `estimate_replacement_costs` prompts (AI-researched replacement costs arrive as proposals with
+  sources; no new server egress). Implemented; lifespans and price bands are rule-of-thumb references, not verified
+  quotes.
 - Automatic vesting (`legacy:tick equity_vesting`, hourly at :20; `EquityService::vestDue`): time-based tranches of
   active grants flip from scheduled to vested on their vest date (workspace time zone), and a grant with nothing left to
   vest becomes `fully_vested`; audited as `equity.tranches_vested` / `equity.grant_fully_vested`. Performance,

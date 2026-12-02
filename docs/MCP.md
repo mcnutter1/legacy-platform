@@ -28,6 +28,7 @@ connection, disconnect and connect again. Disconnect any time in Legacy → Sett
 | --- | --- |
 | Daily | `get_daily_briefing`, `list_action_items`, `list_upcoming`, `list_alerts` |
 | Wealth | `get_net_worth`, `list_accounts`, `get_holdings` (property · asset · liability), `get_insurance_overview` |
+| Homes | `get_home_systems` (`records.read`): the home inventory — systems & fixtures, life, warranties, service, replacement cost vs policy limits |
 | Investments | `get_portfolio`, `get_market_today` |
 | Tax & planning | `get_tax_estimate`, `get_earnings_and_tax`, `get_plan_summary`, `run_plan_scenario`, `get_job_status` |
 | Records | `describe_record_types`, `search_records`, `list_records`, `get_record` |
@@ -96,7 +97,10 @@ cache until the last arrives, then the file is stored exactly as a PUT would sto
 
 ### Prompts
 `prompts/list` offers `file_paystub`, `file_document` and `process_inbox`: step-by-step workflows (map fields, self-check, submit, fix
-rejections, upload via URL with SHA-256) for the user to pick in the client.
+rejections, upload via URL with SHA-256) for the user to pick in the client. `home_inventory` builds the home inventory
+(systems, warranties, service visits) from improvement invoices, manuals and emailed documents; `estimate_replacement_costs`
+has the assistant research like-kind installed prices and propose `replacement_cost` with `replacement_cost_method: ai_research`
+and cited sources (see [HOME_SYSTEMS.md](HOME_SYSTEMS.md)).
 
 ## Guarantees
 - Read results are summaries with `as_of` dates; nothing the connector does changes records without approval in the app.

@@ -1809,6 +1809,100 @@ export interface PropertyExpenses {
   external_id?: string | null;
 }
 
+export interface HomeSystems {
+  id: Ulid;
+  type: 'home_systems';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  property_id: Ulid;
+  kind: 'furnace' | 'boiler' | 'heat_pump' | 'central_ac' | 'air_handler' | 'ductless_mini_split' | 'humidifier' | 'dehumidifier' | 'erv_hrv' | 'ductwork' | 'thermostat' | 'water_heater_tank' | 'water_heater_tankless' | 'water_softener' | 'water_filtration' | 'well_pump' | 'sump_pump' | 'sewage_ejector' | 'septic_system' | 'plumbing_fixtures' | 'electrical_panel' | 'generator' | 'solar_pv' | 'solar_inverter' | 'battery_storage' | 'ev_charger' | 'refrigerator' | 'freezer' | 'wine_refrigerator' | 'beverage_center' | 'ice_maker' | 'range' | 'wall_oven' | 'cooktop' | 'range_hood' | 'microwave' | 'dishwasher' | 'garbage_disposal' | 'trash_compactor' | 'warming_drawer' | 'washer' | 'dryer' | 'roof' | 'siding' | 'windows' | 'exterior_doors' | 'garage_door' | 'garage_door_opener' | 'gutters' | 'chimney' | 'deck' | 'fireplace' | 'hardwood_floors' | 'carpet' | 'tile_flooring' | 'cabinetry' | 'countertops' | 'built_ins' | 'wine_cellar_cooling' | 'pool' | 'pool_heater' | 'pool_pump' | 'pool_filter' | 'pool_cover' | 'hot_tub' | 'irrigation' | 'outdoor_kitchen' | 'grill' | 'fence' | 'shed' | 'patio' | 'driveway' | 'outdoor_lighting' | 'smoke_detectors' | 'co_detectors' | 'fire_extinguishers' | 'security_system' | 'radon_mitigation' | 'water_leak_detection' | 'fire_sprinklers' | 'network' | 'home_automation' | 'security_cameras' | 'audio_video' | 'other';
+  name: string;
+  category?: string | null;
+  location?: string | null;
+  manufacturer?: string | null;
+  model?: string | null;
+  serial_number?: string | null;
+  capacity?: string | null;
+  fuel?: 'natural_gas' | 'propane' | 'electric' | 'oil' | 'wood' | 'solar' | 'dual_fuel' | null;
+  origin?: 'came_with_home' | 'improvement' | 'replacement' | 'purchase' | null;
+  installed_on?: ISODate | null;
+  install_date_estimated?: boolean | null;
+  improvement_id?: Ulid | null;
+  replaces_id?: Ulid | null;
+  installer_id?: Ulid | null;
+  purchase_cost?: Decimal | null;
+  quality_tier?: 'standard' | 'premium' | 'luxury' | null;
+  expected_life_years?: Decimal | null;
+  service_interval_months?: number | null;
+  coverage_class?: 'dwelling' | 'other_structures' | 'personal_property' | null;
+  replacement_cost?: Decimal | null;
+  replacement_cost_as_of?: ISODate | null;
+  replacement_cost_method?: 'quote' | 'receipt' | 'ai_research' | 'appraisal' | 'owner' | null;
+  replacement_cost_note?: string | null;
+  condition?: 'excellent' | 'good' | 'fair' | 'poor' | 'failed' | null;
+  status?: 'in_service' | 'needs_repair' | 'replaced' | 'removed' | null;
+  removed_on?: ISODate | null;
+  notes?: string | null;
+}
+
+export interface HomeSystemWarranties {
+  id: Ulid;
+  type: 'home_system_warranties';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  system_id: Ulid;
+  kind: 'manufacturer' | 'extended' | 'installer' | 'home_warranty' | 'service_plan';
+  coverage?: 'parts' | 'labor' | 'parts_and_labor' | 'unit_replacement' | 'component' | null;
+  covers?: string | null;
+  provider: string;
+  provider_id?: Ulid | null;
+  starts_on: ISODate;
+  ends_on?: ISODate | null;
+  registered?: boolean | null;
+  registration_number?: string | null;
+  claim_contact?: string | null;
+  cost?: Decimal | null;
+  transferable?: boolean | null;
+  document_id?: Ulid | null;
+  notes?: string | null;
+}
+
+export interface HomeSystemServices {
+  id: Ulid;
+  type: 'home_system_services';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  system_id: Ulid;
+  service_on: ISODate;
+  kind: 'maintenance' | 'repair' | 'inspection' | 'replacement' | 'recall' | 'installation';
+  summary: string;
+  parts?: string | null;
+  provider_id?: Ulid | null;
+  cost?: Decimal | null;
+  paid_by?: 'out_of_pocket' | 'warranty' | 'home_warranty' | 'insurance' | 'split' | 'no_charge' | null;
+  out_of_pocket?: Decimal | null;
+  warranty_id?: Ulid | null;
+  next_due_on?: ISODate | null;
+  document_id?: Ulid | null;
+  expense_id?: Ulid | null;
+  notes?: string | null;
+}
+
 export interface Liabilities {
   id: Ulid;
   type: 'liabilities';
@@ -2207,7 +2301,7 @@ export interface DocumentLinks {
   created_at: string | null;
   updated_at: string | null;
   document_id: Ulid;
-  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability' | 'improvement';
+  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability' | 'improvement' | 'home_system';
   subject_id: Ulid;
   role?: string | null;
 }
@@ -2361,6 +2455,9 @@ export interface ResourceTypes {
   property_use_logs: PropertyUseLogs;
   property_improvements: PropertyImprovements;
   property_expenses: PropertyExpenses;
+  home_systems: HomeSystems;
+  home_system_warranties: HomeSystemWarranties;
+  home_system_services: HomeSystemServices;
   liabilities: Liabilities;
   liability_payments: LiabilityPayments;
   insurance_policies: InsurancePolicies;

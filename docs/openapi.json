@@ -5196,6 +5196,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/properties/{property}/systems": {
+            "get": {
+                "operationId": "get_workspaces_workspace_properties_property_systems",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/properties/{property}/tax-installments": {
             "post": {
                 "operationId": "post_workspaces_workspace_properties_property_tax_installments",
@@ -14445,6 +14479,471 @@
                 ],
                 "description": "Property expenses (real_estate)"
             },
+            "HomeSystems": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "property_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "furnace",
+                            "boiler",
+                            "heat_pump",
+                            "central_ac",
+                            "air_handler",
+                            "ductless_mini_split",
+                            "humidifier",
+                            "dehumidifier",
+                            "erv_hrv",
+                            "ductwork",
+                            "thermostat",
+                            "water_heater_tank",
+                            "water_heater_tankless",
+                            "water_softener",
+                            "water_filtration",
+                            "well_pump",
+                            "sump_pump",
+                            "sewage_ejector",
+                            "septic_system",
+                            "plumbing_fixtures",
+                            "electrical_panel",
+                            "generator",
+                            "solar_pv",
+                            "solar_inverter",
+                            "battery_storage",
+                            "ev_charger",
+                            "refrigerator",
+                            "freezer",
+                            "wine_refrigerator",
+                            "beverage_center",
+                            "ice_maker",
+                            "range",
+                            "wall_oven",
+                            "cooktop",
+                            "range_hood",
+                            "microwave",
+                            "dishwasher",
+                            "garbage_disposal",
+                            "trash_compactor",
+                            "warming_drawer",
+                            "washer",
+                            "dryer",
+                            "roof",
+                            "siding",
+                            "windows",
+                            "exterior_doors",
+                            "garage_door",
+                            "garage_door_opener",
+                            "gutters",
+                            "chimney",
+                            "deck",
+                            "fireplace",
+                            "hardwood_floors",
+                            "carpet",
+                            "tile_flooring",
+                            "cabinetry",
+                            "countertops",
+                            "built_ins",
+                            "wine_cellar_cooling",
+                            "pool",
+                            "pool_heater",
+                            "pool_pump",
+                            "pool_filter",
+                            "pool_cover",
+                            "hot_tub",
+                            "irrigation",
+                            "outdoor_kitchen",
+                            "grill",
+                            "fence",
+                            "shed",
+                            "patio",
+                            "driveway",
+                            "outdoor_lighting",
+                            "smoke_detectors",
+                            "co_detectors",
+                            "fire_extinguishers",
+                            "security_system",
+                            "radon_mitigation",
+                            "water_leak_detection",
+                            "fire_sprinklers",
+                            "network",
+                            "home_automation",
+                            "security_cameras",
+                            "audio_video",
+                            "other"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "location": {
+                        "type": "string"
+                    },
+                    "manufacturer": {
+                        "type": "string"
+                    },
+                    "model": {
+                        "type": "string"
+                    },
+                    "serial_number": {
+                        "type": "string"
+                    },
+                    "capacity": {
+                        "type": "string"
+                    },
+                    "fuel": {
+                        "type": "string",
+                        "enum": [
+                            "natural_gas",
+                            "propane",
+                            "electric",
+                            "oil",
+                            "wood",
+                            "solar",
+                            "dual_fuel"
+                        ]
+                    },
+                    "origin": {
+                        "type": "string",
+                        "enum": [
+                            "came_with_home",
+                            "improvement",
+                            "replacement",
+                            "purchase"
+                        ]
+                    },
+                    "installed_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "install_date_estimated": {
+                        "type": "boolean"
+                    },
+                    "improvement_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "replaces_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "installer_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "purchase_cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "quality_tier": {
+                        "type": "string",
+                        "enum": [
+                            "standard",
+                            "premium",
+                            "luxury"
+                        ]
+                    },
+                    "expected_life_years": {
+                        "type": "string",
+                        "description": "Decimal string"
+                    },
+                    "service_interval_months": {
+                        "type": "integer"
+                    },
+                    "coverage_class": {
+                        "type": "string",
+                        "enum": [
+                            "dwelling",
+                            "other_structures",
+                            "personal_property"
+                        ]
+                    },
+                    "replacement_cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "replacement_cost_as_of": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "replacement_cost_method": {
+                        "type": "string",
+                        "enum": [
+                            "quote",
+                            "receipt",
+                            "ai_research",
+                            "appraisal",
+                            "owner"
+                        ]
+                    },
+                    "replacement_cost_note": {
+                        "type": "string"
+                    },
+                    "condition": {
+                        "type": "string",
+                        "enum": [
+                            "excellent",
+                            "good",
+                            "fair",
+                            "poor",
+                            "failed"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "in_service",
+                            "needs_repair",
+                            "replaced",
+                            "removed"
+                        ]
+                    },
+                    "removed_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "property_id",
+                    "kind",
+                    "name"
+                ],
+                "description": "Systems & fixtures (real_estate)"
+            },
+            "HomeSystemWarranties": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "system_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "manufacturer",
+                            "extended",
+                            "installer",
+                            "home_warranty",
+                            "service_plan"
+                        ]
+                    },
+                    "coverage": {
+                        "type": "string",
+                        "enum": [
+                            "parts",
+                            "labor",
+                            "parts_and_labor",
+                            "unit_replacement",
+                            "component"
+                        ]
+                    },
+                    "covers": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "provider_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "starts_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "ends_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "registered": {
+                        "type": "boolean"
+                    },
+                    "registration_number": {
+                        "type": "string"
+                    },
+                    "claim_contact": {
+                        "type": "string"
+                    },
+                    "cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "transferable": {
+                        "type": "boolean"
+                    },
+                    "document_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "system_id",
+                    "kind",
+                    "provider",
+                    "starts_on"
+                ],
+                "description": "Warranties (real_estate)"
+            },
+            "HomeSystemServices": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "system_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "service_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "maintenance",
+                            "repair",
+                            "inspection",
+                            "replacement",
+                            "recall",
+                            "installation"
+                        ]
+                    },
+                    "summary": {
+                        "type": "string"
+                    },
+                    "parts": {
+                        "type": "string"
+                    },
+                    "provider_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "paid_by": {
+                        "type": "string",
+                        "enum": [
+                            "out_of_pocket",
+                            "warranty",
+                            "home_warranty",
+                            "insurance",
+                            "split",
+                            "no_charge"
+                        ]
+                    },
+                    "out_of_pocket": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "warranty_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "next_due_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "document_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "expense_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "system_id",
+                    "service_on",
+                    "kind",
+                    "summary"
+                ],
+                "description": "Service history (real_estate)"
+            },
             "Liabilities": {
                 "type": "object",
                 "properties": {
@@ -15983,7 +16482,8 @@
                             "employment",
                             "vehicle",
                             "liability",
-                            "improvement"
+                            "improvement",
+                            "home_system"
                         ]
                     },
                     "subject_id": {
@@ -33621,6 +34121,2186 @@
                 }
             ]
         },
+        "home_systems": {
+            "type": "home_systems",
+            "label": "Systems & fixtures",
+            "domain": "real_estate",
+            "title": "name",
+            "list": [
+                "name",
+                "kind",
+                "location",
+                "manufacturer",
+                "installed_on",
+                "status"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "property_id",
+            "unscoped": false,
+            "searchable": true,
+            "date": null,
+            "variants": {
+                "field": "kind",
+                "controls": [
+                    "capacity",
+                    "fuel"
+                ],
+                "kinds": {
+                    "furnace": {
+                        "capacity": "Output (BTU/h)",
+                        "fuel": "Fuel"
+                    },
+                    "boiler": {
+                        "capacity": "Output (BTU/h)",
+                        "fuel": "Fuel"
+                    },
+                    "heat_pump": {
+                        "capacity": "Capacity (tons)"
+                    },
+                    "central_ac": {
+                        "capacity": "Capacity (tons)"
+                    },
+                    "air_handler": {
+                        "capacity": "Capacity (tons)"
+                    },
+                    "ductless_mini_split": {
+                        "capacity": "Capacity (BTU/h)"
+                    },
+                    "humidifier": [],
+                    "dehumidifier": {
+                        "capacity": "Capacity (pints/day)"
+                    },
+                    "erv_hrv": [],
+                    "ductwork": [],
+                    "thermostat": [],
+                    "water_heater_tank": {
+                        "capacity": "Tank size (gal)",
+                        "fuel": "Fuel"
+                    },
+                    "water_heater_tankless": {
+                        "capacity": "Max flow (GPM)",
+                        "fuel": "Fuel"
+                    },
+                    "water_softener": {
+                        "capacity": "Capacity (grains)"
+                    },
+                    "water_filtration": [],
+                    "well_pump": {
+                        "capacity": "Horsepower"
+                    },
+                    "sump_pump": [],
+                    "sewage_ejector": [],
+                    "septic_system": {
+                        "capacity": "Tank size (gal)"
+                    },
+                    "plumbing_fixtures": [],
+                    "electrical_panel": {
+                        "capacity": "Service (amps)"
+                    },
+                    "generator": {
+                        "capacity": "Output (kW)",
+                        "fuel": "Fuel"
+                    },
+                    "solar_pv": {
+                        "capacity": "System size (kW DC)"
+                    },
+                    "solar_inverter": {
+                        "capacity": "Capacity (kW)"
+                    },
+                    "battery_storage": {
+                        "capacity": "Capacity (kWh)"
+                    },
+                    "ev_charger": {
+                        "capacity": "Circuit (amps)"
+                    },
+                    "refrigerator": {
+                        "capacity": "Capacity (cu ft)"
+                    },
+                    "freezer": {
+                        "capacity": "Capacity (cu ft)"
+                    },
+                    "wine_refrigerator": {
+                        "capacity": "Bottles"
+                    },
+                    "beverage_center": [],
+                    "ice_maker": [],
+                    "range": {
+                        "capacity": "Width (in)",
+                        "fuel": "Fuel"
+                    },
+                    "wall_oven": {
+                        "capacity": "Configuration",
+                        "fuel": "Fuel"
+                    },
+                    "cooktop": {
+                        "capacity": "Width (in)",
+                        "fuel": "Fuel"
+                    },
+                    "range_hood": {
+                        "capacity": "Airflow (CFM)"
+                    },
+                    "microwave": [],
+                    "dishwasher": [],
+                    "garbage_disposal": {
+                        "capacity": "Horsepower"
+                    },
+                    "trash_compactor": [],
+                    "warming_drawer": [],
+                    "washer": [],
+                    "dryer": {
+                        "fuel": "Fuel"
+                    },
+                    "roof": {
+                        "capacity": "Material"
+                    },
+                    "siding": {
+                        "capacity": "Material"
+                    },
+                    "windows": {
+                        "capacity": "Count"
+                    },
+                    "exterior_doors": {
+                        "capacity": "Count"
+                    },
+                    "garage_door": {
+                        "capacity": "Count"
+                    },
+                    "garage_door_opener": [],
+                    "gutters": [],
+                    "chimney": [],
+                    "deck": {
+                        "capacity": "Area (sq ft)"
+                    },
+                    "fireplace": {
+                        "fuel": "Fuel"
+                    },
+                    "hardwood_floors": {
+                        "capacity": "Area (sq ft)"
+                    },
+                    "carpet": {
+                        "capacity": "Area (sq ft)"
+                    },
+                    "tile_flooring": {
+                        "capacity": "Area (sq ft)"
+                    },
+                    "cabinetry": [],
+                    "countertops": {
+                        "capacity": "Material"
+                    },
+                    "built_ins": [],
+                    "wine_cellar_cooling": {
+                        "capacity": "Capacity (BTU/h)"
+                    },
+                    "pool": {
+                        "capacity": "Volume (gal)"
+                    },
+                    "pool_heater": {
+                        "capacity": "Output (BTU/h)",
+                        "fuel": "Fuel"
+                    },
+                    "pool_pump": {
+                        "capacity": "Horsepower"
+                    },
+                    "pool_filter": [],
+                    "pool_cover": [],
+                    "hot_tub": {
+                        "capacity": "Seats",
+                        "fuel": "Fuel"
+                    },
+                    "irrigation": {
+                        "capacity": "Zones"
+                    },
+                    "outdoor_kitchen": {
+                        "fuel": "Fuel"
+                    },
+                    "grill": {
+                        "fuel": "Fuel"
+                    },
+                    "fence": {
+                        "capacity": "Length (ft)"
+                    },
+                    "shed": [],
+                    "patio": {
+                        "capacity": "Area (sq ft)"
+                    },
+                    "driveway": {
+                        "capacity": "Material"
+                    },
+                    "outdoor_lighting": [],
+                    "smoke_detectors": {
+                        "capacity": "Count"
+                    },
+                    "co_detectors": {
+                        "capacity": "Count"
+                    },
+                    "fire_extinguishers": {
+                        "capacity": "Count"
+                    },
+                    "security_system": [],
+                    "radon_mitigation": [],
+                    "water_leak_detection": [],
+                    "fire_sprinklers": [],
+                    "network": [],
+                    "home_automation": [],
+                    "security_cameras": {
+                        "capacity": "Count"
+                    },
+                    "audio_video": [],
+                    "other": []
+                },
+                "catalog": {
+                    "furnace": {
+                        "category": "hvac",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": 12,
+                        "service_task": "Annual tune-up: burner, heat exchanger, flue and filter",
+                        "coverage_class": "dwelling"
+                    },
+                    "boiler": {
+                        "category": "hvac",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 12,
+                        "service_task": "Annual service: burner, controls, relief valve and venting",
+                        "coverage_class": "dwelling"
+                    },
+                    "heat_pump": {
+                        "category": "hvac",
+                        "life": [
+                            12,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Annual service: coils, refrigerant charge, defrost and filter",
+                        "coverage_class": "dwelling"
+                    },
+                    "central_ac": {
+                        "category": "hvac",
+                        "life": [
+                            12,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Spring service: clean condenser coil, check refrigerant and drain",
+                        "coverage_class": "dwelling"
+                    },
+                    "air_handler": {
+                        "category": "hvac",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": 12,
+                        "service_task": "Replace the filter; inspect blower, coil and condensate drain",
+                        "coverage_class": "dwelling"
+                    },
+                    "ductless_mini_split": {
+                        "category": "hvac",
+                        "life": [
+                            12,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean filters and heads; annual service",
+                        "coverage_class": "dwelling"
+                    },
+                    "humidifier": {
+                        "category": "hvac",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": 12,
+                        "service_task": "Replace the water panel before each heating season",
+                        "coverage_class": "dwelling"
+                    },
+                    "dehumidifier": {
+                        "category": "hvac",
+                        "life": [
+                            5,
+                            8
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean the filter and check the drain",
+                        "coverage_class": "personal_property"
+                    },
+                    "erv_hrv": {
+                        "category": "hvac",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean filters and core",
+                        "coverage_class": "dwelling"
+                    },
+                    "ductwork": {
+                        "category": "hvac",
+                        "life": [
+                            25,
+                            35
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "thermostat": {
+                        "category": "hvac",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "water_heater_tank": {
+                        "category": "plumbing",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": 12,
+                        "service_task": "Flush the tank and test the relief valve; check the anode every 3 years",
+                        "coverage_class": "dwelling"
+                    },
+                    "water_heater_tankless": {
+                        "category": "plumbing",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": 12,
+                        "service_task": "Descale the heat exchanger and clean the inlet filter",
+                        "coverage_class": "dwelling"
+                    },
+                    "water_softener": {
+                        "category": "plumbing",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean the brine tank; keep salt topped up",
+                        "coverage_class": "dwelling"
+                    },
+                    "water_filtration": {
+                        "category": "plumbing",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Replace filters / cartridges and UV lamp",
+                        "coverage_class": "dwelling"
+                    },
+                    "well_pump": {
+                        "category": "plumbing",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "sump_pump": {
+                        "category": "plumbing",
+                        "life": [
+                            7,
+                            10
+                        ],
+                        "service_months": 12,
+                        "service_task": "Test the pump and battery backup each spring",
+                        "coverage_class": "dwelling"
+                    },
+                    "sewage_ejector": {
+                        "category": "plumbing",
+                        "life": [
+                            7,
+                            10
+                        ],
+                        "service_months": 12,
+                        "service_task": "Inspect the pump, float and check valve",
+                        "coverage_class": "dwelling"
+                    },
+                    "septic_system": {
+                        "category": "plumbing",
+                        "life": [
+                            20,
+                            40
+                        ],
+                        "service_months": 36,
+                        "service_task": "Pump and inspect the tank",
+                        "coverage_class": "dwelling"
+                    },
+                    "plumbing_fixtures": {
+                        "category": "plumbing",
+                        "life": [
+                            15,
+                            25
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "electrical_panel": {
+                        "category": "electrical",
+                        "life": [
+                            25,
+                            40
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "generator": {
+                        "category": "electrical",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 12,
+                        "service_task": "Annual service: oil, filters, plugs and battery; confirm the weekly self-test",
+                        "coverage_class": "dwelling"
+                    },
+                    "solar_pv": {
+                        "category": "electrical",
+                        "life": [
+                            25,
+                            30
+                        ],
+                        "service_months": 12,
+                        "service_task": "Check production and inverter alerts; inspect panels and mounts",
+                        "coverage_class": "dwelling"
+                    },
+                    "solar_inverter": {
+                        "category": "electrical",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "battery_storage": {
+                        "category": "electrical",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "ev_charger": {
+                        "category": "electrical",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "refrigerator": {
+                        "category": "kitchen",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 6,
+                        "service_task": "Clean condenser coils; replace the water filter",
+                        "coverage_class": "personal_property"
+                    },
+                    "freezer": {
+                        "category": "kitchen",
+                        "life": [
+                            12,
+                            16
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "wine_refrigerator": {
+                        "category": "kitchen",
+                        "life": [
+                            10,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "beverage_center": {
+                        "category": "kitchen",
+                        "life": [
+                            10,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "ice_maker": {
+                        "category": "kitchen",
+                        "life": [
+                            8,
+                            10
+                        ],
+                        "service_months": 6,
+                        "service_task": "Clean and descale",
+                        "coverage_class": "personal_property"
+                    },
+                    "range": {
+                        "category": "kitchen",
+                        "life": [
+                            13,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "wall_oven": {
+                        "category": "kitchen",
+                        "life": [
+                            13,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "cooktop": {
+                        "category": "kitchen",
+                        "life": [
+                            13,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "range_hood": {
+                        "category": "kitchen",
+                        "life": [
+                            14,
+                            20
+                        ],
+                        "service_months": 3,
+                        "service_task": "Clean the grease filters",
+                        "coverage_class": "dwelling"
+                    },
+                    "microwave": {
+                        "category": "kitchen",
+                        "life": [
+                            9,
+                            10
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "dishwasher": {
+                        "category": "kitchen",
+                        "life": [
+                            9,
+                            12
+                        ],
+                        "service_months": 3,
+                        "service_task": "Clean the filter and spray arms",
+                        "coverage_class": "dwelling"
+                    },
+                    "garbage_disposal": {
+                        "category": "kitchen",
+                        "life": [
+                            10,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "trash_compactor": {
+                        "category": "kitchen",
+                        "life": [
+                            10,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "warming_drawer": {
+                        "category": "kitchen",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "washer": {
+                        "category": "laundry",
+                        "life": [
+                            10,
+                            13
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean the drum and gasket; replace supply hoses every 5 years",
+                        "coverage_class": "personal_property"
+                    },
+                    "dryer": {
+                        "category": "laundry",
+                        "life": [
+                            12,
+                            14
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean the dryer vent duct (fire risk)",
+                        "coverage_class": "personal_property"
+                    },
+                    "roof": {
+                        "category": "exterior",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 12,
+                        "service_task": "Inspect after winter: shingles, flashing, vents",
+                        "coverage_class": "dwelling"
+                    },
+                    "siding": {
+                        "category": "exterior",
+                        "life": [
+                            25,
+                            40
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "windows": {
+                        "category": "exterior",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "exterior_doors": {
+                        "category": "exterior",
+                        "life": [
+                            25,
+                            40
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "garage_door": {
+                        "category": "exterior",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 12,
+                        "service_task": "Lubricate, balance and check the springs",
+                        "coverage_class": "dwelling"
+                    },
+                    "garage_door_opener": {
+                        "category": "exterior",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Test the auto-reverse and photo eyes",
+                        "coverage_class": "dwelling"
+                    },
+                    "gutters": {
+                        "category": "exterior",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 6,
+                        "service_task": "Clean gutters and downspouts",
+                        "coverage_class": "dwelling"
+                    },
+                    "chimney": {
+                        "category": "exterior",
+                        "life": [
+                            50,
+                            100
+                        ],
+                        "service_months": 12,
+                        "service_task": "Sweep and inspect (Level 1)",
+                        "coverage_class": "dwelling"
+                    },
+                    "deck": {
+                        "category": "exterior",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 24,
+                        "service_task": "Clean and seal; check fasteners and ledger",
+                        "coverage_class": "dwelling"
+                    },
+                    "fireplace": {
+                        "category": "interior",
+                        "life": [
+                            30,
+                            50
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean and inspect the firebox; service gas logs and pilot",
+                        "coverage_class": "dwelling"
+                    },
+                    "hardwood_floors": {
+                        "category": "interior",
+                        "life": [
+                            30,
+                            50
+                        ],
+                        "service_months": 120,
+                        "service_task": "Screen and recoat or refinish",
+                        "coverage_class": "dwelling"
+                    },
+                    "carpet": {
+                        "category": "interior",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "tile_flooring": {
+                        "category": "interior",
+                        "life": [
+                            40,
+                            60
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "cabinetry": {
+                        "category": "interior",
+                        "life": [
+                            25,
+                            50
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "countertops": {
+                        "category": "interior",
+                        "life": [
+                            25,
+                            50
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "built_ins": {
+                        "category": "interior",
+                        "life": [
+                            30,
+                            50
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "wine_cellar_cooling": {
+                        "category": "interior",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean the coils and check the drain",
+                        "coverage_class": "dwelling"
+                    },
+                    "pool": {
+                        "category": "outdoor",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 12,
+                        "service_task": "Open and close; inspect the shell, coping and equipment",
+                        "coverage_class": "other_structures"
+                    },
+                    "pool_heater": {
+                        "category": "outdoor",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": 12,
+                        "service_task": "Annual service before opening",
+                        "coverage_class": "other_structures"
+                    },
+                    "pool_pump": {
+                        "category": "outdoor",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "pool_filter": {
+                        "category": "outdoor",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean or replace the filter media",
+                        "coverage_class": "other_structures"
+                    },
+                    "pool_cover": {
+                        "category": "outdoor",
+                        "life": [
+                            7,
+                            10
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "hot_tub": {
+                        "category": "outdoor",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 3,
+                        "service_task": "Drain, clean and refill; replace the filter",
+                        "coverage_class": "other_structures"
+                    },
+                    "irrigation": {
+                        "category": "outdoor",
+                        "life": [
+                            20,
+                            25
+                        ],
+                        "service_months": 12,
+                        "service_task": "Spring start-up and fall blowout",
+                        "coverage_class": "other_structures"
+                    },
+                    "outdoor_kitchen": {
+                        "category": "outdoor",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": 12,
+                        "service_task": "Clean and cover; service the grill burners",
+                        "coverage_class": "other_structures"
+                    },
+                    "grill": {
+                        "category": "outdoor",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "fence": {
+                        "category": "outdoor",
+                        "life": [
+                            15,
+                            30
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "shed": {
+                        "category": "outdoor",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "patio": {
+                        "category": "outdoor",
+                        "life": [
+                            25,
+                            50
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "driveway": {
+                        "category": "outdoor",
+                        "life": [
+                            20,
+                            30
+                        ],
+                        "service_months": 36,
+                        "service_task": "Sealcoat (asphalt); fill cracks",
+                        "coverage_class": "other_structures"
+                    },
+                    "outdoor_lighting": {
+                        "category": "outdoor",
+                        "life": [
+                            15,
+                            20
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "smoke_detectors": {
+                        "category": "safety",
+                        "life": [
+                            8,
+                            10
+                        ],
+                        "service_months": 12,
+                        "service_task": "Test each unit; replace batteries; replace units at 10 years",
+                        "coverage_class": "dwelling"
+                    },
+                    "co_detectors": {
+                        "category": "safety",
+                        "life": [
+                            7,
+                            10
+                        ],
+                        "service_months": 12,
+                        "service_task": "Test each unit; replace batteries",
+                        "coverage_class": "dwelling"
+                    },
+                    "fire_extinguishers": {
+                        "category": "safety",
+                        "life": [
+                            10,
+                            12
+                        ],
+                        "service_months": 12,
+                        "service_task": "Check the gauge and pin",
+                        "coverage_class": "personal_property"
+                    },
+                    "security_system": {
+                        "category": "safety",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "radon_mitigation": {
+                        "category": "safety",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": 24,
+                        "service_task": "Check the manometer; re-test radon every 2 years",
+                        "coverage_class": "dwelling"
+                    },
+                    "water_leak_detection": {
+                        "category": "safety",
+                        "life": [
+                            8,
+                            10
+                        ],
+                        "service_months": 12,
+                        "service_task": "Test the automatic shutoff valve",
+                        "coverage_class": "dwelling"
+                    },
+                    "fire_sprinklers": {
+                        "category": "safety",
+                        "life": [
+                            40,
+                            50
+                        ],
+                        "service_months": 12,
+                        "service_task": "Annual inspection",
+                        "coverage_class": "dwelling"
+                    },
+                    "network": {
+                        "category": "technology",
+                        "life": [
+                            5,
+                            7
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "home_automation": {
+                        "category": "technology",
+                        "life": [
+                            10,
+                            15
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "security_cameras": {
+                        "category": "technology",
+                        "life": [
+                            7,
+                            10
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "dwelling"
+                    },
+                    "audio_video": {
+                        "category": "technology",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    },
+                    "other": {
+                        "category": "other",
+                        "life": null,
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "personal_property"
+                    }
+                },
+                "categories": {
+                    "hvac": "Heating & cooling",
+                    "plumbing": "Water & plumbing",
+                    "electrical": "Electrical & power",
+                    "kitchen": "Kitchen appliances",
+                    "laundry": "Laundry",
+                    "exterior": "Roof & exterior",
+                    "interior": "Interior finishes",
+                    "outdoor": "Pool & outdoor",
+                    "safety": "Safety & security",
+                    "technology": "Smart home & tech",
+                    "other": "Other"
+                },
+                "hints": {
+                    "roof": {
+                        "capacity": "e.g. asphalt architectural shingle"
+                    },
+                    "wall_oven": {
+                        "capacity": "e.g. double, 30 in"
+                    },
+                    "countertops": {
+                        "capacity": "e.g. quartz"
+                    }
+                }
+            },
+            "fields": [
+                {
+                    "name": "property_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "properties",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "kind",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "furnace",
+                        "boiler",
+                        "heat_pump",
+                        "central_ac",
+                        "air_handler",
+                        "ductless_mini_split",
+                        "humidifier",
+                        "dehumidifier",
+                        "erv_hrv",
+                        "ductwork",
+                        "thermostat",
+                        "water_heater_tank",
+                        "water_heater_tankless",
+                        "water_softener",
+                        "water_filtration",
+                        "well_pump",
+                        "sump_pump",
+                        "sewage_ejector",
+                        "septic_system",
+                        "plumbing_fixtures",
+                        "electrical_panel",
+                        "generator",
+                        "solar_pv",
+                        "solar_inverter",
+                        "battery_storage",
+                        "ev_charger",
+                        "refrigerator",
+                        "freezer",
+                        "wine_refrigerator",
+                        "beverage_center",
+                        "ice_maker",
+                        "range",
+                        "wall_oven",
+                        "cooktop",
+                        "range_hood",
+                        "microwave",
+                        "dishwasher",
+                        "garbage_disposal",
+                        "trash_compactor",
+                        "warming_drawer",
+                        "washer",
+                        "dryer",
+                        "roof",
+                        "siding",
+                        "windows",
+                        "exterior_doors",
+                        "garage_door",
+                        "garage_door_opener",
+                        "gutters",
+                        "chimney",
+                        "deck",
+                        "fireplace",
+                        "hardwood_floors",
+                        "carpet",
+                        "tile_flooring",
+                        "cabinetry",
+                        "countertops",
+                        "built_ins",
+                        "wine_cellar_cooling",
+                        "pool",
+                        "pool_heater",
+                        "pool_pump",
+                        "pool_filter",
+                        "pool_cover",
+                        "hot_tub",
+                        "irrigation",
+                        "outdoor_kitchen",
+                        "grill",
+                        "fence",
+                        "shed",
+                        "patio",
+                        "driveway",
+                        "outdoor_lighting",
+                        "smoke_detectors",
+                        "co_detectors",
+                        "fire_extinguishers",
+                        "security_system",
+                        "radon_mitigation",
+                        "water_leak_detection",
+                        "fire_sprinklers",
+                        "network",
+                        "home_automation",
+                        "security_cameras",
+                        "audio_video",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "name",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "category",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "location",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "manufacturer",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "model",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "serial_number",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "capacity",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "fuel",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "natural_gas",
+                        "propane",
+                        "electric",
+                        "oil",
+                        "wood",
+                        "solar",
+                        "dual_fuel"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "origin",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "came_with_home",
+                        "improvement",
+                        "replacement",
+                        "purchase"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "installed_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "install_date_estimated",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "improvement_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "property_improvements",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": {
+                        "property_id": "property_id"
+                    }
+                },
+                {
+                    "name": "replaces_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "home_systems",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": {
+                        "property_id": "property_id"
+                    }
+                },
+                {
+                    "name": "installer_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "purchase_cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "quality_tier",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "standard",
+                        "premium",
+                        "luxury"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "expected_life_years",
+                    "type": "pct",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "service_interval_months",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "coverage_class",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "dwelling",
+                        "other_structures",
+                        "personal_property"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "replacement_cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "replacement_cost_as_of",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "replacement_cost_method",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "quote",
+                        "receipt",
+                        "ai_research",
+                        "appraisal",
+                        "owner"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "replacement_cost_note",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "condition",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "excellent",
+                        "good",
+                        "fair",
+                        "poor",
+                        "failed"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "status",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "in_service",
+                        "needs_repair",
+                        "replaced",
+                        "removed"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "removed_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
+        "home_system_warranties": {
+            "type": "home_system_warranties",
+            "label": "Warranties",
+            "domain": "real_estate",
+            "title": "provider",
+            "list": [
+                "system_id",
+                "kind",
+                "coverage",
+                "provider",
+                "starts_on",
+                "ends_on"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "system_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": "ends_on",
+            "variants": null,
+            "fields": [
+                {
+                    "name": "system_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "home_systems",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "kind",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "manufacturer",
+                        "extended",
+                        "installer",
+                        "home_warranty",
+                        "service_plan"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "coverage",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "parts",
+                        "labor",
+                        "parts_and_labor",
+                        "unit_replacement",
+                        "component"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "covers",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "provider",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "provider_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "starts_on",
+                    "type": "d",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "ends_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "registered",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "registration_number",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "claim_contact",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "transferable",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
+        "home_system_services": {
+            "type": "home_system_services",
+            "label": "Service history",
+            "domain": "real_estate",
+            "title": "summary",
+            "list": [
+                "service_on",
+                "system_id",
+                "kind",
+                "summary",
+                "cost",
+                "paid_by",
+                "out_of_pocket"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "system_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": "service_on",
+            "variants": null,
+            "fields": [
+                {
+                    "name": "system_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "home_systems",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "service_on",
+                    "type": "d",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "kind",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "maintenance",
+                        "repair",
+                        "inspection",
+                        "replacement",
+                        "recall",
+                        "installation"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "summary",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "parts",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "provider_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "cost",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "paid_by",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "out_of_pocket",
+                        "warranty",
+                        "home_warranty",
+                        "insurance",
+                        "split",
+                        "no_charge"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "out_of_pocket",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "warranty_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "home_system_warranties",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": {
+                        "system_id": "system_id"
+                    }
+                },
+                {
+                    "name": "next_due_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "expense_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "property_expenses",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": {
+                        "property_id": "system_id.property_id"
+                    }
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
         "liabilities": {
             "type": "liabilities",
             "label": "Debts",
@@ -37251,7 +39931,8 @@
                         "employment",
                         "vehicle",
                         "liability",
-                        "improvement"
+                        "improvement",
+                        "home_system"
                     ],
                     "ref": null,
                     "poly_type_field": null,

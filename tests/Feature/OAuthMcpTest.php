@@ -270,7 +270,7 @@ class OAuthMcpTest extends TestCase
         $this->assertSame(0, DB::table('review_items')->where('kind', 'proposal')->count());
 
         $prompts = collect($this->rpc($tokens['access_token'], 'prompts/list')->json('result.prompts'))->pluck('name')->all();
-        $this->assertSame(['file_paystub', 'file_document'], $prompts);
+        $this->assertSame(['file_paystub', 'file_document', 'home_inventory', 'estimate_replacement_costs'], $prompts);
         $this->assertStringContainsString('sha256', $this->rpc($tokens['access_token'], 'prompts/get', ['name' => 'file_paystub'])->json('result.messages.0.content.text'));
     }
 

@@ -10,7 +10,8 @@ import { DocThumb } from '../components/documents';
 import { InboxBadge, type InboxAttachment, type InboxMessage } from '../components/inbox';
 import { date, humanize } from '../lib/format';
 
-const LINK_TYPES: [string, string, string][] = [['property', 'properties', 'Property'], ['improvement', 'property_improvements', 'Property improvement'], ['asset', 'assets', 'Asset or vehicle'],
+const LINK_TYPES: [string, string, string][] = [['property', 'properties', 'Property'], ['improvement', 'property_improvements', 'Property improvement'],
+  ['home_system', 'home_systems', 'Home system or appliance'], ['asset', 'assets', 'Asset or vehicle'],
   ['account', 'accounts', 'Account'], ['liability', 'liabilities', 'Debt'], ['policy', 'insurance_policies', 'Insurance policy'], ['person', 'persons', 'Person'],
   ['entity', 'legal_entities', 'Entity or trust'], ['employment', 'employments', 'Job']];
 

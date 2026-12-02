@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Investment charts show gains and losses: `TrendChart` takes a `baseline` (the period's starting value, or the prior
+  close for 1D) drawn as a dotted line, with the value line and fill green above it and red below it, and the hover
+  tooltip showing the change from it. Used by Investments › Value over time and a security's price and position charts.
 - **Home systems & fixtures** (property › *Systems & fixtures*; [docs/HOME_SYSTEMS.md](docs/HOME_SYSTEMS.md)): a home
   inventory of mechanical systems, appliances and fixtures (`home_systems`) with warranties (`home_system_warranties`)
   and service history (`home_system_services`). A taxonomy of 87 kinds (`Taxonomy::HOME_SYSTEM_CATALOG`) supplies the

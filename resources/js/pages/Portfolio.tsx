@@ -357,7 +357,8 @@ function ValueChart({ d, ov }: { d: PortfolioData; ov: Overview | null }) {
       </div>
       {intraday && !live
         ? <p className="py-10 text-center text-sm text-muted">{mh.data?.enabled === false ? 'Live quotes are turned off.' : 'No intraday prices for these holdings right now.'}</p>
-        : <TrendChart title={title} summary={`${money(lastV ?? 0)} now`} legend={false} intraday={intraday} times={times} lines={[{ label: 'Portfolio value', values }]} />}
+        : <TrendChart title={title} summary={`${money(lastV ?? 0)} now`} legend={false} intraday={intraday} times={times} lines={[{ label: 'Portfolio value', values }]}
+          baseline={firstV != null ? { value: firstV, label: `${range === '1d' ? 'Prior close' : 'Start'} ${money(firstV, { compact: true })}`, short: range === '1d' ? 'prior close' : 'start' } : null} />}
       {intraday
         ? live && <p className="mt-2 text-xs text-muted">Today's share counts of {live.symbols} quoted securit{live.symbols === 1 ? 'y' : 'ies'} priced at delayed {range === '1d' ? '5' : '30'}-minute quotes (Yahoo Finance, unofficial). Cash and funds without intraday prices are held at their latest value ({money(live.flat)}).</p>
         : hist && <p className="mt-2 text-xs text-muted">{range === '1m' ? 'Day-end' : 'Week-end'} values of the {hist.accounts} accounts that hold these positions. Includes deposits and withdrawals, so it isn't a return.

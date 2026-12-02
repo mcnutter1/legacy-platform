@@ -206,7 +206,8 @@ function PositionHistory({ d }: { d: Detail }) {
       </div>
       {pts.length < 2 ? <p className="py-10 text-center text-sm text-muted">Not enough syncs in this range{d.history[0] ? `; history starts ${date(d.history[0].date)}` : ''}.</p> : (
         <TrendChart title={`${d.instrument.symbol} position value`} summary={`${money(last!.value)} now`} times={pts.map((h) => new Date(`${h.date}T12:00:00Z`).getTime())}
-          lines={[{ label: 'Value', values: pts.map((h) => h.value) }, { label: 'Cost basis', values: pts.map((h) => h.cost_basis || null), dashed: true }]} height={220} />
+          lines={[{ label: 'Value', values: pts.map((h) => h.value) }, { label: 'Cost basis', values: pts.map((h) => h.cost_basis || null), dashed: true }]} height={220}
+          baseline={{ value: first!.value, label: `Start ${money(first!.value, { compact: true })}` }} />
       )}
     </Card>
   );
@@ -238,7 +239,8 @@ function PriceChart({ d, five }: { d: Detail; five: Chart | null }) {
       </div>
       {!c?.enabled ? <p className="py-10 text-center text-sm text-muted">Market data is turned off.</p> : !c.times.length ? <p className="py-10 text-center text-sm text-muted">No price history available right now.</p> : (
         <TrendChart title={`${d.instrument.symbol} price`} summary={`${money(last ?? 0, { cents: true })} last`} legend={avg != null} times={c.times}
-          lines={[{ label: 'Price', values: c.closes }, ...(avg != null ? [{ label: 'Your average cost', values: c.times.map(() => avg), dashed: true }] : [])]} />
+          lines={[{ label: 'Price', values: c.closes }, ...(avg != null ? [{ label: 'Your average cost', values: c.times.map(() => avg), dashed: true }] : [])]}
+          baseline={first != null ? { value: first, label: `Start ${money(first, { cents: true })}` } : null} />
       )}
       {c?.source && <p className="mt-2 text-xs text-muted">{c.source}. {range === '5y' ? 'Weekly' : range === 'max' ? 'Monthly' : 'Daily'} closes.</p>}
     </div>

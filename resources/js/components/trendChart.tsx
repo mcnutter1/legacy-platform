@@ -9,17 +9,20 @@ export interface TrendProjection { label: string; points: { t: number; v: number
 export type TrendFormat = 'money' | 'signed' | 'pct';
 
 const W = 760, P = { l: 64, r: 16, t: 16, b: 28 };
-const PRIMARY = '#1f3a33', GOLD = '#a8823a';
+const PRIMARY = '#1f3a33', GOLD = '#a8823a', GAIN = '#2f7d5b', LOSS = '#b4532a';
 const SECONDARY = ['#3f7d6e', '#b4532a', '#6b716c'];
 const ET = 'America/New_York';
 
 /**
  * The standard value-over-time chart (Net worth, Accounts, Investments): the first line is filled,
- * other lines are thin, and an optional dashed projection continues from the last actual point.
+ * other lines are thin, and an optional dashed projection continues from the last actual point. A `baseline`
+ * (the period's starting value) is drawn as a dotted line and splits the first line and its fill: green above, red below.
  */
-export function TrendChart({ title, summary, times, lines, projection, height = 280, legend = true, footer, intraday = false, format = 'money', reference }: {
+export function TrendChart({ title, summary, times, lines, projection, height = 280, legend = true, footer, intraday = false, format = 'money', reference, baseline }: {
   title: string; summary: string; times: number[]; lines: TrendLine[]; projection?: TrendProjection | null; height?: number; legend?: boolean; footer?: ReactNode; intraday?: boolean;
   format?: TrendFormat; reference?: { value: number; label: string } | null;
+  /** Gain/loss line: the first series is green above it and red below it. */
+  baseline?: { value: number; label: string; short?: string } | null;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -35,7 +38,7 @@ export function TrendChart({ title, summary, times, lines, projection, height = 
   const all = [...actual, ...proj.slice(1).map((p) => ({ t: p.t, label: p.label, values: [p.v] as (number | null)[], kind: 'projection' as const }))];
   if (!all.length) return <p className="py-10 text-center text-sm text-muted">No history yet.</p>;
   const t0 = all[0]!.t, t1 = Math.max(all[all.length - 1]!.t, t0 + (intraday ? 3600000 : 86400000));
-  const vals = [...all.flatMap((p) => p.values).filter((v): v is number => v != null), ...(reference ? [reference.value] : [])];
+  const vals = [...all.flatMap((p) => p.values).filter((v): v is number => v != null), ...(reference ? [reference.value] : []), ...(baseline ? [baseline.value] : [])];
   const unit = format === 'pct' ? 0.0001 : 1;
   const vmin = Math.min(...vals), vmax = Math.max(...vals, vmin + unit);
   // Long-range value charts keep some context below the line; intraday charts fit the day's range so small moves show.
@@ -71,7 +74,11 @@ export function TrendChart({ title, summary, times, lines, projection, height = 
   const prim = series(0).filter((p) => p.v != null) as { t: number; v: number }[];
   const base = y(format === 'money' ? Math.max(lo, 0) : Math.min(Math.max(0, lo), hi));
   const hp = hover != null ? all[hover] : null;
-  const colorOf = (i: number) => (i === 0 ? primary.color ?? PRIMARY : lines[i]!.color ?? SECONDARY[(i - 1) % SECONDARY.length]!);
+  const gid = title.replace(/\W/g, '');
+  // Where the baseline crosses the plot, as a fraction of its height: the gradients switch colour there.
+  const split = baseline ? Math.min(1, Math.max(0, (y(baseline.value) - P.t) / (H - P.t - P.b))) : null;
+  const colorOf = (i: number) => (i === 0 ? (split != null ? `url(#trend-line-${gid})` : primary.color ?? PRIMARY) : lines[i]!.color ?? SECONDARY[(i - 1) % SECONDARY.length]!);
+  const dotOf = (i: number, v: number) => (i === 0 && baseline ? (v < baseline.value ? LOSS : GAIN) : colorOf(i));
   return (
     <div>
       <ChartFrame title={title} summary={summary}
@@ -85,25 +92,44 @@ export function TrendChart({ title, summary, times, lines, projection, height = 
                 all.forEach((p, i) => { if (Math.abs(x(p.t) - px) < Math.abs(x(all[best]!.t) - px)) best = i; });
                 setHover(best);
               }}>
-              <defs><linearGradient id={`trend-${title.replace(/\W/g, '')}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor={colorOf(0)} stopOpacity={0.25} /><stop offset="100%" stopColor={colorOf(0)} stopOpacity={0.02} /></linearGradient></defs>
+              <defs>
+                {split == null
+                  ? <linearGradient id={`trend-${gid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor={colorOf(0)} stopOpacity={0.25} /><stop offset="100%" stopColor={colorOf(0)} stopOpacity={0.02} /></linearGradient>
+                  : <>
+                    <linearGradient id={`trend-line-${gid}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={P.t} y2={H - P.b}>
+                      <stop offset={split} stopColor={GAIN} /><stop offset={split} stopColor={LOSS} />
+                    </linearGradient>
+                    <linearGradient id={`trend-${gid}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={P.t} y2={H - P.b}>
+                      <stop offset={0} stopColor={GAIN} stopOpacity={0.22} /><stop offset={split} stopColor={GAIN} stopOpacity={0.04} />
+                      <stop offset={split} stopColor={LOSS} stopOpacity={0.04} /><stop offset={1} stopColor={LOSS} stopOpacity={0.22} />
+                    </linearGradient>
+                  </>}
+              </defs>
               {ticks.map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#b8b4aa' : '#ebe8e1'} strokeDasharray={v === 0 ? undefined : '2 4'} />
                 <text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#6b716c">{tick(v)}</text></g>)}
               {xTicks.map((t) => <text key={t.t} x={x(t.t)} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b716c">{t.label}</text>)}
               {reference && <g><line x1={P.l} x2={W - P.r} y1={y(reference.value)} y2={y(reference.value)} stroke="#6b716c" strokeDasharray="1 4" strokeWidth={1.5} />
                 <text x={W - P.r - 2} y={y(reference.value) - 4} textAnchor="end" fontSize="10" fill="#6b716c">{reference.label}</text></g>}
-              {prim.length > 1 && <path d={`${linePath(prim)}L${x(prim[prim.length - 1]!.t)},${base}L${x(prim[0]!.t)},${base}Z`} fill={`url(#trend-${title.replace(/\W/g, '')})`} />}
+              {baseline && <g><line x1={P.l} x2={W - P.r} y1={y(baseline.value)} y2={y(baseline.value)} stroke="#6b716c" strokeDasharray="1 4" strokeWidth={1.5} />
+                <text x={W - P.r - 2} y={y(baseline.value) - 4} textAnchor="end" fontSize="10" fill="#6b716c">{baseline.label}</text></g>}
+              {prim.length > 1 && <path d={`${linePath(prim)}L${x(prim[prim.length - 1]!.t)},${baseline ? y(baseline.value) : base}L${x(prim[0]!.t)},${baseline ? y(baseline.value) : base}Z`} fill={`url(#trend-${gid})`} />}
               {lines.slice(1).map((l, k) => <path key={l.label} d={linePath(series(k + 1))} fill="none" stroke={colorOf(k + 1)} strokeWidth={1.5} strokeDasharray={l.dashed ? '4 4' : undefined} strokeOpacity={0.85} />)}
               <path d={linePath(series(0))} fill="none" stroke={colorOf(0)} strokeWidth={2.5} strokeLinejoin="round" />
               {proj.length > 1 && <path d={linePath(proj)} fill="none" stroke={GOLD} strokeWidth={2} strokeDasharray="6 5" />}
               {proj.length > 1 && <><line x1={x(nowT)} x2={x(nowT)} y1={P.t} y2={H - P.b} stroke={PRIMARY} strokeOpacity={0.2} /><text x={x(nowT) + 4} y={P.t + 10} fontSize="10" fill="#6b716c">Today</text></>}
-              {prim.length === 1 && <circle cx={x(prim[0]!.t)} cy={y(prim[0]!.v)} r={4} fill={colorOf(0)} />}
+              {prim.length === 1 && <circle cx={x(prim[0]!.t)} cy={y(prim[0]!.v)} r={4} fill={dotOf(0, prim[0]!.v)} />}
               {hp && <g><line x1={x(hp.t)} x2={x(hp.t)} y1={P.t} y2={H - P.b} stroke={PRIMARY} strokeOpacity={0.3} />
-                {hp.values.map((v, i) => v != null && <circle key={i} cx={x(hp.t)} cy={y(v)} r={i ? 3 : 4} fill={hp.kind === 'projection' ? GOLD : colorOf(i)} />)}</g>}
+                {hp.values.map((v, i) => v != null && <circle key={i} cx={x(hp.t)} cy={y(v)} r={i ? 3 : 4} fill={hp.kind === 'projection' ? GOLD : dotOf(i, v)} />)}</g>}
             </svg>
             {hp && <div className="pointer-events-none absolute top-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs shadow-md" style={x(hp.t) / W > 0.6 ? { right: `${(1 - x(hp.t) / W) * 100 + 2}%`, maxWidth: `${(x(hp.t) / W) * 100 - 2}%` } : { left: `${(x(hp.t) / W) * 100 + 2}%`, maxWidth: `${(1 - x(hp.t) / W) * 100 - 2}%` }}>
               <p className="font-semibold">{hp.label}</p>
               {hp.kind === 'projection' ? <p>Projected {money(hp.values[0]!)}</p>
                 : hp.values.map((v, i) => v != null && <p key={i} className="flex justify-between gap-4"><span className="text-ink-soft">{lines[i]!.label}</span><span className="num">{fmt(v)}</span></p>)}
+              {baseline && hp.kind !== 'projection' && hp.values[0] != null && (() => {
+                const diff = hp.values[0]! - baseline.value;
+                return <p className={`flex justify-between gap-4 ${diff < 0 ? 'text-negative' : 'text-positive'}`}><span>vs {baseline.short ?? 'start'}</span>
+                  <span className="num">{format === 'pct' ? `${diff >= 0 ? '+' : '−'}${(Math.abs(diff) * 100).toFixed(2)} pts` : `${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))}`}</span></p>;
+              })()}
             </div>}
           </div>
         }
@@ -111,7 +137,7 @@ export function TrendChart({ title, summary, times, lines, projection, height = 
           <tbody>{all.map((p, i) => <tr key={i}><td>{p.label}{p.kind === 'projection' ? ' (projected)' : ''}</td>{lines.map((l, k) => <td key={l.label} className="text-right">{p.values[k] != null ? (format === 'money' ? <Money value={p.values[k]} /> : <span className="num">{fmt(p.values[k]!)}</span>) : ''}</td>)}</tr>)}</tbody></table>} />
       {(legend || footer) && (
         <ul className="mt-2 flex flex-wrap items-center gap-4 text-xs text-ink-soft">
-          {legend && lines.map((l, i) => <li key={l.label} className="flex items-center gap-1"><span className="inline-block w-4" style={{ borderTop: `${i ? 2 : 3}px ${l.dashed ? 'dashed' : 'solid'} ${colorOf(i)}` }} />{l.label}</li>)}
+          {legend && lines.map((l, i) => <li key={l.label} className="flex items-center gap-1"><span className="inline-block w-4" style={{ borderTop: `${i ? 2 : 3}px ${l.dashed ? 'dashed' : 'solid'} ${dotOf(i, lastActual?.values[0] ?? 0)}` }} />{l.label}</li>)}
           {legend && proj.length > 1 && <li className="flex items-center gap-1"><span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: GOLD }} />{projection!.label}</li>}
           {footer}
         </ul>

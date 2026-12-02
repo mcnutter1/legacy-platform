@@ -140,6 +140,7 @@ function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void })
     case 'filing': return <FilingDone r={r} onDone={onDone} />;
     case 'task': return <TaskDone r={r} onDone={onDone} />;
     case 'estate_review': return <EstateReviewed r={r} onDone={onDone} />;
+    case 'vest_confirm': return <VestConfirm item={item} r={r} onDone={onDone} />;
     default: return null;
   }
 }
@@ -329,6 +330,22 @@ function FilingDone({ r, onDone }: { r: AnyRecord; onDone: () => void }) {
         <button type="button" className="btn-ghost" disabled={u.busy} onClick={() => void u.run({ status: 'waived' })}>Not required</button>
         <button type="button" className="btn-primary" disabled={u.busy} onClick={() => void u.run({ status: 'filed' }, () => (scheduleNext ? create.mutateAsync({ data: { scope_id: r.scope_id, title: r.title, kind: r.kind,
           entity_id: r.entity_id ?? null, jurisdiction: r.jurisdiction ?? null, due_on: next, recurrence: r.recurrence, status: 'open', responsible_person_id: r.responsible_person_id ?? null } }) : Promise.resolve()))}>Mark filed</button>
+      </div>
+    </div>
+  );
+}
+
+function VestConfirm({ item, r, onDone }: { item: ActionItem; r: AnyRecord; onDone: () => void }) {
+  const u = useUpdate('equity_tranches', r, onDone);
+  const { path } = useWorkspace();
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-soft">{item.detail}</p>
+      <FormError error={u.err} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <Link className="btn-ghost" to={path(`employment/grants/${String(r.grant_id)}`)} onClick={onDone}>Open grant</Link>
+        <button type="button" className="btn-secondary" disabled={u.busy} onClick={() => void u.run({ status: 'forfeited' })}>Forfeited</button>
+        <button type="button" className="btn-primary" disabled={u.busy} onClick={() => void u.run({ status: 'vested' })}>Vested</button>
       </div>
     </div>
   );

@@ -3,6 +3,14 @@
 ## Unreleased — forecasting
 
 ### Added
+- Automatic vesting (`legacy:tick equity_vesting`, hourly at :20; `EquityService::vestDue`): time-based tranches of
+  active grants flip from scheduled to vested on their vest date (workspace time zone), and a grant with nothing left to
+  vest becomes `fully_vested`; audited as `equity.tranches_vested` / `equity.grant_fully_vested`. Performance,
+  liquidity and double-trigger tranches, and tranches dated after the linked job's end date, are not vested
+  automatically — they surface as a `vest_confirm` action item with a Vested / Forfeited quick action. Regenerating a
+  schedule now replaces untouched vested tranches instead of duplicating them, then vests what is already due.
+  `grantValue` counts a tranche marked vested only from its vest date when valuing a past date, so net-worth history
+  is unchanged.
 - Record pickers: every field or menu that links to another record (generic forms, polymorphic subjects, and the custom
   menus for owners, accounts, loans, policies, coverages, cases, Vault documents, employments, debts and equity grants in
   forecasts) uses a searchable, keyboard-accessible `RefPicker`/`Combobox` (`components/refPicker.tsx`, `.dropdown`

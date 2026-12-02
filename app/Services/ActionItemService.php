@@ -172,6 +172,22 @@ final class ActionItemService
                 $add("grant_expiry:{$g->id}", 'grant_expiring', "Equity grant expires: {$g->company_name}", $g->expiration_date, ['type' => 'grant', 'id' => $g->id, 'label' => $g->company_name],
                     $rec('equity_grants', $g), ['detail' => 'Exercise or let it lapse before expiry', 'link' => "employment/grants/{$g->id}", 'urgency_override' => 'now']);
             }
+            // Past their vest date but not vested automatically: conditions to confirm, or the job ended first.
+            $grants = $ctx->constrain(DB::table('equity_grants'), 'compensation')->whereNull('archived_at')->where('status', 'active')->get()->keyBy('id');
+            $ended = DB::table('employments')->whereIn('id', $grants->pluck('employment_id')->filter())->whereNotNull('end_on')->pluck('end_on', 'id');
+            foreach (DB::table('equity_tranches')->whereIn('grant_id', $grants->keys())->whereNull('archived_at')->where('status', 'scheduled')
+                ->where('vest_date', '<', $today->toDateString())->orderBy('vest_date')->get() as $t) {
+                $g = $grants[$t->grant_id];
+                $jobEnded = ($end = $ended[$g->employment_id ?? ''] ?? null) && $end < $t->vest_date;
+                if ($t->condition === 'time' && ! $jobEnded) {
+                    continue;
+                }
+                $type = \App\Resources\RecordLabels::e($g->grant_type);
+                $add("vest_confirm:{$t->id}", 'vest_confirm', "Confirm vesting: {$g->company_name} {$type}", $t->vest_date, ['type' => 'grant', 'id' => $g->id, 'label' => $g->company_name],
+                    $rec('equity_tranches', $t), ['detail' => number_format((float) $t->units).' units scheduled '.Carbon::parse($t->vest_date)->format('M j, Y').' · '
+                        .($jobEnded ? 'the job ended '.Carbon::parse($end)->format('M j, Y').' — vested (acceleration) or forfeited?' : \App\Resources\RecordLabels::e($t->condition).' condition — was it met?'),
+                        'urgency_override' => 'now']);
+            }
             foreach ($ctx->constrain(DB::table('equity_grants'), 'compensation')->whereNull('archived_at')->where('election_83b_filed', false)->whereNotNull('election_83b_deadline')
                 ->whereBetween('election_83b_deadline', [$today->toDateString(), $horizon])->get() as $g) {
                 $add("election_83b:{$g->id}", 'election_83b', "83(b) election deadline: {$g->company_name}", $g->election_83b_deadline, ['type' => 'grant', 'id' => $g->id, 'label' => $g->company_name],
@@ -272,7 +288,7 @@ final class ActionItemService
         'tax_payment' => 'tax', 'tax_missing_input' => 'tax', 'donation_receipt' => 'tax', 'donation_details' => 'tax', 'deduction_review' => 'tax', 'classify_expense' => 'tax',
         'election_83b' => 'tax', 'rmd' => 'tax', 'property_tax' => 'property', 'missing_value' => 'property', 'registration_renewal' => 'property',
         'policy_renewal' => 'insurance', 'missing_document' => 'insurance', 'id_renewal' => 'family', 'estate_review' => 'estate', 'filing' => 'estate',
-        'grant_expiring' => 'work', 'stale_source' => 'accounts', 'task' => 'tasks',
+        'grant_expiring' => 'work', 'vest_confirm' => 'work', 'stale_source' => 'accounts', 'task' => 'tasks',
     ];
 
     private const DOMAIN_CATEGORY = ['tax' => 'tax', 'real_estate' => 'property', 'assets' => 'property', 'insurance' => 'insurance', 'household' => 'family', 'estate' => 'estate',

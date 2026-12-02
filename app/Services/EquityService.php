@@ -143,7 +143,8 @@ final class EquityService
             $out['exercised_units'] = Dec::add($out['exercised_units'], Dec::norm($t->units_exercised ?? '0', 10));
             $out['settled_units'] = Dec::add($out['settled_units'], Dec::norm($t->units_settled ?? '0', 10));
             $contingent = ($t->condition ?? 'time') !== 'time' && $t->status !== 'vested';
-            $vested = ! $contingent && ($t->status === 'vested' || $t->vest_date <= $asOf);
+            // A tranche marked vested still only counts from its vest date when valuing a past date (net-worth history).
+            $vested = ! $contingent && ($t->vest_date <= $asOf || ($t->status === 'vested' && $asOf >= now()->toDateString()));
             $bucket = $contingent ? 'contingent' : ($vested ? 'vested' : 'unvested');
             $count = $vested ? Dec::sub($units, $done) : ($contingent ? Dec::mul($units, $contingentShare, 10) : $units);
             if (Dec::cmp($count, '0') < 0) {
@@ -206,16 +207,62 @@ final class EquityService
         }
 
         return DB::transaction(function () use ($ctx, $g, $rows, $condition) {
-            DB::table('equity_tranches')->where('grant_id', $g->id)->where('status', 'scheduled')->where('units_exercised', 0)->delete();
+            // Untouched tranches are replaced, including ones the schedule already vested; exercised/settled or event-linked ones stay.
+            DB::table('equity_tranches')->where('grant_id', $g->id)->whereIn('status', ['scheduled', 'vested'])->where('units_exercised', 0)->where('units_settled', 0)
+                ->whereNotIn('id', DB::table('equity_events')->where('grant_id', $g->id)->whereNotNull('tranche_id')->select('tranche_id'))->delete();
             foreach ($rows as $r) {
                 DB::table('equity_tranches')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $g->workspace_id, 'scope_id' => $g->scope_id, 'grant_id' => $g->id,
                     'vest_date' => $r['vest_date'], 'units' => $r['units'], 'condition' => $condition, 'status' => 'scheduled',
                     'created_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
             }
             Audit::log('equity.tranches_generated', 'equity_grant', $g->id, ['count' => count($rows)], scopeId: $g->scope_id);
+            $vested = self::vestDue($g->id);
 
-            return ['tranches' => count($rows)];
+            return ['tranches' => count($rows), 'vested' => $vested['tranches_vested']];
         });
+    }
+
+    /**
+     * Marks time-based tranches vested once their vest date arrives (in the workspace's time zone) and active grants with
+     * nothing left to vest as fully vested. Performance/liquidity/double-trigger tranches, and tranches dated after the
+     * job ended, need a person's decision and are left scheduled (they surface as action items). System task: no
+     * per-user access applies, so it only changes status, never values.
+     *
+     * @return array{tranches_vested: int, grants_fully_vested: int}
+     */
+    public static function vestDue(?string $grantId = null): array
+    {
+        $out = ['tranches_vested' => 0, 'grants_fully_vested' => 0];
+        $grants = DB::table('equity_grants')->whereNull('archived_at')->where('status', 'active')->when($grantId, fn ($q) => $q->where('id', $grantId))->get();
+        $zones = DB::table('workspaces')->whereIn('id', $grants->pluck('workspace_id')->unique())->pluck('timezone', 'id');
+        $ended = DB::table('employments')->whereIn('id', $grants->pluck('employment_id')->filter()->unique())->whereNotNull('end_on')->pluck('end_on', 'id');
+        foreach ($grants as $g) {
+            $today = now(self::zone($zones[$g->workspace_id] ?? null))->toDateString();
+            $due = DB::table('equity_tranches')->where('grant_id', $g->id)->whereNull('archived_at')->where('status', 'scheduled')->where('condition', 'time')
+                ->where('vest_date', '<=', $today)->when(isset($ended[$g->employment_id ?? '']), fn ($q) => $q->where('vest_date', '<=', $ended[$g->employment_id]))
+                ->pluck('vest_date', 'id');
+            DB::transaction(function () use ($g, $due, &$out) {
+                if ($due->isNotEmpty()) {
+                    DB::table('equity_tranches')->whereIn('id', $due->keys())->where('status', 'scheduled')
+                        ->update(['status' => 'vested', 'updated_at' => now(), 'edit_version' => DB::raw('edit_version + 1')]);
+                    Audit::log('equity.tranches_vested', 'equity_grant', $g->id, ['count' => $due->count(), 'through' => $due->max()], $g->workspace_id, $g->scope_id);
+                    $out['tranches_vested'] += $due->count();
+                }
+                $left = DB::table('equity_tranches')->where('grant_id', $g->id)->whereNull('archived_at')->selectRaw("SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) as open, SUM(CASE WHEN status = 'vested' THEN 1 ELSE 0 END) as done")->first();
+                if ((int) ($left->open ?? 0) === 0 && (int) ($left->done ?? 0) > 0) {
+                    DB::table('equity_grants')->where('id', $g->id)->where('status', 'active')->update(['status' => 'fully_vested', 'updated_at' => now(), 'edit_version' => DB::raw('edit_version + 1')]);
+                    Audit::log('equity.grant_fully_vested', 'equity_grant', $g->id, [], $g->workspace_id, $g->scope_id);
+                    $out['grants_fully_vested']++;
+                }
+            });
+        }
+
+        return $out;
+    }
+
+    private static function zone(?string $tz): string
+    {
+        return $tz && in_array($tz, \DateTimeZone::listIdentifiers(), true) ? $tz : 'America/New_York';
     }
 
     /** Record exercise/settlement while conserving units: exercised options and issued shares never both count. */

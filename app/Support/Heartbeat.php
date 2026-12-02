@@ -16,6 +16,7 @@ final class Heartbeat
         'tick:notify' => ['Notification delivery', 'Every 2 minutes', 'Sends pending email notifications.'],
         'tick:property_taxes' => ['Tax-portal scheduler', 'Every 5 minutes', 'Queues a refresh for each property tax portal that is due.'],
         'tick:alerts' => ['Action-item notifications', 'Hourly at :15', 'Emails and in-app notifications for new and now-due action items (renewals, payments, reviews).'],
+        'tick:equity_vesting' => ['Equity vesting', 'Hourly at :20', 'Marks time-based tranches vested on their vest date and fully vested grants; performance and post-employment tranches wait for review.'],
         'tick:prune' => ['Housekeeping', 'Daily 03:40', 'Removes expired keys, tokens, sessions and finished jobs older than 30 days.'],
     ];
 

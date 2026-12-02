@@ -8,6 +8,7 @@ import { BarChart, ChartFrame, color, Donut, LineChart, Waterfall } from '../com
 import { JobStatus } from '../components/security';
 import { Card, Empty, FormError, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { TaxNav } from '../components/taxNav';
+import { ReductionsBreakdown, TaxChanges, type Reductions } from '../components/taxReductions';
 import { date, humanize, money, pct, relative } from '../lib/format';
 
 interface IncomeItem { label: string; amount: string; projected?: boolean; federal_withholding?: string; nj_withholding?: string; rents?: string; property_id?: string; taxable?: string; pretax?: Record<string, string> }
@@ -16,7 +17,7 @@ interface Run {
   id: string; status: string; kind: string; created_at: string; stale: boolean; pending_newer: boolean;
   combined: { total_tax: string; balance_due: string; refund: string; fica: string; total_income: string; pretax_deductions?: string; after_tax: string; all_in_rate: string | null };
   federal: Record<string, string>; nj: Record<string, string> | null; income: IncomeGroup[]; itemized: Record<string, string>;
-  status_reasons: string[]; missing_inputs: string[]; assumptions: string[]; deduction_choice?: DeductionChoice | null;
+  status_reasons: string[]; missing_inputs: string[]; assumptions: string[]; deduction_choice?: DeductionChoice | null; reductions?: Reductions;
 }
 interface Month { month: string; wages: string; net_pay: string; withholding: string; fica: string; business: string; rentals: string; projected_wages: string; projected_withholding: string; projected_fica: string }
 interface Payment { id: string; jurisdiction: string; kind: string; installment: number | null; due_on: string | null; paid_on: string | null; amount: string; status: string }
@@ -213,9 +214,10 @@ export default function EarningsOverview() {
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
                 <Stat label="Total income" value={money(gross)}
                   hint={<>Less business &amp; rental losses: <strong>{money(r.combined.total_income)}</strong>{losses < 0 && <> ({money(losses)} in losses)</>}{d.year >= thisYear ? ' · projected for the full year' : ''}</>} />
-                <Stat label="Deductions & credits" value={money(reductions)}
-                  hint={<>{pretax > 0 && <>Pre-tax payroll (401(k), health, HSA) {money(pretax)} · </>}{adjustments > 0 && <>Adjustments {money(adjustments)} · </>}{humanize(fed.deduction_type)} deduction {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
-                    {credits > 0 && <> · plus {money(credits)} in credits off the tax</>}</>} />
+                <Stat label="Deductions & exclusions" value={money(r.reductions?.total ?? reductions)}
+                  hint={<>{pretax > 0 && <>Pre-tax payroll {money(pretax)} · </>}{adjustments > 0 && <>Adjustments {money(adjustments)} · </>}{humanize(fed.deduction_type)} deduction {money(fed.deduction)}{n(fed.qbi_deduction) > 0 && <> · QBI {money(fed.qbi_deduction)}</>}
+                    {credits > 0 && <> · credits of {money(credits)} come off the tax separately</>}
+                    {r.reductions && <> · <button type="button" className="link" onClick={() => document.getElementById('deductions-breakdown')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>See breakdown</button></>}</>} />
                 <Stat label="Adjusted gross income" value={money(fed.agi)} hint={`Taxable income ${money(fed.taxable_income)}${nj ? ` · NJ ${money(nj.taxable_income)}` : ''}`} />
                 <Stat label="Tax paid vs owed" value={<>{money(paidNow)}<span className="block whitespace-normal text-sm font-normal text-muted">of {money(r.combined.total_tax)} owed</span></>}
                   hint={<>{n(r.combined.total_tax) ? `${pct(paidNow / n(r.combined.total_tax), 0)} paid so far` : 'No income tax'} · effective rate <strong>{n(fed.agi) ? pct(n(r.combined.total_tax) / n(fed.agi), 1) : '—'}</strong> (fed + NJ ÷ AGI) · federal marginal {pct(fed.marginal_rate, 0)}</>} />
@@ -245,6 +247,17 @@ export default function EarningsOverview() {
                 <DeductionChoiceCard choice={r.deduction_choice} unitId={d.unit.id} rerun={{ kind: year >= thisYear ? 'forecast' : 'return', scenario: year >= thisYear ? 'forecast' : 'baseline' }}
                   onChanged={(x) => setJob(x.job.id)} />
               )}
+
+              {r.reductions && (
+                <div id="deductions-breakdown" className="scroll-mt-4">
+                  <Card title="Deductions & exclusions" subtitle={`Why ${money(r.reductions.total)} of income isn’t taxed: everything between total income and federal taxable income. The Deductions page covers only the itemized-spending part.`}
+                    actions={<Link className="btn-secondary btn-sm" to={path('tax/deductions')}>Deductions</Link>}>
+                    <ReductionsBreakdown r={r.reductions} />
+                  </Card>
+                </div>
+              )}
+
+              <TaxChanges year={d.year} unit={d.unit.id} refreshKey={r.id} />
 
               <Card title="Where the money goes" subtitle="Income less income taxes and payroll taxes for the year.">
                 <ChartFrame title="Income to after-tax" summary={steps.map((s) => `${s.label} ${money(s.value)}`).join(', ')} chart={<Waterfall steps={steps} />}

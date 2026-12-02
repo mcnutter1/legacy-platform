@@ -7,6 +7,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, FormError, Money, Notice, PageHeader, Query } from '../components/ui';
 import { DonatedGoods } from '../components/donations';
 import { TaxNav } from '../components/taxNav';
+import { ReductionsBreakdown, type Reductions } from '../components/taxReductions';
 import { date, money, pct, relative } from '../lib/format';
 
 interface Item {
@@ -18,7 +19,7 @@ interface Bucket { key: string; label: string; form: string; feeds: string | nul
 interface Conn { id: string; label: string; status: string; last_success_at: string | null; last_error: string | null }
 interface Data {
   year: number; kind: 'deduction' | 'income'; tax_unit_id: string | null; buckets: Bucket[]; items: Item[]; connections: Conn[]; qualified_share?: [string, string];
-  categories: { name: string; bucket: string | null; overridden: boolean }[]; bucket_options: { key: string; label: string }[];
+  categories: { name: string; bucket: string | null; overridden: boolean }[]; bucket_options: { key: string; label: string }[]; on_return?: Reductions | null;
 }
 type Patch = Partial<Pick<Item, 'status' | 'bucket' | 'notes' | 'amount_override' | 'posted_on' | 'amount' | 'merchant' | 'description'>>;
 
@@ -258,6 +259,23 @@ function CategoryMap({ d }: { d: Data }) {
   );
 }
 
+function OnReturn({ r }: { r: Reductions }) {
+  const { path } = useWorkspace();
+  const deduction = r.parts.find((p) => p.key === 'deduction');
+  const others = r.parts.filter((p) => p.key !== 'deduction');
+  return (
+    <Card title="How this reaches your return"
+      subtitle={<>The <Link className="link" to={path('tax')}>Taxes &amp; Returns</Link> figure of <strong>{money(r.total)}</strong> in deductions &amp; exclusions is broader than this page:
+        {' '}{others.map((p) => `${p.label.toLowerCase()} ${money(p.amount)}`).join(', ')}{others.length ? ', and ' : ''}the {r.deduction_type ?? 'standard'} deduction of {money(deduction?.amount)}.
+        {' '}{r.deduction_type === 'itemized' ? 'This page feeds that itemized deduction.' : 'Spending here only matters if itemizing beats the standard deduction.'}</>}>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">Show the full breakdown</summary>
+        <div className="mt-3"><ReductionsBreakdown r={r} compact /></div>
+      </details>
+    </Card>
+  );
+}
+
 function QualifiedShare({ d }: { d: Data }) {
   const [v, setV] = useState('');
   const save = useCommand<{ share: number | null }>('tax/income/qualified-share', 'PUT');
@@ -305,6 +323,7 @@ export function DeductionsPage({ kind }: { kind: 'deduction' | 'income' }) {
         {(d) => (
           <>
             <SyncBar conns={d.connections} />
+            {d.on_return && <OnReturn r={d.on_return} />}
             {!d.tax_unit_id && <Notice>No tax return is set up for {d.year}; these totals are tracked but not yet used in a forecast.</Notice>}
             <BucketTiles buckets={d.buckets} value={bucket} onChange={setBucket} />
             {d.items.length === 0 ? (

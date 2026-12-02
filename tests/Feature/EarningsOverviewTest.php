@@ -69,4 +69,62 @@ class EarningsOverviewTest extends TestCase
         $this->assertSame('0.00', $o['monthly'][5]['wages']);
         $this->assertSame('0.00', $o['paid']['federal_withholding']);
     }
+
+    public function test_deductions_breakdown_reconciles_and_changes_list_what_fed_each_recalculation(): void
+    {
+        $y = (int) now()->format('Y');
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $person = $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example Earner'])->json('data.id');
+        $unit = $this->send('POST', $this->wsUrl($ws, 'r/tax_units'), ['scope_id' => $joint->id, 'name' => 'Example', 'tax_year' => $y, 'filing_status' => 'mfj',
+            'primary_person_id' => $person])->json('data.id');
+
+        $manifest = fn (string $box1, string $charity, array $missing = []) => ['filing_status' => 'mfj', 'dependents' => [],
+            'income' => ['wages' => [['person' => $person, 'employer' => 'Example Corp', 'box1' => $box1, 'gross' => '200000', 'fed_wh' => '30000',
+                'pretax' => ['401k' => '20000', 'health' => '4000'], 'facts' => ['payroll_snapshot:x']]]],
+            'adjustments' => ['hsa' => '2000'], 'itemized' => ['medical' => '3000', 'charitable_cash' => $charity, 'real_estate_tax' => '9000', 'state_local_income_tax' => '8000'],
+            'packs' => ['US' => ['version' => "{$y}.1", 'approved' => false]], 'missing_inputs' => $missing, 'assumptions' => ['Wages projected'], 'people' => [['id' => $person, 'age' => 40]]];
+        $run = function (array $in, array $fed, string $at, string $hash) use ($ws, $joint, $unit, $y) {
+            $id = (string) Str::ulid();
+            DB::table('tax_runs')->insert(['id' => $id, 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'tax_unit_id' => $unit, 'tax_year' => $y,
+                'scenario' => 'forecast', 'kind' => 'forecast', 'status' => 'estimate', 'engine_version' => '1.0', 'input_hash' => $hash,
+                'summary' => json_encode(['federal' => $fed, 'combined' => ['balance_due' => '0', 'refund' => '1000']]), 'input_manifest' => json_encode($in),
+                'lines' => json_encode([['jurisdiction' => 'US', 'node' => 'sch1.26', 'value' => '2000'], ['jurisdiction' => 'US', 'node' => 'scha.5e', 'value' => '17000'],
+                    ['jurisdiction' => 'US', 'node' => 'scha.14', 'value' => '6000'], ['jurisdiction' => 'US', 'node' => 'scha.4', 'value' => '0'],
+                    ['jurisdiction' => 'US', 'node' => 'scha.17', 'value' => '23000']]),
+                'created_at' => $at, 'updated_at' => $at, 'edit_version' => 1]);
+
+            return $id;
+        };
+        $fed = ['agi' => '174000', 'taxable_income' => '141800', 'deduction_type' => 'standard', 'deduction' => '32200', 'qbi_deduction' => '0', 'total_tax' => '25000', 'credits' => '500'];
+        $run($manifest('176000', '4000', ['W-2 not yet received']), $fed, now()->subDays(3)->toDateTimeString(), 'a');
+        $run($manifest('176000', '4000', ['W-2 not yet received']), $fed, now()->subDays(2)->toDateTimeString(), 'a');
+        $run($manifest('176000', '6000'), ['taxable_income' => '141800'] + $fed, now()->subDay()->toDateTimeString(), 'b');
+
+        $r = $this->getJson($this->wsUrl($ws, "earnings/overview?year={$y}"))->assertOk()->json('data.run.reductions');
+        // Gross 200,000 − taxable 141,800 = 58,200 = pre-tax 24,000 + HSA 2,000 + standard 32,200.
+        $this->assertSame('58200.00', $r['total']);
+        $this->assertSame(['pretax' => '24000.00', 'adjustments' => '2000.00', 'deduction' => '32200.00'], array_column($r['parts'], 'amount', 'key'));
+        $this->assertSame(['Pre-tax 401(k)', 'Health, dental & vision premiums'], array_column($r['parts'][0]['items'], 'label'));
+        $this->assertSame(['salt' => ['17000.00', '17000.00'], 'charity' => ['6000.00', '6000.00'], 'medical' => ['3000.00', '0.00']],
+            array_map(fn ($x) => [$x['paid'], $x['counts']], array_column($r['schedule_a']['rows'], null, 'key')), 'spent vs what Schedule A counts');
+        $this->assertSame('500.00', $r['credits']);
+        $deductions = $this->getJson($this->wsUrl($ws, "tax/deductions?year={$y}"))->assertOk()->json('data.on_return');
+        $this->assertSame('58200.00', $deductions['total']);
+
+        $c = $this->getJson($this->wsUrl($ws, "earnings/changes?year={$y}"))->assertOk()->json('data');
+        $this->assertSame($unit, $c['unit_id']);
+        $this->assertCount(2, $c['runs'], 'a recompute with identical inputs and results is folded away');
+        $this->assertNull($c['runs'][0]['changes']);
+        $this->assertSame('58200.00', $c['runs'][1]['figures']['reductions']);
+        $changes = array_column($c['runs'][1]['changes'], null, 'label');
+        $this->assertSame(['4000.00', '6000.00', '2000.00'], [$changes['Itemized · cash gifts to charity']['from'], $changes['Itemized · cash gifts to charity']['to'], $changes['Itemized · cash gifts to charity']['delta']]);
+        $this->assertSame(['missing', null], [$changes['Missing: W-2 not yet received']['from'], $changes['Missing: W-2 not yet received']['to']]);
+        $this->assertArrayNotHasKey('Wages · Example Corp · taxable wages', $changes, 'unchanged inputs are not listed');
+
+        $other = $this->makeUser('member-without-grants');
+        $this->addMember($ws, $other);
+        $this->assertSame(['unit_id' => null, 'runs' => []], $this->signIn($other)->getJson($this->wsUrl($ws, "earnings/changes?year={$y}"))->assertOk()->json('data'));
+    }
 }

@@ -241,7 +241,8 @@ class TaxController extends ApiController
         $unit = $this->ctx()->constrain(DB::table('tax_units'), 'tax', 'read', 'tax_year')->where('tax_year', $year)->whereNull('archived_at')->value('id');
 
         return $this->ok(Deductions::summary($this->ctx(), $year, $unit, $r->query('kind') === 'income' ? 'income' : 'deduction') + ['tax_unit_id' => $unit]
-            + ($r->query('kind') === 'income' ? ['qualified_share' => Deductions::qualifiedShare($this->ctx(), $year)] : []));
+            + ($r->query('kind') === 'income' ? ['qualified_share' => Deductions::qualifiedShare($this->ctx(), $year)]
+                : ['on_return' => $unit ? (new \App\Services\EarningsOverviewService($this->ctx()))->latestReductions($unit) : null]));
     }
 
     /** Donated goods for a year, valued item by item, with the Form 8283 checks. */

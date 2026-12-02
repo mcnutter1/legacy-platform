@@ -3,6 +3,18 @@
 ## Unreleased — forecasting
 
 ### Added
+- Taxes & Returns: a **Deductions & exclusions** breakdown (`run.reductions` on `GET earnings/overview`, `on_return` on
+  `GET tax/deductions`) that reconciles gross income to federal taxable income line by line — pre-tax payroll by type,
+  Schedule 1 adjustments, income the return doesn't tax, standard/itemized deduction with Schedule A *paid vs counted*
+  per category (SALT cap, medical AGI floor), QBI and Schedule 1-A; credits reported separately. The headline tile was
+  relabeled from "Deductions & credits" (its value never included credits). The Deductions page shows the same
+  breakdown so its bucket totals can be tied to the headline figure.
+- How the calculation has changed (`GET earnings/changes?year=&unit=`): every completed non-strategy run for the tax
+  unit with headline figures (refund/due, total tax, deductions & exclusions, taxable income) on a `TrendChart`, and the
+  inputs that changed since the previous run, diffed from each run's stored `input_manifest` (no new tables). Recomputes
+  with identical inputs and results are folded away.
+- Engine trace nodes `scha.4` (medical above the AGI floor), `scha.10` (interest) and `scha.14` (gifts) — display only,
+  no change to any computed value.
 - Print to PDF on property, rental, asset, business and employment pages (`GET print/{property|asset|business|employment}/{id}`):
   a Dompdf report rendered on request with headline figures, fields grouped by topic, and related records (key documents,
   recorded instruments, owners, loans, coverage, valuations, improvements with totals, expenses by year, roles, benefits,

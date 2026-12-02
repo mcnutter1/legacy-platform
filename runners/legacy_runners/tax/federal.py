@@ -295,6 +295,9 @@ def compute(t: TaxInput, pack: Pack) -> dict[str, Any]:
     charity = min(D(it.charitable_cash), agi * pack.d("itemized", None, "charity_cash_limit")) + min(D(it.charitable_noncash), agi * Decimal("0.30")) + D(t.carryforwards.charitable)
     charity = pos(charity - floor)
     itemized = medical + salt + mort + inv_int + charity + D(it.other)
+    c.set("scha.4", medical, "IRC213", note=f"Medical {whole(D(it.medical))} less {pack.d('itemized', None, 'medical_floor')} of AGI", line=("Schedule A", "4", "Medical and dental (above the AGI floor)"))
+    c.set("scha.10", mort + inv_int, "IRC163(h)", line=("Schedule A", "10", "Interest you paid"))
+    c.set("scha.14", charity, "IRC170", line=("Schedule A", "14", "Gifts to charity"))
     c.set("scha.17", itemized, "ScheduleA.17", line=("Schedule A", "17", "Total itemized deductions"))
 
     election = "itemized" if it.force_itemize else it.election

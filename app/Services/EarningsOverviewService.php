@@ -32,13 +32,254 @@ final class EarningsOverviewService
             'years' => $units->pluck('tax_year')->push((int) now()->format('Y'))->unique()->sortDesc()->values(),
             'units' => $yearUnits->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'filing_status' => $u->filing_status])->values(),
             'unit' => $unit ? ['id' => $unit->id, 'name' => $unit->name, 'filing_status' => $unit->filing_status, 'state' => $unit->state] : null,
-            'run' => $run ? $this->presentRun($run) + ['pending_newer' => $pending, 'stale' => $this->stale($run, $year)] : null,
+            'run' => $run ? $this->presentRun($run) + ['pending_newer' => $pending, 'stale' => $this->stale($run, $year), 'reductions' => $this->reductions($run)] : null,
             'pending' => $pending,
             'monthly' => $monthly,
             'paid' => $paid,
             'history' => $this->history($units),
             'filed' => (object) \App\Services\Tax\TaxInputBuilder::filedReturns($this->ctx, $year),
         ];
+    }
+
+    /** The deductions breakdown of the latest completed run for a (caller-authorized) tax unit. */
+    public function latestReductions(string $unitId): ?array
+    {
+        $run = $this->latestRun($unitId);
+
+        return $run ? $this->reductions($run) : null;
+    }
+
+    private const ADJUSTMENT_LABELS = ['hsa' => 'HSA contributions (outside payroll)', 'ira_deductible' => 'Deductible IRA', 'student_loan_interest' => 'Student loan interest',
+        'se_health_insurance' => 'Self-employed health insurance', 'se_retirement' => 'Self-employed retirement', 'educator' => 'Educator expenses', 'car_loan_interest' => 'Car loan interest',
+        'other' => 'Other adjustments'];
+
+    private const PRETAX_LABELS = ['401k' => 'Pre-tax 401(k)', 'health' => 'Health, dental & vision premiums', 'hsa' => 'HSA through payroll', 'fsa' => 'FSA'];
+
+    /**
+     * Everything between total (gross) income and federal taxable income, itemized so it reconciles exactly:
+     * pre-tax payroll, adjustments, income the return doesn't tax, the standard/itemized deduction (with Schedule A paid vs counted),
+     * QBI and Schedule 1-A. Credits reduce the tax itself and are reported separately.
+     */
+    private function reductions(object $run): array
+    {
+        $p = $this->presentRun($run);
+        $in = json_decode((string) $run->input_manifest, true) ?: [];
+        $s = json_decode((string) $run->summary, true) ?: [];
+        $fed = $s['federal'] ?? [];
+        $lines = collect(json_decode((string) $run->lines, true) ?: [])->where('jurisdiction', 'US')->pluck('value', 'node');
+        $d = fn ($v) => Dec::norm(is_scalar($v) ? (string) $v : '0');
+        $r2 = fn (string $v) => Dec::round($v, 2);
+        $line = fn (string $node) => $lines->has($node) ? $d($lines[$node]) : null;
+
+        $total = $p['combined']['total_income'];
+        $taxable = $d($fed['taxable_income'] ?? '0');
+        $agi = $d($fed['agi'] ?? '0');
+        $pretax = $p['combined']['pretax_deductions'];
+
+        $pretaxItems = [];
+        foreach ($in['income']['wages'] ?? [] as $w) {
+            foreach ((array) ($w['pretax'] ?? []) as $k => $v) {
+                $pretaxItems[$k] = Dec::add($pretaxItems[$k] ?? '0', $d($v));
+            }
+        }
+        $pi = [];
+        foreach ($pretaxItems as $k => $v) {
+            $pi[] = ['label' => self::PRETAX_LABELS[$k] ?? ucfirst(str_replace('_', ' ', (string) $k)), 'amount' => $r2($v)];
+        }
+        $rest = Dec::sub($pretax, array_reduce($pretaxItems, fn ($c, $v) => Dec::add($c, $v), '0'));
+        if (Dec::cmp(Dec::abs($rest), '0.5') > 0) {
+            $pi[] = ['label' => $pretaxItems ? 'Other pre-tax payroll' : 'Pre-tax payroll (401(k), health, HSA)', 'amount' => $r2($rest)];
+        }
+
+        $adjust = $line('sch1.26') ?? self::pos(Dec::sub(Dec::sub($total, $pretax), $agi));
+        $ai = [];
+        $seTax = $line('sch1.15');
+        if ($seTax !== null && Dec::cmp($seTax, '0') > 0) {
+            $ai[] = ['label' => 'Deductible half of self-employment tax', 'amount' => $r2($seTax)];
+        }
+        foreach ((array) ($in['adjustments'] ?? []) as $k => $v) {
+            if (Dec::cmp($d($v), '0') !== 0) {
+                $ai[] = ['label' => self::ADJUSTMENT_LABELS[$k] ?? ucfirst(str_replace('_', ' ', (string) $k)), 'amount' => $r2($d($v))];
+            }
+        }
+        $listed = array_reduce($ai, fn ($c, $i) => Dec::add($c, $i['amount']), '0');
+        if ($ai && Dec::cmp(Dec::abs(Dec::sub($adjust, $listed)), '0.5') > 0) {
+            $ai[] = ['label' => 'Limits and phase-outs', 'amount' => $r2(Dec::sub($adjust, $listed))];
+        }
+        // Gross income here counts rentals at the allowed amount and wages at gross; the return's total income can still differ (capital-loss limit, taxable Social Security…).
+        $untaxed = Dec::sub(Dec::sub(Dec::sub($total, $pretax), $adjust), $agi);
+
+        $it = (array) ($in['itemized'] ?? []);
+        $deduction = $d($fed['deduction'] ?? '0');
+        $choice = $s['deduction_choice'] ?? null;
+        $rows = [
+            ['key' => 'salt', 'label' => 'State & local taxes', 'paid' => Dec::add($d($it['state_local_income_tax'] ?? '0'), $d($it['real_estate_tax'] ?? '0'), $d($it['personal_property_tax'] ?? '0')),
+                'counts' => $line('scha.5e'), 'source' => 'NJ withholding and payments, property tax on your home, value-based vehicle registration; capped (SALT limit)'],
+            ['key' => 'interest', 'label' => 'Mortgage & investment interest', 'paid' => Dec::add($d($it['mortgage_interest'] ?? '0'), $d($it['mortgage_points'] ?? '0'), $d($it['investment_interest'] ?? '0')),
+                'counts' => $line('scha.10'), 'source' => 'Loans on your home in Debts'],
+            ['key' => 'charity', 'label' => 'Gifts to charity', 'paid' => Dec::add($d($it['charitable_cash'] ?? '0'), $d($it['charitable_noncash'] ?? '0')),
+                'counts' => $line('scha.14'), 'source' => 'Deductions: charitable gifts and donated goods'],
+            ['key' => 'medical', 'label' => 'Medical & dental', 'paid' => $d($it['medical'] ?? '0'),
+                'counts' => $line('scha.4'), 'source' => 'Deductions: medical & dental; only the part above 7.5% of AGI counts'],
+            ['key' => 'other', 'label' => 'Other itemized', 'paid' => $d($it['other'] ?? '0'), 'counts' => null, 'source' => 'Tax return inputs'],
+        ];
+        $rows = array_values(array_filter($rows, fn ($r) => Dec::cmp($r['paid'], '0') !== 0 || ($r['counts'] !== null && Dec::cmp($r['counts'], '0') !== 0)));
+        $scheduleA = $rows ? [
+            'total' => ($v = $line('scha.17')) !== null ? $r2($v) : ($choice['itemized']['schedule_a_total'] ?? null),
+            'standard' => isset($choice['standard']['deduction']) ? $r2($d($choice['standard']['deduction'])) : (($fed['deduction_type'] ?? '') === 'standard' ? $r2($deduction) : null),
+            'itemized' => isset($choice['itemized']['deduction']) ? $r2($d($choice['itemized']['deduction'])) : null,
+            'rows' => array_map(fn ($r) => ['paid' => $r2($r['paid']), 'counts' => $r['counts'] !== null ? $r2($r['counts']) : null] + $r, $rows),
+        ] : null;
+
+        $qbi = $d($fed['qbi_deduction'] ?? '0');
+        $oneA = $line('f1040.13b') ?? '0';
+        $parts = [
+            ['key' => 'pretax', 'label' => 'Pre-tax payroll', 'amount' => $r2($pretax), 'items' => $pi, 'note' => 'Taken out of paychecks before income tax, so it never reaches W-2 box 1.'],
+            ['key' => 'adjustments', 'label' => 'Adjustments to income', 'amount' => $r2($adjust), 'items' => $ai, 'note' => 'Schedule 1 deductions taken before AGI.'],
+            ['key' => 'untaxed', 'label' => 'Income the return doesn’t tax', 'amount' => $r2($untaxed), 'items' => [], 'note' => 'Capital-loss limits, untaxed Social Security and similar differences.'],
+            ['key' => 'deduction', 'label' => ($fed['deduction_type'] ?? 'standard') === 'itemized' ? 'Itemized deduction' : 'Standard deduction', 'amount' => $r2($deduction), 'items' => [],
+                'note' => ($fed['deduction_type'] ?? 'standard') === 'itemized' ? 'Schedule A — the part the Deductions page feeds.' : 'A fixed amount; itemized spending only matters when it beats this.'],
+            ['key' => 'qbi', 'label' => 'Qualified business income deduction', 'amount' => $r2($qbi), 'items' => [], 'note' => 'Section 199A, 20% of qualified business income.'],
+            ['key' => 'schedule_1a', 'label' => 'Schedule 1-A (tips, overtime, car loan, seniors)', 'amount' => $r2($oneA), 'items' => [], 'note' => null],
+        ];
+        $sum = array_reduce($parts, fn ($c, $x) => Dec::add($c, $x['amount']), '0');
+        $reduction = self::pos(Dec::sub($total, $taxable));
+        $unused = Dec::sub($reduction, $sum);
+        if (Dec::cmp(Dec::abs($unused), '0.5') > 0) {
+            $parts[] = ['key' => 'unused', 'label' => Dec::cmp($unused, '0') < 0 ? 'Deductions beyond income (unused)' : 'Rounding', 'amount' => $r2($unused), 'items' => [], 'note' => null];
+        }
+
+        return [
+            'run_id' => $run->id, 'created_at' => self::iso($run->created_at), 'status' => $run->status, 'deduction_type' => $fed['deduction_type'] ?? null,
+            'total_income' => $r2($total), 'taxable_income' => $r2($taxable), 'total' => $r2($reduction),
+            'parts' => array_values(array_filter($parts, fn ($x) => Dec::cmp($x['amount'], '0') !== 0 || in_array($x['key'], ['pretax', 'deduction'], true))),
+            'schedule_a' => $scheduleA,
+            'credits' => $r2(Dec::add($d($fed['credits'] ?? '0'), $d($fed['refundable_credits'] ?? '0'))),
+        ];
+    }
+
+    private static function iso(?string $ts): ?string
+    {
+        return $ts ? \Illuminate\Support\Carbon::parse($ts, 'UTC')->toIso8601ZuluString() : null;
+    }
+
+    private static function pos(string $v): string
+    {
+        return Dec::cmp($v, '0') > 0 ? $v : '0';
+    }
+
+    private const SECTIONS = ['wages' => 'Wages', 'interest' => 'Interest', 'dividends' => 'Dividends', 'capital' => 'Capital gains', 'schedule_c' => 'Self-employment',
+        'rentals' => 'Rentals', 'k1' => 'K-1', 'retirement' => 'Retirement distributions', 'social_security' => 'Social Security', 'other' => 'Other income',
+        'adjustments' => 'Adjustments', 'itemized' => 'Itemized', 'credits' => 'Credits', 'payments' => 'Payments', 'carryforwards' => 'Carryforwards', 'amt' => 'AMT',
+        'nj' => 'New Jersey', 'prior_year' => 'Prior year'];
+
+    private const FIELD_LABELS = ['box1' => 'taxable wages', 'gross' => 'gross pay', 'fed_wh' => 'federal withholding', 'nj_wh' => 'NJ withholding', 'ss_tax' => 'Social Security tax',
+        'medicare_tax' => 'Medicare tax', 'box3' => 'Social Security wages', 'box5' => 'Medicare wages', 'box16_nj' => 'NJ wages', 'box12.D' => '401(k) deferrals',
+        'pretax.401k' => 'pre-tax 401(k)', 'pretax.health' => 'pre-tax health premiums', 'ordinary' => 'ordinary', 'qualified' => 'qualified', 'cap_gain_dist' => 'capital gain distributions',
+        'state_local_income_tax' => 'state & local income tax', 'real_estate_tax' => 'property tax', 'personal_property_tax' => 'vehicle registration', 'mortgage_interest' => 'mortgage interest',
+        'charitable_cash' => 'cash gifts to charity', 'charitable_noncash' => 'donated goods', 'medical' => 'medical & dental', 'hsa' => 'HSA', 'ira_deductible' => 'deductible IRA',
+        'federal_estimated' => 'federal estimated payments', 'nj_estimated' => 'NJ estimated payments', 'property_tax_paid' => 'property tax paid', 'child_care' => 'child & dependent care'];
+
+    /** Leaf values of a run's input manifest that feed the formulas, keyed stably so consecutive runs can be compared. @return array<string, array{label: string, value: string, money: bool}> */
+    private function feeds(array $in): array
+    {
+        $out = [];
+        $label = fn (string $f) => self::FIELD_LABELS[$f] ?? (str_starts_with($f, 'expenses.') ? str_replace('_', ' ', substr($f, 9)).' expense' : str_replace(['_', '.'], ' ', $f));
+        $put = function (string $key, string $lbl, mixed $v, bool $sum = false) use (&$out) {
+            if (is_bool($v)) {
+                $out[$key] = ['label' => $lbl, 'value' => $v ? 'yes' : 'no', 'money' => false];
+            } elseif (is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) {
+                $money = ! preg_match('/(days|stays|nights|age|veterans|count)$/', $key);
+                $n = Dec::norm((string) $v);
+                $out[$key] = ['label' => $lbl, 'value' => $sum && isset($out[$key]) ? Dec::add($out[$key]['value'], $n) : $n, 'money' => $money];
+            }
+        };
+        $walk = function (string $prefix, string $lbl, array $a, bool $sum) use (&$walk, $put, $label) {
+            foreach ($a as $k => $v) {
+                if (in_array($k, ['facts', 'id', 'person', 'property_id', 'employer', 'name', 'description', 'term'], true)) {
+                    continue;
+                }
+                is_array($v) && ! array_is_list($v) ? $walk($prefix, $lbl, array_combine(array_map(fn ($x) => "{$k}.{$x}", array_keys($v)), $v), $sum)
+                    : $put("{$prefix}.{$k}", "{$lbl} · {$label((string) $k)}", $v, $sum);
+            }
+        };
+        foreach ((array) ($in['income'] ?? []) as $sec => $items) {
+            foreach ((array) $items as $item) {
+                $name = (string) ($item['employer'] ?? $item['name'] ?? ($sec === 'capital' ? (($item['term'] ?? '') === 'short' ? 'short-term' : 'long-term') : ''));
+                $lbl = trim((self::SECTIONS[$sec] ?? ucfirst((string) $sec)).($name !== '' ? " · {$name}" : ''));
+                $walk("income.{$sec}[".mb_strtolower($name).']', $lbl, (array) $item, true);
+            }
+        }
+        foreach (['adjustments', 'itemized', 'credits', 'payments', 'carryforwards', 'amt', 'nj', 'prior_year'] as $sec) {
+            $walk($sec, self::SECTIONS[$sec], (array) ($in[$sec] ?? []), false);
+        }
+        foreach (['filing_status' => 'Filing status', 'residency' => 'Residency'] as $k => $l) {
+            if (isset($in[$k]) && is_string($in[$k])) {
+                $out[$k] = ['label' => $l, 'value' => $in[$k], 'money' => false];
+            }
+        }
+        $out['dependents.count'] = ['label' => 'Dependents', 'value' => (string) count((array) ($in['dependents'] ?? [])), 'money' => false];
+        foreach ((array) ($in['packs'] ?? []) as $j => $pk) {
+            $out["packs.{$j}"] = ['label' => ($j === 'US' ? 'Federal' : $j).' rule pack', 'value' => ($pk['version'] ?? '?').(($pk['approved'] ?? false) ? ' (approved)' : ' (draft)'), 'money' => false];
+        }
+        foreach ((array) ($in['missing_inputs'] ?? []) as $m) {
+            $out['missing.'.md5((string) $m)] = ['label' => 'Missing: '.$m, 'value' => 'missing', 'money' => false];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Every completed calculation for a tax unit (oldest first) with its headline figures and, for each, what fed the
+     * formulas differently from the previous one. Recomputes with identical inputs and results are folded away.
+     */
+    public function changes(string $unitId, int $limit = 60): array
+    {
+        $runs = DB::table('tax_runs')->where('tax_unit_id', $unitId)->where('kind', '!=', 'strategy')
+            ->whereIn('status', ['estimate', 'calculated', 'reconciled', 'cpa_reviewed'])->orderByDesc('created_at')->limit($limit)->get()->reverse()->values();
+        $out = [];
+        $prev = null;
+        foreach ($runs as $run) {
+            $p = $this->presentRun($run);
+            $fed = $p['federal'];
+            $figures = ['net' => Dec::round(Dec::sub($p['combined']['refund'], $p['combined']['balance_due']), 2), 'total_tax' => $p['combined']['total_tax'],
+                'total_income' => $p['combined']['total_income'], 'agi' => Dec::round(Dec::norm($fed['agi'] ?? '0'), 2), 'taxable_income' => Dec::round(Dec::norm($fed['taxable_income'] ?? '0'), 2),
+                'reductions' => Dec::round(self::pos(Dec::sub($p['combined']['total_income'], Dec::norm($fed['taxable_income'] ?? '0'))), 2),
+                'pretax' => $p['combined']['pretax_deductions'], 'deduction' => Dec::round(Dec::norm($fed['deduction'] ?? '0'), 2), 'deduction_type' => $fed['deduction_type'] ?? null];
+            $feeds = $this->feeds(json_decode((string) $run->input_manifest, true) ?: []);
+            $diff = null;
+            if ($prev) {
+                $diff = [];
+                foreach (array_unique([...array_keys($prev['feeds']), ...array_keys($feeds)]) as $k) {
+                    $a = $prev['feeds'][$k] ?? null;
+                    $b = $feeds[$k] ?? null;
+                    $money = ($a ?? $b)['money'];
+                    $av = $a['value'] ?? ($money ? '0' : null);
+                    $bv = $b['value'] ?? ($money ? '0' : null);
+                    $same = $money ? Dec::cmp(Dec::abs(Dec::sub((string) $av, (string) $bv)), '0.005') < 0 : $av === $bv;
+                    if (! $same) {
+                        $diff[] = ['key' => $k, 'label' => ($b ?? $a)['label'], 'money' => $money, 'from' => $money ? Dec::round((string) $av, 2) : $av,
+                            'to' => $money ? Dec::round((string) $bv, 2) : $bv, 'delta' => $money ? Dec::round(Dec::sub((string) $bv, (string) $av), 2) : null];
+                    }
+                }
+                if (($prev['engine'] ?? null) !== $run->engine_version && $run->engine_version) {
+                    $diff[] = ['key' => 'engine', 'label' => 'Tax engine', 'money' => false, 'from' => $prev['engine'], 'to' => $run->engine_version, 'delta' => null];
+                }
+                usort($diff, fn ($x, $y) => [$y['money'], (float) Dec::abs($y['delta'] ?? '0')] <=> [$x['money'], (float) Dec::abs($x['delta'] ?? '0')]);
+                if (! $diff && $figures === $prev['figures']) {
+                    continue;
+                }
+            }
+            $out[] = ['run_id' => $run->id, 'created_at' => self::iso($run->created_at), 'kind' => $run->kind, 'status' => $run->status,
+                'cause' => match (true) {
+                    $run->scenario === 'payroll-forecast' => 'New paycheck',
+                    $run->kind === 'return' => 'Return recalculated',
+                    default => 'Forecast recalculated',
+                }, 'figures' => $figures, 'changes' => $diff === null ? null : array_slice($diff, 0, 25), 'more' => $diff === null ? 0 : max(0, count($diff) - 25)];
+            $prev = ['feeds' => $feeds, 'figures' => $figures, 'engine' => $run->engine_version];
+        }
+
+        return $out;
     }
 
     private function latestRun(string $unitId): ?object

@@ -1,13 +1,22 @@
 import { useState, type ReactNode } from 'react';
 import { DecimalInput, Dialog, Money } from './ui';
 import { CLASS_LABEL, DEFAULT_GROWTH, DEFAULT_ORDER, EVENT_GROUPS, EVENT_META, PRESETS, eventYear, initialConfig, newEvent, presetEvent, type AccountSettings, type DebtSettings, type EventType, type ForecastConfig,
-  type ForecastEvent, type Growth, type IncomeSource, type Seed, type When, type WithdrawCls } from '../lib/forecast';
-import { humanize, money } from '../lib/format';
+  type ForecastEvent, type Growth, type IncomeSource, type Seed, type SeedGrant, type When, type WithdrawCls } from '../lib/forecast';
+import { date, humanize, money, num } from '../lib/format';
 import { projectPolicy, surrenderIn } from '../lib/cashValue';
+import { Combobox, type PickOption } from './refPicker';
 
 const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => (
   <label className="field"><span>{label}</span>{children}{hint && <small className="text-xs text-muted">{hint}</small>}</label>
 );
+/** A grant as a picker option: company and type, with vested/unvested units, next vest, strike and expiry. */
+function grantOption(g: SeedGrant): PickOption {
+  const unvested = g.tranches.reduce((t, z) => t + z.units, 0);
+  const next = [...g.tranches].sort((a, b) => a.date.localeCompare(b.date))[0];
+  const type = g.type.length <= 4 ? g.type.toUpperCase() : humanize(g.type);
+  return { id: g.id, title: `${g.company} ${type}`, subtitle: [`${num(g.vested_unexercised, 0)} vested`, unvested ? `${num(unvested, 0)} unvested` : null,
+    next ? `next vest ${date(next.date)}` : null, g.strike ? `strike ${money(g.strike, { cents: true })}` : null, g.expiration_date ? `expires ${date(g.expiration_date)}` : null].filter(Boolean).join(' · ') };
+}
 const NumIn = ({ value, onChange, suffix }: { value: number | undefined | null; onChange: (v: number | undefined) => void; suffix?: string }) => (
   <div className="flex items-center gap-1"><DecimalInput className="w-full" value={value} onChange={onChange} />{suffix && <span className="text-xs text-muted">{suffix}</span>}</div>
 );
@@ -234,10 +243,10 @@ export function EventDialog({ seed, config, event, onSave, onDelete, onClose }: 
         {e.type === 'equity_vesting' && <EquityVestingFields seed={seed} e={e} set={set} />}
         {e.type === 'equity_exit' && <div className="space-y-3"><WhenIn seed={seed} people={ppl} value={e.when} onChange={(when) => set({ when })} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Field label="Grant"><select value={e.grant_id ?? ''} onChange={(x) => {
-              const g = seed.equity?.find((z) => z.id === x.target.value);
+            <Field label="Grant"><Combobox label="Grant" placeholder="Not linked (enter below)" clearLabel="Not linked (enter below)" value={e.grant_id ?? ''} options={(seed.equity ?? []).map(grantOption)} onChange={(id) => {
+              const g = seed.equity?.find((z) => z.id === id);
               set(g ? { grant_id: g.id, company: g.company, owner: g.person_id, price: g.price ?? e.price, strike: g.strike ?? 0, shares: Math.round(g.vested_unexercised + g.tranches.reduce((t, z) => t + z.units, 0)) } : { grant_id: null });
-            }}><option value="">Not linked (enter below)</option>{(seed.equity ?? []).map((g) => <option key={g.id} value={g.id}>{g.company} {humanize(g.type)}</option>)}</select></Field>
+            }} /></Field>
             <Field label="Company"><input value={e.company} onChange={(x) => set({ company: x.target.value })} /></Field>
             <Field label="Shares or options"><NumIn value={e.shares} onChange={(v) => set({ shares: v ?? 0 })} /></Field>
             <Field label="Price per share today"><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
@@ -322,8 +331,8 @@ function EquityVestingFields({ seed, e, set }: { seed: Seed; e: Extract<Forecast
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Grant"><select value={e.grant_id} onChange={(x) => { const n = grants.find((z) => z.id === x.target.value); set({ grant_id: x.target.value, owner: n?.person_id ?? e.owner, price: n?.price ?? e.price }); }}>
-          {grants.map((z) => <option key={z.id} value={z.id}>{z.company} {humanize(z.type)}</option>)}</select></Field>
+        <Field label="Grant"><Combobox label="Grant" required value={e.grant_id} options={grants.map(grantOption)}
+          onChange={(id) => { const n = grants.find((z) => z.id === id); set({ grant_id: id, owner: n?.person_id ?? e.owner, price: n?.price ?? e.price }); }} /></Field>
         <Field label="Share price" hint={g?.price_source ?? undefined}><NumIn value={e.price} onChange={(v) => set({ price: v ?? 0 })} /></Field>
         <Field label="Price growth" hint="Yearly"><Pct value={e.price_growth} onChange={(v) => set({ price_growth: v ?? 0 })} /></Field>
         <Field label="Tax withheld and owed" hint="Ordinary income: ~22-37% federal + FICA + state"><Pct value={e.tax_rate} onChange={(v) => set({ tax_rate: v ?? 0.4 })} /></Field>

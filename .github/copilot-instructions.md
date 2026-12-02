@@ -8,6 +8,11 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
   (`$t->root()`, `$t->wsRef()`, `$t->tracking()`). Then run `php artisan legacy:openapi`.
 - Records with kinds (IDs, estate/Vault documents, assets) take their per-kind fields, labels, required attributes and
   hints from `app/Resources/Taxonomy.php` (`'variants' => Taxonomy::X`); add new kinds there, not as ad-hoc form logic.
+- Any field or menu that links to another record uses `RefPicker` (API-fed) or `Combobox` + `recordOption()` (curated list)
+  from `components/refPicker.tsx` — never a bare `<select>` of ids. Option text comes from `_title`/`_subtitle`, built in
+  `app/Resources/RecordLabels.php` (add a case for every new type that can be linked to). When a reference must fit its
+  record (a tranche of the event's grant), declare it in the Registry `'ref_filters'`: pickers narrow by it and
+  `ResourceService` rejects mismatches.
 - All API errors use `App\Support\ApiError` → `{ "error": { "code", "message", "details", "correlation_id" } }`.
 - Mutations require `Idempotency-Key`; updates require `If-Match`. Privileged actions call `$this->privileged()` (fresh SSO + TOTP step-up).
 - Heavy or untrusted work → enqueue a job type in `JobService::HANDLERS` with a handler implementing `JobHandler`

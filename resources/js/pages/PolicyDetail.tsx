@@ -11,6 +11,7 @@ import { AddCoveredItemDialog, CASH_VALUE_KINDS, LIFE_KINDS, annualPremium, cove
 import { TrendChart } from '../components/trendChart';
 import { CashValueProjection } from '../components/cashValue';
 import { date, humanize, money } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 /** Coverage lines grouped by the item they insure, with policy-level fees and credits last. */
 function CoverageSchedule({ p }: { p: Policy }) {
@@ -229,10 +230,8 @@ function CashValue({ p }: { p: Policy }) {
         <Card title="Linked account" subtitle="If an account (e.g. from Monarch) reports this policy's value" className="lg:col-span-2">
           <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: p.id, version: p.edit_version, data: { account_id: acct || null } }); }}>
             <label className="field min-w-64 flex-1"><span>Account</span>
-              <select value={acct} onChange={(e) => setAcct(e.target.value)}>
-                <option value="">Not linked — enter values by hand</option>
-                {(accounts.data?.data ?? []).map((a) => <option key={a.id} value={a.id}>{a._title ?? String(a.name)}</option>)}
-              </select></label>
+              <Combobox label="Account" placeholder="Not linked — enter values by hand" clearLabel="Not linked — enter values by hand" value={acct} onChange={setAcct}
+                loading={accounts.isLoading} options={(accounts.data?.data ?? []).map((a) => recordOption(a))} /></label>
             <button className="btn-primary" disabled={save.isPending || acct === (p.account_id ?? '')}>Save</button>
           </form>
           <FormError error={save.error} />

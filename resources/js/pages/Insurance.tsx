@@ -10,6 +10,7 @@ import { ActionList, useActionItems } from '../components/actionItems';
 import { CATEGORIES, LIFE_KINDS, annualPremium, categoryOf, coveredEntities, coveredItems, headline, kindLabel, protectedPeople, renewal, type Policy } from '../components/insurance';
 import { Legend, MatrixTable, Recommendations, type CoverageMatrixData } from '../components/coverageMatrix';
 import { date, humanize, money } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 const ENDED = ['lapsed', 'cancelled', 'expired'];
 
@@ -218,7 +219,7 @@ export default function Insurance() {
       {tab === 'loss' && (
         <Card title="What would a loss cost us?">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <label className="field sm:col-span-2"><span>Coverage</span><select value={cov} onChange={(e) => setCov(e.target.value)}><option value="">— Select —</option>{(coverages.data?.data ?? []).map((c) => <option key={c.id} value={c.id}>{c._title}</option>)}</select></label>
+            <label className="field sm:col-span-2"><span>Coverage</span><Combobox label="Coverage" value={cov} onChange={setCov} loading={coverages.isLoading} options={(coverages.data?.data ?? []).map((c) => recordOption(c))} /></label>
             <label className="field"><span>Loss amount</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
           </div>
           <div className="mt-4"><button className="btn-primary" disabled={!cov || !amount} onClick={() => loss.mutate({ coverage_id: cov, loss_amount: amount })}>Estimate</button></div>
@@ -239,7 +240,7 @@ export default function Insurance() {
           <ResourceSection type="insurance_shopping_cases" />
           <ResourceSection type="insurance_quotes" description="Enter limits and deductibles as JSON maps (e.g. {&quot;dwelling&quot;: 1200000}) so quotes normalize against the baseline." />
           <Card title="Compare quotes">
-            <label className="field max-w-md"><span>Case</span><select value={caseId} onChange={(e) => setCaseId(e.target.value)}><option value="">— Select —</option>{(cases.data?.data ?? []).map((c) => <option key={c.id} value={c.id}>{c._title}</option>)}</select></label>
+            <label className="field max-w-md"><span>Case</span><Combobox label="Case" value={caseId} onChange={setCaseId} loading={cases.isLoading} options={(cases.data?.data ?? []).map((c) => recordOption(c))} /></label>
             {caseId && (
               <Query q={cmp}>
                 {(c) => (

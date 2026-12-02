@@ -8,6 +8,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui';
 import { ResourceSection } from './resource';
 import { date, humanize, money, pct } from '../lib/format';
+import { Combobox, recordOption } from './refPicker';
 
 interface Owner { owner_type: 'person' | 'entity'; owner_id: string; name?: string; fraction: string; title_form?: string | null; effective_from?: string | null }
 interface Title { subject_type: string; subject_id: string; title_form: string | null; owners: Owner[]; complete: boolean; forms: Record<string, string> }
@@ -99,10 +100,7 @@ function TitleDialog({ t, type, id, onClose }: { t: Title; type: string; id: str
                 <select value={r.owner_type} onChange={(e) => set(i, { owner_type: e.target.value as 'person' | 'entity', owner_id: '' })}>
                   <option value="person">Person</option><option value="entity">Trust / entity</option></select></label>
               <label className="field"><span className="sr-only">Owner</span>
-                <select value={r.owner_id} onChange={(e) => set(i, { owner_id: e.target.value })} required>
-                  <option value="">— Select —</option>
-                  {options(r.owner_type).map((o) => <option key={o.id} value={o.id}>{o._title}</option>)}
-                </select></label>
+                <Combobox label="Owner" required value={r.owner_id} onChange={(v) => set(i, { owner_id: v })} options={options(r.owner_type).map((o) => recordOption(o))} /></label>
               <label className="field"><span className="sr-only">Share %</span>
                 <input inputMode="decimal" value={equal ? (100 / rows.length).toFixed(2).replace(/\.00$/, '') : r.percent} disabled={equal}
                   onChange={(e) => set(i, { percent: e.target.value.replace(/[^\d.]/g, '') })} aria-label="Share percent" /></label>

@@ -5,6 +5,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { ResourceSection } from '../components/resource';
 import { date, humanize, num, sharePrice } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 export default function EquityGrant() {
   const { path } = useWorkspace();
@@ -50,7 +51,7 @@ export default function EquityGrant() {
                 <label className="field"><span>FMV per share</span><input inputMode="decimal" value={ev.fmv} onChange={(e) => setEv({ ...ev, fmv: e.target.value })} /></label>
                 <label className="field"><span>Shares withheld</span><input inputMode="decimal" value={ev.units_withheld} onChange={(e) => setEv({ ...ev, units_withheld: e.target.value })} /></label>
                 <label className="field"><span>Tax withheld</span><input inputMode="decimal" value={ev.tax_withheld} onChange={(e) => setEv({ ...ev, tax_withheld: e.target.value })} /></label>
-                <label className="field"><span>Deposit shares to account</span><select value={ev.account_id} onChange={(e) => setEv({ ...ev, account_id: e.target.value })}><option value="">— None —</option>{(accounts.data?.data ?? []).map((a) => <option key={a.id} value={a.id}>{a._title}</option>)}</select></label>
+                <label className="field"><span>Deposit shares to account</span><Combobox label="Deposit account" placeholder="— None —" clearLabel="None" value={ev.account_id ?? ''} onChange={(x) => setEv({ ...ev, account_id: x })} options={(accounts.data?.data ?? []).map((a) => recordOption(a))} /></label>
                 <label className="field"><span>Exercise method</span><select value={ev.exercise_method} onChange={(e) => setEv({ ...ev, exercise_method: e.target.value })}>{['cash', 'cashless', 'net', 'sell_to_cover', 'swap'].map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</select></label>
               </div>
               <FormError error={event.error} />

@@ -10,6 +10,7 @@ import { recordSources, SourceIcons } from './sources';
 import { DocumentField } from './upload';
 import { Segmented } from './trendChart';
 import { useQuery } from '@tanstack/react-query';
+import { RefPicker, useRefFilter } from './refPicker';
 
 const MONEY = new Set(['m']);
 
@@ -46,7 +47,7 @@ export function RefLabel({ type, id }: { type: string; id: string | null | undef
   const q = useResource(type, id ?? undefined);
   if (!id) return <span className="text-muted">—</span>;
   if (q.isLoading) return <span className="text-muted">…</span>;
-  return <span>{q.data?._title ?? <span className="text-muted">Restricted</span>}</span>;
+  return <span title={q.data?._subtitle ?? undefined}>{q.data?._title ?? <span className="text-muted">Restricted</span>}</span>;
 }
 
 /** A link inside a clickable card or row: it stays clickable and doesn't open the record. */
@@ -119,15 +120,13 @@ export function ResourceTable({ meta, rows, onSelect, columns }: { meta: Resourc
   );
 }
 
-function RefSelect({ field, value, onChange, typeOverride }: { field: FieldMeta; value: string; onChange: (v: string) => void; typeOverride?: string }) {
+function RefSelect({ field, value, onChange, typeOverride, fields, vals, recordId, recordType }: {
+  field: FieldMeta; value: string; onChange: (v: string) => void; typeOverride?: string; fields: FieldMeta[]; vals: Record<string, unknown>; recordId?: string; recordType: string;
+}) {
   const type = typeOverride ?? field.ref ?? '';
-  const q = useResourceList(type, { limit: 200 }, !!type);
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} required={field.required} disabled={!type}>
-      <option value="">{type ? '— Select —' : 'Choose a type first'}</option>
-      {(q.data?.data ?? []).map((r) => <option key={r.id} value={r.id}>{r._title ?? r.id}</option>)}
-    </select>
-  );
+  const { filter, note } = useRefFilter(field, fields, vals);
+  return <RefPicker type={type} value={value} onChange={onChange} required={field.required} filter={filter} filterNote={note}
+    exclude={type === recordType ? recordId : undefined} label={humanize(field.name.replace(/_id$/, ''))} />;
 }
 
 export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved, onCancel, suggestions = {} }: {
@@ -254,10 +253,10 @@ export function ResourceForm({ meta, record, defaults = {}, hidden = [], onSaved
               </div>
             );
           } else if (f.type === 'ref') {
-            input = <RefSelect field={f} value={String(v ?? '')} onChange={(x) => set(f.name, x)} />;
+            input = <RefSelect field={f} value={String(v ?? '')} onChange={(x) => set(f.name, x)} fields={meta.fields} vals={vals} recordId={record?.id} recordType={meta.type} />;
           } else if (f.type === 'poly') {
             const t = POLY[String(vals[f.poly_type_field ?? ''] ?? '')];
-            input = t ? <RefSelect field={f} typeOverride={t} value={String(v ?? '')} onChange={(x) => set(f.name, x)} />
+            input = t ? <RefSelect field={f} typeOverride={t} value={String(v ?? '')} onChange={(x) => set(f.name, x)} fields={meta.fields} vals={vals} recordId={record?.id} recordType={meta.type} />
               : <input value={String(v ?? '')} onChange={(e) => set(f.name, e.target.value)} placeholder="Record ID" />;
           } else if (f.type === 'b') {
             input = <input type="checkbox" className="h-5 w-5 min-h-0" checked={!!v} onChange={(e) => set(f.name, e.target.checked)} />;
@@ -495,14 +494,10 @@ export function RecordDetails({ meta, record }: { meta: ResourceMeta; record: An
 
 /** Lightweight picker for selecting a record of a type (used by command forms). */
 export function RecordPicker({ type, value, onChange, label, filter }: { type: string; value: string; onChange: (v: string) => void; label: string; filter?: Record<string, string> }) {
-  const q = useResourceList(type, { limit: 200, filter: filter ?? {} });
   return (
     <label className="field">
       <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">— Select —</option>
-        {(q.data?.data ?? []).map((r) => <option key={r.id} value={r.id}>{r._title ?? r.id}</option>)}
-      </select>
+      <RefPicker type={type} value={value} onChange={onChange} filter={filter} label={label} />
     </label>
   );
 }

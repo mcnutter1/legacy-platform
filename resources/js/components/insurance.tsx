@@ -7,6 +7,7 @@ import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui
 import type { VaultDoc } from './documents';
 import { date, humanize } from '../lib/format';
 import type { PolicyTerms } from '../lib/cashValue';
+import { Combobox, recordOption } from './refPicker';
 
 export const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
 export const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
@@ -154,11 +155,8 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
           <Card title="Add to a policy">
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); link.mutate({ policy, subject_type: type, subject_id: id, coverage_ids: chosen }, { onSuccess: () => { setPolicy(''); setChosen([]); } }); }}>
               <label className="field max-w-md"><span>Policy</span>
-                <select value={policy} onChange={(e) => { setPolicy(e.target.value); setChosen([]); }} required>
-                  <option value="">— Select —</option>
-                  {(policies.data?.data ?? []).filter((p) => !LIFE_KINDS.includes(String(p.kind)) && !c.policies.some((x) => x.id === p.id))
-                    .map((p) => <option key={p.id} value={p.id}>{p._title ?? String(p.name)}{p.status !== 'active' ? ` (${humanize(String(p.status))})` : ''}</option>)}
-                </select></label>
+                <Combobox label="Policy" required value={policy} onChange={(v) => { setPolicy(v); setChosen([]); }} loading={policies.isLoading}
+                  options={(policies.data?.data ?? []).filter((p) => !LIFE_KINDS.includes(String(p.kind)) && !c.policies.some((x) => x.id === p.id)).map((p) => recordOption(p))} /></label>
               {policy && <LineChoices lines={(lines.data?.data ?? []).filter((l: AnyRecord) => !l.subject_id && l.line_kind === 'coverage') as unknown as Line[]} value={chosen} onChange={setChosen} />}
               <FormError error={link.error ?? unlink.error} />
               <button className="btn-primary" disabled={!policy || link.isPending}>Link policy</button>

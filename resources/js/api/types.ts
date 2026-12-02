@@ -24,6 +24,8 @@ export interface FieldMeta {
   /** Pick-list name (see Meta.options); strict lists only accept their codes, others just suggest. */
   options?: string | null;
   strict?: boolean;
+  /** Narrow picker options to records that fit this one: target field → this record's field (or "field.sub" on its linked record). */
+  ref_filter?: Record<string, string> | null;
 }
 
 export interface ResourceMeta {

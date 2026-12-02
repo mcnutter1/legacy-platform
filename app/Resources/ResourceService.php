@@ -168,6 +168,7 @@ final class ResourceService
         $this->assertVariantPatterns($def, $data, null);
         $this->assertRequiredWithout($def, $input, null);
         $this->assertRefs($def, $data);
+        $this->assertRefContext($def, $data, null);
         isset(KeyDocuments::TYPES[$type]) && KeyDocuments::beforeCreate($this->ctx, $type, $data);
 
         return DB::transaction(function () use ($def, $data, $scopeId, $type) {
@@ -216,7 +217,7 @@ final class ResourceService
 
             return $errors;
         }
-        foreach ([fn () => $this->assertVariantPatterns($def, $data, $row), fn () => $this->assertRequiredWithout($def, $input, $row), fn () => $this->assertRefs($def, $data)] as $check) {
+        foreach ([fn () => $this->assertVariantPatterns($def, $data, $row), fn () => $this->assertRequiredWithout($def, $input, $row), fn () => $this->assertRefs($def, $data), fn () => $this->assertRefContext($def, $data, $row)] as $check) {
             try {
                 $check();
             } catch (ApiError $e) {
@@ -239,6 +240,7 @@ final class ResourceService
         $this->assertVariantPatterns($def, $data, $row);
         $this->assertRequiredWithout($def, $input, $row);
         $this->assertRefs($def, $data);
+        $this->assertRefContext($def, $data, $row);
         $newScope = $input['scope_id'] ?? null;
         if ($newScope && $newScope !== $row->scope_id) {
             $this->resolveWriteScope($def, $newScope, $row->domain ?? null);
@@ -280,6 +282,7 @@ final class ResourceService
             Audit::log("{$type}.archived", $type, $row->id, scopeId: $row->scope_id);
             Outbox::publish('record.archived', ['type' => $type, 'id' => $row->id], $type, $row->id);
             $type === 'ownership_interests' && TitleService::syncDerived($this->ctx->workspace->id, (string) $row->subject_type, (string) $row->subject_id);
+            $type === 'employments' && \App\Services\EmploymentService::archiveDependents($this->ctx, $row);
         });
     }
 
@@ -524,6 +527,47 @@ final class ResourceService
     }
 
     /** Every reference must point at a record in this workspace that the writer can read. */
+    /**
+     * A reference must fit the record it's on (Registry `ref_filters`, the same rules pickers use to narrow options):
+     * e.g. an equity event's tranche belongs to that event's grant. Self-references are refused.
+     */
+    private function assertRefContext(array $def, array $data, ?object $row): void
+    {
+        $values = array_merge($row ? (method_exists($row, 'getAttributes') ? $row->getAttributes() : (array) $row) : [], $data);
+        foreach ($def['fields'] as $field => $spec) {
+            $f = Registry::field($spec);
+            if ($f['type'] === 'ref' && $f['ref'] === $def['type'] && $row && ($data[$field] ?? null) === $row->id) {
+                throw new ApiError('validation_failed', 'A record can’t refer to itself.', 422, [$field => ['A record can’t refer to itself.']]);
+            }
+        }
+        foreach ($def['ref_filters'] ?? [] as $field => $rules) {
+            $value = $values[$field] ?? null;
+            $sources = array_map(fn ($p) => explode('.', $p)[0], $rules);
+            if ($value === null || $value === '' || (! array_key_exists($field, $data) && ! array_intersect(array_keys($data), $sources))) {
+                continue;
+            }
+            $tdef = Registry::get(Registry::field($def['fields'][$field])['ref']);
+            // The referenced id was authorized by assertRefs (when changed) or is already on this record.
+            $target = DB::table($tdef['table'] ?? $tdef['type'])->where('workspace_id', $this->ctx->workspace->id)->where('id', $value)->first();
+            if (! $target) {
+                continue;
+            }
+            foreach ($rules as $targetField => $path) {
+                [$src, $sub] = array_pad(explode('.', $path, 2), 2, null);
+                $expect = $values[$src] ?? null;
+                if ($expect !== null && $sub !== null) {
+                    $sdef = Registry::get(Registry::field($def['fields'][$src])['ref']);
+                    $expect = DB::table($sdef['table'] ?? $sdef['type'])->where('workspace_id', $this->ctx->workspace->id)->where('id', $expect)->value($sub);
+                }
+                if ($expect === null || $expect === '' || ($target->{$targetField} ?? null) === null || (string) $target->{$targetField} === (string) $expect) {
+                    continue;
+                }
+                $msg = 'The selected '.str_replace('_', ' ', preg_replace('/_id$/', '', $field)).' doesn’t match the selected '.str_replace('_', ' ', preg_replace('/_id$/', '', $src)).'.';
+                throw new ApiError('validation_failed', $msg, 422, [$field => [$msg]]);
+            }
+        }
+    }
+
     private function assertRefs(array $def, array $data): void
     {
         foreach ($data as $name => $value) {

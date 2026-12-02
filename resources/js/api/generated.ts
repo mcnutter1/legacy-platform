@@ -10,6 +10,7 @@ export interface Persons {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -32,6 +33,7 @@ export interface PersonDocuments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -57,6 +59,7 @@ export interface PersonPrograms {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -79,6 +82,7 @@ export interface PersonMedical {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -100,6 +104,7 @@ export interface EducationRecords {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -121,6 +126,7 @@ export interface Relationships {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -138,6 +144,7 @@ export interface Households {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -156,6 +163,7 @@ export interface HouseholdMembers {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -172,6 +180,7 @@ export interface OwnershipInterests {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -196,6 +205,7 @@ export interface LegalEntities {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -219,6 +229,7 @@ export interface EntityClassifications {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -236,6 +247,7 @@ export interface ControlRoles {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -252,6 +264,7 @@ export interface Contacts {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -271,6 +284,7 @@ export interface Decisions {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -289,6 +303,7 @@ export interface Meetings {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -305,6 +320,7 @@ export interface FamilyGoals {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -324,6 +340,7 @@ export interface LegalObligations {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -344,6 +361,7 @@ export interface Tasks {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -364,6 +382,7 @@ export interface EmergencyBinders {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -381,6 +400,7 @@ export interface TrustDetails {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -402,6 +422,7 @@ export interface BeneficiaryDesignations {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -425,6 +446,7 @@ export interface AuthorityRoles {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -446,6 +468,7 @@ export interface EstateDocuments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -471,6 +494,7 @@ export interface EstateScenarios {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -487,6 +511,7 @@ export interface EstateRuns {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -507,6 +532,7 @@ export interface SourceConnections {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -540,6 +566,7 @@ export interface BusinessLedgerLines {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -562,6 +589,7 @@ export interface SourceDiscrepancies {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -584,6 +612,7 @@ export interface Accounts {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -615,6 +644,7 @@ export interface Transactions {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -654,6 +684,7 @@ export interface BalanceSnapshots {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -671,6 +702,7 @@ export interface ImportProfiles {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -691,6 +723,7 @@ export interface ImportBatches {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -714,6 +747,7 @@ export interface Books {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -730,6 +764,7 @@ export interface JournalEntries {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -748,6 +783,7 @@ export interface AnnualSnapshots {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -771,6 +807,7 @@ export interface Instruments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -795,6 +832,7 @@ export interface Holdings {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -817,6 +855,7 @@ export interface PortfolioMetrics {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -839,6 +878,7 @@ export interface Lots {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -863,6 +903,7 @@ export interface Assets {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -904,6 +945,7 @@ export interface AssetDocuments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -929,6 +971,7 @@ export interface Valuations {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -954,6 +997,7 @@ export interface Employments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -979,6 +1023,7 @@ export interface EmploymentRoles {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1000,6 +1045,7 @@ export interface EmploymentBenefits {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1024,6 +1070,7 @@ export interface PayrollSnapshots {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1053,6 +1100,7 @@ export interface EquityGrants {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1087,6 +1135,7 @@ export interface EquityTranches {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1106,6 +1155,7 @@ export interface EquityEvents {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1134,6 +1184,7 @@ export interface CompanyValuations {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1152,6 +1203,7 @@ export interface EquityExitModels {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1178,6 +1230,7 @@ export interface TaxUnits {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1199,6 +1252,7 @@ export interface TaxUnitDependents {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1216,6 +1270,7 @@ export interface TaxResidencies {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1233,6 +1288,7 @@ export interface TaxDocuments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1256,6 +1312,7 @@ export interface TaxInputs {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1279,6 +1336,7 @@ export interface TaxPayments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1299,6 +1357,7 @@ export interface DeductibleItems {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1321,6 +1380,7 @@ export interface CharitableDonations {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1346,6 +1406,7 @@ export interface TaxCarryforwards {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1366,6 +1427,7 @@ export interface TaxRuns {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1392,6 +1454,7 @@ export interface TaxStrategies {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1417,6 +1480,7 @@ export interface Properties {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1486,6 +1550,7 @@ export interface PropertyDocuments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1511,6 +1576,7 @@ export interface PropertyScenarios {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1560,6 +1626,7 @@ export interface PropertyLookups {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1576,6 +1643,7 @@ export interface PropertyTaxYears {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1598,6 +1666,7 @@ export interface PropertyTaxInstallments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1623,6 +1692,7 @@ export interface RecordedInstruments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1648,6 +1718,7 @@ export interface PropertyStays {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1674,6 +1745,7 @@ export interface PropertyUseLogs {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1692,6 +1764,7 @@ export interface PropertyImprovements {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1720,6 +1793,7 @@ export interface PropertyExpenses {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1741,6 +1815,7 @@ export interface Liabilities {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1788,6 +1863,7 @@ export interface LiabilityPayments {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1808,6 +1884,7 @@ export interface InsurancePolicies {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1860,6 +1937,7 @@ export interface PolicyCoverages {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1887,6 +1965,7 @@ export interface PolicyPremiums {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1902,6 +1981,7 @@ export interface PolicyValues {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1920,6 +2000,7 @@ export interface InsuranceClaims {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1937,6 +2018,7 @@ export interface InsuranceShoppingCases {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1954,6 +2036,7 @@ export interface InsuranceQuotes {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1975,6 +2058,7 @@ export interface Plans {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -1993,6 +2077,7 @@ export interface PlanScenarios {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2013,6 +2098,7 @@ export interface PlanRuns {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2034,6 +2120,7 @@ export interface ForecastScenarios {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2049,6 +2136,7 @@ export interface SsProfiles {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2067,6 +2155,7 @@ export interface CollegePlans {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2089,6 +2178,7 @@ export interface Documents {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2112,6 +2202,7 @@ export interface DocumentLinks {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2127,6 +2218,7 @@ export interface DocumentExtractions {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2152,6 +2244,7 @@ export interface ReviewItems {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;
@@ -2175,6 +2268,7 @@ export interface ReportManifests {
   scope_id?: Ulid;
   edit_version: number;
   _title: string | null;
+  _subtitle?: string | null;
   _redacted?: string[];
   created_at: string | null;
   updated_at: string | null;

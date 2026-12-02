@@ -3,6 +3,22 @@
 ## Unreleased — forecasting
 
 ### Added
+- Record pickers: every field or menu that links to another record (generic forms, polymorphic subjects, and the custom
+  menus for owners, accounts, loans, policies, coverages, cases, Vault documents, employments, debts and equity grants in
+  forecasts) uses a searchable, keyboard-accessible `RefPicker`/`Combobox` (`components/refPicker.tsx`, `.dropdown`
+  styles) showing a title and a detail line instead of record ids. Labels (`_title`, new `_subtitle`) come from
+  `App\Resources\RecordLabels` for ~30 types (e.g. tranche: grant, type, vest date, units, condition, status, grant
+  date; paycheck: employer, pay date, run kind, gross/net, period). Parent details are read through `constrain()`,
+  sensitive fields are never used, and a label failure never fails the request.
+- Reference context rules (Registry `ref_filters`, exposed as `ref_filter` in meta): pickers show only records that fit
+  — an equity event's tranches of its grant and paychecks of the grant holder, a paycheck's/W-2's/estate document's
+  "supersedes" of the same job/person, split parents and lot sources in the same account, improvements of the same
+  property, parent scenarios of the same plan — and `ResourceService` rejects mismatches (422) and self-references.
+- Delete a job (Employment › job › Delete): archives the employment with its roles, paychecks, benefits and equity
+  grants, and unlinks W-2s/tax forms, insurance policies and Vault document links (those records stay). The dialog lists
+  what will be affected (only records the reader can see) and points role changes at the same employer to Job history.
+  The whole delete is refused (403 `dependents_not_writable`, no detail) if any attached record isn't writable by the
+  caller; audited as `employments.dependents_archived`. The Add a job dialog carries the same role-change hint.
 - Taxes & Returns: a **Deductions & exclusions** breakdown (`run.reductions` on `GET earnings/overview`, `on_return` on
   `GET tax/deductions`) that reconciles gross income to federal taxable income line by line — pre-tax payroll by type,
   Schedule 1 adjustments, income the return doesn't tax, standard/itemized deduction with Schedule A *paid vs counted*

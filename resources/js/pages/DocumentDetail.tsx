@@ -6,6 +6,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, FormError, KeyValue, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { JobStatus } from '../components/security';
 import { date, humanize } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 interface Version { id: string; version_no: number; original_filename: string; detected_mime: string; size_bytes: number; sha256: string; page_count: number | null; scan_status: string; content_flags: Record<string, unknown> | null; created_at: string }
 type Field = { current?: string | null; ytd?: string | null; value?: string | null; confidence: number; page: number; quote: string };
@@ -35,7 +36,7 @@ export function ExtractionReview({ ex }: { ex: AnyRecord }) {
       {ex.status === 'needs_review' ? (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); approve.mutate({ employment_id: emp, fields: vals, run_kind: runKind, acknowledge_checks: ack }); }}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <label className="field"><span>Employment</span><select value={emp} onChange={(e) => setEmp(e.target.value)} required><option value="">— Select —</option>{(employments.data?.data ?? []).map((x) => <option key={x.id} value={x.id}>{x._title}</option>)}</select></label>
+            <label className="field"><span>Employment</span><Combobox label="Employment" required value={emp} onChange={setEmp} loading={employments.isLoading} options={(employments.data?.data ?? []).map((x) => recordOption(x))} /></label>
             <label className="field"><span>Pay date</span><input type="date" defaultValue={fields.pay_date?.value ?? ''} onChange={(e) => setVals({ ...vals, pay_date: e.target.value })} required /></label>
             <label className="field"><span>Run type</span><select value={runKind} onChange={(e) => setRunKind(e.target.value)}>{['regular', 'off_cycle', 'bonus', 'correction', 'final', 'equity'].map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</select></label>
           </div>

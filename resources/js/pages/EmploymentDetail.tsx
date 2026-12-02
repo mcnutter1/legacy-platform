@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
@@ -11,6 +11,7 @@ import { EquityScenarios, ExitModelPanel, type ExitModel } from '../components/e
 import { date, humanize, money, num, pct, sharePrice } from '../lib/format';
 import { bonusTarget, tenure, type GrantSummary, type JobSummary } from './Employment';
 import { DocumentsSection } from '../components/documents';
+import { Combobox, recordOption } from '../components/refPicker';
 
 interface Role { id: string; title: string; level: string | null; department: string | null; effective_on: string; end_on: string | null; base_salary: string | null; bonus_target_pct: string | null; change_reason: string | null }
 interface PayYear { year: number; paychecks: number; gross: string; net: string; bonus: string; equity: string }
@@ -20,7 +21,40 @@ interface Benefit { id: string; kind: string; name: string; provider: string | n
 interface Policy { id: string; name: string; kind: string; carrier: string | null; status: string; face_amount: string | null; premium: string | null; premium_frequency: string; term_end: string | null; edit_version: number; ends_with_job: boolean }
 interface Detail extends JobSummary {
   roles: Role[]; pay_by_year: PayYear[]; w2s: { visible: boolean; linked: W2[]; suggested: W2[] }; benefits: Benefit[]; policies: Policy[]; grants: GrantSummary[]; exit_models: ExitModel[];
+  delete_impact: { items: { table: string; label: string; action: 'delete' | 'unlink'; count: number }[]; blocked: boolean };
   pay_profile: { base: number; bonus: number; equity: number; gross: number; take_home: number; pretax_401k: number; roth_401k: number; employer_match: number; frequency: string | null; basis: string[] } | null;
+}
+
+function DeleteJobDialog({ d, version, onClose }: { d: Detail; version: number; onClose: () => void }) {
+  const { path } = useWorkspace();
+  const nav = useNavigate();
+  const archive = useArchiveResource('employments');
+  const removed = d.delete_impact.items.filter((i) => i.action === 'delete');
+  const unlinked = d.delete_impact.items.filter((i) => i.action === 'unlink');
+  const blocked = d.delete_impact.blocked;
+  const plural = (i: { label: string; count: number }) => `${i.count} ${i.count === 1 ? i.label : i.label.endsWith('y') ? `${i.label.slice(0, -1)}ies` : `${i.label}s`}`;
+  return (
+    <Dialog open onClose={onClose} title={`Delete ${d.employer_name}${d.title ? ` · ${d.title}` : ''}?`}>
+      <div className="space-y-4 text-sm">
+        <Notice>Changing roles at the same employer (a promotion, or moving to an advisor role)? Don’t delete — add it under <strong>Job history › Roles and salary changes</strong> on the original job, or set an end date if the job ended.</Notice>
+        {d.delete_impact.items.length === 0 ? <p>Nothing else is attached to this job.</p> : (
+          <>
+            {removed.length > 0 && <div><p className="font-medium">Also deleted with the job</p><ul className="mt-1 list-disc pl-5">{removed.map((i) => <li key={i.table}>{plural(i)}</li>)}</ul></div>}
+            {unlinked.length > 0 && <div><p className="font-medium">Kept, but no longer linked to this job</p><ul className="mt-1 list-disc pl-5">{unlinked.map((i) => <li key={i.table}>{plural(i)}</li>)}</ul></div>}
+            {removed.some((i) => i.table === 'payroll_snapshots') && <p className="text-muted">Tax forecasts stop using these paychecks after the next recalculation.</p>}
+          </>
+        )}
+        <p className="text-xs text-muted">Deleted records are archived and stay in the audit trail.</p>
+        {blocked && <Notice tone="warning">This job has linked records you don’t have permission to change, so you can’t delete it. Ask someone with access.</Notice>}
+        <FormError error={archive.error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-danger" disabled={archive.isPending || blocked}
+            onClick={() => archive.mutate({ id: d.id, version }, { onSuccess: () => nav(path('employment')) })}>Delete job</button>
+        </div>
+      </div>
+    </Dialog>
+  );
 }
 
 const TABS = [['overview', 'Overview'], ['history', 'Job history'], ['pay', 'Pay & paychecks'], ['w2', 'W-2s'], ['benefits', 'Benefits & insurance'], ['equity', 'Equity'], ['documents', 'Documents']] as const;
@@ -37,6 +71,7 @@ export default function EmploymentDetail() {
   const rec = useResource('employments', id);
   const meta = useMetaFor('employments');
   const [edit, setEdit] = useState(false);
+  const [removing, setRemoving] = useState(false);
   return (
     <Query q={q}>{(d) => (
       <div className="space-y-6">
@@ -46,6 +81,7 @@ export default function EmploymentDetail() {
             <StatusBadge status={d.current || d.upcoming ? 'active' : 'closed'} label={d.upcoming ? 'Upcoming' : d.current ? 'Current' : 'Past'} />
             <PrintButton subject="employment" id={id} />
             <button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button>
+            <button className="btn-ghost btn-sm text-negative" onClick={() => setRemoving(true)}>Delete</button>
           </>} />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat label="Base salary" value={money(d.base_salary, { compact: true })} hint={d.bonus_target_pct ? `${bonusTarget(d.base_salary, d.bonus_target_pct, true)} bonus target` : humanize(d.pay_frequency ?? '')} />
@@ -66,6 +102,7 @@ export default function EmploymentDetail() {
         <Dialog open={edit} onClose={() => setEdit(false)} title={`Edit ${d.employer_name}`} wide>
           {meta && rec.data && <ResourceForm meta={meta} record={rec.data} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}
         </Dialog>
+        {removing && rec.data && <DeleteJobDialog d={d} version={Number(rec.data.edit_version)} onClose={() => setRemoving(false)} />}
       </div>
     )}</Query>
   );
@@ -236,7 +273,7 @@ function BenefitsTab({ d }: { d: Detail }) {
       {linkable.length > 0 && (
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-line-strong px-5 py-3">
           <label className="field min-w-64 flex-1"><span>Already added an employer policy on Insurance? Link it to this job</span>
-            <select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">— Select —</option>{linkable.map((p) => <option key={p.id} value={p.id}>{p._title} · {humanize(String(p.kind))}</option>)}</select></label>
+            <Combobox label="Employer policy" value={pick} onChange={setPick} options={linkable.map((p) => recordOption(p))} /></label>
           <button className="btn-secondary" disabled={!pick || save.isPending} onClick={() => { const p = linkable.find((x) => x.id === pick)!; save.mutate({ id: p.id, version: Number(p.edit_version), data: { employment_id: d.id, employer_sponsored: true } }, { onSuccess: () => setPick('') }); }}>Link</button>
           <FormError error={save.error} />
         </div>

@@ -5,6 +5,7 @@ import { api, ws } from '../api/client';
 import { useResource, useResourceList } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, FormError } from './ui';
+import { Combobox, recordOption } from './refPicker';
 
 const IMAGE = /^image\/(jpeg|png|webp|gif|bmp)$/;
 export const isEditableImage = (f: File) => IMAGE.test(f.type);
@@ -268,8 +269,8 @@ export function DocumentField({ value, onChange, scopeId, docType, title }: { va
           {mode === 'drop'
             ? (busy ? <p className="rounded-lg border border-line px-3 py-4 text-center text-sm" role="status">Uploading {busy}… it's encrypted and scanned before anyone can open it.</p>
               : <Dropzone onFiles={take} compact label="Drop a scan, photo or PDF" />)
-            : <select aria-label="Choose a Vault document" value="" onChange={(e) => { if (e.target.value) { onChange(e.target.value); setReplace(false); setMode('drop'); } }}>
-                <option value="">— Choose from the Vault —</option>{(existing.data?.data ?? []).map((d) => <option key={d.id} value={d.id}>{d._title}</option>)}</select>}
+            : <Combobox label="Vault document" placeholder="— Choose from the Vault —" value="" loading={existing.isLoading} options={(existing.data?.data ?? []).map((d) => recordOption(d))}
+                onChange={(v) => { if (v) { onChange(v); setReplace(false); setMode('drop'); } }} />}
           <div className="flex gap-3 text-xs">
             <button type="button" className="link" onClick={() => setMode(mode === 'drop' ? 'pick' : 'drop')}>{mode === 'drop' ? 'Choose one already in the Vault' : 'Upload a new file instead'}</button>
             {replace && <button type="button" className="link" onClick={() => setReplace(false)}>Keep current</button>}

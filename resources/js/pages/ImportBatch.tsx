@@ -6,6 +6,7 @@ import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { date, humanize } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 interface Batch { id: string; provider: string; status: string; row_count: number; stats: { matching?: Record<string, number>; issue_counts?: Record<string, number>; schema_drift?: { missing_columns: string[]; unexpected_columns: string[] }; suggested_mapping?: { field: string; column: string; confidence: number; reason: string }[]; error?: string } | null; coverage: { from: string; to: string; accounts: string[] } | null; reconciliation: { accounts: { account_id: string; transactions: number; net_amount: string; from: string; to: string; latest_balance_snapshot: { as_of: string; balance: string } | null }[]; unpaired_transfers: number } | null; committed_at: string | null }
 interface Row { id: string; row_no: number; state: string; match_type: string | null; matched_transaction_id: string | null; normalized: Record<string, string | null>; issues: string[] }
@@ -76,9 +77,8 @@ export default function ImportBatch() {
                             {row.state === 'needs_review' && (
                               <div className="flex flex-wrap gap-1">
                                 {row.issues.some((i) => i.includes('account')) && (
-                                  <select className="input min-h-9 max-w-40 text-xs" aria-label="Map to account" value={mapping[row.id] ?? ''} onChange={(e) => setMapping({ ...mapping, [row.id]: e.target.value })}>
-                                    <option value="">Map account…</option>{(accounts.data?.data ?? []).map((a) => <option key={a.id} value={a.id}>{a._title}</option>)}
-                                  </select>
+                                  <div className="w-64"><Combobox label="Map to account" placeholder="Map account…" value={mapping[row.id] ?? ''} onChange={(v) => setMapping({ ...mapping, [row.id]: v })}
+                                    options={(accounts.data?.data ?? []).map((a) => recordOption(a))} loading={accounts.isLoading} /></div>
                                 )}
                                 <button className="btn-secondary btn-sm" onClick={() => resolve(row, 'accept_new', mapping[row.id] ? { account_id: mapping[row.id] } : {})}>Accept</button>
                                 <button className="btn-ghost btn-sm" onClick={() => resolve(row, 'skip')}>Skip</button>

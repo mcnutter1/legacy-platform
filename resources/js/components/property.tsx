@@ -11,6 +11,7 @@ import { DocumentsSection } from './documents';
 import { date, humanize, money, pct } from '../lib/format';
 import { RecordedDocumentsPanel } from './title';
 import { JobStatus } from './security';
+import { Combobox, recordOption } from './refPicker';
 
 export interface Parcel {
   pin: string; mun_code: string | null; municipality: string | null; county: string | null; block: string | null; lot: string | null; qualifier: string | null;
@@ -326,8 +327,8 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
                 )}
                 <div className="flex flex-wrap items-end gap-3 border-t border-line p-4">
                   <label className="field min-w-64"><span>Link an existing loan</span>
-                    <select value={link} onChange={(e) => setLink(e.target.value)}><option value="">— Select —</option>
-                      {linkable.map((l) => <option key={l.id} value={l.id}>{l._title}{l.collateral_type && l.collateral_type !== 'none' ? ' (secured elsewhere)' : ''}</option>)}</select></label>
+                    <Combobox label="Loan" value={link} onChange={setLink}
+                      options={linkable.map((l) => ({ ...recordOption(l), badge: l.collateral_type && l.collateral_type !== 'none' ? 'Secured elsewhere' : null }))} /></label>
                   <button className="btn-secondary" disabled={!link || save.isPending} onClick={() => {
                     const l = linkable.find((x) => x.id === link);
                     if (l) save.mutate({ id: l.id, data: { collateral_type: type, collateral_id: id }, version: l.edit_version }, { onSuccess: () => setLink('') });

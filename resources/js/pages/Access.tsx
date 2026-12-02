@@ -4,6 +4,7 @@ import type { AccessOverview } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
 import { date, humanize } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 const ROLES = ['administrator', 'principal', 'member', 'advisor', 'dependent', 'emergency_contact'];
 const ACTIONS = ['read', 'write', 'approve', 'export', 'share'];
@@ -26,7 +27,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
           <div className="grid grid-cols-2 gap-4">
             <label className="field"><span>Role</span><select value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>{ROLES.map((r) => <option key={r} value={r}>{humanize(r)}</option>)}</select></label>
             <label className="field"><span>Display label</span><input value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })} /></label>
-            <label className="field"><span>Person record</span><select value={v.person_id} onChange={(e) => setV({ ...v, person_id: e.target.value })}><option value="">— None —</option>{(persons.data?.data ?? []).map((p) => <option key={p.id} value={p.id}>{p._title}</option>)}</select></label>
+            <label className="field"><span>Person record</span><Combobox label="Person record" placeholder="— None —" clearLabel="None" value={v.person_id} onChange={(x) => setV({ ...v, person_id: x })} options={(persons.data?.data ?? []).map((p) => recordOption(p))} /></label>
             <label className="field"><span>Access ends {v.role === 'advisor' ? '*' : ''}</span><input type="date" value={v.expires_at} onChange={(e) => setV({ ...v, expires_at: e.target.value })} required={v.role === 'advisor'} /></label>
           </div>
           <Notice>Roles do not grant data access. After they join, grant access to specific scopes and areas.</Notice>

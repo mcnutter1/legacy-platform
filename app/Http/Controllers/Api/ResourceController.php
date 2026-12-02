@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Resources\RecordLabels;
 use App\Resources\Registry;
 use App\Resources\ResourceService;
 use App\Services\Integrations\SourceBadges;
@@ -23,7 +24,7 @@ class ResourceController extends ApiController
         $page = $svc->list($type, $r->query());
 
         return response()->json([
-            'data' => SourceBadges::attach($type, collect($page->items())->map(fn ($row) => $svc->present($def, $row, $r->boolean('full')))->all()),
+            'data' => (new RecordLabels($this->ctx()))->attach($type, SourceBadges::attach($type, collect($page->items())->map(fn ($row) => $svc->present($def, $row, $r->boolean('full')))->all())),
             'next_cursor' => $page->nextCursor()?->encode(),
             'prev_cursor' => $page->previousCursor()?->encode(),
         ]);
@@ -35,7 +36,7 @@ class ResourceController extends ApiController
         $def = $svc->definition($type);
         $row = $svc->find($type, $id);
 
-        return $this->ok(SourceBadges::attach($type, [$svc->present($def, $row)])[0], 200, ['ETag' => '"'.$row->edit_version.'"']);
+        return $this->ok((new RecordLabels($this->ctx()))->attach($type, SourceBadges::attach($type, [$svc->present($def, $row)]))[0], 200, ['ETag' => '"'.$row->edit_version.'"']);
     }
 
     public function store(Request $r, string $type): JsonResponse
@@ -72,7 +73,8 @@ class ResourceController extends ApiController
                 $fields[] = ['name' => $name, 'type' => $f['type'], 'required' => $f['required'], 'readonly' => $f['readonly'] || ($def['readonly'] ?? false),
                     'values' => $f['values'], 'ref' => $f['ref'], 'poly_type_field' => $def['poly'][$name] ?? null, 'sensitive' => $def['sensitive'][$name] ?? null,
                     'derived_from' => $def['derived_from'][$name] ?? null, 'required_without' => $def['required_without'][$name] ?? null,
-                    'options' => $def['options'][$name] ?? $def['suggest'][$name] ?? null, 'strict' => isset($def['options'][$name])];
+                    'options' => $def['options'][$name] ?? $def['suggest'][$name] ?? null, 'strict' => isset($def['options'][$name]),
+                    'ref_filter' => $def['ref_filters'][$name] ?? null];
             }
             $out[$type] = ['type' => $type, 'label' => $def['label'], 'domain' => $def['domain'], 'title' => $def['title'] ?? null, 'list' => $def['list'] ?? [],
                 'readonly' => (bool) ($def['readonly'] ?? false), 'creatable' => ! ($def['readonly'] ?? false) && ! ($def['no_create'] ?? false),

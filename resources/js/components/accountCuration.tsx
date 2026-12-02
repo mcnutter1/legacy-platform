@@ -6,6 +6,7 @@ import { useWorkspace } from '../app/workspace';
 import { SourceIcon } from './sources';
 import { Card, Dialog, FormError, Money, Notice, Query, StatusBadge } from './ui';
 import { date, humanize } from '../lib/format';
+import { Combobox, recordOption } from './refPicker';
 
 type Visibility = 'visible' | 'hidden' | 'ignored';
 interface PairSide { id: string; name: string; institution: string | null; mask: string | null; kind: string; visibility: Visibility; balance: string | null; as_of: string | null;
@@ -86,10 +87,8 @@ function CombinePicker({ accountId }: { accountId: string }) {
       }
     }}>
       <label className="field min-w-64 flex-1"><span>Combine another account into this one</span>
-        <select value={other} onChange={(e) => setOther(e.target.value)}>
-          <option value="">— Choose an account —</option>
-          {options.map((a) => <option key={a.id} value={a.id}>{String(a._title)}{a.institution ? ` · ${String(a.institution)}` : ''}{a.visibility && a.visibility !== 'visible' ? ` (${String(a.visibility)})` : ''}</option>)}
-        </select></label>
+        <Combobox label="Account to combine" placeholder="— Choose an account —" value={other} onChange={setOther}
+          options={options.map((a) => ({ ...recordOption(a), badge: a.visibility && a.visibility !== 'visible' ? humanize(String(a.visibility)) : null }))} /></label>
       <button className="btn-secondary" disabled={!other || merge.isPending}>Combine</button>
       <div className="w-full"><FormError error={merge.error} /></div>
     </form>

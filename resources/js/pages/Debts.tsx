@@ -11,6 +11,7 @@ import { KindBreakdown, LtvBar, OverviewList, useHoldings, type Column } from '.
 import { ChartFrame, LineChart, color } from '../components/charts';
 import { LoanPaymentTracker } from '../components/loanTracker';
 import { date, humanize, money, pct, today } from '../lib/format';
+import { Combobox, recordOption } from '../components/refPicker';
 
 interface InterestRow {
   id: string; name: string; lender: string | null; current_balance: string | null; interest_rate: string | null; interest_ytd: string | null; interest_ytd_as_of: string | null;
@@ -162,7 +163,7 @@ function PayoffTools() {
             <label className="field"><span>Extra per month</span><input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} /></label>
             <label className="field"><span>Marginal tax rate</span><input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
             <label className="field"><span>Refinance (optional)</span>
-              <select value={refi.loan_id} onChange={(e) => setRefi({ ...refi, loan_id: e.target.value })}><option value="">No refinance</option>{rows.map((d) => <option key={d.id} value={d.id}>{String(d.name)}</option>)}</select>
+              <Combobox label="Loan to refinance" placeholder="No refinance" clearLabel="No refinance" value={refi.loan_id} onChange={(x) => setRefi({ ...refi, loan_id: x })} options={rows.map((d) => recordOption(d))} />
             </label>
             {refi.loan_id && <>
               <label className="field"><span>New rate</span><input inputMode="decimal" placeholder="0.0575" value={refi.rate} onChange={(e) => setRefi({ ...refi, rate: e.target.value })} /></label>
@@ -194,7 +195,7 @@ function PayoffTools() {
         </Card>
         <Card title="Amortization schedule">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="field sm:col-span-2"><span>Debt</span><select value={amortFor} onChange={(e) => setAmortFor(e.target.value)}><option value="">— Select —</option>{rows.map((d) => <option key={d.id} value={d.id}>{String(d.name)}</option>)}</select></label>
+            <label className="field sm:col-span-2"><span>Debt</span><Combobox label="Debt" value={amortFor} onChange={setAmortFor} options={rows.map((d) => recordOption(d))} /></label>
             <label className="field"><span>Extra / month</span><input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} /></label>
           </div>
           <div className="mt-4 flex items-center gap-3">

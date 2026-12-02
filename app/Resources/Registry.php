@@ -316,6 +316,7 @@ final class Registry
                 'poly' => ['subject_id' => 'subject_type'],
             ],
             'estate_documents' => [
+                'ref_filters' => ['supersedes_id' => ['person_id' => 'person_id']],
                 'domain' => 'estate', 'label' => 'Estate documents', 'title' => 'title',
                 'fields' => [
                     'kind' => 'e:will|codicil|revocable_trust|irrevocable_trust|trust_amendment|poa_financial|healthcare_directive|healthcare_proxy|guardianship|letter_of_instruction|prenup|postnup|buy_sell|other!',
@@ -385,6 +386,7 @@ final class Registry
                 'patterns' => ['mask' => '/^\d{2,4}$/'],
             ],
             'transactions' => [
+                'ref_filters' => ['split_parent_id' => ['account_id' => 'account_id']],
                 'domain' => 'ledger', 'label' => 'Transactions', 'title' => 'description', 'order' => ['posted_on', 'desc'], 'parent' => 'account_id',
                 'fields' => [
                     'account_id' => 'ref:accounts!', 'posted_on' => 'd!', 'amount' => 'm!', 'currency' => 'cur', 'kind' => 'e:'.self::TXN_KINDS.'!',
@@ -459,6 +461,7 @@ final class Registry
                 'date' => 'as_of',
             ],
             'lots' => [
+                'ref_filters' => ['source_transaction_id' => ['account_id' => 'account_id']],
                 'domain' => 'portfolio', 'label' => 'Tax lots', 'order' => ['acquired_on', 'asc'], 'parent' => 'account_id',
                 'fields' => [
                     'account_id' => 'ref:accounts!', 'instrument_id' => 'ref:instruments!', 'acquired_on' => 'd!', 'quantity' => 'q!', 'remaining_quantity' => 'q!',
@@ -541,6 +544,7 @@ final class Registry
                 'list' => ['kind', 'name', 'provider', 'coverage_level', 'employee_cost', 'employer_cost', 'cost_frequency'],
             ],
             'payroll_snapshots' => [
+                'ref_filters' => ['supersedes_id' => ['employment_id' => 'employment_id']],
                 'domain' => 'compensation', 'label' => 'Paychecks', 'order' => ['pay_date', 'desc'], 'parent' => 'employment_id',
                 'fields' => [
                     'employment_id' => 'ref:employments!', 'person_id' => 'ref:persons!', 'pay_date' => 'd!', 'period_start' => 'd', 'period_end' => 'd',
@@ -552,6 +556,7 @@ final class Registry
                 'date' => 'pay_date',
             ],
             'equity_grants' => [
+                'ref_filters' => ['employment_id' => ['person_id' => 'person_id']],
                 'domain' => 'compensation', 'label' => 'Equity grants', 'title' => 'company_name',
                 'fields' => [
                     'person_id' => 'ref:persons!', 'employment_id' => 'ref:employments', 'company_name' => 's!', 'symbol' => 's',
@@ -569,6 +574,7 @@ final class Registry
                 'list' => ['grant_id', 'vest_date', 'units', 'strike_price', 'condition', 'status', 'units_exercised'],
             ],
             'equity_events' => [
+                'ref_filters' => ['tranche_id' => ['grant_id' => 'grant_id'], 'payroll_snapshot_id' => ['person_id' => 'grant_id.person_id']],
                 'domain' => 'compensation', 'label' => 'Equity events', 'order' => ['event_date', 'desc'], 'parent' => 'grant_id',
                 'fields' => [
                     'grant_id' => 'ref:equity_grants!', 'tranche_id' => 'ref:equity_tranches', 'kind' => 'e:vest|exercise|settle|sell|sell_to_cover|forfeit|expire|disqualifying_disposition|qualifying_disposition|purchase!',
@@ -616,6 +622,7 @@ final class Registry
                 'list' => ['person_id', 'jurisdiction', 'status', 'effective_from', 'effective_to'],
             ],
             'tax_documents' => [
+                'ref_filters' => ['supersedes_id' => ['person_id' => 'person_id'], 'employment_id' => ['person_id' => 'person_id']],
                 'domain' => 'tax', 'label' => 'Tax forms', 'year' => 'tax_year', 'order' => ['tax_year', 'desc'],
                 'fields' => [
                     'tax_year' => 'y!', 'form' => 'e:W-2|W-2c|1099-B|1099-DIV|1099-INT|1099-NEC|1099-MISC|1099-R|1099-K|1098|1098-E|1098-T|K-1-1065|K-1-1120S|K-1-1041|SSA-1099|1095-A|5498|5498-SA|1099-SA|3921|3922|NJ-1099|other!',
@@ -795,6 +802,7 @@ final class Registry
                 'list' => ['property_id', 'description', 'project', 'contractor_id', 'kind', 'placed_in_service_on', 'cost', 'recovery_years', 'method'],
             ],
             'property_expenses' => [
+                'ref_filters' => ['improvement_id' => ['property_id' => 'property_id']],
                 'domain' => 'real_estate', 'label' => 'Property expenses', 'order' => ['incurred_on', 'desc'], 'parent' => 'property_id',
                 'fields' => [
                     'property_id' => 'ref:properties!', 'incurred_on' => 'd!', 'category' => 'e:mortgage_interest|property_tax|insurance|repairs|maintenance|utilities|cleaning|cleaning_turnover|management|supplies|hoa|advertising|travel|legal_professional|platform_fees|casualty|other!',
@@ -896,6 +904,7 @@ final class Registry
                 'list' => ['name', 'kind', 'start_year', 'horizon_year', 'status'],
             ],
             'plan_scenarios' => [
+                'ref_filters' => ['parent_id' => ['plan_id' => 'plan_id']],
                 'domain' => 'planning', 'label' => 'Scenarios', 'title' => 'name', 'parent' => 'plan_id',
                 'fields' => [
                     'plan_id' => 'ref:plans!', 'parent_id' => 'ref:plan_scenarios', 'name' => 's!', 'is_baseline' => 'b', 'assumptions' => 'j!', 'events' => 'j',

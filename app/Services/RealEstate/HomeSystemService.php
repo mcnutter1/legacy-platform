@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * homeowners coverage it falls under and compared with the policy limits on file.
  *
  * Replacement cost is the record's own figure (a quote, receipt, appraisal, owner or AI-researched estimate) when it
- * has one; otherwise a catalog estimate: the kind's national installed-price band for its quality tier, indexed from
+ * has one; otherwise the price paid indexed forward; otherwise a catalog estimate: the kind's national installed-price band for its quality tier, indexed from
  * the catalog's price year at HOME_SYSTEM_INFLATION a year. Actual cash value depreciates that straight-line over the
  * expected life to a 10% floor. Both are planning estimates, not quotes or insurance valuations.
  */
@@ -261,8 +261,26 @@ final class HomeSystemService
             return ['value' => self::c($s->replacement_cost), 'low' => null, 'high' => null, 'method' => $s->replacement_cost_method ?? 'owner',
                 'as_of' => $s->replacement_cost_as_of, 'source' => 'record', 'basis' => null];
         }
+        $year = (int) now()->year;
+        if ($s->purchase_cost !== null && $s->installed_on && Dec::cmp(self::c($s->purchase_cost), '0') > 0) {
+            return self::indexed(self::c($s->purchase_cost), (int) substr((string) $s->installed_on, 0, 4), $year);
+        }
 
-        return self::estimate($s->kind, $s->quality_tier, (int) now()->year);
+        return self::estimate($s->kind, $s->quality_tier, $year);
+    }
+
+    /** What was paid, carried forward to today's prices: the best guide for custom or one-off work. */
+    public static function indexed(string $cost, int $fromYear, int $year): array
+    {
+        $factor = '1';
+        for ($y = $fromYear; $y < $year; $y++) {
+            $factor = Dec::mul($factor, Dec::add('1', self::INFLATION), 8);
+        }
+        $value = self::c(round((float) Dec::mul($cost, $factor, 8), -1));
+
+        return ['value' => $value, 'low' => self::c(round((float) Dec::mul($value, '0.85'), -1)), 'high' => self::c(round((float) Dec::mul($value, '1.3'), -1)),
+            'method' => 'indexed_purchase', 'as_of' => "{$year}-01-01", 'source' => 'estimate',
+            'basis' => 'Paid $'.number_format((float) $cost)." in {$fromYear}".($year > $fromYear ? ', indexed '.($year - $fromYear).' yr at 3%' : '')];
     }
 
     /** Homeowners limits on file for the home, set against the inventory's replacement cost by coverage class. */

@@ -16,7 +16,7 @@ export interface HomeSystem {
   warranty: { status: 'active' | 'lifetime' | 'none'; until: string | null; provider: string | null; count: number }; warranties: SystemWarranty[];
   service: { status: 'overdue' | 'due' | 'scheduled' | 'no_history' | 'none'; interval_months: number | null; task: string | null; next_on: string | null; count: number;
     last_on: string | null; last_summary: string | null; total_cost: string; out_of_pocket: string; covered: string };
-  replacement: { value: string; low: string | null; high: string | null; method: string; as_of: string | null; source: 'record' | 'catalog'; basis: string | null } | null;
+  replacement: { value: string; low: string | null; high: string | null; method: string; as_of: string | null; source: 'record' | 'estimate' | 'catalog'; basis: string | null } | null;
   acv: string | null;
 }
 interface ClassTotal { label: string; count: number; replacement: string; acv: string; unpriced: number }
@@ -35,7 +35,7 @@ export function useHomeInventory(propertyId: string) {
   return useWsQuery<HomeInventory>(['home-systems', propertyId], `properties/${propertyId}/systems`);
 }
 
-const METHOD: Record<string, string> = { catalog_estimate: 'catalog estimate', quote: 'quote', receipt: 'receipt', ai_research: 'AI-researched', appraisal: 'appraisal', owner: 'owner estimate' };
+const METHOD: Record<string, string> = { catalog_estimate: 'catalog estimate', indexed_purchase: 'price paid, indexed', quote: 'quote', receipt: 'receipt', ai_research: 'AI-researched', appraisal: 'appraisal', owner: 'owner estimate' };
 
 function Chip({ tone, children }: { tone: 'ok' | 'warn' | 'bad' | 'muted'; children: ReactNode }) {
   const cls = { ok: 'bg-positive/10 text-positive', warn: 'bg-gold-tint text-warning', bad: 'bg-negative/10 text-negative', muted: 'bg-sunken text-muted' }[tone];

@@ -60,6 +60,7 @@ class HomeSystemsTest extends TestCase
         $this->assertSame('4640.00', HomeSystemService::estimate('furnace', 'standard', 2026)['value']);
         $this->assertSame('12000.00', HomeSystemService::estimate('furnace', 'luxury', 2025)['value']);
         $this->assertNull(HomeSystemService::estimate('other', 'standard', 2025));
+        $this->assertSame('2120.00', HomeSystemService::indexed('2000.00', 2024, 2026)['value']);
     }
 
     public function test_service_history_warranty_and_repairs_drive_action_items(): void

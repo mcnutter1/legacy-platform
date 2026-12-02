@@ -14570,6 +14570,7 @@
                             "built_ins",
                             "wine_cellar_cooling",
                             "pool",
+                            "pool_liner",
                             "pool_heater",
                             "pool_pump",
                             "pool_filter",
@@ -14579,6 +14580,7 @@
                             "outdoor_kitchen",
                             "grill",
                             "fence",
+                            "pergola",
                             "shed",
                             "patio",
                             "driveway",
@@ -34295,6 +34297,7 @@
                     "pool": {
                         "capacity": "Volume (gal)"
                     },
+                    "pool_liner": [],
                     "pool_heater": {
                         "capacity": "Output (BTU/h)",
                         "fuel": "Fuel"
@@ -34319,6 +34322,9 @@
                     },
                     "fence": {
                         "capacity": "Length (ft)"
+                    },
+                    "pergola": {
+                        "capacity": "Size"
                     },
                     "shed": [],
                     "patio": {
@@ -34950,6 +34956,16 @@
                         "service_task": "Open and close; inspect the shell, coping and equipment",
                         "coverage_class": "other_structures"
                     },
+                    "pool_liner": {
+                        "category": "outdoor",
+                        "life": [
+                            8,
+                            12
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
                     "pool_heater": {
                         "category": "outdoor",
                         "life": [
@@ -35035,6 +35051,16 @@
                         "life": [
                             15,
                             30
+                        ],
+                        "service_months": null,
+                        "service_task": null,
+                        "coverage_class": "other_structures"
+                    },
+                    "pergola": {
+                        "category": "outdoor",
+                        "life": [
+                            10,
+                            20
                         ],
                         "service_months": null,
                         "service_task": null,
@@ -35305,6 +35331,7 @@
                         "built_ins",
                         "wine_cellar_cooling",
                         "pool",
+                        "pool_liner",
                         "pool_heater",
                         "pool_pump",
                         "pool_filter",
@@ -35314,6 +35341,7 @@
                         "outdoor_kitchen",
                         "grill",
                         "fence",
+                        "pergola",
                         "shed",
                         "patio",
                         "driveway",

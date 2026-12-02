@@ -19,7 +19,7 @@ a repair or replacement logged on a system that needs repair puts it back in ser
 
 ## Taxonomy (`Taxonomy::HOME_SYSTEM_CATALOG`)
 
-About 85 kinds in 11 categories (heating & cooling, water & plumbing, electrical & power, kitchen, laundry, roof &
+87 kinds in 11 categories (heating & cooling, water & plumbing, electrical & power, kitchen, laundry, roof &
 exterior, interior finishes, pool & outdoor, safety & security, smart home & tech, other). Each kind carries:
 
 - **Typical life** (low–high years), from the InterNACHI *Standard Estimated Life Expectancy Chart for Homes* and the
@@ -44,7 +44,9 @@ buttons on the tab (never as action items).
 
 1. the record's own `replacement_cost` — a quote, receipt, appraisal, owner figure, or an **AI-researched** price
    (`replacement_cost_method: ai_research`, with the sources and the like-kind model priced in `replacement_cost_note`);
-2. otherwise the **catalog estimate**: the kind's band for its quality tier, indexed forward from the price year at 3% a
+2. otherwise, when the purchase cost and install date are known, the **price paid indexed** forward at 3% a year
+   (`indexed_purchase`) — the best guide for custom or one-off work such as a wine cellar, deck or pool;
+3. otherwise the **catalog estimate**: the kind's band for its quality tier, indexed forward from the price year at 3% a
    year, rounded to $10, with a −20% / +25% range. It is labelled *catalog estimate* everywhere it appears.
 
 Actual cash value = replacement cost × max(10%, 1 − age ÷ expected life). Both are planning estimates (floats are

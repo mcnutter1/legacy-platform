@@ -97,6 +97,7 @@ export default function Employment() {
         );
       }}</Query>
       <Dialog open={adding} onClose={() => setAdding(false)} title="Add a job" wide>
+        <p className="mb-4 text-sm text-muted">A new role, promotion or move to advisor at the same employer isn’t a new job — open that job and add it under Job history.</p>
         {meta && <ResourceForm meta={meta} defaults={{ kind: 'w2', pay_frequency: 'biweekly' }} onSaved={(r) => { setAdding(false); nav(path(`employment/${r.id}`)); }} onCancel={() => setAdding(false)} />}
       </Dialog>
     </div>

@@ -73,6 +73,7 @@ final class EmploymentService
             'expected_exit_on' => $m->expected_exit_on, 'notes' => \App\Support\Confidential::open($m->notes), 'edit_version' => $m->edit_version,
             'value' => EquityService::exitValue($m), 'share_price' => EquityService::exitPrice($m)])->values()->all();
         $out['pay_profile'] = $out['current'] ? (new PayProfile($this->ctx))->for($e->person_id) : null;
+        $out['delete_impact'] = self::deleteImpact($this->ctx, $e->id);
 
         return $out;
     }
@@ -87,6 +88,62 @@ final class EmploymentService
 
         return $ctx->constrain(DB::table('employments'), 'compensation', 'read')->whereIn('id', $ids)->get(['id', 'employer_name', 'end_on', 'person_id'])
             ->mapWithKeys(fn ($e) => [$e->id => ['employer' => $e->employer_name, 'end_on' => $e->end_on, 'person_id' => $e->person_id]])->all();
+    }
+
+    /** Deleting a job archives what only makes sense under it and unlinks records that stand on their own. */
+    private const CASCADE = ['employment_roles' => 'role or salary change', 'payroll_snapshots' => 'paycheck', 'employment_benefits' => 'benefit', 'equity_grants' => 'equity grant'];
+
+    private const UNLINK = ['tax_documents' => 'W-2 or tax form', 'insurance_policies' => 'insurance policy'];
+
+    /**
+     * What deleting a job touches. Only records the caller can read are listed; `blocked` says some attached record
+     * (possibly one they can't see) isn't writable by them, without saying which.
+     *
+     * @return array{items: list<array{table: string, label: string, action: 'delete'|'unlink', count: int}>, blocked: bool}
+     */
+    public static function deleteImpact(AccessContext $ctx, string $employmentId): array
+    {
+        $items = [];
+        $blocked = false;
+        $tables = [...array_map(fn ($l) => [$l, 'delete'], self::CASCADE), ...array_map(fn ($l) => [$l, 'unlink'], self::UNLINK), 'document_links' => ['linked document', 'unlink']];
+        foreach ($tables as $table => [$label, $action]) {
+            $def = \App\Resources\Registry::get($table);
+            $q = fn () => ($table === 'document_links' ? DB::table($table)->where('subject_type', 'employment')->where('subject_id', $employmentId) : DB::table($table)->where('employment_id', $employmentId))
+                ->where('workspace_id', $ctx->workspace->id)->whereNull('archived_at');
+            $count = fn (string $action) => $ctx->canAny($def['domain']) ? $ctx->constrain($q(), $def['domain'], $action, $def['year'] ?? null)->count() : 0;
+            $total = $q()->count();
+            if ($total === 0) {
+                continue;
+            }
+            $blocked = $blocked || $count('write') < $total;
+            if (($readable = $count('read')) > 0) {
+                $items[] = ['table' => $table, 'label' => $label, 'action' => $action, 'count' => $readable];
+            }
+        }
+
+        return ['items' => $items, 'blocked' => $blocked];
+    }
+
+    /** Runs inside the employment's archive transaction; refuses outright if any dependent record isn't writable by the caller. */
+    public static function archiveDependents(AccessContext $ctx, object $employment): void
+    {
+        $impact = self::deleteImpact($ctx, $employment->id);
+        if ($impact['blocked']) {
+            throw new ApiError('dependents_not_writable', 'This job has linked records you don’t have permission to change; ask someone with access to delete it.', 403);
+        }
+        $stamp = ['updated_at' => now(), 'updated_by' => $ctx->user->id, 'edit_version' => DB::raw('edit_version + 1')];
+        foreach (array_keys(self::CASCADE) as $table) {
+            DB::table($table)->where('workspace_id', $ctx->workspace->id)->where('employment_id', $employment->id)->whereNull('archived_at')->update(['archived_at' => now()] + $stamp);
+        }
+        foreach (array_keys(self::UNLINK) as $table) {
+            DB::table($table)->where('workspace_id', $ctx->workspace->id)->where('employment_id', $employment->id)->whereNull('archived_at')->update(['employment_id' => null] + $stamp);
+        }
+        DB::table('document_links')->where('workspace_id', $ctx->workspace->id)->where('subject_type', 'employment')->where('subject_id', $employment->id)->whereNull('archived_at')
+            ->update(['archived_at' => now()] + $stamp);
+        if ($impact['items']) {
+            \App\Support\Audit::log('employments.dependents_archived', 'employments', $employment->id,
+                array_column(array_map(fn ($i) => ['k' => "{$i['table']}.{$i['action']}", 'v' => $i['count']], $impact['items']), 'v', 'k'), scopeId: $employment->scope_id);
+        }
     }
 
     private function employments()

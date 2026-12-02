@@ -67,6 +67,8 @@ breakdown is endorsed). The coverage matrix adds:
 
 - **high** — the personal-property limit is below the replacement cost of the inventoried appliances alone;
 - **medium** — those appliances use more than half the limit before furniture, clothing and electronics are counted;
+- **high / medium** — the other-structures (Coverage B) limit is below, or more than 75% used by, the recorded detached
+  structures and yard equipment (fence, patio, pool, hot tub, pergola);
 - **low** — no equipment breakdown endorsement while the inventory holds $50,000 or more of systems and appliances.
 
 ## Action items (`ActionItemService` → `HomeSystemService::actionItems`)

@@ -357,7 +357,7 @@ final class Taxonomy
         'patio' => ['outdoor', 25, 50, null, null, 'other_structures', [10000, 25000, 60000], 'Area (sq ft)', false],
         'driveway' => ['outdoor', 20, 30, 36, 'Sealcoat (asphalt); fill cracks', 'other_structures', [5000, 10000, 20000], 'Material', false],
         'outdoor_lighting' => ['outdoor', 15, 20, null, null, 'other_structures', [2000, 5000, 10000], null, false],
-        'smoke_detectors' => ['safety', 8, 10, 12, 'Test each unit; replace batteries; replace units at 10 years', 'dwelling', [400, 800, 1500], 'Count', false],
+        'smoke_detectors' => ['safety', 10, 10, 12, 'Test each unit; replace batteries; replace units at 10 years', 'dwelling', [400, 800, 1500], 'Count', false],
         'co_detectors' => ['safety', 7, 10, 12, 'Test each unit; replace batteries', 'dwelling', [200, 400, 800], 'Count', false],
         'fire_extinguishers' => ['safety', 10, 12, 12, 'Check the gauge and pin', 'personal_property', [100, 200, 400], 'Count', false],
         'security_system' => ['safety', 10, 15, null, null, 'dwelling', [1500, 3000, 6000], null, false],

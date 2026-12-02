@@ -145,6 +145,15 @@ final class InsuranceMatrix
                 $this->rec('medium', 'Home & property', "Check the contents limit on {$p->name}", 'Inventoried appliances and equipment alone would use '.round((float) $belongings / (float) $contents * 100)
                     .'% of the personal property limit; furniture, clothing and electronics are not counted yet. A room-by-room estimate usually lands well above this.', $subject, cell: ['home', $p->id, 'contents']);
             }
+            $structures = $inventory[$p->id]['other_structures'] ?? null;
+            $structuresLimit = $this->max($this->find('property', $p->id, $home, '/other structures|coverage b\b/'));
+            if ($structures && $structuresLimit && Dec::cmp($structures, $structuresLimit) > 0) {
+                $this->rec('high', 'Home & property', "Other structures limit on {$p->name} is below what is recorded", 'Detached structures and yard equipment in the home inventory (fence, patio, pool, hot tub, pergola…) would cost about $'
+                    .number_format((float) $structures).' to replace, more than the $'.number_format((float) $structuresLimit).' other structures limit. Raise Coverage B (often set at 10% of the dwelling by default).', $subject);
+            } elseif ($structures && $structuresLimit && Dec::cmp(Dec::mul($structures, '4'), Dec::mul($structuresLimit, '3')) > 0) {
+                $this->rec('medium', 'Home & property', "Check the other structures limit on {$p->name}", 'Recorded detached structures and yard equipment already use '.round((float) $structures / (float) $structuresLimit * 100)
+                    .'% of the other structures limit; hardscape and outbuildings not in the inventory count too.', $subject);
+            }
             $mechanical = Dec::add($inventory[$p->id]['dwelling'] ?? '0', $belongings ?? '0');
             if ($c['equipment']['status'] === 'optional' && Dec::cmp($mechanical, '50000') >= 0) {
                 $this->rec('low', 'Home & property', "Consider equipment breakdown coverage on {$p->name}", 'The home inventory lists about $'.number_format((float) $mechanical)

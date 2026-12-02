@@ -15,7 +15,8 @@
   service. Documents attach to a system and show under its property; emailed attachments can be filed to one.
   Action items: needs repair, service due, warranty ending, approaching end of life and an incomplete inventory, with a
   *Log service* quick action. The coverage matrix flags a contents limit below (high) or more than half used by
-  (medium) the inventoried appliances, and suggests equipment breakdown cover. MCP: `get_home_systems` tool and
+  (medium) the inventoried appliances, an other-structures limit below or more than 75% used by the recorded detached
+  structures and yard equipment, and suggests equipment breakdown cover. MCP: `get_home_systems` tool and
   `home_inventory` / `estimate_replacement_costs` prompts (AI-researched replacement costs arrive as proposals with
   sources; no new server egress). Implemented; lifespans and price bands are rule-of-thumb references, not verified
   quotes.

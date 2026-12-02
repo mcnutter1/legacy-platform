@@ -122,13 +122,15 @@ class HomeSystemsTest extends TestCase
     {
         [$ws, , $joint, $home] = $this->home();
         $policy = $this->add($ws, 'insurance_policies', ['scope_id' => $joint->id, 'name' => 'Example homeowners', 'kind' => 'homeowners', 'status' => 'active']);
-        foreach ([['Dwelling', '900000'], ['Personal property', '10000'], ['Equipment breakdown', '100000']] as [$cov, $limit]) {
+        foreach ([['Dwelling', '900000'], ['Other structures', '20000'], ['Personal property', '10000'], ['Equipment breakdown', '100000']] as [$cov, $limit]) {
             $this->add($ws, 'policy_coverages', ['scope_id' => $joint->id, 'policy_id' => $policy['id'], 'coverage' => $cov, 'limit_amount' => $limit, 'subject_type' => 'property', 'subject_id' => $home]);
         }
         foreach (['Example fridge' => '14000', 'Example washer' => '2500'] as $name => $cost) {
             $this->add($ws, 'home_systems', ['scope_id' => $joint->id, 'property_id' => $home, 'kind' => $name === 'Example fridge' ? 'refrigerator' : 'washer', 'name' => $name, 'replacement_cost' => $cost]);
         }
+        $this->add($ws, 'home_systems', ['scope_id' => $joint->id, 'property_id' => $home, 'kind' => 'fence', 'name' => 'Example fence', 'purchase_cost' => '30000', 'installed_on' => now()->toDateString()]);
         $c = $this->getJson($this->wsUrl($ws, "properties/{$home}/systems"))->json('data.coverage');
+        $this->assertSame('20000.00', $c['classes']['other_structures']['limit']);
         $this->assertSame('10000.00', $c['classes']['personal_property']['limit']);
         $this->assertSame('16500.00', $c['classes']['personal_property']['inventory']);
         $this->assertSame(165, $c['classes']['personal_property']['share_pct']);
@@ -136,6 +138,7 @@ class HomeSystemsTest extends TestCase
 
         $recs = collect($this->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertOk()->json('data.recommendations'));
         $this->assertTrue($recs->contains(fn ($r) => $r['priority'] === 'high' && str_contains($r['title'], 'Contents limit on Example Home')));
+        $this->assertTrue($recs->contains(fn ($r) => $r['priority'] === 'high' && str_contains($r['title'], 'Other structures limit on Example Home')));
     }
 
     public function test_documents_link_to_the_system_and_its_home_and_access_is_scoped(): void

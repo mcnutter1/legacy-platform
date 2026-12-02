@@ -35109,7 +35109,7 @@
                     "smoke_detectors": {
                         "category": "safety",
                         "life": [
-                            8,
+                            10,
                             10
                         ],
                         "service_months": 12,

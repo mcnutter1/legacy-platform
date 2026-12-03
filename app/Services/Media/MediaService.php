@@ -35,6 +35,34 @@ final class MediaService
 
     private const FREE_MAIL = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'aol.com', 'icloud.com', 'me.com', 'msn.com', 'live.com', 'comcast.net', 'verizon.net', 'optonline.net', 'proton.me', 'protonmail.com'];
 
+    /** Fund families by a word in the fund's name, for funds whose ticker the logo services don't know. */
+    private const FUND_FAMILIES = [
+        'franklin' => 'franklintempleton.com', 'templeton' => 'franklintempleton.com', 'first trust' => 'ftportfolios.com', 'mfs ' => 'mfs.com',
+        'victory' => 'vcm.com', 'aristotle' => 'aristotlecap.com', 'stone ridge' => 'stoneridgeam.com', 'locorr' => 'locorrfunds.com',
+        'private shares fund' => 'privatesharesfund.com', 'vanguard' => 'vanguard.com', 'fidelity' => 'fidelity.com', 'ishares' => 'ishares.com',
+        'schwab' => 'schwab.com', 'spdr' => 'ssga.com', 'invesco' => 'invesco.com', 'pimco' => 'pimco.com', 'blackrock' => 'blackrock.com',
+        't. rowe' => 'troweprice.com', 't rowe' => 'troweprice.com', 'american funds' => 'capitalgroup.com', 'jpmorgan' => 'jpmorgan.com',
+        'goldman sachs' => 'gsam.com', 'nuveen' => 'nuveen.com', 'dimensional' => 'dimensional.com', 'dfa ' => 'dimensional.com',
+        'wisdomtree' => 'wisdomtree.com', 'vaneck' => 'vaneck.com', 'global x' => 'globalxetfs.com', 'ark ' => 'ark-funds.com',
+        'janus' => 'janushenderson.com', 'columbia' => 'columbiathreadneedleus.com', 'putnam' => 'putnam.com', 'hartford' => 'hartfordfunds.com',
+        'principal' => 'principal.com', 'lord abbett' => 'lordabbett.com', 'eaton vance' => 'eatonvance.com', 'john hancock' => 'jhinvestments.com',
+        'tiaa' => 'tiaa.org', 'dodge & cox' => 'dodgeandcox.com', 'oakmark' => 'oakmark.com', 'pgim' => 'pgim.com', 'northern' => 'northerntrust.com',
+    ];
+
+    public static function fundFamily(string $name): ?string
+    {
+        $n = ' '.mb_strtolower($name).' ';
+        foreach (self::FUND_FAMILIES as $word => $domain) {
+            if (str_contains($n, ' '.$word)) {
+                return $domain;
+            }
+        }
+
+        return null;
+    }
+
+    private const PIPELINE = 2;
+
     private const NO_LOGO_INSTRUMENTS = ['cash', 'cd', 'treasury', 'bond', 'money_market', 'option', 'private', 'other'];
 
     public function __construct(private readonly AccessContext $ctx) {}
@@ -221,7 +249,7 @@ final class MediaService
         try {
             if ($role === 'logo') {
                 if ($query !== '' || $ticker) {
-                    $ck = 'media:brand:v4:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
+                    $ck = 'media:brand:v5:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
                     $cached = Cache::get($ck);
                     $found = is_array($cached) ? $cached : $this->fetchAll($sources->logos($query, $domain, $ticker, $kind), $role, 3);
                     Cache::put($ck, $found, now()->addDays(30));
@@ -346,6 +374,7 @@ final class MediaService
         };
         if ($type === 'instruments') {
             $kind = $row->kind;
+            $domain ??= self::fundFamily((string) $row->name);
             $ticker = in_array($row->kind, self::NO_LOGO_INSTRUMENTS, true) || ! preg_match('/^[A-Z0-9.\-]{1,10}$/i', (string) $row->symbol) ? null : (string) $row->symbol;
             if (in_array($row->kind, self::NO_LOGO_INSTRUMENTS, true)) {
                 $query = '';
@@ -364,7 +393,8 @@ final class MediaService
 
     private function fingerprint(string $type, object $row, ?object $rm): string
     {
-        return sha1(json_encode([$this->lookupTerms($type, $row, $rm), $type === 'properties' ? $this->address($row) : null, array_keys($this->keys())]));
+        // Bump PIPELINE when stored images should be rebuilt (e.g. a quality change).
+        return sha1(json_encode([self::PIPELINE, $this->lookupTerms($type, $row, $rm), $type === 'properties' ? $this->address($row) : null, array_keys($this->keys())]));
     }
 
     /** Download candidates until $max images are stored. @return list<array{id: string, source: string}> */

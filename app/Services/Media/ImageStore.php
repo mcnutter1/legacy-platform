@@ -49,7 +49,8 @@ final class ImageStore
             return null;
         }
         ob_start();
-        imagewebp($dst, null, $role === 'logo' ? 90 : 82);
+        // Logos are flat colour and sharp edges: lossy WebP smears them, so they are stored lossless.
+        imagewebp($dst, null, $role === 'logo' ? IMG_WEBP_LOSSLESS : 82);
         $out = (string) ob_get_clean();
         imagedestroy($dst);
         if ($out === '') {

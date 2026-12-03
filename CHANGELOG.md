@@ -9,7 +9,7 @@
   Commons (logos and freely licensed vehicle photos, with license and attribution kept), the site's public icon, and
   Google Street View for homes (optional key; shown live, never stored). Nothing is generated. A background
   `media.resolve` job (no web-request fetching) downloads through `SafeFetch` (https only, public addresses on every
-  redirect, size/time limits), re-encodes to WebP and de-duplicates; search hits are accepted only when they name the same organisation (no nicknames or people's names are searched); owners can pick another candidate, paste an image
+  redirect, size/time limits), re-encodes to WebP (logos lossless at up to 512 px; funds unknown by ticker get their fund family's logo) and de-duplicates; search hits are accepted only when they name the same organisation (no nicknames or people's names are searched); owners can pick another candidate, paste an image
   link, upload, change the search, or hide the image from the record's edit dialog (choices are never overwritten).
   Images are backed up to the S3 `media/` prefix. Migration `2026_12_03_000051_media` (additive). Implemented and tested
   (`MediaTest`).

@@ -53,7 +53,7 @@ return [
         'root' => env('LEGACY_MEDIA_STORAGE', storage_path('app/media')),
         'max_download_bytes' => (int) env('MEDIA_MAX_DOWNLOAD_BYTES', 12 * 1024 * 1024),
         'timeout' => (int) env('MEDIA_TIMEOUT', 15),
-        'logo_size' => 256,
+        'logo_size' => 512,
         'photo_width' => 1600,
         // Records resolved per background run, and how long before an unresolved record is searched again.
         'batch' => (int) env('MEDIA_BATCH', 60),

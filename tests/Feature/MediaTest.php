@@ -93,6 +93,8 @@ class MediaTest extends TestCase
         $this->assertFalse($same('Smith & Jones', 'Jones'));
         $this->assertFalse($same('Schwabb Retirement - Example', 'Example'));
         $this->assertSame(['Ace Example Insurance', 'Examplecorp'], Sources::variants('Ace Example Insurance / Examplecorp'));
+        $this->assertSame('franklintempleton.com', MediaService::fundFamily('Example 529 Plan Franklin Templeton Growth'));
+        $this->assertNull(MediaService::fundFamily('Example Arkansas Fund'));
         $this->assertSame(['Example Closets'], Sources::variants('Example Bros, Inc d/b/a Example Closets'));
         $this->assertSame(['Bank Exampl - Personal', 'Bank Exampl'], Sources::variants('Bank Exampl - Personal'));
     }
@@ -118,6 +120,8 @@ class MediaTest extends TestCase
         $this->assertSame('logo_dev', $img['source']);
         $media = DB::table('media')->where('workspace_id', $ws->id)->first();
         $this->assertSame('image/webp', $media->mime);
+        $this->assertSame(256, (int) $media->width, 'a 256 px logo is kept at full size');
+        $this->assertStringContainsString('VP8L', substr((string) file_get_contents($this->root.'/'.$media->storage_path), 12, 4), 'logos are stored lossless');
         $this->assertStringNotContainsString('pk_test', (string) $media->source_url, 'keys are redacted from stored URLs');
         $res = $this->get($this->wsUrl($ws, "media/{$media->id}"))->assertOk();
         $this->assertSame('image/webp', $res->headers->get('Content-Type'));

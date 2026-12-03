@@ -45,7 +45,8 @@ export function Logo({ image, name, size = 32, square = true, className = '' }: 
   if (src && !broken) {
     return (
       <span className={`inline-flex items-center justify-center overflow-hidden border border-line bg-white ${shape} ${className}`} style={style}>
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="h-full w-full object-contain p-[12%]" />
+        {/* Logo.dev tiles are designed edge to edge; other logos get a little room. */}
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className={`h-full w-full object-contain ${image?.source === 'logo_dev' ? '' : 'p-[8%]'}`} />
       </span>
     );
   }

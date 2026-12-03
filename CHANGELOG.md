@@ -42,6 +42,8 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Account holdings failed to load ("Something went wrong"): record labels looked up the linked security with an owner-scope
+  filter, but securities are workspace-wide and have no scope. Implemented and tested (`RecordLabelsTest`).
 - Vehicle/boat studio photos showed their subject at very different sizes (a tightly cropped picture filled the card,
   one with wide margins looked small): photos on a plain light or transparent backdrop are now trimmed to the subject
   and re-centred at a fixed scale on a 16:9 canvas (a separate watermark and a cut-out's baked-in shadow don't count as

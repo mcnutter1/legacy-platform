@@ -72,7 +72,11 @@ final class RecordLabels
                 continue;
             }
             $sensitive = array_flip(array_keys($pdef['sensitive'] ?? []));
-            $q = $this->ctx->constrain(DB::table($pdef['table'] ?? $type), $pdef['domain'], 'read', $pdef['year'] ?? null)->whereIn('id', array_keys($ids))->whereNull('archived_at');
+            // Workspace-wide tables (e.g. instruments) have no scope column; the domain check above is their access rule.
+            $q = ($pdef['unscoped'] ?? false)
+                ? DB::table($pdef['table'] ?? $type)->where('workspace_id', $this->ctx->workspace->id)
+                : $this->ctx->constrain(DB::table($pdef['table'] ?? $type), $pdef['domain'], 'read', $pdef['year'] ?? null);
+            $q->whereIn('id', array_keys($ids))->whereNull('archived_at');
             foreach ($q->get() as $p) {
                 $out["{$type}:{$p->id}"] = new LabelRow(array_diff_key((array) $p, $sensitive));
             }

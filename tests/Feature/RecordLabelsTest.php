@@ -70,4 +70,17 @@ class RecordLabelsTest extends TestCase
         $seen = $this->signIn($viewer)->getJson($this->wsUrl($ws, "r/payroll_snapshots/{$pay}"))->assertOk()->json('data');
         $this->assertStringNotContainsString('Example Earner', (string) $seen['_subtitle'], 'person names need household access');
     }
+
+    public function test_holdings_list_labels_with_their_workspace_wide_security(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $acct = $this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Brokerage', 'kind' => 'brokerage'])->assertCreated()->json('data.id');
+        $inst = $this->send('POST', $this->wsUrl($ws, 'r/instruments'), ['symbol' => 'EXMPL', 'name' => 'Example Corp', 'kind' => 'equity'])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/holdings'), ['scope_id' => $joint->id, 'account_id' => $acct, 'instrument_id' => $inst, 'as_of' => '2026-12-01', 'quantity' => '10'])->assertCreated();
+
+        $h = $this->getJson($this->wsUrl($ws, "r/holdings?filter[account_id]={$acct}"))->assertOk()->json('data.0');
+        $this->assertStringContainsString('EXMPL', (string) $h['_title']);
+    }
 }

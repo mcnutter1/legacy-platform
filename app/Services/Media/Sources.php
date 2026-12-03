@@ -35,11 +35,15 @@ final class Sources
             }
             if ($domain) {
                 $out[] = ['url' => 'https://img.logo.dev/'.rawurlencode($domain)."?{$q}", 'source' => 'logo_dev', 'page_url' => 'https://logo.dev', 'attribution' => 'Logos provided by Logo.dev'];
-            } elseif (trim($name) !== '' && ! $ticker) {
-                $out[] = ['url' => 'https://img.logo.dev/name/'.rawurlencode(trim($name))."?{$q}", 'source' => 'logo_dev', 'page_url' => 'https://logo.dev', 'attribution' => 'Logos provided by Logo.dev'];
             }
         }
-        foreach ($this->wikidata($name, $ticker) as $e) {
+        $entities = $ticker ? $this->wikidata($name, $ticker) : [];
+        foreach ($ticker ? [] : self::variants($name) as $v) {
+            if ($entities = $this->wikidata($v, null)) {
+                break;
+            }
+        }
+        foreach ($entities as $e) {
             if ($e['logo']) {
                 $f = $this->commonsFile($e['logo'], 512);
                 if ($f) {
@@ -56,28 +60,76 @@ final class Sources
         return $out;
     }
 
-    /** The company's web domain from Logo.dev search (when a secret key is set), else from Wikidata's official website. */
+    /** The company's web domain from Logo.dev search (when a secret key is set), else from Wikidata's official website — only for a result with the same name. */
     public function domainFor(string $name): ?string
     {
-        $name = trim($name);
-        if ($name === '') {
-            return null;
-        }
         $sk = $this->keys['logo_dev']['secret'] ?? null;
-        if ($sk) {
-            $r = SafeFetch::json('https://api.logo.dev/search?'.http_build_query(['q' => $name]), ['Authorization' => "Bearer {$sk}"]);
-            $d = is_array($r) && isset($r[0]['domain']) ? strtolower((string) $r[0]['domain']) : null;
-            if ($d && preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $d)) {
-                return $d;
+        foreach (self::variants($name) as $name) {
+            if ($sk) {
+                $r = SafeFetch::json('https://api.logo.dev/search?'.http_build_query(['q' => $name]), ['Authorization' => "Bearer {$sk}"]);
+                foreach (is_array($r) ? array_slice($r, 0, 5) : [] as $hit) {
+                    $d = strtolower((string) ($hit['domain'] ?? ''));
+                    if (preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $d) && self::sameName($name, (string) ($hit['name'] ?? ''), $d)) {
+                        return $d;
+                    }
+                }
             }
-        }
-        foreach ($this->wikidata($name, null) as $e) {
-            if ($e['domain']) {
-                return $e['domain'];
+            foreach ($this->wikidata($name, null) as $e) {
+                if ($e['domain']) {
+                    return $e['domain'];
+                }
             }
         }
 
         return null;
+    }
+
+    /** "Acme Co / Parent" → both names; "Legal Name d/b/a Brand" → the brand. */
+    public static function variants(string $name): array
+    {
+        $name = trim(preg_replace('/\s*\([^)]*\)/', '', $name));
+        if (preg_match('/\b(?:d\/b\/a|dba)\b\s*(.+)$/i', $name, $m)) {
+            $name = trim($m[1]);
+        }
+
+        return array_values(array_unique(array_filter(array_map('trim', preg_split('/\s+\/\s+/', $name)), fn ($v) => $v !== '')));
+    }
+
+    private const STOP = ['inc', 'llc', 'ltd', 'co', 'corp', 'corporation', 'company', 'the', 'of', 'and', 'plc', 'na', 'lp', 'llp', 'pc', 'a'];
+
+    private const GENERIC = ['insurance', 'bank', 'mortgage', 'services', 'service', 'financial', 'finance', 'credit', 'union', 'group', 'holdings', 'technologies',
+        'technology', 'servicing', 'savings', 'trust', 'investments', 'national', 'federal', 'mutual'];
+
+    /** @return list<string> */
+    private static function tokens(string $s): array
+    {
+        $s = mb_strtolower(preg_replace('/\.(com|net|org|io|co|us)\b/i', '', $s));
+        $t = preg_split('/[^a-z0-9]+/', str_replace(['&', "'"], [' ', ''], $s), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_filter(array_map(fn ($w) => strlen($w) > 4 && str_ends_with($w, 's') ? substr($w, 0, -1) : $w, $t), fn ($w) => ! in_array($w, self::STOP, true)));
+    }
+
+    /**
+     * Whether a search hit names the same organisation: its words are all in the query and it has every distinctive
+     * (non-generic) word of the query — so "New Jersey" is not "New Jersey Molding" and "Andrea" is not "Schwab".
+     */
+    public static function sameName(string $query, string $candidate, ?string $domain = null): bool
+    {
+        $q = self::tokens($query);
+        $n = self::tokens($candidate);
+        if (! $q) {
+            return false;
+        }
+        $sld = $domain ? preg_replace('/[^a-z0-9]/', '', explode('.', $domain)[0]) : null;
+        if (implode('', $q) === implode('', $n) || ($sld && $sld === implode('', $q))) {
+            return true;
+        }
+        if (! $n) {
+            return false;
+        }
+        $distinct = array_values(array_diff($q, self::GENERIC)) ?: $q;
+
+        return ! array_diff($n, $q) && ! array_diff($distinct, $n);
     }
 
     /**
@@ -126,6 +178,9 @@ final class Sources
                 'domain' => $host ? preg_replace('/^www\./', '', $host) : null];
         }
 
+        if (! $ticker) {
+            $out = array_values(array_filter($out, fn ($e) => self::sameName($name, $e['label'], $e['domain'])));
+        }
         // Names are ambiguous ("Travelers"): prefer the organisation with a logo and a website, then an exact name match.
         $norm = fn (string $x) => preg_replace('/[^a-z0-9]+/', '', mb_strtolower($x));
         usort($out, fn ($a, $b) => (($b['logo'] ? 2 : 0) + ($b['domain'] ? 1 : 0) + ($norm($b['label']) === $norm($name) ? 2 : 0))

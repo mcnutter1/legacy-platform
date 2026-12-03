@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Media\MediaService;
 use App\Services\Media\SafeFetch;
+use App\Services\Media\Sources;
 use App\Support\AccessContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,25 @@ class MediaTest extends TestCase
         $this->assertSame(200, SafeFetch::get('https://cdn.example.com/ok')['status']);
     }
 
+    public function test_search_hits_must_name_the_same_organisation(): void
+    {
+        $same = fn (string $q, string $n, ?string $d = null) => Sources::sameName($q, $n, $d);
+        $this->assertTrue($same('Example Wholesale Mortgage', 'Example Wholesale Mortgage'));
+        $this->assertTrue($same('Example Mutual Insurance', 'Example Mutual Insurance Company'));
+        $this->assertTrue($same('Bank Exampl', 'Bank Exampl'));
+        $this->assertTrue($same('Example Finance Company, LLC', 'Example Finance Company,'));
+        $this->assertTrue($same('Top Line Appliance', 'Topline Appliances'));
+        $this->assertTrue($same('Technology Credit Union', 'technologycreditunion', 'technologycreditunion.com'));
+        $this->assertTrue($same('Crypto', 'Crypto.com'));
+        $this->assertFalse($same('New Jersey Molding', 'New Jersey'), 'a place is not the business');
+        $this->assertFalse($same('Examplco Insurance Company of America', 'Insurance Company of America'));
+        $this->assertFalse($same('Principal Example Life Insurance Company', 'National Life Insurance Company'));
+        $this->assertFalse($same('Smith & Jones', 'Jones'));
+        $this->assertFalse($same('Schwabb Retirement - Example', 'Example'));
+        $this->assertSame(['Ace Example Insurance', 'Examplecorp'], Sources::variants('Ace Example Insurance / Examplecorp'));
+        $this->assertSame(['Example Closets'], Sources::variants('Example Bros, Inc d/b/a Example Closets'));
+    }
+
     public function test_logo_is_found_stored_as_webp_shown_on_rows_and_keys_are_never_returned(): void
     {
         $this->fakeSources();
@@ -109,7 +129,7 @@ class MediaTest extends TestCase
         [$ws, $m, , $private] = $this->makeWorkspace($u);
         $ctx = new AccessContext($u, $ws, $m);
         $svc = new MediaService($ctx);
-        $svc->saveProvider('logo_dev', ['publishable' => 'pk_test_example_key']);
+        $svc->saveProvider('logo_dev', ['publishable' => 'pk_test_example_key', 'secret' => 'sk_test_example_key']);
         $this->signIn($u);
         $acct = $this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $private->id, 'name' => 'Example savings', 'kind' => 'savings', 'institution' => 'Example Bank'])
             ->assertCreated()->json('data.id');

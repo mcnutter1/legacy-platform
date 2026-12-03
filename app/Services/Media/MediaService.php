@@ -221,7 +221,7 @@ final class MediaService
         try {
             if ($role === 'logo') {
                 if ($query !== '' || $ticker) {
-                    $ck = 'media:brand:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
+                    $ck = 'media:brand:v2:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
                     $cached = Cache::get($ck);
                     $found = is_array($cached) ? $cached : $this->fetchAll($sources->logos($query, $domain, $ticker, $kind), $role, 3);
                     Cache::put($ck, $found, now()->addDays(30));
@@ -330,12 +330,13 @@ final class MediaService
         $ticker = null;
         $kind = null;
         $query = match ($type) {
-            'accounts' => (string) ($row->institution ?: $row->name),
+            // Account names are nicknames ("Crypto", "Rob's Wealth"); only the institution names a company.
+            'accounts' => (string) ($row->institution ?? ''),
             'liabilities' => (string) ($row->lender ?: ($row->payee ?? '')),
             'insurance_policies' => (string) ($row->carrier ?? ''),
             'employments' => (string) $row->employer_name,
-            'contacts' => in_array($row->kind, ['vendor', 'contractor', 'insurance_agent', 'banker', 'broker', 'custodian', 'cpa', 'attorney', 'advisor'], true) || $row->organization
-                ? (string) ($row->organization ?: $row->name) : '',
+            // A person's name is never a brand; agents, bankers and advisors get their firm's logo.
+            'contacts' => (string) ($row->organization ?: (in_array($row->kind, ['vendor', 'contractor', 'custodian'], true) ? $row->name : '')),
             'person_programs' => trim(preg_replace('/\s*\(.*\)\s*$/', '', (string) $row->program)),
             'instruments' => (string) ($row->name ?: $row->symbol),
             'properties' => '',

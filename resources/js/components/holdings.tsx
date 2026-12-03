@@ -36,15 +36,16 @@ export function KindBreakdown({ title, items, labels = {} }: { title: string; it
   );
 }
 
-/** Loan-to-value bar: green under 60%, gold to 80%, red above. */
-export function LtvBar({ ltv }: { ltv: string | number | null }) {
+/** Loan-to-value bar: green under 60%, gold to 80%, red above. `basis` notes a value that isn't a valuation (e.g. "at cost"). */
+export function LtvBar({ ltv, basis }: { ltv: string | number | null; basis?: string | null }) {
   if (ltv == null) return null;
   const v = Number(ltv);
   const tone = v > 0.8 ? 'bg-negative' : v > 0.6 ? 'bg-gold' : 'bg-positive';
+  const label = `Loan to value${basis ? ` (${basis})` : ''}`;
   return (
     <div>
-      <div className="flex justify-between text-xs"><span className="text-muted">Loan to value</span><span className="num">{Math.round(v * 100)}%</span></div>
-      <div className="mt-1 h-1.5 rounded-full bg-sunken" role="img" aria-label={`Loan to value ${Math.round(v * 100)}%`}><div className={`h-1.5 rounded-full ${tone}`} style={{ width: `${Math.min(v * 100, 100)}%` }} /></div>
+      <div className="flex justify-between text-xs"><span className="text-muted">{label}</span><span className="num">{Math.round(v * 100)}%</span></div>
+      <div className="mt-1 h-1.5 rounded-full bg-sunken" role="img" aria-label={`${label} ${Math.round(v * 100)}%`}><div className={`h-1.5 rounded-full ${tone}`} style={{ width: `${Math.min(v * 100, 100)}%` }} /></div>
     </div>
   );
 }

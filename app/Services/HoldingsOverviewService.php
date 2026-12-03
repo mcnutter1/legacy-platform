@@ -82,11 +82,13 @@ final class HoldingsOverviewService
         $today = now()->toDateString();
         $debts = $this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->orderBy('name')->get();
         $names = [];
-        foreach (['property' => ['properties', 'real_estate'], 'asset' => ['assets', 'assets'], 'account' => ['accounts', 'ledger'], 'policy' => ['insurance_policies', 'insurance']] as $t => [$table, $domain]) {
+        $costs = [];
+        foreach (['property' => ['properties', 'real_estate', 'purchase_price'], 'asset' => ['assets', 'assets', 'cost'], 'account' => ['accounts', 'ledger', null], 'policy' => ['insurance_policies', 'insurance', null]] as $t => [$table, $domain, $costField]) {
             $ids = $debts->where('collateral_type', $t)->pluck('collateral_id')->filter()->all();
             if ($ids && $this->ctx->canAny($domain)) {
-                foreach ($this->ctx->constrain(DB::table($table), $domain, 'read')->whereIn('id', $ids)->get(['id', 'name']) as $x) {
+                foreach ($this->ctx->constrain(DB::table($table), $domain, 'read')->whereIn('id', $ids)->get(array_filter(['id', 'name', $costField])) as $x) {
                     $names[$t.'|'.$x->id] = $x->name;
+                    $costs[$t.'|'.$x->id] = $costField && $x->{$costField} !== null ? Dec::norm($x->{$costField}) : null;
                 }
             }
         }
@@ -96,10 +98,15 @@ final class HoldingsOverviewService
             $bal = $l->current_balance !== null ? Dec::norm($l->current_balance) : null;
             $col = null;
             if (in_array($l->collateral_type, ['property', 'asset'], true) && isset($names[$l->collateral_type.'|'.$l->collateral_id])) {
-                [$v] = $nw->valuation($l->collateral_type, $l->collateral_id, $today);
-                $col = ['type' => $l->collateral_type, 'id' => $l->collateral_id, 'name' => $names[$l->collateral_type.'|'.$l->collateral_id], 'value' => $v];
+                $key = $l->collateral_type.'|'.$l->collateral_id;
+                [$v, $method] = $nw->valuation($l->collateral_type, $l->collateral_id, $today);
+                // Same fallback as the Assets/Real estate overviews and the financing card: unvalued collateral counts at cost.
+                if ($v === null && $costs[$key] !== null) {
+                    [$v, $method] = [$costs[$key], $l->collateral_type === 'property' ? 'purchase price' : 'cost'];
+                }
+                $col = ['type' => $l->collateral_type, 'id' => $l->collateral_id, 'name' => $names[$key], 'value' => $v, 'value_method' => $method];
             } elseif ($l->collateral_type && $l->collateral_type !== 'none' && isset($names[$l->collateral_type.'|'.$l->collateral_id])) {
-                $col = ['type' => $l->collateral_type, 'id' => $l->collateral_id, 'name' => $names[$l->collateral_type.'|'.$l->collateral_id], 'value' => null];
+                $col = ['type' => $l->collateral_type, 'id' => $l->collateral_id, 'name' => $names[$l->collateral_type.'|'.$l->collateral_id], 'value' => null, 'value_method' => 'missing'];
             }
             $orig = $l->original_principal !== null ? Dec::norm($l->original_principal) : null;
             $rows[] = ['id' => $l->id, 'name' => $l->name, 'kind' => $l->kind, 'lender' => $l->lender, 'status' => $l->status, 'contingent' => (bool) $l->contingent || $l->kind === 'guarantee',

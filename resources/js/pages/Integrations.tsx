@@ -25,7 +25,7 @@ interface RestPreview {
   entity?: { id: string; name: string; kind: string; tax_classification: string | null } | null;
   accounts_map?: MappedAccount[]; pnl?: { income: string | null; cogs: string | null; expense: string | null; net: string | null } | null; year?: number;
 }
-interface AwardWalletOwner { key: string; kind: 'user' | 'member'; name: string; accounts: number; redeemables: number; person_id: string | null; person_name: string | null;
+interface AwardWalletOwner { key: string; kind: 'user' | 'member'; name: string; accounts: number; redeemables: number; share_url?: string | null; person_id: string | null; person_name: string | null;
   status: 'mapped' | 'matched' | 'unmatched' | 'ignored'; matched_by: string | null }
 interface MappedAccount { id: string; code: string; name: string; type: string; subtype: string | null; line: string }
 interface PlanRow { external_id: string; name: string; institution: string | null; kind: string; mask: string | null; balance: string | null; currency: string; holdings: number; transactions: number;
@@ -551,7 +551,8 @@ function OwnerMapForm({ c, owners, onSaved }: { c: Connection; owners: AwardWall
           <tbody>{owners.map((o) => (
             <tr key={o.key}>
               <td>{o.name} <span className="text-xs text-muted">({o.kind === 'user' ? 'connected user' : 'member'})</span></td>
-              <td className="num text-right">{o.accounts}{o.redeemables ? <span className="block text-xs text-muted">{o.redeemables} voucher{o.redeemables === 1 ? '' : 's'}</span> : null}</td>
+              <td className="num text-right">{o.accounts}{o.redeemables ? <span className="block text-xs text-muted">{o.redeemables} voucher{o.redeemables === 1 ? '' : 's'}</span> : null}
+                {o.accounts === 0 && o.redeemables === 0 && o.share_url && <a className="block text-xs text-pine hover:underline" href={o.share_url} target="_blank" rel="noreferrer noopener">Share accounts</a>}</td>
               <td className={`text-xs ${o.status === 'unmatched' ? 'text-warning' : ''}`}>{OWNER_STATUS[o.status]}{o.person_name && o.status !== 'ignored' ? ` · ${o.person_name}` : ''}{o.matched_by && o.status === 'matched' ? ` (by ${o.matched_by})` : ''}</td>
               <td><label className="sr-only" htmlFor={`owner-${c.id}-${o.key}`}>Person for {o.name}</label>
                 <select id={`owner-${c.id}-${o.key}`} value={map[o.key] ?? ''} onChange={(e) => setMap({ ...map, [o.key]: e.target.value })}>

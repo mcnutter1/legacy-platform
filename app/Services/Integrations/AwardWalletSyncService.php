@@ -62,12 +62,16 @@ final class AwardWalletSyncService
         $owners = $this->resolve($c, $this->owners(self::client($c)));
         $issues = [];
         foreach ($owners as $o) {
+            if ($o['kind'] === 'user' && $o['accounts'] === 0 && $o['redeemables'] === 0) {
+                $issues[] = "AwardWallet isn't sharing any of {$o['name']}'s accounts with this Business account. In AwardWallet open the connection (Share accounts below), "
+                    .'select the accounts to share and turn on sharing new accounts by default, then run Preview again.';
+            }
             if ($o['status'] === 'unmatched') {
                 $issues[] = "No one here matches AwardWallet {$o['kind']} “{$o['name']}”. Choose the person below or their programs are skipped.";
             }
         }
         $preview = ['ok' => true, 'kind' => 'awardwallet', 'tool_map' => null, 'fetched_at' => now()->toIso8601String(), 'issues' => $issues,
-            'owners' => array_map(fn ($o) => array_intersect_key($o, array_flip(['key', 'kind', 'name', 'accounts', 'redeemables', 'person_id', 'person_name', 'status', 'matched_by'])), $owners),
+            'owners' => array_map(fn ($o) => array_intersect_key($o, array_flip(['key', 'kind', 'name', 'accounts', 'redeemables', 'share_url', 'person_id', 'person_name', 'status', 'matched_by'])), $owners),
             'totals' => ['accounts' => array_sum(array_column($owners, 'accounts')), 'holdings' => 0, 'transactions' => 0]];
         DB::table('source_connections')->where('id', $c->id)->update(['last_preview' => json_encode($preview), 'last_sync_at' => now(), 'last_error' => null,
             'status' => $c->approved_at ? $c->status : 'needs_review', 'updated_at' => now()]);
@@ -167,7 +171,8 @@ final class AwardWalletSyncService
                 }
                 $out[] = ['key' => "{$prefix}:{$id}", 'kind' => $kind, 'id' => $id, 'name' => self::text($x['fullName'] ?? null, 120) ?? "AwardWallet {$kind} {$id}",
                     'email' => is_string($x['email'] ?? null) ? mb_strtolower(trim($x['email'])) : null,
-                    'accounts' => count((array) ($x['accountsIndex'] ?? [])), 'redeemables' => count((array) ($x['redeemablesIndex'] ?? []))];
+                    'accounts' => count((array) ($x['accountsIndex'] ?? [])), 'redeemables' => count((array) ($x['redeemablesIndex'] ?? [])),
+                    'share_url' => self::awUrl($x['editConnectionUrl'] ?? null)];
             }
         }
 
@@ -401,6 +406,12 @@ final class AwardWalletSyncService
         }
 
         return $out;
+    }
+
+    /** Only AwardWallet's own https pages are passed to the browser as links. */
+    private static function awUrl(mixed $v): ?string
+    {
+        return is_string($v) && preg_match('#^https://([a-z0-9-]+\.)*awardwallet\.com/#i', $v) ? mb_substr($v, 0, 500) : null;
     }
 
     private static function norm(?string $name): string

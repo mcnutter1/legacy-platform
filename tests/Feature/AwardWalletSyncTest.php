@@ -23,6 +23,8 @@ class AwardWalletSyncTest extends TestCase
 
     private array $memberAccounts = [5003];
 
+    private bool $noneShared = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -69,6 +71,8 @@ class AwardWalletSyncTest extends TestCase
         $index = fn (array $ids) => array_map(fn ($id) => ['accountId' => $id, 'lastChangeDate' => '2026-11-01T00:00:00+00:00'], $ids);
 
         return Http::response(match (true) {
+            $path === 'connectedUser' && $this->noneShared => ['connectedUsers' => [['userId' => 101, 'fullName' => 'Example One', 'accountsSharedByDefault' => false, 'accountsIndex' => [],
+                'redeemablesIndex' => [], 'editConnectionUrl' => 'https://awardwallet.com/connections/101/edit']]],
             $path === 'connectedUser' => ['connectedUsers' => [['userId' => 101, 'fullName' => 'Example  One', 'email' => 'one@example.test', 'status' => 'Plus', 'connectionType' => 'Connected',
                 'accountsAccessLevel' => 'Full control', 'accountsIndex' => $index([5001, 5002]), 'redeemablesIndex' => [['redeemableId' => 9001]]]]],
             $path === 'member' => ['members' => [['memberId' => 202, 'fullName' => 'Example Stranger', 'email' => 'stranger@example.test', 'accountsIndex' => $index([5003])]]],
@@ -221,5 +225,23 @@ class AwardWalletSyncTest extends TestCase
         $this->addMember($ws, $other);
         $this->signIn($other)->getJson($this->wsUrl($ws, 'r/person_programs/'.$p['id']))->assertNotFound();
         $this->signIn($other)->send('POST', $this->wsUrl($ws, 'integrations'), ['provider' => 'awardwallet', 'scope_id' => $joint->id])->assertForbidden();
+    }
+
+    public function test_preview_explains_when_awardwallet_shares_no_accounts(): void
+    {
+        $this->noneShared = true;
+        $this->memberAccounts = [];
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $this->send('POST', $this->wsUrl($ws, 'r/persons'), ['scope_id' => $joint->id, 'display_name' => 'Example One'])->assertCreated();
+        $id = $this->send('POST', $this->wsUrl($ws, 'integrations'), ['provider' => 'awardwallet', 'scope_id' => $joint->id])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, "integrations/{$id}/key"), ['key' => self::KEY])->assertOk();
+        $this->send('POST', $this->wsUrl($ws, "integrations/{$id}/preview"))->assertStatus(202);
+        $this->work();
+        $p = $this->getJson($this->wsUrl($ws, "integrations/{$id}"))->assertOk()->json('data.last_preview');
+        $owner = collect($p['owners'])->firstWhere('key', 'u:101');
+        $this->assertSame([0, 'https://awardwallet.com/connections/101/edit'], [$owner['accounts'], $owner['share_url']]);
+        $this->assertStringContainsString("isn't sharing any of Example One's accounts", implode(' ', $p['issues']));
     }
 }

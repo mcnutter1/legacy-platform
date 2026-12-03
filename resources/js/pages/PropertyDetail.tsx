@@ -4,16 +4,16 @@ import { useWorkspace } from '../app/workspace';
 import { RENTAL_KINDS } from '../components/business';
 import { useResource } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
-import { Card, Dialog, KeyValue, Notice, PageHeader, PrintButton, Query, Tabs } from '../components/ui';
+import { Dialog, KeyValue, Notice, PrintButton, Query, Tabs } from '../components/ui';
 import { date, humanize, money } from '../lib/format';
-import { CostBasisCard, FinancingPanel, ImprovementsSection, PublicRecordsPanel, useCostBasis, ValuationsPanel } from '../components/property';
+import { CostBasisCard, ImprovementsSection, PublicRecordsPanel, useCostBasis } from '../components/property';
+import { Chip, SummaryCard, ValueEquityTab } from '../components/valueEquity';
 import { PropertyTaxesPanel, TitlePanel } from '../components/title';
 import { CoveragePanel } from '../components/insurance';
 import { SubjectCoverage } from '../components/coverageMatrix';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { DocumentsSection } from '../components/documents';
 import { HomeSystemsPanel } from '../components/homeSystems';
-import { RecordPhoto } from '../components/media';
 
 const RENTAL_TABS: Record<string, string> = { stays: 'stays', use: 'use', expenses: 'expenses', depreciation: 'depreciation', tax: 'taxes' };
 // Rental-only tabs; stale links on a non-rental property fall back to the first tab.
@@ -25,7 +25,7 @@ export default function PropertyDetail() {
   const q = useResource('properties', id);
   const meta = useMetaFor('properties');
   const [params] = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') ?? 'records');
+  const [tab, setTab] = useState(params.get('tab') ?? 'value');
   const [edit, setEdit] = useState(false);
   const basis = useCostBasis(id);
   return (
@@ -34,16 +34,15 @@ export default function PropertyDetail() {
         const rental = RENTAL_KINDS.includes(String(p.kind));
         // Rental operations live on the rental page; old links to those tabs land there.
         if (rental && RENTAL_TABS[tab]) return <Navigate to={path(`businesses/rentals/${id}?tab=${RENTAL_TABS[tab]}`)} replace />;
-        const current = RENTAL_ONLY.includes(tab) ? 'records' : tab === 'depreciation' ? 'improvements' : tab;
+        // Value & loans replaced the Loans & equity and Valuations tabs; old links land on it.
+        const current = RENTAL_ONLY.includes(tab) ? 'records' : tab === 'depreciation' ? 'improvements' : tab === 'financing' || tab === 'valuations' ? 'value' : tab;
         return (
         <div className="space-y-6">
-          <PageHeader eyebrow={humanize(String(p.kind))} title={String(p.name)}
-            description={[p.normalized_address ?? [p.city, p.state].filter(Boolean).join(', '), p.block ? `Block ${p.block} Lot ${p.lot ?? '—'}${p.qualifier ? ` Qual ${p.qualifier}` : ''}` : null].filter(Boolean).join(' · ')}
-            actions={<>{rental && <Link className="btn-primary btn-sm" to={path(`businesses/rentals/${id}`)}>Rental activity &amp; P&amp;L</Link>}<PrintButton subject="property" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
-          <RecordPhoto type="properties" id={id} name={String(p.name)} />
-          {rental && <Notice>Stays, personal use, rental expenses, depreciation and the rental tax treatment are on the <Link className="link" to={path(`businesses/rentals/${id}`)}>rental page</Link>.</Notice>}
-          <Card>
-            {(() => {
+          <SummaryCard type="property" id={id} eyebrow={humanize(String(p.kind))} title={String(p.name)}
+            subtitle={[p.normalized_address ?? [p.city, p.state].filter(Boolean).join(', '), p.block ? `Block ${p.block} Lot ${p.lot ?? '—'}${p.qualifier ? ` Qual ${p.qualifier}` : ''}` : null].filter(Boolean).join(' · ') || null}
+            actions={<>{rental && <Link className="btn-primary btn-sm" to={path(`businesses/rentals/${id}`)}>Rental activity &amp; P&amp;L</Link>}<PrintButton subject="property" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>}
+            chips={<>{p.status && p.status !== 'owned' ? <Chip>{humanize(String(p.status))}</Chip> : <Chip>Owned</Chip>}{p.flood_zone ? <Chip>Flood zone {String(p.flood_zone).toUpperCase()}</Chip> : null}{p.year_built ? <Chip>Built {String(p.year_built)}</Chip> : null}</>}
+            facts={(() => {
               const pair = (a: unknown, b: unknown) => `${money(a as string)} / ${money(b as string)}`;
               const items: [string, ReactNode][] = [['Acquired', date(p.acquired_on as string)], ['Purchase price', money(p.purchase_price as string)]];
               const b = basis.data;
@@ -57,18 +56,18 @@ export default function PropertyDetail() {
               items.push(['Status', humanize(String(p.status))]);
               if (p.flood_zone || p.flood_risk) items.push(['Flood zone', [p.flood_zone ? `Zone ${String(p.flood_zone).toUpperCase()}` : null, p.flood_risk ? `${humanize(String(p.flood_risk))} risk` : null].filter(Boolean).join(' · ')]);
               return <KeyValue items={items} />;
-            })()}
-          </Card>
-          <Tabs value={current} onChange={setTab} tabs={[{ id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' },
-            { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' }]),
-            { id: 'improvements', label: 'Improvements' }, { id: 'systems', label: 'Systems & fixtures' }, { id: 'valuations', label: 'Valuations' }]} />
+            })()} />
+          {rental && <Notice>Stays, personal use, rental expenses, depreciation and the rental tax treatment are on the <Link className="link" to={path(`businesses/rentals/${id}`)}>rental page</Link>.</Notice>}
+          <Tabs value={current} onChange={setTab} tabs={[{ id: 'value', label: 'Value & loans' }, { id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' },
+            { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' }]),
+            { id: 'improvements', label: 'Improvements' }, { id: 'systems', label: 'Systems & fixtures' }]} />
+          {current === 'value' && <ValueEquityTab type="property" id={id} />}
           {current === 'systems' && <HomeSystemsPanel property={p} />}
           {current === 'taxes' && <PropertyTaxesPanel property={p} />}
           {current === 'key' && <KeyDocumentsSection type="property_documents" parentId={id} scopeId={String(p.scope_id ?? '')} subjectKind={String(p.kind)}
             description="Deed, owner's title policy, closing disclosure, survey, elevation certificate, permits and warranties, each with its own numbers and dates. An elevation certificate's flood zone updates the property." />}
           {current === 'documents' && <DocumentsSection subjectType="property" subjectId={id} scopeId={String(p.scope_id ?? '')} docType="deed" />}
           {current === 'records' && <PublicRecordsPanel property={p} />}
-          {current === 'financing' && <FinancingPanel type="property" id={id} />}
           {current === 'insurance' && (
             <div className="space-y-6">
               <SubjectCoverage sectionId="home" subject={{ type: 'property', id }} card />
@@ -83,7 +82,6 @@ export default function PropertyDetail() {
               <ImprovementsSection property={p} depreciation={rental} />
             </div>
           )}
-          {current === 'valuations' && <ValuationsPanel type="property" id={id} />}
           {current === 'ownership' && <TitlePanel type="property" id={id} />}
           <Dialog open={edit} onClose={() => setEdit(false)} title="Edit property" wide>
             {meta && <ResourceForm meta={meta} record={p} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}

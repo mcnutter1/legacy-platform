@@ -185,6 +185,8 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::post('/assets/{asset}/decode-vin', [AssetSpecsController::class, 'decodeVin'])->where('asset', $ulid);
         Route::post('/assets/{asset}/catalog', [AssetSpecsController::class, 'catalog'])->where('asset', $ulid);
         Route::get('/assets/{asset}/value', [AssetValueController::class, 'show'])->where('asset', $ulid);
+        Route::get('/value-equity/{type}/{id}', [AssetValueController::class, 'equity'])->where(['type' => 'property|asset', 'id' => $ulid]);
+        Route::put('/properties/{property}/value-rate', [AssetValueController::class, 'propertyRate'])->where('property', $ulid);
         Route::post('/assets/{asset}/revalue', [AssetValueController::class, 'revalue'])->where('asset', $ulid);
         Route::put('/assets/{asset}/value-rate', [AssetValueController::class, 'rate'])->where('asset', $ulid);
         Route::post('/assets/{asset}/valuations/{valuation}/accept', [AssetValueController::class, 'accept'])->where(['asset' => $ulid, 'valuation' => $ulid]);

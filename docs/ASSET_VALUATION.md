@@ -91,6 +91,23 @@ length and engine hours are edited alongside. Saved with `If-Match`; unknown key
 - **Valuation:** the specs (labelled) are added to what the valuer sees, so trim, drivetrain and options inform the AI
   estimate. The VIN/HIN itself is never sent to the valuer.
 
+## Value & loans tab (homes and assets)
+
+The first tab on every property and asset (`GET value-equity/{property|asset}/{id}`, `ValueEquityService`) replaces the
+former Loans & equity and Valuations tabs (old `?tab=financing|valuations` links land on it):
+
+- **Equity over time** — a stacked chart of equity (green) on top of what is owed (rust) with total value as the line,
+  LTV labels, and a dashed projection for 5/10/20 years; a table alternative lists value, owed, equity and LTV by year.
+  Past years interpolate between the purchase price, accepted market valuations and today's value; future years grow
+  today's value at the yearly rate (assets stop at their floor). Each secured loan's balance comes from its payment
+  schedule (`DebtSchedule`): history back to origination, projection to payoff; a loan whose payment does not cover
+  interest carries its balance forward. Floats; planning view.
+- **Rail** — value today with range, owed, equity and LTV; the AI estimate (assets) with Re-value; the expected yearly
+  change (assets as above; homes default to 3%, owner-set via `PUT properties/{id}/value-rate`, ±30%, and fed to the
+  forecast as that property's growth); each loan with rate, payment, paid-down share and payoff.
+- Below the chart: the secured loans (link or add) and the valuation tools and history (record an estimate, comparable
+  sales for homes, accept/reject proposals).
+
 ## Where values flow
 
 - **Assets:** each asset's Value card (today, range, why, yearly change, history and a 5/10/20-year projection).

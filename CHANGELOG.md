@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Home and asset pages redesigned**: the summary card now holds the photo beside the name, value headline, status and
+  loan chips and the key facts; a new first tab, **Value & loans**, merges value, valuations and loans — an equity
+  stack chart (equity over what's owed, LTV labels, 5/10/20-year projection, table alternative), the AI estimate,
+  the expected yearly change (now settable for homes and used by the forecast), each secured loan's payoff progress,
+  and the valuation history and tools. Loans' past and projected balances follow their payment schedules. Migration
+  `2026_12_03_000058_property_value_rate` (additive). Implemented and tested (`ValueEquityTest`); planning view.
 - **Vehicle and boat specs & options** (asset page › Specs & options): trim, body style, drivetrain, engine, transmission,
   fuel, colors, title/accident history (vehicles); boat type, hull, beam, propulsion, engines, horsepower, trailer and
   storage (boats); and selected options & packages. **Decode VIN** fills make/model/year and specs from NHTSA's free vPIC

@@ -290,7 +290,8 @@ function EstimatesPanel({ type, id, hasValue }: { type: 'property' | 'asset'; id
   );
 }
 
-export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
+/** Loans secured by a home, car, boat or other titled asset: list, link an existing loan, or add one. */
+export function SecuredLoansCard({ type, id }: { type: 'property' | 'asset'; id: string }) {
   const { path } = useWorkspace();
   const q = useWsQuery<Financing>(['collateral', type, id], `collateral/${type}/${id}`);
   const liabilities = useResourceList('liabilities', { limit: 200 });
@@ -302,14 +303,7 @@ export function FinancingPanel({ type, id }: { type: 'property' | 'asset'; id: s
   return (
     <Query q={q}>
       {(f) => (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Stat label="Value" value={money(f.value)} hint={`${humanize(f.value_method)}${f.value_as_of ? ` · ${date(f.value_as_of)}` : ''}`} />
-            <Stat label="Secured debt" value={money(f.total_debt)} hint={`${f.loans.length} loan(s)`} />
-            <Stat label="Equity" value={money(f.equity)} tone={f.equity !== null && Number(f.equity) < 0 ? 'negative' : 'positive'} />
-            <Stat label="Loan-to-value" value={f.loan_to_value !== null ? pct(f.loan_to_value) : '—'} tone={Number(f.loan_to_value) > 0.8 ? 'negative' : 'neutral'} />
-          </div>
-          {f.assessed_total && <p className="text-xs text-muted">Tax-assessed value {money(f.assessed_total)} (municipal assessment, not market value). Record or review market values on the Valuations tab.</p>}
+        <div>
           <Card title="Secured loans" actions={f.loans_visible && <button className="btn-primary btn-sm" onClick={() => setAdding(true)}>Add loan</button>} pad={false}>
             {!f.loans_visible ? <p className="p-5 text-sm text-muted">You don't have access to debts in this workspace.</p> : (
               <>

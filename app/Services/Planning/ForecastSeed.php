@@ -96,7 +96,9 @@ final class ForecastSeed
                     $taken = array_sum(array_map(fn ($c) => (float) $c['accumulated'], $dep['components']));
                     $property[] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'class' => 'real_estate', 'balance' => round((float) $val, 2),
                         'basis' => $p->purchase_price !== null ? round((float) $p->purchase_price + (float) ($p->closing_costs ?? 0) + $improved, 2) : null,
-                        'acquired_on' => $p->acquired_on, 'depreciation_taken' => round($taken, 2), 'depreciation_yearly' => round((float) $dep['total'], 2)];
+                        'acquired_on' => $p->acquired_on, 'depreciation_taken' => round($taken, 2), 'depreciation_yearly' => round((float) $dep['total'], 2),
+                        // The owner's expected yearly change for this home, when set (Value & loans tab).
+                        'growth' => $p->value_rate !== null ? (float) $p->value_rate : null];
                 }
             }
         }

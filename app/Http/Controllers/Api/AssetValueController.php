@@ -33,6 +33,19 @@ class AssetValueController extends ApiController
         return $this->ok($this->svc()->setRate($asset, $d['rate'] === null ? null : (float) $d['rate'], $d['note'] ?? null));
     }
 
+    /** Value & loans tab for a home or an asset. */
+    public function equity(string $type, string $id): JsonResponse
+    {
+        return $this->ok((new \App\Services\Valuation\ValueEquityService($this->ctx()))->profile($type, $id));
+    }
+
+    public function propertyRate(Request $r, string $property): JsonResponse
+    {
+        $d = $this->validated($r, ['rate' => ['present', 'nullable', 'numeric'], 'note' => ['nullable', 'string', 'max:500']]);
+
+        return $this->ok((new \App\Services\Valuation\ValueEquityService($this->ctx()))->setPropertyRate($property, $d['rate'] === null ? null : (float) $d['rate'], $d['note'] ?? null));
+    }
+
     public function accept(string $asset, string $valuation): JsonResponse
     {
         return $this->ok($this->svc()->acceptProposed($asset, $valuation));

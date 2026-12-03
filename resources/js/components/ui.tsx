@@ -51,15 +51,20 @@ export function Breadcrumbs() {
   );
 }
 
-export function PageHeader({ eyebrow, title, description, actions, crumbs, scope, leading }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[]; scope?: ReactNode;
-  /** A logo or mark shown before the title (e.g. the company behind an account). */
-  leading?: ReactNode }) {
+/** Names the current page in the breadcrumb (PageHeader does this; pages with their own header call it directly). */
+export function usePageTitle(title: string, crumbs?: Crumb[]) {
   const loc = useLocation();
   const trailKey = JSON.stringify(crumbs ?? []);
   useEffect(() => {
     pageStore.set({ title, trail: JSON.parse(trailKey) as Crumb[], path: loc.pathname });
     return () => pageStore.set(null);
   }, [title, trailKey, loc.pathname]);
+}
+
+export function PageHeader({ eyebrow, title, description, actions, crumbs, scope, leading }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[]; scope?: ReactNode;
+  /** A logo or mark shown before the title (e.g. the company behind an account). */
+  leading?: ReactNode }) {
+  usePageTitle(title, crumbs);
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 flex-1">

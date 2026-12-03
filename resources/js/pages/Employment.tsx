@@ -4,6 +4,7 @@ import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, Money, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { ResourceForm, useMetaFor } from '../components/resource';
+import { MarkFor } from '../components/media';
 import { PendingPaychecks } from '../components/payroll';
 import { date, humanize, money, num, pct } from '../lib/format';
 
@@ -67,7 +68,7 @@ export default function Employment() {
                     <thead><tr><th>Employer</th><th>Who</th><th>Last role</th><th>Dates</th><th className="text-right">Last base salary</th><th className="text-right">Equity</th></tr></thead>
                     <tbody>{past.map((j) => (
                       <tr key={j.id} className="cursor-pointer hover:bg-sunken/30" onClick={() => nav(path(`employment/${j.id}`))}>
-                        <td><Link className="font-medium hover:underline" to={path(`employment/${j.id}`)} onClick={(e) => e.stopPropagation()}>{j.employer_name}</Link></td>
+                        <td><span className="flex items-center gap-2"><MarkFor type="employments" id={j.id} name={j.employer_name} size={24} /><Link className="font-medium hover:underline" to={path(`employment/${j.id}`)} onClick={(e) => e.stopPropagation()}>{j.employer_name}</Link></span></td>
                         <td>{j.person ?? '—'}</td><td>{j.title ?? '—'}</td><td className="text-sm text-muted">{tenure(j)}</td>
                         <td className="text-right"><Money value={j.base_salary} /></td>
                         <td className="text-right">{j.equity.grants ? <Money value={Number(j.equity.vested_value) + Number(j.equity.unvested_value) + Number(j.equity.contingent_value)} /> : <span className="text-muted">—</span>}</td>
@@ -116,7 +117,10 @@ function JobCard({ j }: { j: JobSummary }) {
           <p className="text-sm text-ink-soft">{[j.title, j.level].filter(Boolean).join(' · ') || 'Role not set'}</p>
           <p className="text-xs text-muted">{tenure(j)}</p>
         </div>
-        <StatusBadge status="active" label="Current" />
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <StatusBadge status="active" label="Current" />
+          <MarkFor type="employments" id={j.id} name={j.employer_name} size={48} />
+        </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
         <div><dt className="text-xs text-muted">Base salary</dt><dd className="num font-semibold">{money(j.base_salary, { compact: true })}</dd>

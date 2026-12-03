@@ -32,4 +32,28 @@ class NetWorthHistoryTest extends TestCase
         $this->assertEquals(125000 - 300000, $h[3]['net_worth']);
         $this->assertEquals(-300000, $h[3]['categories']['Mortgages']);
     }
+
+    public function test_history_is_cached_and_refreshed_after_inputs_change(): void
+    {
+        $this->travelTo(Carbon::create(2026, 11, 20));
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $acct = $this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Savings', 'kind' => 'savings'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/balance_snapshots'), ['scope_id' => $joint->id, 'account_id' => $acct, 'as_of' => '2026-10-31', 'balance' => '1000'])->assertCreated();
+        $url = $this->wsUrl($ws, 'net-worth/history?days=30&step=3');
+        $first = $this->getJson($url)->assertOk()->json('data');
+        $this->assertEquals(1000, end($first)['assets']);
+
+        // A raw change that leaves the fingerprint alone (no updated_at) proves the second load came from the cache.
+        \Illuminate\Support\Facades\DB::table('balance_snapshots')->where('account_id', $acct)->update(['balance' => '1500']);
+        $this->assertSame($first, $this->getJson($url)->assertOk()->json('data'), 'served from cache without recomputing');
+        \Illuminate\Support\Facades\DB::table('balance_snapshots')->where('account_id', $acct)->update(['balance' => '1000']);
+
+        $this->send('POST', $this->wsUrl($ws, 'r/balance_snapshots'), ['scope_id' => $joint->id, 'account_id' => $acct, 'as_of' => '2026-11-19', 'balance' => '2500'])->assertCreated();
+        // The stale copy is returned at once and recomputed after the response (deferred callbacks run inline here); the next load has the change.
+        $this->withoutDefer();
+        $this->assertEquals(1000, collect($this->getJson($url)->assertOk()->json('data'))->last()['assets']);
+        $this->assertEquals(2500, collect($this->getJson($url)->json('data'))->last()['assets']);
+    }
 }

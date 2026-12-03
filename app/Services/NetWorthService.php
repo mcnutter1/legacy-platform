@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\AccessContext;
 use App\Support\Dec;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -192,6 +193,57 @@ final class NetWorthService
      *
      * @return list<array{date: string, net_worth: string, assets: string, liabilities: string, categories: array<string, string>}>
      */
+    /** Tables whose rows feed the net worth figures; any change to them invalidates cached history. */
+    private const HISTORY_INPUTS = ['balance_snapshots', 'holdings', 'accounts', 'assets', 'valuations', 'liabilities', 'liability_payments', 'properties',
+        'insurance_policies', 'policy_values', 'equity_grants', 'equity_tranches', 'company_valuations', 'ownership_interests', 'access_grants', 'memberships'];
+
+    private const HISTORY_FRESH_SECONDS = 600;
+
+    /**
+     * History served from cache so trend charts render with the page. The cache is per member (access differs) and
+     * request; an entry is current while the inputs' fingerprint and the date are unchanged. A stale entry is still
+     * returned at once and recomputed after the response is sent (`defer`); with no entry it is computed inline.
+     */
+    public function cachedHistory(AccessContext $ctx, int $months = 24, ?array $personIds = null, ?int $days = null, int $step = 3): array
+    {
+        $key = 'nw-history:'.$ctx->workspace->id.':'.$ctx->membership->id.':'.hash('sha256', json_encode([$months, $personIds, $days, $step]));
+        $fp = $this->historyFingerprint($ctx);
+        $hit = Cache::get($key);
+        $compute = function () use ($ctx, $months, $personIds, $days, $step, $key, $fp) {
+            $data = $this->history($ctx, $months, $personIds, $days, $step);
+            Cache::put($key, ['fp' => $fp, 'at' => time(), 'data' => $data], now()->addDays(7));
+
+            return $data;
+        };
+        if (! is_array($hit) || ! isset($hit['data'])) {
+            return $compute();
+        }
+        if ($hit['fp'] !== $fp || time() - (int) $hit['at'] > self::HISTORY_FRESH_SECONDS) {
+            if (Cache::add($key.':refresh', 1, 120)) {
+                \Illuminate\Support\defer(function () use ($compute, $key) {
+                    try {
+                        $compute();
+                    } finally {
+                        Cache::forget($key.':refresh');
+                    }
+                });
+            }
+        }
+
+        return $hit['data'];
+    }
+
+    private function historyFingerprint(AccessContext $ctx): string
+    {
+        $parts = [now()->toDateString()];
+        foreach (self::HISTORY_INPUTS as $t) {
+            $r = DB::table($t)->where('workspace_id', $ctx->workspace->id)->selectRaw('max(updated_at) m, count(*) c')->first();
+            $parts[] = "{$t}:{$r->m}:{$r->c}";
+        }
+
+        return hash('sha256', implode('|', $parts));
+    }
+
     public function history(AccessContext $ctx, int $months = 24, ?array $personIds = null, ?int $days = null, int $step = 3): array
     {
         $first = $ctx->constrain(DB::table('balance_snapshots'), 'ledger', 'read')->whereNull('archived_at')->min('as_of');

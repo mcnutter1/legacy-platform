@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Net worth history is cached per member (`NetWorthService::cachedHistory`): current while the date and a fingerprint of
+  the input tables are unchanged; a stale copy is returned at once and recomputed after the response (`defer`). Home's
+  summary cards wait for their 30-day trend so numbers and sparklines render together.
 - Debt schedules rebuild history from recorded payments: a month with a recorded principal/interest split (statement,
   lender transaction export or a reconstruction) uses it, other months still assume the scheduled payment, and history
   starts at the first payment date. Debt detail marks rows *Recorded* vs *Rebuilt*. Implemented and tested

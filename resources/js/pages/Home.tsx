@@ -360,7 +360,8 @@ export default function Home() {
     <div>
       <PageHeader eyebrow={now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} title={greeting}
         description="Your daily heads-up: how things moved, what's driving it, and what needs you today." />
-      <Query q={q}>
+      {/* The cards wait for their 30-day trend (served from a server cache) so numbers and charts appear together. */}
+      <Query q={{ ...q, isLoading: q.isLoading || recent.isLoading }}>
         {(d) => {
           const base = h.length > 1 ? h[0]! : null;
           const window = 'in 30 days';

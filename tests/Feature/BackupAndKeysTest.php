@@ -98,6 +98,7 @@ class BackupAndKeysTest extends TestCase
         $run = $b->run('hourly');
         $this->assertSame('ok', $run['status']);
         $this->assertSame(1, $run['vault_new']);
+        $this->assertSame(filesize(config('legacy.vault.root').'/'.$version->storage_path), $run['vault_bytes'], 'snapshots record the vault size, not just the database');
         $offsite = config('legacy.backup.local_path');
         $tableFile = $offsite."/snapshots/hourly/{$run['snapshot_id']}/tables/accounts.jsonl.gz.enc";
         $this->assertFileExists($tableFile);

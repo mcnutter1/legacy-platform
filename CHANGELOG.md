@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Backups record the size of the vault files held offsite (`backup_runs.vault_bytes`); Settings › Backups shows
+  database and file sizes separately (vault files are copied once and shared by every snapshot, so a snapshot's own
+  size is the database export only).
 - Net worth history is cached per member (`NetWorthService::cachedHistory`): current while the date and a fingerprint of
   the input tables are unchanged; a stale copy is returned at once and recomputed after the response (`defer`). Home's
   summary cards wait for their 30-day trend so numbers and sparklines render together.

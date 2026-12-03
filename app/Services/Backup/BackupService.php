@@ -72,7 +72,7 @@ final class BackupService
             $manifest['mac'] = hash_hmac('sha256', self::canonical($manifest), $dk);
             $this->store()->putString($this->prefix($kind, $id).'manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
             $stats = ['status' => 'ok', 'tables' => count($tables), 'rows' => array_sum(array_column($tables, 'rows')), 'bytes' => array_sum(array_column($tables, 'bytes')),
-                'vault_new' => $vault['new'], 'vault_total' => $vault['objects'], 'finished_at' => now(), 'updated_at' => now()];
+                'vault_new' => $vault['new'], 'vault_total' => $vault['objects'], 'vault_bytes' => $vault['bytes'], 'finished_at' => now(), 'updated_at' => now()];
             DB::table('backup_runs')->where('id', $runId)->update($stats);
 
             return ['snapshot_id' => $id, 'kind' => $kind] + $stats;
@@ -127,6 +127,7 @@ final class BackupService
         }
         $new = 0;
         $total = 0;
+        $bytes = 0;
         if (is_dir($root)) {
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $f) {
                 if (! $f->isFile()) {
@@ -134,6 +135,7 @@ final class BackupService
                 }
                 $rel = substr((string) $f->getPathname(), strlen($root) + 1);
                 $total++;
+                $bytes += (int) $f->getSize();
                 if (! isset($remote[$rel]) && $f->getMTime() < time() - 60) {
                     $this->store()->put('vault/'.$rel, (string) $f->getPathname());
                     $new++;
@@ -141,7 +143,7 @@ final class BackupService
             }
         }
 
-        return ['objects' => $total, 'new' => $new];
+        return ['objects' => $total, 'new' => $new, 'bytes' => $bytes];
     }
 
     public function tables(): array

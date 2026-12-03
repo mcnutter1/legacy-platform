@@ -17,7 +17,7 @@ final class BackupController extends ApiController
     {
         $runs = BackupService::configured() ? DB::table('backup_runs')->orderByDesc('started_at')->limit(300)->get() : collect();
         $present = fn ($r) => $r ? ['snapshot_id' => $r->snapshot_id, 'kind' => $r->kind, 'status' => $r->status, 'started_at' => $r->started_at, 'finished_at' => $r->finished_at,
-            'tables' => (int) $r->tables, 'rows' => (int) $r->rows, 'bytes' => (int) $r->bytes, 'vault_total' => (int) $r->vault_total, 'vault_new' => (int) $r->vault_new,
+            'tables' => (int) $r->tables, 'rows' => (int) $r->rows, 'bytes' => (int) $r->bytes, 'vault_total' => (int) $r->vault_total, 'vault_new' => (int) $r->vault_new, 'vault_bytes' => $r->vault_bytes !== null ? (int) $r->vault_bytes : null,
             'error' => $r->status === 'failed' ? 'Backup failed; see the server log.' : null,
             'verify_status' => $r->verify_status, 'verified_at' => $r->verified_at, 'drill_status' => $r->drill_status, 'drilled_at' => $r->drilled_at] : null;
 

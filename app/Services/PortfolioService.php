@@ -55,11 +55,23 @@ final class PortfolioService
         $rows = $q->select('h.*', 'a.name as account_name', 'a.tax_bucket', 'a.kind as account_kind', 'i.symbol', 'i.name as instrument_name', 'i.asset_class',
             'i.kind as instrument_kind', 'i.country', 'i.sector', 'i.issuer', 'i.currency as instrument_currency', 'i.last_price', 'i.last_price_on')->orderByDesc('h.as_of')->get();
         $latest = [];
+        // A sync writes an account's full set of positions per day (one source supplies them), so a position missing from
+        // the account's latest synced snapshot was closed (sold or moved); manual positions carry forward from their own entry.
+        $snapshot = [];
+        foreach ($rows as $r) {
+            if ($r->source !== 'manual') {
+                $snapshot[$r->account_id] = max($snapshot[$r->account_id] ?? '', (string) $r->as_of);
+            }
+        }
         foreach ($rows as $r) {
             $k = $r->account_id.'|'.$r->instrument_id;
-            if (! isset($latest[$k])) {
-                $latest[$k] = $r;
+            if (isset($latest[$k])) {
+                continue;
             }
+            if ($r->source !== 'manual' && (string) $r->as_of < $snapshot[$r->account_id]) {
+                continue;
+            }
+            $latest[$k] = $r;
         }
         $total = '0';
         $positions = [];

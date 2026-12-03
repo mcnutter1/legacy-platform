@@ -2,6 +2,11 @@
 
 ## Unreleased — forecasting
 
+### Fixed
+- Portfolio no longer keeps positions a sync stopped reporting: a synced position missing from its account's latest
+  snapshot is treated as closed (it was shown at its last price and flagged as a stale price). Manual positions still carry
+  forward. Matches how net worth already valued accounts.
+
 ### Added
 - Tabs scroll sideways naturally when they don't fit: the mouse wheel scrolls the strip, fades with ‹ › buttons show
   more tabs, the selected tab is kept in view, and arrow / Home / End keys move between tabs (roving tabindex).

@@ -208,7 +208,7 @@ const ESTIMATE_SOURCES: [string, string][] = [['zillow', 'Zillow Zestimate'], ['
   ['broker', 'Broker price opinion'], ['own', 'Our own estimate'], ['other', 'Other source']];
 
 /** Get a current value: public-record comparable sales, or record a figure seen on Zillow/Redfin/an appraisal. */
-function EstimatesPanel({ type, id, hasValue }: { type: 'property' | 'asset'; id: string; hasValue: boolean }) {
+export function EstimateTools({ type, id }: { type: 'property' | 'asset'; id: string }) {
   const { id: wsId } = useWorkspace();
   const qc = useQueryClient();
   const [showComps, setShowComps] = useState(false);
@@ -224,18 +224,18 @@ function EstimatesPanel({ type, id, hasValue }: { type: 'property' | 'asset'; id
     try { await api(ws(wsId, `estimates/${type}/${id}`), { body }); await qc.invalidateQueries({ queryKey: [wsId] }); setEntry(null); } catch (x) { setErr(x); } finally { setSaving(false); }
   };
   return (
-    <Card title="Current value" subtitle={hasValue ? 'Add newer estimates as they come in; accept one to update net worth.' : 'No current market value yet — net worth flags this item until one is accepted.'}
-      actions={<div className="flex flex-wrap gap-2">
-        {type === 'property' && <button className="btn-secondary btn-sm" onClick={() => setShowComps(true)}>Estimate from nearby sales</button>}
-        <button className="btn-primary btn-sm" onClick={() => setEntry({ source: 'zillow', value: '', low: '', high: '', url: '', note: '', as_of: new Date().toISOString().slice(0, 10), accept: '1' })}>Record an estimate</button>
-      </div>}>
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-primary btn-sm" onClick={() => setEntry({ source: type === 'property' ? 'zillow' : 'appraisal', value: '', low: '', high: '', url: '', note: '', as_of: new Date().toISOString().slice(0, 10), accept: '1' })}>Record an estimate</button>
+        {type === 'property' && <button className="btn-secondary btn-sm" onClick={() => setShowComps(true)}>From nearby sales</button>}
+      </div>
       {type === 'property' && slug && (
-        <p className="text-sm">Look it up: <a className="link" href={`https://www.zillow.com/homes/${slug}_rb/`} target="_blank" rel="noreferrer noopener">Zillow ↗</a>{' · '}
-          <a className="link" href={`https://www.redfin.com/search?q=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer noopener">Redfin ↗</a>{' '}
-          <span className="text-xs text-muted">then record the figure here with its link.</span></p>
+        <p className="text-xs text-muted">Look it up on <a className="link" href={`https://www.zillow.com/homes/${slug}_rb/`} target="_blank" rel="noreferrer noopener">Zillow ↗</a>{' or '}
+          <a className="link" href={`https://www.redfin.com/search?q=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer noopener">Redfin ↗</a>, then record the figure with its link.</p>
       )}
-      {showComps && type === 'property' && (
-        <div className="mt-4">
+      <FormError error={err} />
+      <Dialog open={showComps && type === 'property'} onClose={() => setShowComps(false)} title="Estimate from nearby sales" wide>
+        <div>
           <Query q={comps}>
             {(c) => (
               <div className="space-y-3">
@@ -262,8 +262,7 @@ function EstimatesPanel({ type, id, hasValue }: { type: 'property' | 'asset'; id
             )}
           </Query>
         </div>
-      )}
-      <div className="mt-2"><FormError error={err} /></div>
+      </Dialog>
       <Dialog open={!!entry} onClose={() => setEntry(null)} title="Record an estimate">
         {entry && (
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save({ ...entry, accept: entry.accept === '1', url: entry.url || undefined, low: entry.low || undefined, high: entry.high || undefined }); }}>
@@ -286,7 +285,7 @@ function EstimatesPanel({ type, id, hasValue }: { type: 'property' | 'asset'; id
           </form>
         )}
       </Dialog>
-    </Card>
+    </div>
   );
 }
 
@@ -345,36 +344,39 @@ export function SecuredLoansCard({ type, id }: { type: 'property' | 'asset'; id:
 
 /** Current value: record an estimate or price from nearby sales, then accept, reject or edit each valuation. */
 export function ValuationsPanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
-  const q = useWsQuery<Financing>(['collateral', type, id], `collateral/${type}/${id}`);
   const vals = useResourceList('valuations', { filter: { subject_type: type, subject_id: id }, limit: 50, full: 1 });
   const decide = useCommand<{ id: string; decision: string }>((b) => `valuations/${b.id}/decision`);
   const meta = useMetaFor('valuations');
   const archive = useArchiveResource('valuations');
   const [editing, setEditing] = useState<AnyRecord | null>(null);
-  const f = q.data;
   return (
     <div className="space-y-6">
-      <EstimatesPanel type={type} id={id} hasValue={!!f && f.value_method !== 'purchase price' && f.value_method !== 'cost' && f.value !== null} />
-      <Card title="Valuations" subtitle={f ? `Current value ${money(f.value)} (${humanize(f.value_method)}${f.value_as_of ? `, ${date(f.value_as_of)}` : ''}). Only accepted market valuations count toward net worth and equity.` : 'Only accepted market valuations count toward net worth and equity.'} pad={false}>
+      <Card title="Valuation history" subtitle="Only accepted market valuations count toward net worth and equity; replacement and insurance figures inform coverage." pad={false}>
         <Query q={vals}>
-          {(p) => p.data.length === 0 ? <p className="p-5 text-sm text-muted">No valuations yet. Record an estimate above.</p> : (
-            <table className="data-table">
-              <thead><tr><th>As of</th><th>Purpose</th><th className="text-right">Value</th><th>Range</th><th>Method / source</th><th>Status</th><th /></tr></thead>
-              <tbody>{p.data.map((v) => (
-                <tr key={v.id}>
-                  <td className="num">{date(v.as_of as string)}</td><td>{humanize(String(v.purpose))}</td><td className="text-right"><Money value={v.value as string} /></td>
-                  <td className="text-xs text-muted">{v.low && v.high ? `${money(v.low as string)} – ${money(v.high as string)}` : '—'}</td>
-                  <td className="text-xs">{humanize(String(v.method))}{v.source ? ` · ${v.source}` : ''}</td><td><StatusBadge status={String(v.status)} /></td>
-                  <td><div className="flex justify-end gap-1">
-                    {v.status === 'proposed' && <>
-                      <button className="btn-secondary btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'accept' })}>Accept</button>
-                      <button className="btn-ghost btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'reject' })}>Reject</button>
-                    </>}
-                    <button className="btn-ghost btn-sm" onClick={() => setEditing(v)} aria-label={`Edit valuation of ${date(v.as_of as string)}`}>Edit</button>
-                  </div></td>
-                </tr>
-              ))}</tbody>
-            </table>
+          {(p) => p.data.length === 0 ? <p className="p-5 text-sm text-muted">No valuations yet. Use “Record an estimate” on the Value today card.</p> : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead><tr><th>As of</th><th className="text-right">Value</th><th>Kind and source</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>{p.data.map((v) => (
+                  <tr key={v.id}>
+                    <td className="num whitespace-nowrap align-top">{date(v.as_of as string)}</td>
+                    <td className="whitespace-nowrap text-right align-top"><Money value={v.value as string} />
+                      {v.low && v.high ? <span className="block text-xs text-muted">{money(v.low as string, { compact: true })}–{money(v.high as string, { compact: true })}</span> : null}</td>
+                    <td className="min-w-[12rem] whitespace-normal break-words align-top text-sm">
+                      <span className="font-medium">{humanize(String(v.purpose))}</span> · {v.method === 'model' ? 'AI estimate' : humanize(String(v.method))}
+                      {v.source ? <span className="block text-xs text-muted">{String(v.source)}</span> : null}</td>
+                    <td className="align-top"><StatusBadge status={String(v.status)} /></td>
+                    <td className="align-top"><div className="flex flex-wrap justify-end gap-1">
+                      {v.status === 'proposed' && <>
+                        <button className="btn-secondary btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'accept' })}>Accept</button>
+                        <button className="btn-ghost btn-sm" onClick={() => decide.mutate({ id: v.id, decision: 'reject' })}>Reject</button>
+                      </>}
+                      <button className="btn-ghost btn-sm" onClick={() => setEditing(v)} aria-label={`Edit valuation of ${date(v.as_of as string)}`}>Edit</button>
+                    </div></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
           )}
         </Query>
         <div className="px-5 pb-4"><FormError error={decide.error ?? archive.error} /></div>

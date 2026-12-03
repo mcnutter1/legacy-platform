@@ -5,7 +5,7 @@ import { useCommand, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { ChartFrame } from './charts';
 import { ImageDialog, Photo, useMediaMap } from './media';
-import { SecuredLoansCard, ValuationsPanel } from './property';
+import { EstimateTools, SecuredLoansCard, ValuationsPanel } from './property';
 import { JobStatus } from './security';
 import { Segmented } from './trendChart';
 import { Card, Notice, Query, usePageTitle } from './ui';
@@ -171,7 +171,8 @@ function ValueSummary({ v }: { v: ValueEquity }) {
       </div>
       {ltv !== null && ltv > 0 && <div className="mt-2 h-1.5 rounded-full bg-sunken" role="img" aria-label={`Loan-to-value ${Math.round(ltv * 100)}%`}>
         <div className={`h-1.5 rounded-full ${ltv > 0.8 ? 'bg-negative' : ltv > 0.6 ? 'bg-gold' : 'bg-positive'}`} style={{ width: `${Math.min(100, ltv * 100)}%` }} /></div>}
-      {v.proposed_valuations > 0 && <p className="mt-3 text-xs text-warning">{v.proposed_valuations} proposed valuation{v.proposed_valuations === 1 ? '' : 's'} to review below.</p>}
+      {v.proposed_valuations > 0 && <p className="mt-3 text-xs text-warning">{v.proposed_valuations} proposed valuation{v.proposed_valuations === 1 ? '' : 's'} to review in the history.</p>}
+      <div className="mt-4 border-t border-line pt-4"><EstimateTools type={v.type} id={v.id} /></div>
     </div>
   );
 }

@@ -24,7 +24,12 @@ interface Overview {
 }
 const PERIODS: { id: Period; label: string }[] = [{ id: '1d', label: '1D' }, { id: '1m', label: '1M' }, { id: '3m', label: '3M' }, { id: 'ytd', label: 'YTD' }, { id: '1y', label: '1Y' }];
 const TAX: Record<string, string> = { taxable: 'Taxable', pretax: 'Pre-tax', roth: 'Roth', hsa: 'HSA', education: '529 / education', tax_exempt: 'Tax-exempt', none: '' };
-const TREND_RANGES: [string, number][] = [['3M', 14], ['6M', 27], ['1Y', 53]];
+type Range = '1m' | '3m' | '6m' | '1y' | '3y' | '5y' | 'max';
+const RANGES: [Range, string][] = [['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['3y', '3Y'], ['5y', '5Y'], ['max', 'Lifetime']];
+/** Ranges cut from the default (1-year weekly) series; the others load their own. */
+const WEEKS: Partial<Record<Range, number>> = { '3m': 14, '6m': 27, '1y': 53 };
+type Series = 'net' | 'assets' | 'liabilities';
+const SERIES: [Series, string][] = [['net', 'Net worth'], ['assets', 'Assets'], ['liabilities', 'Debts']];
 
 function ChangeCell({ c }: { c: Change | null | undefined }) {
   if (!c) return <span className="text-xs text-muted">—</span>;
@@ -72,6 +77,39 @@ function GroupSummary({ groups, period, assets, liabilities }: { groups: Group[]
   );
 }
 
+/** The standard value-over-time chart (as on Investments): one filled line split at the starting value, range above. */
+function NetTrend({ d }: { d: Overview }) {
+  const [range, setRange] = useState<Range>('1y');
+  const [series, setSeries] = useState<Series>('net');
+  const own = !WEEKS[range];
+  const q = useWsQuery<Overview>(['accounts-overview', range], 'accounts/overview', { query: { range }, enabled: own });
+  const src = own ? q.data : d;
+  if (!src) return <p className="py-10 text-center text-sm text-muted">Loading history…</p>;
+  const n = WEEKS[range] ?? src.series.dates.length;
+  const times = src.series.dates.slice(-n).map((x) => new Date(`${x}T12:00:00`).getTime());
+  // Debts are negative balances; show what is owed as a positive amount (falling is good).
+  const raw = src.series[series].slice(-n);
+  const values = series === 'liabilities' ? raw.map((v) => (v == null ? null : Math.abs(v))) : raw;
+  const firstI = values.findIndex((v) => v != null);
+  const firstV = firstI >= 0 ? values[firstI]! : null, lastV = [...values].reverse().find((v) => v != null) ?? null;
+  const change = firstV != null && lastV != null ? lastV - firstV : null;
+  const good = change == null ? null : series === 'liabilities' ? change <= 0 : change >= 0;
+  const label = SERIES.find(([k]) => k === series)![1];
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+        <Segmented value={range} onChange={setRange} options={RANGES} label="Range" />
+        <Segmented value={series} onChange={setSeries} options={SERIES} label="Show" />
+        {change != null && firstI >= 0 && times.length > 1 && <span className={`ml-auto ${good ? 'text-positive' : 'text-negative'}`}>
+          {change >= 0 ? '+' : '−'}{money(Math.abs(change), { compact: true })} ({change >= 0 ? '+' : '−'}{pct(Math.abs(change) / Math.abs(firstV || 1), 1)}) since {date(new Date(times[firstI]!).toISOString().slice(0, 10))}</span>}
+      </div>
+      <TrendChart title={`${label}, ${range === '1m' ? 'daily' : 'weekly'}`} summary={`${label} ${money(lastV ?? 0)} now`} legend={false} times={times} lines={[{ label, values }]}
+        baseline={series !== 'liabilities' && firstV != null ? { value: firstV, label: `Start ${money(firstV, { compact: true })}`, short: 'start' } : null} />
+      <p className="mt-2 text-xs text-muted">{range === '1m' ? 'Day-end' : 'Week-end'} balances of every account, from each one's balance history. Includes deposits and withdrawals, so it isn't a return.</p>
+    </div>
+  );
+}
+
 export default function Accounts() {
   const { path } = useWorkspace();
   const nav = useNavigate();
@@ -80,7 +118,6 @@ export default function Accounts() {
   const [manage, setManage] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [dupes, setDupes] = useState(false);
-  const [weeks, setWeeks] = useState(53);
   const q = useWsQuery<Overview>(['accounts-overview'], 'accounts/overview');
   return (
     <div className="space-y-6">
@@ -105,13 +142,7 @@ export default function Accounts() {
                   tone={net ? (Number(net.amount) >= 0 ? 'positive' : 'negative') : 'neutral'} hint={net ? 'Accounts with history over the period' : 'Not enough history yet'} />
               </div>
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
-                <Card title="Trend" subtitle="Weekly, from each account's balance history." className="xl:col-span-3"
-                  actions={<Segmented value={String(weeks)} onChange={(v) => setWeeks(Number(v))} options={TREND_RANGES.map(([l, w]) => [String(w), l])} label="Trend range" />}>
-                  <TrendChart title="Net worth, assets and liabilities" summary={`Net worth ${money(d.totals.net)}`} height={220}
-                    times={d.series.dates.slice(-weeks).map((x) => new Date(`${x}T12:00:00`).getTime())}
-                    lines={[{ label: 'Net worth', values: d.series.net.slice(-weeks) }, { label: 'Assets', values: d.series.assets.slice(-weeks), dashed: true },
-                      { label: 'Liabilities', values: d.series.liabilities.slice(-weeks), dashed: true }]} />
-                </Card>
+                <Card title="Value over time" className="xl:col-span-3"><NetTrend d={d} /></Card>
                 <Card title="Where it sits" subtitle={`By account type · change over ${PERIODS.find((p) => p.id === period)?.label}`} className="xl:col-span-2">
                   <GroupSummary groups={d.groups} period={period} assets={Number(d.totals.assets)} liabilities={Math.abs(Number(d.totals.liabilities))} />
                 </Card>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useResourceList } from '../api/hooks';
+import { useResourceCount, useResourceList } from '../api/hooks';
 import { Card, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
 import { ActionDialog, ActionList, CATEGORY_LABEL, useActionItems, type ActionItem } from '../components/actionItems';
 import { date, humanize, relative } from '../lib/format';
@@ -33,6 +33,7 @@ export default function ActionItems() {
   const [cat, setCat] = useState<string>(params.get('category') ?? 'all');
   const [open, setOpen] = useState<ActionItem | null>(null);
   const wanted = params.get('item');
+  const resolved = useResourceCount('review_items', { status: 'resolved,dismissed' });
   useEffect(() => {
     const hit = wanted ? q.data?.find((i) => i.key === wanted) : undefined;
     if (hit) {
@@ -49,7 +50,7 @@ export default function ActionItems() {
         {(items) => {
           const active = items.filter((i) => !i.snoozed_until && (cat === 'all' || i.category === cat));
           const snoozed = items.filter((i) => i.snoozed_until && (cat === 'all' || i.category === cat));
-          const count = (k: string) => (k === 'done' ? undefined : (k === 'snoozed' ? snoozed : active.filter((i) => i.urgency === k)).length || undefined);
+          const count = (k: string) => (k === 'done' ? resolved.data : (k === 'snoozed' ? snoozed : active.filter((i) => i.urgency === k)).length);
           const rows = tab === 'snoozed' ? snoozed : active.filter((i) => i.urgency === tab);
           const inTab = (tab === 'snoozed' ? items.filter((i) => i.snoozed_until) : items.filter((i) => !i.snoozed_until && (tab === 'done' || i.urgency === tab)));
           const cats = Object.keys(CATEGORY_LABEL).filter((c) => items.some((i) => i.category === c));

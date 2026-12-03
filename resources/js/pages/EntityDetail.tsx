@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
-import { useResource, useWsQuery } from '../api/hooks';
+import { useResource, useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
@@ -41,6 +41,8 @@ export function EntityView({ id, business = false }: { id: string; business?: bo
   const rec = useResource('legal_entities', id);
   const meta = useMetaFor('legal_entities');
   const [edit, setEdit] = useState(false);
+  const counts = useTabCounts({ transactions: business ? { type: 'business_ledger_lines', filter: { entity_id: id } } : undefined, people: { type: 'control_roles', filter: { entity_id: id } },
+    filings: { type: 'legal_obligations', filter: { entity_id: id } } });
   const tab = params.get('tab') ?? 'overview';
   const setTab = (t: string) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
   const setYear = (y: number) => { const p = new URLSearchParams(params); p.set('year', String(y)); setParams(p, { replace: true }); };
@@ -54,12 +56,12 @@ export function EntityView({ id, business = false }: { id: string; business?: bo
       const growth = b ? change(b.book.income, b.prior_book?.income) : null;
       const years = [...new Set([thisYear, thisYear - 1, thisYear - 2, ...(b?.pnl.years ?? [])])].sort((x, y) => y - x);
       const tabs = business
-        ? [{ id: 'overview', label: 'Overview' }, { id: 'pnl', label: 'P&L' }, { id: 'taxes', label: 'Taxes' }, { id: 'transactions', label: 'Transactions', count: b?.lines || undefined },
-          { id: 'people', label: 'People & roles', count: d.roles.length || undefined }, { id: 'ownership', label: 'Ownership & holdings' },
-          { id: 'filings', label: 'Filings', count: openFilings.length || undefined }, { id: 'insurance', label: 'Insurance' }, { id: 'documents', label: 'Documents', count: d.vault.length || undefined }]
-        : [{ id: 'overview', label: 'Overview' }, { id: 'people', label: 'People & roles', count: d.roles.length || undefined },
-          { id: 'ownership', label: 'Ownership & holdings' }, { id: 'filings', label: 'Filings', count: openFilings.length || undefined }, ...(isTrust ? [{ id: 'trust', label: 'Trust terms' }] : []),
-          { id: 'documents', label: 'Documents', count: d.vault.length || undefined }];
+        ? [{ id: 'overview', label: 'Overview' }, { id: 'pnl', label: 'P&L' }, { id: 'taxes', label: 'Taxes' }, { id: 'transactions', label: 'Transactions', count: counts.transactions },
+          { id: 'people', label: 'People & roles', count: counts.people }, { id: 'ownership', label: 'Ownership & holdings' },
+          { id: 'filings', label: 'Filings', count: counts.filings }, { id: 'insurance', label: 'Insurance' }, { id: 'documents', label: 'Documents', count: d.vault.length }]
+        : [{ id: 'overview', label: 'Overview' }, { id: 'people', label: 'People & roles', count: counts.people },
+          { id: 'ownership', label: 'Ownership & holdings' }, { id: 'filings', label: 'Filings', count: counts.filings }, ...(isTrust ? [{ id: 'trust', label: 'Trust terms' }] : []),
+          { id: 'documents', label: 'Documents', count: d.vault.length }];
       return (
         <div className="space-y-6">
           <PageHeader eyebrow={business ? `Business · ${d.kind === 'llc' ? 'LLC' : humanize(d.kind)}` : d.trust_type ? `${humanize(d.trust_type)} trust` : humanize(d.kind)} title={d.name}

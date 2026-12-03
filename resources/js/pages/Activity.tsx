@@ -71,10 +71,11 @@ function Jobs() {
 
 export default function Activity() {
   const [tab, setTab] = useState('audit');
+  const jobs = useWsQuery<Job[]>(['jobs-list'], 'jobs');
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Admin" title="Activity" description="The tamper-evident audit trail (each event is hash-chained to the previous) and your background jobs." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'audit', label: 'Audit log' }, { id: 'jobs', label: 'My jobs' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'audit', label: 'Audit log' }, { id: 'jobs', label: 'My jobs', count: jobs.data?.length }]} />
       {tab === 'audit' ? <AuditLog /> : <Jobs />}
     </div>
   );

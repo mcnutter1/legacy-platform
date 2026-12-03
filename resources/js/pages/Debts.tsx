@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useCommand, useJob, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useCommand, useJob, useResourceCount, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
 import type { Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, Money, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
@@ -230,6 +230,7 @@ export default function Debts() {
   const interest = useWsQuery<{ debts: { projected: string }[] }>(['debt-interest', thisYear], 'debts/interest', { query: { year: thisYear } });
   const [tab, setTab] = useState('payments');
   const [adding, setAdding] = useState(false);
+  const payments = useResourceCount('liability_payments');
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Wealth" title="Debts" description="Mortgages, loans and lines of credit with balances, rates, payments and what secures them. Amortization runs on actual due dates and reconciles to statements." />
@@ -257,7 +258,7 @@ export default function Debts() {
       </Query>
       <OverviewList viewKey="debts-overview" title="Debts" q={q} active={(x) => x.status === 'active'} card={(x) => <DebtCard d={x} />} columns={COLUMNS}
         onOpen={(x) => nav(path(`debts/${x.id}`))} onAdd={() => setAdding(true)} addLabel="Add debt" endedLabel="Show paid off" />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'payments', label: 'Payments' }, { id: 'interest', label: 'Interest' }, { id: 'payoff', label: 'Payoff planning' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'payments', label: 'Payments', count: payments.data }, { id: 'interest', label: 'Interest' }, { id: 'payoff', label: 'Payoff planning' }]} />
       {tab === 'interest' && <InterestCard />}
       {tab === 'payoff' && <PayoffTools />}
       {tab === 'payments' && <div className="space-y-6"><LoanPaymentTracker />

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
+import { useCommand, useResourceCount, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, FormError, KeyValue, Money, Notice, PageHeader, Query, StatPanel, StatusBadge, TabIntro, Tabs } from '../components/ui';
 import { CardGrid, CardLink, ResourceForm, ResourceSection, SectionHeader, ViewToggle, useMetaFor, useView } from '../components/resource';
@@ -197,6 +197,8 @@ export default function Insurance() {
   const setTab = (t: string) => setParams((p) => { p.set('tab', t); return p; }, { replace: true });
   const coverages = useResourceList('policy_coverages', { limit: 200 }, tab === 'loss');
   const cases = useResourceList('insurance_shopping_cases', { limit: 50 }, tab === 'shopping');
+  const schedule = useWsQuery<Policy[]>(['insurance-schedule'], 'insurance/schedule');
+  const claims = useResourceCount('insurance_claims');
   const [cov, setCov] = useState('');
   const [amount, setAmount] = useState('');
   const [caseId, setCaseId] = useState('');
@@ -214,7 +216,7 @@ export default function Insurance() {
         )}
       </Query>
       {(actions.data ?? []).length > 0 && <Card title="Action items" subtitle="Renewals and missing policy documents"><ActionList items={actions.data ?? []} limit={6} /></Card>}
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'coverage', label: 'Coverage' }, { id: 'policies', label: 'Policies' }, { id: 'claims', label: 'Claims' }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'coverage', label: 'Coverage' }, { id: 'policies', label: 'Policies', count: schedule.data?.filter((p) => !ENDED.includes(p.status)).length }, { id: 'claims', label: 'Claims', count: claims.data }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
       {tab === 'coverage' && <Coverage analysis={a.data} />}
       {tab === 'policies' && <Policies />}
       {tab === 'claims' && <ResourceSection type="insurance_claims" view="table" noun="claim" />}

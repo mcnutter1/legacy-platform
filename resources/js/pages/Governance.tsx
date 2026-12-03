@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
+import { useCommand, useResourceList, useTabCounts, useWsQuery } from '../api/hooks';
 import { Card, FormError, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
 import { ResourceSection } from '../components/resource';
 import { date, humanize } from '../lib/format';
@@ -15,6 +15,7 @@ export default function Governance() {
   const request = useCommand<{ binder: string; reason: string }>((b) => `governance/binders/${b.binder}/break-glass`);
   const approve = useCommand<{ id: string; note: string }>((b) => `governance/break-glass/${b.id}/approve`);
   const deny = useCommand<{ id: string }>((b) => `governance/break-glass/${b.id}/deny`);
+  const counts = useTabCounts({ decisions: { type: 'decisions' }, meetings: { type: 'meetings' }, goals: { type: 'family_goals' }, tasks: { type: 'tasks' } });
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Family" title="Governance" description="Decisions, meetings, goals and tasks; emergency binders with break-glass release; and continuity prompts." />
@@ -25,7 +26,7 @@ export default function Governance() {
           </Card>
         ) : <Notice tone="success">No continuity gaps detected.</Notice>}
       </Query>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'decisions', label: 'Decisions' }, { id: 'meetings', label: 'Meetings' }, { id: 'goals', label: 'Goals' }, { id: 'tasks', label: 'Tasks' }, { id: 'emergency', label: 'Emergency access' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'decisions', label: 'Decisions', count: counts.decisions }, { id: 'meetings', label: 'Meetings', count: counts.meetings }, { id: 'goals', label: 'Goals', count: counts.goals }, { id: 'tasks', label: 'Tasks', count: counts.tasks }, { id: 'emergency', label: 'Emergency access' }]} />
       {tab === 'decisions' && <ResourceSection type="decisions" description="A durable record of what was decided, why and who participated." />}
       {tab === 'meetings' && <ResourceSection type="meetings" />}
       {tab === 'goals' && <ResourceSection type="family_goals" />}

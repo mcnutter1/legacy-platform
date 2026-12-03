@@ -98,6 +98,25 @@ final class ResourceService
     {
         $def = $this->definition($type);
         $table = $def['table'] ?? $def['type'];
+        $q = $this->filtered($def, $params);
+        [$col, $dir] = $def['order'] ?? ['created_at', 'desc'];
+        $q->orderBy($table.'.'.$col, $dir)->orderBy($table.'.id', $dir);
+        $limit = max(1, min(200, (int) ($params['limit'] ?? 50)));
+        $columns = $this->listColumns($def, $table);
+
+        return $q->select($columns)->cursorPaginate($limit, ['*'], 'cursor', $params['cursor'] ?? null);
+    }
+
+    /** How many records the same list request would return across all pages (tab badges). */
+    public function count(string $type, array $params): int
+    {
+        return $this->filtered($this->definition($type), $params)->count();
+    }
+
+    /** The visible, filtered records of a list request (no ordering or paging). */
+    private function filtered(array $def, array $params)
+    {
+        $table = $def['table'] ?? $def['type'];
         $q = $this->query($def);
         if (empty($params['archived'])) {
             $q->whereNull($table.'.archived_at');
@@ -134,12 +153,8 @@ final class ResourceService
             $from && $q->where($table.'.'.$dateCol, '>=', $from);
             $to && $q->where($table.'.'.$dateCol, '<=', $to);
         }
-        [$col, $dir] = $def['order'] ?? ['created_at', 'desc'];
-        $q->orderBy($table.'.'.$col, $dir)->orderBy($table.'.id', $dir);
-        $limit = max(1, min(200, (int) ($params['limit'] ?? 50)));
-        $columns = $this->listColumns($def, $table);
 
-        return $q->select($columns)->cursorPaginate($limit, ['*'], 'cursor', $params['cursor'] ?? null);
+        return $q;
     }
 
     public function find(string $type, string $id, string $action = 'read'): Record

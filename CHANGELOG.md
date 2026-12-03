@@ -76,6 +76,12 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Tab badges are accurate everywhere: a tab shows a count only when it lists records, and the count equals the rows in
+  its table across all pages (new `GET r/{type}/count`, same filters and access as the list; `useTabCounts`). Fixed
+  subset counts (rental expenses showed only unclassified ones, policy claims only open ones, entity filings only open
+  ones) and hidden zeros. Programs: the program name is the first column next to its logo, and well-known airline,
+  hotel, card, rental and membership brands map to their website so every program gets a logo. Tested
+  (`ResourceCountTest`).
 - Deleting a record (e.g. a job) showed "Not available" although the delete succeeded: the open page refetched the
   record it had just deleted. Queries about a deleted record are now only marked stale. Implemented and tested
   (`refreshAfterDelete.test.ts`).

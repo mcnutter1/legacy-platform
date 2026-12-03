@@ -25,8 +25,13 @@ const HELP: Record<string, string> = {
 };
 
 /** Who holds title to a property, asset, account or debt \u2014 one owner or several. */
+/** Recorded owners of a property, asset, account or debt (what `TitlePanel` lists). */
+export function useTitle(type: 'property' | 'asset' | 'account' | 'liability', id: string) {
+  return useWsQuery<Title>(['title', type, id], `title/${type}/${id}`);
+}
+
 export function TitlePanel({ type, id }: { type: 'property' | 'asset' | 'account' | 'liability'; id: string }) {
-  const q = useWsQuery<Title>(['title', type, id], `title/${type}/${id}`);
+  const q = useTitle(type, id);
   const [edit, setEdit] = useState(false);
   return (
     <div className="space-y-6">

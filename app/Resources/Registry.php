@@ -152,7 +152,7 @@ final class Registry
                     'document_id' => 'ref:documents', 'notes' => 't',
                     'sub_accounts' => '~j', 'history' => '~j', 'provider_code' => '~s', 'external_id' => '~s', 'source' => '~s', 'source_ref' => '~s', 'synced_at' => '~dt', 'sync_error' => '~s',
                 ],
-                'list' => ['person_id', 'kind', 'program', 'status_level', 'balance', 'currency', 'estimated_value', 'points_expire_on', 'status_expires_on', 'synced_at'],
+                'list' => ['program', 'person_id', 'kind', 'status_level', 'balance', 'currency', 'estimated_value', 'points_expire_on', 'status_expires_on', 'synced_at'],
                 'search' => ['program'],
                 'sensitive' => ['member_number' => 'identity', 'card_last4' => 'identity'],
                 'casts' => ['member_number' => 'encrypted', 'card_last4' => 'encrypted'],

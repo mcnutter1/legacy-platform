@@ -36,6 +36,9 @@ export interface HomeInventory {
   note: string;
 }
 
+/** Systems shown by default (retired / replaced ones sit behind "Show retired"). */
+export const isActiveSystem = (s: { status: string }) => s.status === 'in_service' || s.status === 'needs_repair';
+
 export function useHomeInventory(propertyId: string) {
   return useWsQuery<HomeInventory>(['home-systems', propertyId], `properties/${propertyId}/systems`);
 }
@@ -265,7 +268,7 @@ export function HomeSystemsPanel({ property }: { property: AnyRecord }) {
   return (
     <Query q={q}>
       {(inv) => {
-        const active = inv.systems.filter((s) => s.status === 'in_service' || s.status === 'needs_repair');
+        const active = inv.systems.filter(isActiveSystem);
         const retired = inv.systems.filter((s) => !active.includes(s));
         const groups = Object.entries(inv.categories).map(([k, label]) => ({ k, label, rows: active.filter((s) => s.category === k) })).filter((g) => g.rows.length);
         const sm = inv.summary;

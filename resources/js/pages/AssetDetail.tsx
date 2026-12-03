@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { useMeta, useResource } from '../api/hooks';
+import { useMeta, useResource, useTabCounts } from '../api/hooks';
 import { CellValue, ResourceForm, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, PrintButton, Query, Tabs } from '../components/ui';
-import { TitlePanel } from '../components/title';
-import { CoveragePanel } from '../components/insurance';
-import { DocumentsSection } from '../components/documents';
+import { TitlePanel, useTitle } from '../components/title';
+import { CoveragePanel, useSubjectCoverage } from '../components/insurance';
+import { DocumentsSection, useLinkedDocs } from '../components/documents';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
@@ -26,6 +26,11 @@ export default function AssetDetail() {
   const lists = useMeta().data?.options ?? {};
   const actions = useActionItems({ subject_type: 'asset', subject_id: id });
   const [edit, setEdit] = useState(false);
+  const docs = useLinkedDocs('asset', id);
+  const title = useTitle('asset', id);
+  const coverage = useSubjectCoverage('asset', id);
+  const counts = useTabCounts({ key: { type: 'asset_documents', filter: { asset_id: id } }, documents: docs.data?.length, ownership: title.data?.owners.length,
+    insurance: coverage.data?.visible ? coverage.data.policies.length : undefined });
   return (
     <Query q={q}>
       {(a) => (
@@ -49,7 +54,7 @@ export default function AssetDetail() {
               })]} />} />
           {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'value', label: 'Value & loans' }, ...(SPEC_TAB[String(a.kind)] ? [{ id: 'specs', label: SPEC_TAB[String(a.kind)]! }] : []),
-            { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'insurance', label: 'Insurance' }, { id: 'ownership', label: 'Owners' }]} />
+            { id: 'key', label: 'Key documents', count: counts.key }, { id: 'documents', label: 'Documents', count: counts.documents }, { id: 'insurance', label: 'Insurance', count: counts.insurance }, { id: 'ownership', label: 'Owners', count: counts.ownership }]} />
           {tab === 'value' && <ValueEquityTab type="asset" id={id} />}
           {tab === 'specs' && SPEC_TAB[String(a.kind)] && <AssetSpecsPanel id={id} title={SPEC_TAB[String(a.kind)]!} />}
           {tab === 'key' && <KeyDocumentsSection type="asset_documents" parentId={id} scopeId={String(a.scope_id ?? '')} subjectKind={String(a.kind)}

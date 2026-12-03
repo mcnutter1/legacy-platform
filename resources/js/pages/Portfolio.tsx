@@ -104,7 +104,7 @@ function Body({ d, ov, scopeLabel, owners }: { d: PortfolioData; ov: Overview | 
   const holdings = new Set(d.positions.map((p) => p.symbol ?? p.name)).size;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'overview', label: 'Overview' }, { id: 'holdings', label: 'Holdings', count: holdings }, { id: 'performance', label: 'Performance' },
-    { id: 'income', label: 'Income' }, { id: 'opportunities', label: 'Opportunities', ...(dips.data?.candidates.length ? { count: dips.data.candidates.length } : {}) },
+    { id: 'income', label: 'Income' }, { id: 'opportunities', label: 'Opportunities', count: dips.data?.candidates.length },
   ];
   return (
     <>

@@ -98,11 +98,16 @@ function DocCard({ d }: { d: VaultDoc }) {
  * click a document for details (rename its role, unlink), Add to upload (images can be cropped) or link from the Vault.
  * Lists the record's own documents unless `docs` is given.
  */
+/** Vault documents linked to a record (what `DocumentsSection` lists when it isn't handed `docs`). */
+export function useLinkedDocs(subjectType: string, subjectId: string, enabled = true) {
+  return useWsQuery<VaultDoc[]>(['linked-docs', subjectType, subjectId], 'vault/linked', { query: { subject_type: subjectType, subject_id: subjectId }, enabled: enabled && !!subjectId });
+}
+
 export function DocumentsSection({ subjectType, subjectId, scopeId, docs, docType = 'other', title = 'Documents', description }: {
   subjectType: string; subjectId: string; scopeId: string; docs?: VaultDoc[]; docType?: string; title?: string; description?: string;
 }) {
   const { path } = useWorkspace();
-  const own = useWsQuery<VaultDoc[]>(['linked-docs', subjectType, subjectId], 'vault/linked', { query: { subject_type: subjectType, subject_id: subjectId }, enabled: !docs && !!subjectId });
+  const own = useLinkedDocs(subjectType, subjectId, !docs);
   const list = docs ?? own.data ?? [];
   const [view, setView] = useView('documents', 'cards');
   const [open, setOpen] = useState<VaultDoc | null>(null);

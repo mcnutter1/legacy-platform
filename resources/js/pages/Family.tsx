@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useWsQuery } from '../api/hooks';
+import { useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, Empty, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
@@ -39,6 +39,11 @@ export default function Family() {
   const [anchor, setAnchor] = useState<string | null>(null);
   const [records, setRecords] = useState('relationships');
   const meta = useMetaFor(adding ?? 'persons');
+  const contacts = useWsQuery<unknown[]>(['family-contacts'], 'family/contacts');
+  const counts = useTabCounts({ households: { type: 'households' } });
+  const inRecords = view === 'records';
+  const recordCounts = useTabCounts({ relationships: { type: 'relationships', enabled: inRecords }, ids: { type: 'person_documents', enabled: inRecords }, people: { type: 'persons', enabled: inRecords },
+    entities: { type: 'legal_entities', enabled: inRecords }, roles: { type: 'control_roles', enabled: inRecords }, filings: { type: 'legal_obligations', enabled: inRecords }, ownership: { type: 'ownership_interests', enabled: inRecords } });
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Family" title="People & entities" description="Everyone in the family and every entity you hold things through: IDs and vital records with expirations, readiness, and everything linked to each of them."
@@ -54,8 +59,8 @@ export default function Family() {
         const businesses = d.entities.filter((e) => isBusiness(e.kind));
         return (
         <>
-          <Tabs value={view} onChange={setView} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'map', label: 'Family map', count: d.edges.length || undefined },
-            { id: 'households', label: 'Households' }, { id: 'advisors', label: 'Advisors & contacts' }, { id: 'ownership', label: 'Who owns what' }, { id: 'records', label: 'All records' }]} />
+          <Tabs value={view} onChange={setView} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'map', label: 'Family map', count: d.edges.length },
+            { id: 'households', label: 'Households', count: counts.households }, { id: 'advisors', label: 'Advisors & contacts', count: contacts.data?.length }, { id: 'ownership', label: 'Who owns what' }, { id: 'records', label: 'All records' }]} />
           {view === 'map' && (
             <div className="space-y-6">
               <Card title="Family map" subtitle="Hover anyone and press + to add a spouse, child, parent or other relative. Click a person to open their profile."
@@ -70,8 +75,8 @@ export default function Family() {
           {view === 'ownership' && <Card title="Who owns what" subtitle="Recorded legal title drives each person's share on Net worth, Investments and their profile"><OwnershipEditor /></Card>}
           {view === 'records' && (
             <Card title="All records" subtitle="The underlying tables, for bulk edits">
-              <Tabs value={records} onChange={setRecords} tabs={[{ id: 'relationships', label: 'Relationships' }, { id: 'ids', label: 'IDs & records' }, { id: 'people', label: 'People' },
-                { id: 'entities', label: 'Entities' }, { id: 'roles', label: 'Entity roles' }, { id: 'filings', label: 'Filings' }, { id: 'ownership', label: 'Ownership interests' }]} />
+              <Tabs value={records} onChange={setRecords} tabs={[{ id: 'relationships', label: 'Relationships', count: recordCounts.relationships }, { id: 'ids', label: 'IDs & records', count: recordCounts.ids }, { id: 'people', label: 'People', count: recordCounts.people },
+                { id: 'entities', label: 'Entities', count: recordCounts.entities }, { id: 'roles', label: 'Entity roles', count: recordCounts.roles }, { id: 'filings', label: 'Filings', count: recordCounts.filings }, { id: 'ownership', label: 'Ownership interests', count: recordCounts.ownership }]} />
               {records === 'relationships' && <ResourceSection type="relationships" />}
               {records === 'ids' && <IdDocumentsSection />}
               {records === 'people' && <ResourceSection type="persons" onOpen={(r) => nav(path(`family/people/${r.id}`))} description="People can exist without a login. Link a login under Access when someone joins." />}

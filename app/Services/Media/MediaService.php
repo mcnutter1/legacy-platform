@@ -50,6 +50,32 @@ final class MediaService
         'tiaa' => 'tiaa.org', 'dodge & cox' => 'dodgeandcox.com', 'oakmark' => 'oakmark.com', 'pgim' => 'pgim.com', 'northern' => 'northerntrust.com',
     ];
 
+    /** Loyalty-program brands by a pattern on the program name → the brand's website (its logo is the program's). */
+    private const PROGRAM_BRANDS = [
+        '/united|mileageplus/i' => 'united.com', '/delta|skymiles/i' => 'delta.com', '/aadvantage|american airlines/i' => 'aa.com', '/southwest|rapid rewards/i' => 'southwest.com',
+        '/alaska air|mileage plan|atmos/i' => 'alaskaair.com', '/jetblue|trueblue/i' => 'jetblue.com', '/frontier/i' => 'flyfrontier.com', '/spirit/i' => 'spirit.com',
+        '/aeroplan|air canada/i' => 'aircanada.com', '/british airways|executive club|avios/i' => 'britishairways.com', '/flying blue|air france/i' => 'airfrance.us',
+        '/emirates|skywards/i' => 'emirates.com', '/virgin atlantic|flying club/i' => 'virginatlantic.com', '/krisflyer|singapore airlines/i' => 'singaporeair.com',
+        '/membership rewards|american express|\\bamex\\b/i' => 'americanexpress.com', '/ultimate rewards|\\bchase\\b/i' => 'chase.com', '/thankyou|\\bciti/i' => 'citi.com',
+        '/discover/i' => 'discover.com', '/capital one/i' => 'capitalone.com', '/wells fargo/i' => 'wellsfargo.com', '/\\bbilt\\b/i' => 'biltrewards.com',
+        '/hilton/i' => 'hilton.com', '/marriott|bonvoy/i' => 'marriott.com', '/hyatt/i' => 'hyatt.com', '/\\bihg\\b|intercontinental/i' => 'ihg.com', '/wyndham/i' => 'wyndhamhotels.com',
+        '/choice privileges|choice hotels/i' => 'choicehotels.com', '/accor|live limitless/i' => 'accor.com', '/best western/i' => 'bestwestern.com',
+        '/hertz/i' => 'hertz.com', '/national|emerald club/i' => 'nationalcar.com', '/enterprise/i' => 'enterprise.com', '/\\bavis\\b/i' => 'avis.com', '/budget/i' => 'budget.com',
+        '/amtrak/i' => 'amtrak.com', '/costco/i' => 'costco.com', '/best buy/i' => 'bestbuy.com', '/\\btsa\\b|precheck|known trav/i' => 'tsa.gov', '/global entry|nexus/i' => 'cbp.gov',
+        '/\\bclear\\b/i' => 'clearme.com', '/priority pass/i' => 'prioritypass.com', '/opentable/i' => 'opentable.com', '/amazon/i' => 'amazon.com', '/starbucks/i' => 'starbucks.com',
+    ];
+
+    public static function programBrand(string $program): ?string
+    {
+        foreach (self::PROGRAM_BRANDS as $re => $domain) {
+            if (preg_match($re, $program)) {
+                return $domain;
+            }
+        }
+
+        return null;
+    }
+
     public static function fundFamily(string $name): ?string
     {
         $n = ' '.mb_strtolower($name).' ';
@@ -374,6 +400,9 @@ final class MediaService
                 ? trim(implode(' ', array_filter([$row->model_year ?? null, $row->make, $row->model]))) : '',
             default => '',
         };
+        if ($type === 'person_programs') {
+            $domain ??= self::programBrand((string) $row->program);
+        }
         if ($type === 'instruments') {
             $kind = $row->kind;
             $domain ??= self::fundFamily((string) $row->name);

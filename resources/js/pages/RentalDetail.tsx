@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useResource, useWsQuery } from '../api/hooks';
+import { useResource, useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceSection } from '../components/resource';
@@ -31,6 +31,7 @@ export default function RentalDetail() {
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); p.set(k, v); setParams(p, { replace: true }); };
   const q = useWsQuery<Detail>(['rental', id, year], `rentals/${id}`, { query: { year } });
   const prop = useResource('properties', id);
+  const counts = useTabCounts({ stays: { type: 'property_stays', filter: { property_id: id, kind: RENTED.join(',') } }, expenses: { type: 'property_expenses', filter: { property_id: id } } });
   return (
     <Query q={q}>{(r) => {
       const rental = r.days.rental ?? 0;
@@ -59,8 +60,8 @@ export default function RentalDetail() {
             <Stat label="Average per rental night" value={rental ? money(Number(r.rents) / rental) : '—'} hint={`${r.guest_stays} guest stays`} />
           </div>
           <Tabs value={tab} onChange={(t) => set('tab', t)} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'pnl', label: 'P&L' }, { id: 'taxes', label: 'Taxes' },
-            { id: 'stays', label: 'Stays & bookings', count: r.guest_stays || undefined }, { id: 'use', label: 'Use & participation' },
-            { id: 'expenses', label: 'Expenses', count: r.undetermined || undefined }, { id: 'depreciation', label: 'Depreciation' }, { id: 'insurance', label: 'Insurance' }]} />
+            { id: 'stays', label: 'Stays & bookings', count: counts.stays }, { id: 'use', label: 'Use & participation' },
+            { id: 'expenses', label: 'Expenses', count: counts.expenses }, { id: 'depreciation', label: 'Depreciation' }, { id: 'insurance', label: 'Insurance' }]} />
           {r.undetermined > 0 && (tab === 'overview' || tab === 'taxes') && (
             <Notice tone="warning">{r.undetermined} expense{r.undetermined === 1 ? '' : 's'} (<Money value={r.undetermined_amount} cents />) need classifying as repair or improvement before the return is clean.{' '}
               <button className="link" onClick={() => set('tab', 'expenses')}>Classify them</button></Notice>

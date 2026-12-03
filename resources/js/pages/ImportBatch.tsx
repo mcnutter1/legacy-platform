@@ -57,7 +57,7 @@ export default function ImportBatch() {
             </Card>
           )}
           <Card pad={false}>
-            <div className="px-5 pt-4 sm:px-6"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'needs_review', label: 'Needs review' }, { id: 'mapped', label: 'Ready' }, { id: 'reconciled', label: 'Matched / committed' }, { id: 'superseded', label: 'Skipped' }, { id: 'all', label: 'All' }]} /></div>
+            <div className="px-5 pt-4 sm:px-6"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'needs_review', label: 'Needs review' }, { id: 'mapped', label: 'Ready' }, { id: 'reconciled', label: 'Matched / committed' }, { id: 'superseded', label: 'Skipped' }, { id: 'all', label: 'All', count: d.row_count }]} /></div>
             <Query q={rows}>
               {(r) => r.data.length === 0 ? <p className="px-6 pb-6 text-sm text-muted">No rows in this view.</p> : (
                 <div className="table-wrap">

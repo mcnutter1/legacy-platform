@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { useArchiveResource, useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useResource, useResourceList, useSaveResource, useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
@@ -10,7 +10,7 @@ import { PaystubUpload, PendingPaychecks } from '../components/payroll';
 import { EquityScenarios, ExitModelPanel, type ExitModel } from '../components/equity';
 import { date, humanize, money, num, pct, sharePrice } from '../lib/format';
 import { bonusTarget, tenure, type GrantSummary, type JobSummary } from './Employment';
-import { DocumentsSection } from '../components/documents';
+import { DocumentsSection, useLinkedDocs } from '../components/documents';
 import { Combobox, recordOption } from '../components/refPicker';
 import { RecordMark } from '../components/media';
 
@@ -73,6 +73,11 @@ export default function EmploymentDetail() {
   const meta = useMetaFor('employments');
   const [edit, setEdit] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const docs = useLinkedDocs('employment', id);
+  const byJob = { employment_id: id };
+  const counts = useTabCounts({ history: { type: 'employment_roles', filter: byJob }, pay: { type: 'payroll_snapshots', filter: byJob }, policies: { type: 'insurance_policies', filter: byJob },
+    benefits: { type: 'employment_benefits', filter: byJob }, equity: { type: 'equity_grants', filter: byJob }, documents: docs.data?.length });
+  const benefits = counts.policies !== undefined && counts.benefits !== undefined ? counts.policies + counts.benefits : undefined;
   return (
     <Query q={q}>{(d) => (
       <div className="space-y-6">
@@ -91,8 +96,8 @@ export default function EmploymentDetail() {
             hint={d.equity.grants ? `${money(d.equity.vested_value, { compact: true })} vested${Number(d.equity.contingent_value) > 0 ? ` · ${money(d.equity.contingent_value, { compact: true })} performance` : ''}${d.equity.next_vest ? ` · next vest ${date(d.equity.next_vest.date)}` : ''}` : 'No grants'} />
           <Stat label="Benefits" value={String(d.benefits.length + d.policies.length)} hint={`${d.policies.length} insurance · ${d.benefits.length} other`} />
         </div>
-        <Tabs value={tab} onChange={setTab} tabs={TABS.map(([k, l]) => ({ id: k, label: l, count: k === 'history' ? d.roles.length || undefined : k === 'w2' ? d.w2s.linked.length || undefined
-          : k === 'equity' ? d.grants.length || undefined : k === 'benefits' ? (d.benefits.length + d.policies.length) || undefined : undefined }))} />
+        <Tabs value={tab} onChange={setTab} tabs={TABS.map(([k, l]) => ({ id: k, label: l, count: k === 'w2' ? d.w2s.linked.length : k === 'benefits' ? benefits
+          : k === 'history' || k === 'pay' || k === 'equity' || k === 'documents' ? counts[k] : undefined }))} />
         {tab === 'overview' && <OverviewTab d={d} />}
         {tab === 'history' && <HistoryTab d={d} />}
         {tab === 'pay' && <PayTab d={d} scopeId={String(rec.data?.scope_id ?? '')} />}

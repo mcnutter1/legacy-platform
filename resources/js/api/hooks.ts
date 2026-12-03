@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, ws, type Page } from './client';
 import type { AnyRecord, Job, Meta } from './types';
@@ -27,6 +27,42 @@ export function useResourceList(type: string, params: Record<string, unknown> = 
     queryFn: ({ signal }) => api<Page<AnyRecord>>(ws(id, `r/${type}`), { query: flatten(params), signal }),
     enabled,
   });
+}
+
+/** How many records a list with these filters holds (all pages), for tab badges; same filters and access as the list. */
+export function useResourceCount(type: string, filter: Record<string, unknown> = {}, enabled = true) {
+  const { id } = useWorkspace();
+  return useQuery<number>({
+    queryKey: [id, 'r', type, 'count', filter],
+    queryFn: ({ signal }) => api<{ data: { count: number } }>(ws(id, `r/${type}/count`), { query: flatten({ filter }), signal }).then((r) => r.data.count),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** A tab badge: a registry list to count (same filters as the tab's table), a number already known, or nothing. */
+export type TabCountSpec = { type: string; filter?: Record<string, unknown>; enabled?: boolean } | number | null | undefined;
+
+/**
+ * Counts for a tab bar: `{ tabId: spec }` → `{ tabId: number | undefined }`. Resource specs are counted on the server with
+ * exactly the list's filters and access rules, so a badge always equals the rows in the tab's table (all pages).
+ */
+export function useTabCounts(specs: Record<string, TabCountSpec>): Record<string, number | undefined> {
+  const { id } = useWorkspace();
+  const entries = Object.entries(specs);
+  const remote = entries.filter((e): e is [string, { type: string; filter?: Record<string, unknown>; enabled?: boolean }] => typeof e[1] === 'object' && e[1] !== null);
+  const results = useQueries({
+    queries: remote.map(([, s]) => ({
+      queryKey: [id, 'r', s.type, 'count', s.filter ?? {}],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api<{ data: { count: number } }>(ws(id, `r/${s.type}/count`), { query: flatten({ filter: s.filter ?? {} }), signal }).then((r) => r.data.count),
+      enabled: s.enabled ?? true,
+      staleTime: 30_000,
+    })),
+  });
+  const out: Record<string, number | undefined> = {};
+  for (const [k, s] of entries) out[k] = typeof s === 'number' ? s : undefined;
+  remote.forEach(([k], i) => { out[k] = results[i]?.data; });
+  return out;
 }
 
 export function useResource(type: string, recordId: string | undefined) {

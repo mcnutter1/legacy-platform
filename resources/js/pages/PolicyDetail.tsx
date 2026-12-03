@@ -1,10 +1,10 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useResource, useResourceList, useSaveResource, useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
-import { DocThumb, DocumentsSection } from '../components/documents';
+import { DocThumb, DocumentsSection, useLinkedDocs } from '../components/documents';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { DueChip } from '../components/people';
 import { AddCoveredItemDialog, CASH_VALUE_KINDS, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, useCoverageCommands, type Policy, type PolicyLine } from '../components/insurance';
@@ -265,6 +265,9 @@ export default function PolicyDetail() {
   const [tab, setTab] = useState(params.get('tab') ?? 'overview');
   const actions = useActionItems({ subject_type: 'policy', subject_id: id });
   const [edit, setEdit] = useState(false);
+  const docs = useLinkedDocs('policy', id);
+  const byPolicy = { policy_id: id };
+  const counts = useTabCounts({ coverages: { type: 'policy_coverages', filter: byPolicy }, premiums: { type: 'policy_premiums', filter: byPolicy }, claims: { type: 'insurance_claims', filter: byPolicy }, documents: docs.data?.length });
   return (
     <Query q={q}>
       {(p) => {
@@ -287,9 +290,9 @@ export default function PolicyDetail() {
             </div>
             {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
             {p.status !== 'active' && p.status !== 'quoted' && <Notice tone="warning">This policy is {humanize(p.status).toLowerCase()}; it no longer counts toward coverage.</Notice>}
-            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, ...(cashKind ? [{ id: 'cash', label: 'Cash value' }] : []), { id: 'coverages', label: 'Coverages', count: p.coverages.filter((c) => !c.placeholder).length },
-              { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered' }, { id: 'documents', label: 'Documents', count: p.document_count },
-              { id: 'premiums', label: 'Premiums' }, { id: 'claims', label: 'Claims', count: p.open_claims || undefined }]} />
+            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, ...(cashKind ? [{ id: 'cash', label: 'Cash value' }] : []), { id: 'coverages', label: 'Coverages', count: counts.coverages },
+              { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered', count: protectedPeople(p).length + (life ? 0 : coveredItems(p).length) }, { id: 'documents', label: 'Documents', count: counts.documents },
+              { id: 'premiums', label: 'Premiums', count: counts.premiums }, { id: 'claims', label: 'Claims', count: counts.claims }]} />
             {tab === 'overview' && <Overview p={p} open={setTab} />}
             {tab === 'cash' && cashKind && <CashValue p={p} />}
             {tab === 'coverages' && (

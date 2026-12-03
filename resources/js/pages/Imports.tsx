@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ws } from '../api/client';
+import { useResourceCount } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Notice, PageHeader, Tabs } from '../components/ui';
 import { ResourceSection, useScopes } from '../components/resource';
@@ -11,10 +12,11 @@ import { InboxAddresses, InboxList } from '../components/inbox';
 export default function Imports() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'files' ? 'files' : 'email';
+  const batches = useResourceCount('import_batches');
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Operations" title="Imports" description="Email documents to your import address and file them from the inbox, or stage a CSV export, preview every row and commit." />
-      <Tabs value={tab} onChange={(t) => setParams(t === 'email' ? {} : { tab: t }, { replace: true })} tabs={[{ id: 'email', label: 'Email' }, { id: 'files', label: 'File imports' }]} />
+      <Tabs value={tab} onChange={(t) => setParams(t === 'email' ? {} : { tab: t }, { replace: true })} tabs={[{ id: 'email', label: 'Email' }, { id: 'files', label: 'File imports', count: batches.data }]} />
       {tab === 'email' ? (
         <div className="space-y-6">
           <InboxList />

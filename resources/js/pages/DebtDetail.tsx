@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { useResource, useWsQuery } from '../api/hooks';
+import { useResource, useResourceCount, useWsQuery } from '../api/hooks';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
-import { DocumentsSection } from '../components/documents';
+import { DocumentsSection, useLinkedDocs } from '../components/documents';
 import { LoanPaymentTracker } from '../components/loanTracker';
 import { ChartFrame, LineChart, StackedBarChart, color } from '../components/charts';
 import { useWorkspace } from '../app/workspace';
@@ -42,6 +42,8 @@ export default function DebtDetail() {
   const fin = useWsQuery<Financing>(['collateral', collateral?.type, collateral?.id], `collateral/${collateral?.type}/${collateral?.id}`, { enabled: !!collateral });
   const [tab, setTab] = useState('overview');
   const [edit, setEdit] = useState(false);
+  const payments = useResourceCount('liability_payments', { liability_id: id });
+  const docs = useLinkedDocs('liability', id);
   return (
     <Query q={rec}>
       {(l) => (
@@ -67,7 +69,7 @@ export default function DebtDetail() {
                   </div>
                   {s?.note && <Notice tone="warning">{s.note}</Notice>}
                   <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Amortization' }, { id: 'schedule', label: 'Schedule' }, { id: 'interest', label: 'Interest & tax' },
-                    { id: 'payments', label: 'Payments' }, { id: 'details', label: 'Loan terms' }, { id: 'documents', label: 'Documents' }]} />
+                    { id: 'payments', label: 'Payments', count: payments.data }, { id: 'details', label: 'Loan terms' }, { id: 'documents', label: 'Documents', count: docs.data?.length }]} />
                   {tab === 'overview' && (s ? <Overview s={s} extra={extra} setExtra={setExtra} apply={() => setApplied(extra && Number(extra) > 0 ? extra : '')} fin={collateral ? fin.data : undefined} />
                     : <Notice>Enter the balance and interest rate to build an amortization schedule.</Notice>)}
                   {tab === 'schedule' && s && <ScheduleTables s={s} />}

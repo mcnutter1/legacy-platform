@@ -2,15 +2,15 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { securityPath } from '../components/investments';
 import { useWorkspace } from '../app/workspace';
-import { useResource, useResourceList, useWsQuery } from '../api/hooks';
+import { useResource, useResourceList, useTabCounts, useWsQuery } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Card, Dialog, KeyValue, Money, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
-import { DocumentsSection } from '../components/documents';
+import { DocumentsSection, useLinkedDocs } from '../components/documents';
 import { ChartFrame, LineChart, color } from '../components/charts';
 import { date, humanize, pct } from '../lib/format';
 import { AccountSources } from '../components/sourcesPanel';
 import { DuplicatesPanel, VisibilityButton, VisibilityNotice } from '../components/accountCuration';
-import { TitlePanel } from '../components/title';
+import { TitlePanel, useTitle } from '../components/title';
 import { recordSources, SourceIcons } from '../components/sources';
 import { RecordMark } from '../components/media';
 
@@ -41,6 +41,11 @@ export default function AccountDetail() {
   const [tab, setTab] = useState('activity');
   const [edit, setEdit] = useState(false);
   const perf = useWsQuery<Perf>(['perf', id], `portfolio/performance/${id}`, { enabled: tab === 'performance' });
+  const docs = useLinkedDocs('account', id);
+  const title = useTitle('account', id);
+  const byAccount = { account_id: id };
+  const counts = useTabCounts({ activity: { type: 'transactions', filter: byAccount }, balances: { type: 'balance_snapshots', filter: byAccount }, holdings: { type: 'holdings', filter: byAccount },
+    lots: { type: 'lots', filter: byAccount }, beneficiaries: { type: 'beneficiary_designations', filter: { subject_type: 'account', subject_id: id } }, ownership: title.data?.owners.length, documents: docs.data?.length });
   return (
     <Query q={q}>
       {(a) => (
@@ -49,9 +54,9 @@ export default function AccountDetail() {
             description={<span>Tax bucket: {humanize(String(a.tax_bucket))} · Liquidity: {humanize(String(a.liquidity))} {a.mask ? `· ••${a.mask}` : ''}</span>}
             actions={<><SourceIcons sources={recordSources(a)} size={22} /><StatusBadge status={String(a.status)} /><VisibilityButton account={a} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
           <VisibilityNotice account={a} />
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'activity', label: 'Transactions' }, { id: 'balances', label: 'Balances' }, { id: 'holdings', label: 'Holdings' },
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'activity', label: 'Transactions', count: counts.activity }, { id: 'balances', label: 'Balances', count: counts.balances }, { id: 'holdings', label: 'Holdings', count: counts.holdings },
             { id: 'sources', label: 'Sources & duplicates' },
-            { id: 'lots', label: 'Tax lots' }, { id: 'performance', label: 'Performance' }, { id: 'beneficiaries', label: 'Beneficiaries' }, { id: 'ownership', label: 'Ownership' }, { id: 'documents', label: 'Documents' }]} />
+            { id: 'lots', label: 'Tax lots', count: counts.lots }, { id: 'performance', label: 'Performance' }, { id: 'beneficiaries', label: 'Beneficiaries', count: counts.beneficiaries }, { id: 'ownership', label: 'Ownership', count: counts.ownership }, { id: 'documents', label: 'Documents', count: counts.documents }]} />
           {tab === 'documents' && <DocumentsSection subjectType="account" subjectId={id} scopeId={String(a.scope_id ?? '')} docType="statement" />}
           {tab === 'sources' && <><AccountSources accountId={id} /><DuplicatesPanel accountId={id} /></>}
           {tab === 'activity' && <ResourceSection type="transactions" filter={{ account_id: id }} />}

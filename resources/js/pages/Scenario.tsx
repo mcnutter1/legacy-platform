@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { useCommand, useResource, useResourceList, useSaveResource } from '../api/hooks';
+import { useCommand, useResource, useResourceCount, useResourceList, useSaveResource } from '../api/hooks';
 import type { Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
@@ -32,6 +32,7 @@ export default function Scenario() {
   const run = useCommand<{ kind: string; paths?: number; seed?: number }, { run_id: string; job: Job }>(`planning/scenarios/${scenario}/runs`);
   const branch = useCommand<{ name: string }, { id: string }>(`planning/scenarios/${scenario}/branch`);
   const [tab, setTab] = useState('assumptions');
+  const runs = useResourceCount('plan_runs', { scenario_id: scenario });
   const [a, setA] = useState<Record<string, string>>({});
   const [people, setPeople] = useState<Record<string, Record<string, string>>>({});
   const [advanced, setAdvanced] = useState('');
@@ -76,7 +77,7 @@ export default function Scenario() {
             </div>
             <FormError error={run.error ?? branch.error} />
           </Card>
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'assumptions', label: 'Assumptions' }, { id: 'people', label: 'People' }, { id: 'runs', label: 'Runs' }]} />
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'assumptions', label: 'Assumptions' }, { id: 'people', label: 'People' }, { id: 'runs', label: 'Runs', count: runs.data }]} />
           {tab === 'assumptions' && (
             <Card title="Assumptions" subtitle="Rates are decimals. Blank uses the default. Accounts, debts and properties come from your records.">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

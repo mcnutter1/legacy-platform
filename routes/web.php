@@ -76,6 +76,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
     Route::prefix('workspaces/{workspace}')->where(['workspace' => $ulid])->middleware('workspace')->group(function () use ($ulid) {
         // Generic resources
         Route::get('/r/{type}', [ResourceController::class, 'index'])->where('type', '[a-z_]+');
+        Route::get('/r/{type}/count', [ResourceController::class, 'count'])->where('type', '[a-z_]+');
         Route::post('/r/{type}', [ResourceController::class, 'store'])->where('type', '[a-z_]+');
         Route::get('/r/{type}/{id}', [ResourceController::class, 'show'])->where(['type' => '[a-z_]+', 'id' => $ulid]);
         Route::patch('/r/{type}/{id}', [ResourceController::class, 'update'])->where(['type' => '[a-z_]+', 'id' => $ulid]);

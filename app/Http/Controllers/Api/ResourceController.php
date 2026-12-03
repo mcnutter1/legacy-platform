@@ -30,6 +30,11 @@ class ResourceController extends ApiController
         ]);
     }
 
+    public function count(Request $r, string $type): JsonResponse
+    {
+        return $this->ok(['count' => $this->svc()->count($type, $r->query())]);
+    }
+
     public function show(string $type, string $id): JsonResponse
     {
         $svc = $this->svc();

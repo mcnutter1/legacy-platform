@@ -118,9 +118,14 @@ export function LineChoices({ lines, value, onChange }: { lines: { id: string; c
 }
 
 /** Property / asset › Insurance: the policies that cover this item, and linking it to another policy. */
+/** Policies covering a property or asset (what `CoveragePanel` lists); `visible` is false without insurance access. */
+export function useSubjectCoverage(type: 'property' | 'asset', id: string) {
+  return useWsQuery<Coverage>(['insurance-coverage', type, id], `insurance/coverage/${type}/${id}`);
+}
+
 export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: string }) {
   const { path } = useWorkspace();
-  const q = useWsQuery<Coverage>(['insurance-coverage', type, id], `insurance/coverage/${type}/${id}`);
+  const q = useSubjectCoverage(type, id);
   const policies = useResourceList('insurance_policies', { limit: 200 });
   const [policy, setPolicy] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { useCommand, useResource, useResourceList, useWsQuery } from '../api/hooks';
+import { useCommand, useResource, useResourceList, useTabCounts, useWsQuery } from '../api/hooks';
 import type { AnyRecord, Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, FormError, Money, Notice, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
@@ -83,6 +83,9 @@ export default function TaxUnit() {
   const saveEstimates = useCommand(`tax/units/${unit}/estimates`);
   const strategyRows = useResourceList('tax_strategies', { filter: { tax_unit_id: unit }, limit: 50 }, tab === 'strategies');
   const decide = useCommand<{ id: string; status: string }>((b) => `tax/strategies/${b.id}/decision`);
+  const byUnit = { tax_unit_id: unit };
+  const counts = useTabCounts({ runs: { type: 'tax_runs', filter: byUnit }, documents: { type: 'tax_documents', filter: { tax_year: String(u.data?.tax_year) }, enabled: !!u.data },
+    inputs: { type: 'tax_inputs', filter: byUnit }, strategies: { type: 'tax_strategies', filter: byUnit }, carry: { type: 'tax_carryforwards', filter: byUnit }, dependents: { type: 'tax_unit_dependents', filter: byUnit } });
   const start = (kind: string, extra: { scenario?: string; overrides?: unknown } = {}) =>
     run.mutate({ kind, ...extra }, { onSuccess: (r) => setJob(r.job.id) });
   return (
@@ -97,8 +100,8 @@ export default function TaxUnit() {
             </>} />
           <FormError error={run.error} />
           <JobStatus jobId={job} label="Tax calculation" onDone={(j) => j.status === 'succeeded' && j.result && nav(path(`tax/runs/${(j.result as { run_id: string }).run_id}`))} />
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'runs', label: 'Runs' }, { id: 'documents', label: 'Forms' }, { id: 'inputs', label: 'Other inputs' },
-            { id: 'whatif', label: 'What-if' }, { id: 'strategies', label: 'Strategies' }, { id: 'estimates', label: 'Estimated payments' }, { id: 'carry', label: 'Carryforwards' }, { id: 'dependents', label: 'Dependents' }]} />
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'runs', label: 'Runs', count: counts.runs }, { id: 'documents', label: 'Forms', count: counts.documents }, { id: 'inputs', label: 'Other inputs', count: counts.inputs },
+            { id: 'whatif', label: 'What-if' }, { id: 'strategies', label: 'Strategies', count: counts.strategies }, { id: 'estimates', label: 'Estimated payments' }, { id: 'carry', label: 'Carryforwards', count: counts.carry }, { id: 'dependents', label: 'Dependents', count: counts.dependents }]} />
           {tab === 'runs' && <ResourceSection type="tax_runs" filter={{ tax_unit_id: unit }} onOpen={(r) => nav(path(`tax/runs/${r.id}`))} />}
           {tab === 'documents' && <div className="space-y-6"><FormsList year={Number(t.tax_year)} /><ResourceSection type="tax_documents" filter={{ tax_year: String(t.tax_year) }} defaults={{ tax_year: t.tax_year }} description="Only approved forms feed the calculation. A corrected form (e.g. W-2c) supersedes the original." /></div>}
           {tab === 'inputs' && <ResourceSection type="tax_inputs" filter={{ tax_unit_id: unit }} defaults={{ tax_unit_id: unit }} hidden={['tax_unit_id']} description="Deductions, credits, prior-year figures and other facts not on a form." />}

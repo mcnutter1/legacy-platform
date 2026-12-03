@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useArchiveResource, useResource, useResourceList, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useResource, useResourceList, useSaveResource, useTabCounts, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, DecimalInput, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
@@ -50,6 +50,7 @@ export default function PersonDetail() {
   const rec = useResource('persons', id);
   const meta = useMetaFor('persons');
   const [edit, setEdit] = useState(false);
+  const counts = useTabCounts({ ids: { type: 'person_documents', filter: { person_id: id } }, programs: { type: 'person_programs', filter: { person_id: id } } });
   const tab = params.get('tab') ?? 'overview';
   const setTab = (t: string) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
   return (
@@ -70,7 +71,7 @@ export default function PersonDetail() {
             <Stat label="Net worth share" value={d.money.net_worth != null ? money(d.money.net_worth, { compact: true }) : '—'} hint={d.money.assumed ? `${d.money.assumed} items split by assumption` : 'Recorded ownership'} />
             <Stat label="Life insurance on them" value={life ? money(life, { compact: true }) : '—'} hint={`${d.insurance.length} polic${d.insurance.length === 1 ? 'y' : 'ies'} linked`} />
           </div>
-          <Tabs value={tab} onChange={setTab} tabs={tabs.map(([k, l]) => ({ id: k, label: l, count: k === 'ids' ? d.documents.length || undefined : k === 'documents' ? d.vault.length || undefined : k === 'insurance' ? d.insurance.length || undefined : undefined }))} />
+          <Tabs value={tab} onChange={setTab} tabs={tabs.map(([k, l]) => ({ id: k, label: l, count: k === 'ids' || k === 'programs' ? counts[k] : k === 'documents' ? d.vault.length : k === 'insurance' ? d.insurance.length : undefined }))} />
           {tab === 'overview' && <Overview d={d} rec={rec.data} onTab={setTab} />}
           {tab === 'ids' && <KeyDocumentsSection type="person_documents" parentId={d.id} scopeId={d.scope_id} subjectKind={d.stage === 'deceased' ? undefined : d.stage} title="IDs & vital records"
             description="Passports, licenses, Social Security and Medicare cards, certificates and trusted-traveler programs. Only the last 4 characters of a number are kept. Open one for its details, scan and earlier versions; renew it when a new one is issued." />}

@@ -2,18 +2,18 @@ import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { useWorkspace } from '../app/workspace';
 import { RENTAL_KINDS } from '../components/business';
-import { useResource } from '../api/hooks';
+import { useResource, useTabCounts } from '../api/hooks';
 import { useMetaFor, ResourceForm, ResourceSection } from '../components/resource';
 import { Dialog, KeyValue, Notice, PrintButton, Query, Tabs } from '../components/ui';
 import { date, humanize, money } from '../lib/format';
 import { CostBasisCard, ImprovementsSection, PublicRecordsPanel, useCostBasis } from '../components/property';
 import { Chip, SummaryCard, ValueEquityTab } from '../components/valueEquity';
-import { PropertyTaxesPanel, TitlePanel } from '../components/title';
-import { CoveragePanel } from '../components/insurance';
+import { PropertyTaxesPanel, TitlePanel, useTitle } from '../components/title';
+import { CoveragePanel, useSubjectCoverage } from '../components/insurance';
 import { SubjectCoverage } from '../components/coverageMatrix';
 import { KeyDocumentsSection } from '../components/keyDocuments';
-import { DocumentsSection } from '../components/documents';
-import { HomeSystemsPanel } from '../components/homeSystems';
+import { DocumentsSection, useLinkedDocs } from '../components/documents';
+import { HomeSystemsPanel, isActiveSystem, useHomeInventory } from '../components/homeSystems';
 
 const RENTAL_TABS: Record<string, string> = { stays: 'stays', use: 'use', expenses: 'expenses', depreciation: 'depreciation', tax: 'taxes' };
 // Rental-only tabs; stale links on a non-rental property fall back to the first tab.
@@ -28,6 +28,13 @@ export default function PropertyDetail() {
   const [tab, setTab] = useState(params.get('tab') ?? 'value');
   const [edit, setEdit] = useState(false);
   const basis = useCostBasis(id);
+  const docs = useLinkedDocs('property', id);
+  const title = useTitle('property', id);
+  const coverage = useSubjectCoverage('property', id);
+  const systems = useHomeInventory(id);
+  const counts = useTabCounts({ key: { type: 'property_documents', filter: { property_id: id } }, expenses: { type: 'property_expenses', filter: { property_id: id } },
+    improvements: { type: 'property_improvements', filter: { property_id: id } }, documents: docs.data?.length, ownership: title.data?.owners.length,
+    insurance: coverage.data?.visible ? coverage.data.policies.length : undefined, systems: systems.data?.systems.filter(isActiveSystem).length });
   return (
     <Query q={q}>
       {(p) => {
@@ -58,9 +65,9 @@ export default function PropertyDetail() {
               return <KeyValue items={items} />;
             })()} />
           {rental && <Notice>Stays, personal use, rental expenses, depreciation and the rental tax treatment are on the <Link className="link" to={path(`businesses/rentals/${id}`)}>rental page</Link>.</Notice>}
-          <Tabs value={current} onChange={setTab} tabs={[{ id: 'value', label: 'Value & loans' }, { id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' },
-            { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners' }, { id: 'insurance', label: 'Insurance' }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses' }]),
-            { id: 'improvements', label: 'Improvements' }, { id: 'systems', label: 'Systems & fixtures' }]} />
+          <Tabs value={current} onChange={setTab} tabs={[{ id: 'value', label: 'Value & loans' }, { id: 'records', label: 'Public records' }, { id: 'key', label: 'Key documents', count: counts.key }, { id: 'documents', label: 'Documents', count: counts.documents },
+            { id: 'taxes', label: 'Property taxes' }, { id: 'ownership', label: 'Owners', count: counts.ownership }, { id: 'insurance', label: 'Insurance', count: counts.insurance }, ...(rental ? [] : [{ id: 'expenses', label: 'Expenses', count: counts.expenses }]),
+            { id: 'improvements', label: 'Improvements', count: counts.improvements }, { id: 'systems', label: 'Systems & fixtures', count: counts.systems }]} />
           {current === 'value' && <ValueEquityTab type="property" id={id} />}
           {current === 'systems' && <HomeSystemsPanel property={p} />}
           {current === 'taxes' && <PropertyTaxesPanel property={p} />}

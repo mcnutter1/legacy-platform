@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
+import { useCommand, useResourceList, useTabCounts, useWsQuery } from '../api/hooks';
 import type { AnyRecord, Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Card, DecimalInput, Dialog, FormError, Money, Notice, PageHeader, Stat, Tabs } from '../components/ui';
@@ -19,6 +19,8 @@ export default function Estate() {
   const [real, setReal] = useState(true);
   const details = useRef<HTMLDivElement>(null);
   const open = (t: string) => { setTab(t); details.current?.scrollIntoView({ behavior: 'smooth' }); };
+  const counts = useTabCounts({ documents: { type: 'estate_documents' }, beneficiaries: { type: 'beneficiary_designations' }, roles: { type: 'authority_roles' },
+    trusts: { type: 'trust_details' }, scenarios: { type: 'estate_scenarios' }, runs: { type: 'estate_runs' } });
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Planning" title="Estate"
@@ -29,8 +31,8 @@ export default function Estate() {
       {facts.data && <Readiness facts={facts.data} open={open} onSetup={() => setSetup(true)} />}
       {facts.data && <DetailedModel facts={facts.data} />}
       <div ref={details} className="space-y-4">
-        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'documents', label: 'Documents' }, { id: 'beneficiaries', label: 'Beneficiaries' }, { id: 'roles', label: 'Guardians, executors & agents' },
-          { id: 'trusts', label: 'Trusts' }, { id: 'scenarios', label: 'Death orders' }, { id: 'runs', label: 'Detailed runs' }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'documents', label: 'Documents', count: counts.documents }, { id: 'beneficiaries', label: 'Beneficiaries', count: counts.beneficiaries }, { id: 'roles', label: 'Guardians, executors & agents', count: counts.roles },
+          { id: 'trusts', label: 'Trusts', count: counts.trusts }, { id: 'scenarios', label: 'Death orders', count: counts.scenarios }, { id: 'runs', label: 'Detailed runs', count: counts.runs }]} />
         {tab === 'documents' && <ResourceSection type="estate_documents" description="Wills, trusts, powers of attorney and directives with execution and review dates." />}
         {tab === 'beneficiaries' && <ResourceSection type="beneficiary_designations" description="Verify designations with the custodian; they override the will." />}
         {tab === 'roles' && <ResourceSection type="authority_roles" description="Guardians, executors, trustees, agents and healthcare proxies, in succession order." />}

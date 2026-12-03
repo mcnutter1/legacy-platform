@@ -73,6 +73,10 @@ class RetirementPlanningTest extends TestCase
         $this->assertSame('earnings', $est['method']);
         $this->assertGreaterThan(0, $est['pia']);
 
+        $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Shore House', 'kind' => 'second_home', 'purchase_price' => '600000'])
+            ->assertCreated()->json('data.id');
+        $loan = $this->send('POST', $this->wsUrl($ws, 'r/liabilities'), ['scope_id' => $joint->id, 'name' => 'Example Shore Mortgage', 'kind' => 'mortgage', 'current_balance' => '500000',
+            'interest_rate' => '0.06', 'payment_amount' => '5000', 'escrow_amount' => '1500', 'collateral_type' => 'property', 'collateral_id' => $home])->assertCreated()->json('data.id');
         $res = $this->send('POST', $this->wsUrl($ws, 'planning/retirement/setup'), [
             'participants' => [$a['id'], $b['id']],
             'people' => [
@@ -120,6 +124,9 @@ class RetirementPlanningTest extends TestCase
         $this->assertSame(2050, $inh['year']);
         $this->assertEqualsWithDelta(100000 * 1.025 ** (2050 - $input['start_year']), $inh['amount'], 1);
         $this->assertSame(2100.0, (float) collect($input['people'])->firstWhere('id', $b['id'])['ss_pia']);
+        // Escrow is not debt service: the loan amortizes on principal & interest; taxes/insurance stay a cost of the home after payoff.
+        $this->assertEqualsWithDelta(3500 * 12, collect($input['liabilities'])->firstWhere('id', $loan)['payment'], 0.01);
+        $this->assertEqualsWithDelta(1500 * 12, collect($input['properties'])->firstWhere('id', $home)['annual_cost'], 0.01);
 
         // Editing the scenario marks results stale until re-run.
         $this->travel(5)->seconds();

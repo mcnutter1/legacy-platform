@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Fixed
+- Retirement projection paid mortgages off years early by counting escrow as principal: debts now amortize on
+  principal & interest only, and escrow becomes the home's ongoing carrying cost (planning estimate; implemented and
+  tested in `RetirementPlanningTest`).
 - Portfolio no longer keeps positions a sync stopped reporting: a synced position missing from its account's latest
   snapshot is treated as closed (it was shown at its last price and flagged as a stale price). Manual positions still carry
   forward. Matches how net worth already valued accounts.

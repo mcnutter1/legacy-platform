@@ -121,6 +121,7 @@ bills nor installments uses its public-record annual tax; each such estimate is 
 | Earnings test | Before the FRA year $1 withheld per $2 above $24,480 (2026) / $25,560 (2027); in the FRA year $1 per $3 above $65,160 / $67,920; later years indexed by the plan's inflation. The recredit at FRA is ignored (conservative) | 42 U.S.C. 403(b), (f); ssa.gov/oact/cola/rtea.html |
 | Horizon | Projections run through the year each participant reaches their planning age (inclusive), up to 80 years | — |
 | Spending | Today's-dollar amounts grow with inflation; retirement phases (default 100% at retirement, 90% from 75, 80% from 85) and survivor share apply; pre-65 healthcare starts at retirement, Medicare-age healthcare from 65, both per person and growing at the healthcare rate | Planning assumptions (labelled on the page) |
+| Debts and homes | Each active debt amortizes on its principal & interest only: an entered payment that includes escrow has the escrow removed. Escrow (taxes, insurance) becomes the linked property's annual carrying cost (unless one is set on the scenario), growing with inflation and continuing after payoff | Debt records (`payment_amount`, `escrow_amount`, collateral) |
 | Burn rate | Complete months of ledger spending plus synced transactions awaiting import; transfers, card payments, trades, savings and mortgage/loan payments excluded (debts are modeled from their terms); refunds net against spending | — |
 
 ## Explicitly unsupported (runs return `unsupported`, never a guess)

@@ -105,14 +105,25 @@ final class PlanInputBuilder
             }
         }
         $liabilities = [];
+        $escrowByProperty = [];
         if ($this->ctx->canAny('debt')) {
             foreach ($this->ctx->constrain(DB::table('liabilities'), 'debt', 'read')->whereNull('archived_at')->where('status', 'active')->where('contingent', false)->get() as $l) {
                 if ($l->current_balance === null) {
                     continue;
                 }
                 $mult = ['monthly' => 12, 'biweekly' => 26, 'quarterly' => 4, 'annual' => 1][$l->payment_frequency] ?? 12;
+                // Escrow (taxes, insurance) is not debt service: only principal & interest pays the loan down. It moves to
+                // the home's carrying cost, which continues after payoff.
+                $payment = (float) ($l->payment_amount ?? 0);
+                $escrow = (float) ($l->escrow_amount ?? 0);
+                if ($escrow > 0 && $escrow < $payment) {
+                    $payment -= $escrow;
+                    if ($l->collateral_type === 'property' && $l->collateral_id) {
+                        $escrowByProperty[$l->collateral_id] = ($escrowByProperty[$l->collateral_id] ?? 0) + $escrow * $mult;
+                    }
+                }
                 $liabilities[] = ['id' => $l->id, 'name' => $l->name, 'balance' => (float) $l->current_balance, 'rate' => (float) ($l->interest_rate ?? 0),
-                    'payment' => (float) ($l->payment_amount ?? 0) * $mult, 'extra_payment' => (float) ($a['extra_debt_payments'][$l->id] ?? 0),
+                    'payment' => $payment * $mult, 'extra_payment' => (float) ($a['extra_debt_payments'][$l->id] ?? 0),
                     'interest_deductible' => $l->deductible_interest_kind === 'qualified_residence'];
             }
         }
@@ -129,7 +140,7 @@ final class PlanInputBuilder
                 $properties[] = ['id' => $p->id, 'name' => $p->name, 'value' => (float) $val, 'appreciation' => (float) ($ov['appreciation'] ?? ($a['property_appreciation'] ?? 0.03)),
                     'sell_year' => $ov['sell_year'] ?? null, 'selling_cost_pct' => (float) ($ov['selling_cost_pct'] ?? 0.06),
                     'basis' => (float) (($p->purchase_price ?? 0) + ($p->closing_costs ?? 0)), 'primary_residence' => $p->kind === 'primary',
-                    'annual_cost' => (float) ($ov['annual_cost'] ?? 0), 'net_rent' => (float) ($ov['net_rent'] ?? 0), 'mortgage_id' => $mortgage];
+                    'annual_cost' => (float) ($ov['annual_cost'] ?? ($escrowByProperty[$p->id] ?? 0)), 'net_rent' => (float) ($ov['net_rent'] ?? 0), 'mortgage_id' => $mortgage];
             }
         }
         $events = json_decode((string) $sc->events, true) ?: [];

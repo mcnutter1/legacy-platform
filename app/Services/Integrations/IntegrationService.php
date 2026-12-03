@@ -3,6 +3,7 @@
 namespace App\Services\Integrations;
 
 use App\Jobs\JobService;
+use App\Services\Integrations\Providers\AwardWalletProvider;
 use App\Services\Integrations\Providers\FinanceProvider;
 use App\Services\Integrations\Providers\MonarchProvider;
 use App\Services\Integrations\Providers\PropertyManagerProvider;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
 final class IntegrationService
 {
     public const PROVIDERS = ['monarch' => MonarchProvider::class, 'snowball' => SnowballProvider::class,
-        'property_manager' => PropertyManagerProvider::class, 'invoices' => FinanceProvider::class];
+        'property_manager' => PropertyManagerProvider::class, 'invoices' => FinanceProvider::class, 'awardwallet' => AwardWalletProvider::class];
 
     public const LOOPBACK_REDIRECT = 'http://127.0.0.1:33418/callback';
 
@@ -36,6 +37,16 @@ final class IntegrationService
         }
 
         return new $cls;
+    }
+
+    /** The sync service behind a REST provider. */
+    public static function restService(AccessContext $ctx, string $provider): PmsSyncService|FinanceSyncService|AwardWalletSyncService
+    {
+        return match ($provider) {
+            'invoices' => new FinanceSyncService($ctx),
+            'awardwallet' => new AwardWalletSyncService($ctx),
+            default => new PmsSyncService($ctx),
+        };
     }
 
     public static function redirectUri(): string
@@ -67,6 +78,7 @@ final class IntegrationService
         $config = match ($p->target()) {
             'property' => ['property_id' => PmsSyncService::assertTarget($this->ctx, $data['property_id'] ?? null)],
             'entity' => ['entity_id' => FinanceSyncService::assertTarget($this->ctx, $data['entity_id'] ?? null)],
+            'household' => ['person_map' => []],
             default => ['transactions_days' => 90, 'import_transactions' => true, 'auto_commit_transactions' => false],
         };
         $id = (string) Str::ulid();
@@ -183,7 +195,7 @@ final class IntegrationService
         }
         $cred = json_decode(Crypt::decryptString($c->credential_encrypted), true) ?: [];
         if ($c->auth_kind === 'api_key') {
-            return ['X-API-Key' => (string) ($cred['api_key'] ?? '')];
+            return [self::provider($c->provider)->keyHeader() => (string) ($cred['api_key'] ?? '')];
         }
         if (($cred['expires_at'] ?? PHP_INT_MAX) < time() + 60) {
             $cred = Cache::lock('integration-refresh:'.$c->id, 30)->block(20, function () use ($c) {
@@ -230,7 +242,7 @@ final class IntegrationService
         $p = self::provider($c->provider);
         if ($p->transport() === 'rest') {
             try {
-                $out = $c->provider === 'invoices' ? (new FinanceSyncService($this->ctx))->test($c) : (new PmsSyncService($this->ctx))->test($c);
+                $out = self::restService($this->ctx, $c->provider)->test($c);
             } catch (IntegrationError $e) {
                 $this->update($c, ['status' => $e->reason === 'unauthorized' ? 'needs_auth' : 'error', 'last_error' => $e->getMessage(), 'last_sync_at' => now()]);
                 throw new ApiError('integration_'.$e->reason, $e->getMessage(), 502);
@@ -302,6 +314,11 @@ final class IntegrationService
         if ($target === 'entity' && ! empty($data['entity_id']) && $data['entity_id'] !== ($cfg['entity_id'] ?? null)) {
             $cfg['entity_id'] = FinanceSyncService::assertTarget($this->ctx, $data['entity_id']);
             $set = ['config' => json_encode($cfg), 'approved_at' => null, 'approved_by' => null, 'last_preview' => null, 'status' => 'needs_review'];
+        }
+        if ($target === 'household' && isset($data['person_map']) && is_array($data['person_map'])) {
+            $cfg['person_map'] = AwardWalletSyncService::personMap($this->ctx, $c, $data['person_map']);
+            $set['config'] = json_encode($cfg);
+            Audit::log('integration.person_map_updated', 'source_connection', $c->id, ['owners' => count($data['person_map'])], scopeId: $c->scope_id);
         }
         if (isset($data['schedule_paused'])) {
             $set['schedule_paused'] = (bool) $data['schedule_paused'];

@@ -10,6 +10,7 @@ import { DocumentsSection } from '../components/documents';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
+import { RecordPhoto } from '../components/media';
 
 export default function AssetDetail() {
   const { id = '' } = useParams();
@@ -27,6 +28,7 @@ export default function AssetDetail() {
           <PageHeader eyebrow={humanize(String(a.kind))} title={String(a.name)}
             description={[a.model_year, a.make, a.model].filter(Boolean).join(' ') || undefined}
             actions={<><PrintButton subject="asset" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
+          {['vehicle', 'boat', 'aircraft', 'trailer', 'art', 'collectible', 'jewelry'].includes(String(a.kind)) && <RecordPhoto type="assets" id={id} name={String(a.name)} />}
           <Card>
             <KeyValue items={[['Acquired', date(a.acquired_on as string)], ['Cost', money(a.cost as string)],
               ...Object.entries(meta?.variants?.kinds[String(a.kind)] ?? {}).map(([f, label]): [string, string] => {

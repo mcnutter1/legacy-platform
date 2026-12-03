@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccessController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\EarningsController;
 use App\Http\Controllers\Api\FamilyController;
 use App\Http\Controllers\Api\InboxController;
@@ -177,6 +178,16 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/vault/linked', [VaultController::class, 'linked']);
         Route::get('/vault/documents/{document}/versions', [VaultController::class, 'versions']);
         Route::get('/vault/documents/{document}/thumbnail', [VaultController::class, 'thumbnail'])->where('document', $ulid);
+        Route::get('/media/providers', [MediaController::class, 'providers']);
+        Route::put('/media/providers/{provider}', [MediaController::class, 'saveProvider'])->where('provider', '[a-z_]+');
+        Route::post('/media/refresh', [MediaController::class, 'refresh']);
+        Route::get('/media/map/{type}', [MediaController::class, 'map'])->where('type', '[a-z_]+');
+        Route::get('/media/streetview/{property}', [MediaController::class, 'streetView'])->where('property', $ulid);
+        Route::get('/media/subjects/{type}/{id}', [MediaController::class, 'detail'])->where(['type' => '[a-z_]+', 'id' => $ulid]);
+        Route::patch('/media/subjects/{type}/{id}', [MediaController::class, 'update'])->where(['type' => '[a-z_]+', 'id' => $ulid]);
+        Route::post('/media/subjects/{type}/{id}/link', [MediaController::class, 'link'])->where(['type' => '[a-z_]+', 'id' => $ulid]);
+        Route::post('/media/subjects/{type}/{id}/upload', [MediaController::class, 'upload'])->where(['type' => '[a-z_]+', 'id' => $ulid]);
+        Route::get('/media/{media}', [MediaController::class, 'show'])->where('media', $ulid);
         Route::post('/vault/documents/{document}/download', [VaultController::class, 'download']);
         Route::post('/vault/documents/{document}/extract', [VaultController::class, 'extract']);
         Route::post('/vault/documents/{document}/release', [VaultController::class, 'releaseQuarantine']);

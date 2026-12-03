@@ -8,6 +8,7 @@ import { NewScenarioDialog, ScenarioSection } from '../components/purchase';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { KindBreakdown, LtvBar, OverviewList, useHoldings, type Column } from '../components/holdings';
 import { date, humanize, money } from '../lib/format';
+import { CardPhoto, Thumb } from '../components/media';
 
 interface PropertyRow {
   id: string; name: string; kind: string; status: string; acquired_on: string | null; value: string | null; value_method: string; value_as_of: string | null; at_cost: boolean;
@@ -23,6 +24,7 @@ const where = (p: PropertyRow) => [p.city, p.state].filter(Boolean).join(', ');
 function PropertyCard({ p }: { p: PropertyRow }) {
   return (
     <>
+      <CardPhoto type="properties" id={p.id} name={p.name} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><p className="eyebrow truncate">{kindLabel(p.kind)}</p><p className="mt-1 truncate font-medium" title={p.name}>{p.name}</p>
           <p className="truncate text-xs text-muted">{[where(p), p.year_built ? `built ${p.year_built}` : null, p.living_area_sqft ? `${Number(p.living_area_sqft).toLocaleString()} sq ft` : null].filter(Boolean).join(' · ') || '—'}</p></div>
@@ -45,7 +47,7 @@ function PropertyCard({ p }: { p: PropertyRow }) {
 }
 
 const COLUMNS: Column<PropertyRow>[] = [
-  { label: 'Property', render: (p) => <><span className="font-medium">{p.name}</span><span className="block text-xs text-muted">{[kindLabel(p.kind), where(p)].filter(Boolean).join(' · ')}</span></> },
+  { label: 'Property', render: (p) => <span className="flex items-center gap-3"><Thumb type="properties" id={p.id} /><span className="min-w-0"><span className="font-medium">{p.name}</span><span className="block text-xs text-muted">{[kindLabel(p.kind), where(p)].filter(Boolean).join(' · ')}</span></span></span> },
   { label: 'Value', align: 'right', render: (p) => (p.value != null ? <><Money value={p.value} /><span className="block text-xs text-muted">{p.at_cost ? 'at cost' : date(p.value_as_of)}</span></> : '—') },
   { label: 'Purchase', align: 'right', render: (p) => (p.cost != null ? <><Money value={p.cost} /><span className="block text-xs text-muted">{date(p.acquired_on)}</span></> : '—') },
   { label: 'Mortgage', align: 'right', render: (p) => (p.debt && Number(p.debt) ? <Money value={p.debt} /> : '—') },

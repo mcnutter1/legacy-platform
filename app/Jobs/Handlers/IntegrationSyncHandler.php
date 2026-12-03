@@ -4,6 +4,7 @@ namespace App\Jobs\Handlers;
 
 use App\Jobs\JobHandler;
 use App\Models\ComputeJob;
+use App\Services\Integrations\AwardWalletSyncService;
 use App\Services\Integrations\FinanceSyncService;
 use App\Services\Integrations\IntegrationError;
 use App\Services\Integrations\PmsSyncService;
@@ -34,6 +35,7 @@ class IntegrationSyncHandler implements JobHandler
         $svc = match ($c->provider) {
             'property_manager' => new PmsSyncService($ctx),
             'invoices' => new FinanceSyncService($ctx),
+            'awardwallet' => new AwardWalletSyncService($ctx),
             default => new SyncService($ctx),
         };
         try {

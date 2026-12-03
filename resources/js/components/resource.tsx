@@ -1,3 +1,4 @@
+import { ImageButton, Logo, Photo, type MediaImage } from './media';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api, ws } from '../api/client';
@@ -93,6 +94,14 @@ export function CellValue({ field, record }: { field: FieldMeta; record: AnyReco
 export function ResourceTable({ meta, rows, onSelect, columns }: { meta: ResourceMeta; rows: AnyRecord[]; onSelect?: (r: AnyRecord) => void; columns?: string[] }) {
   const cols = (columns ?? meta.list).map((c) => meta.fields.find((f) => f.name === c)).filter((f): f is FieldMeta => !!f);
   const withSources = rows.some((r) => recordSources(r) !== undefined);
+  // Types that carry images (logo or photo) show a small mark beside the first column; initials when none was found.
+  const withImages = rows.some((r) => '_image' in r);
+  const mark = (r: AnyRecord) => {
+    const img = (r as { _image?: MediaImage | null })._image;
+    return img?.role === 'photo'
+      ? <Photo image={img} alt="" credit={false} className="h-7 w-10 shrink-0 rounded" />
+      : <Logo image={img} name={String(r._title ?? '')} size={24} />;
+  };
   return (
     <div className="table-wrap">
       <table className="data-table">
@@ -105,7 +114,11 @@ export function ResourceTable({ meta, rows, onSelect, columns }: { meta: Resourc
               {withSources && <td><SourceIcons sources={recordSources(r)} size={18} /></td>}
               {cols.map((c, i) => (
                 <td key={c.name} className={MONEY.has(c.type) || DECIMAL.has(c.type) ? 'text-right' : ''}>
-                  {i === 0 && onSelect ? (
+                  {i === 0 && withImages ? <span className="inline-flex items-center gap-2">{mark(r)}{onSelect ? (
+                    <button className="text-left underline-offset-4 hover:underline" onClick={(e) => { e.stopPropagation(); onSelect(r); }}>
+                      <CellValue field={c} record={r} />
+                    </button>
+                  ) : <CellValue field={c} record={r} />}</span> : i === 0 && onSelect ? (
                     <button className="text-left underline-offset-4 hover:underline" onClick={(e) => { e.stopPropagation(); onSelect(r); }}>
                       <CellValue field={c} record={r} />
                     </button>
@@ -353,12 +366,21 @@ export function CardGrid<T extends { id: string }>({ items, card, onOpen, openLa
 }) {
   return (
     <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {items.map((r) => (
-        <li key={r.id} className="relative h-full rounded-xl border border-line bg-surface transition hover:border-pine/50 hover:shadow-sm focus-within:border-pine">
-          <button type="button" onClick={() => onOpen(r)} aria-label={openLabel(r)} className="absolute inset-0 rounded-xl focus:outline-none" />
-          <div className="pointer-events-none relative p-5">{card(r)}</div>
-        </li>
-      ))}
+      {items.map((r) => {
+        // Records with a logo or photo show it: a photo across the top, a logo in the corner (initials when none).
+        const img = (r as { _image?: MediaImage | null })._image;
+        const named = (r as { _title?: string | null })._title;
+        return (
+          <li key={r.id} className="relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition hover:border-pine/50 hover:shadow-sm focus-within:border-pine">
+            <button type="button" onClick={() => onOpen(r)} aria-label={openLabel(r)} className="absolute inset-0 rounded-xl focus:outline-none" />
+            {img?.role === 'photo' && <Photo image={img} alt={named ?? ''} className="pointer-events-none aspect-[16/9] w-full border-b border-line" />}
+            <div className="pointer-events-none relative p-5">
+              {img?.role === 'logo' && <Logo image={img} name={named ?? ''} size={40} className="float-right mb-1 ml-3" />}
+              {card(r)}
+            </div>
+          </li>
+        );
+      })}
       {onAdd && <li><button type="button" onClick={onAdd}
         className="flex h-full min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line-strong text-sm text-muted transition hover:border-pine/60 hover:text-pine">
         <span aria-hidden className="text-2xl">+</span>{addLabel ?? 'Add'}</button></li>}
@@ -446,6 +468,18 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
         ) : editing && (fullRecord.isLoading ? <Loading /> : !fullRecord.data ? <ErrorState error={fullRecord.error} retry={() => fullRecord.refetch()} /> : (
           meta.readonly ? <RecordDetails meta={meta} record={fullRecord.data} /> : (
             <>
+              {'_image' in fullRecord.data && (() => {
+                const img = (fullRecord.data as { _image?: MediaImage | null })._image;
+                const name = String(fullRecord.data._title ?? noun);
+                const role = img?.role ?? (['properties', 'assets'].includes(type) ? 'photo' : 'logo');
+                return (
+                  <div className="mb-4 flex items-center gap-3 rounded-lg border border-line p-2">
+                    {role === 'photo' ? <Photo image={img} alt={name} className="h-16 w-28 rounded" placeholder="No photo" credit={false} /> : <Logo image={img} name={name} size={48} />}
+                    <span className="min-w-0 flex-1 text-xs text-muted">{img?.attribution ?? (role === 'photo' ? 'No photo yet' : 'No logo yet')}</span>
+                    <ImageButton type={type} id={fullRecord.data.id} name={name} role={role} />
+                  </div>
+                );
+              })()}
               {/* Keyed by id only: the refetch after saving bumps edit_version, and remounting would drop the close-on-save callback. */}
               <ResourceForm key={fullRecord.data.id} meta={meta} record={fullRecord.data} defaults={{ ...defaults, ...filter }} hidden={[...hidden, ...Object.keys(filter)]} suggestions={suggestions}
                 onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />

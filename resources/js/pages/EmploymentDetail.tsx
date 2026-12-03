@@ -12,6 +12,7 @@ import { date, humanize, money, num, pct, sharePrice } from '../lib/format';
 import { bonusTarget, tenure, type GrantSummary, type JobSummary } from './Employment';
 import { DocumentsSection } from '../components/documents';
 import { Combobox, recordOption } from '../components/refPicker';
+import { RecordMark } from '../components/media';
 
 interface Role { id: string; title: string; level: string | null; department: string | null; effective_on: string; end_on: string | null; base_salary: string | null; bonus_target_pct: string | null; change_reason: string | null }
 interface PayYear { year: number; paychecks: number; gross: string; net: string; bonus: string; equity: string }
@@ -75,7 +76,7 @@ export default function EmploymentDetail() {
   return (
     <Query q={q}>{(d) => (
       <div className="space-y-6">
-        <PageHeader eyebrow={`Employment · ${d.person ?? 'Household'}`} title={d.employer_name}
+        <PageHeader leading={<RecordMark type="employments" id={id} name={d.employer_name} />} eyebrow={`Employment · ${d.person ?? 'Household'}`} title={d.employer_name}
           description={<>{[d.title, d.level].filter(Boolean).join(' · ') || 'Role not set'} · {tenure(d)} · <Link className="link" to={path('employment')}>All jobs</Link></>}
           actions={<>
             <StatusBadge status={d.current || d.upcoming ? 'active' : 'closed'} label={d.upcoming ? 'Upcoming' : d.current ? 'Current' : 'Past'} />

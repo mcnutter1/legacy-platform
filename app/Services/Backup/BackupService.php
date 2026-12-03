@@ -65,6 +65,7 @@ final class BackupService
         try {
             $tables = $this->exportTables($id, $kind, $dir, $dk);
             $vault = $this->syncVault();
+            $vault['media'] = $this->syncMedia();
             $manifest = ['format' => self::FORMAT, 'id' => $id, 'kind' => $kind, 'created_at' => $now->toIso8601String(), 'release' => config('legacy.release'),
                 'driver' => DB::getDriverName(), 'key' => ['kms' => $this->kms()->describe(), 'data_key' => $dkBlob], 'keyring' => config('legacy.kms.secrets') ?: null,
                 'migrations' => Schema::hasTable('migrations') ? DB::table('migrations')->orderBy('id')->pluck('migration')->all() : [],
@@ -144,6 +145,33 @@ final class BackupService
         }
 
         return ['objects' => $total, 'new' => $new, 'bytes' => $bytes];
+    }
+
+    /** Logos and photos (re-encoded, content-addressed, immutable) copied like vault files; owners' uploads can't be re-fetched. */
+    public function syncMedia(): array
+    {
+        $root = rtrim((string) config('legacy.media.root'), '/');
+        $remote = [];
+        foreach ($this->store()->keys('media/') as $k) {
+            $remote[substr($k, 6)] = true;
+        }
+        $new = 0;
+        $total = 0;
+        if (is_dir($root)) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $f) {
+                if (! $f->isFile()) {
+                    continue;
+                }
+                $rel = substr((string) $f->getPathname(), strlen($root) + 1);
+                $total++;
+                if (! isset($remote[$rel])) {
+                    $this->store()->put('media/'.$rel, (string) $f->getPathname());
+                    $new++;
+                }
+            }
+        }
+
+        return ['objects' => $total, 'new' => $new];
     }
 
     public function tables(): array

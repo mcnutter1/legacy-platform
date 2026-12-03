@@ -11,6 +11,7 @@ Host: shared McNutt Cloud server (`ubuntu@login.mcnutt.cloud`, 34.234.75.3). App
 | `/run/mcnutt-legacy/keyring.json` | mcnutt-legacy 0600 (tmpfs) | One-hour cache of the KMS-unwrapped keys; memory only, gone on reboot (`/etc/tmpfiles.d/mcnutt-legacy.conf`) |
 | `/etc/mcnutt-legacy/backup.key` | root 0600 | Backup encryption key |
 | `/var/lib/mcnutt-legacy/{storage,vault,jobs}` | mcnutt-legacy | Laravel storage, encrypted vault, job scratch |
+| `/var/lib/mcnutt-legacy/storage/app/media` | mcnutt-legacy | Logos and photos (WebP, public sources; re-fetchable). Synced to the S3 `media/` prefix by the daily backup |
 | `/var/log/mcnutt-legacy` | mcnutt-legacy | php-fpm, scheduler, backup logs |
 | `/var/backups/mcnutt-legacy` | root 0700 | Encrypted backups (35 days) |
 | `/etc/php/8.3/fpm/pool.d/mcnutt-legacy.conf` | root | Dedicated pool, socket `/run/php/mcnutt-legacy.sock` |

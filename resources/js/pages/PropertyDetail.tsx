@@ -13,6 +13,7 @@ import { SubjectCoverage } from '../components/coverageMatrix';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { DocumentsSection } from '../components/documents';
 import { HomeSystemsPanel } from '../components/homeSystems';
+import { RecordPhoto } from '../components/media';
 
 const RENTAL_TABS: Record<string, string> = { stays: 'stays', use: 'use', expenses: 'expenses', depreciation: 'depreciation', tax: 'taxes' };
 // Rental-only tabs; stale links on a non-rental property fall back to the first tab.
@@ -39,6 +40,7 @@ export default function PropertyDetail() {
           <PageHeader eyebrow={humanize(String(p.kind))} title={String(p.name)}
             description={[p.normalized_address ?? [p.city, p.state].filter(Boolean).join(', '), p.block ? `Block ${p.block} Lot ${p.lot ?? '—'}${p.qualifier ? ` Qual ${p.qualifier}` : ''}` : null].filter(Boolean).join(' · ')}
             actions={<>{rental && <Link className="btn-primary btn-sm" to={path(`businesses/rentals/${id}`)}>Rental activity &amp; P&amp;L</Link>}<PrintButton subject="property" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
+          <RecordPhoto type="properties" id={id} name={String(p.name)} />
           {rental && <Notice>Stays, personal use, rental expenses, depreciation and the rental tax treatment are on the <Link className="link" to={path(`businesses/rentals/${id}`)}>rental page</Link>.</Notice>}
           <Card>
             {(() => {

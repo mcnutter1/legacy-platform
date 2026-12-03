@@ -91,6 +91,9 @@ class AuthorizationTest extends TestCase
         $prog = $this->signIn($cpa)->getJson($this->wsUrl($ws, 'r/person_programs/'.$prog['id']))->assertOk()->json('data');
         $this->assertSame(['Example Air Miles', null], [$prog['program'], $prog['member_number']]);
         $this->assertSame('EX1234567', $this->signIn($owner)->getJson($this->wsUrl($ws, 'r/person_programs/'.$prog['id']))->json('data.member_number'));
+        $voucher = $this->signIn($owner)->send('POST', $this->wsUrl($ws, 'r/person_programs'), ['scope_id' => $joint->id, 'person_id' => $rows[0]['id'], 'kind' => 'voucher',
+            'program' => 'Example Gift Card', 'card_last4' => '4321', 'face_value' => '25'])->assertCreated()->json('data.id');
+        $this->assertNull($this->signIn($cpa)->getJson($this->wsUrl($ws, 'r/person_programs/'.$voucher))->assertOk()->json('data.card_last4'));
     }
 
     public function test_expired_grants_stop_working(): void

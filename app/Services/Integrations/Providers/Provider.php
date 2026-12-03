@@ -41,7 +41,13 @@ abstract class Provider
         return 'mcp';
     }
 
-    /** Record a connection feeds (property | entity), chosen when the connection is created; null = creates accounts. */
+    /** Header carrying an api_key credential. */
+    public function keyHeader(): string
+    {
+        return 'X-API-Key';
+    }
+
+    /** Record a connection feeds (property | entity | household), chosen when the connection is created; null = creates accounts. */
     public function target(): ?string
     {
         return null;

@@ -191,23 +191,117 @@ final class Taxonomy
         'flows' => ['elevation_certificate' => ['details.flood_zone' => 'flood_zone']],
     ];
 
-    /** Loyalty, rewards and membership programs on a person. */
+    private const ELITE = ['status_level' => 'Elite status', 'status_rank' => 'Tier rank (0 = base)', 'status_expires_on' => 'Status valid through', 'next_level' => 'Next tier',
+        'status_points' => 'Qualifying points / miles this year', 'points_to_next_level' => 'Needed for next tier'];
+
+    private const POINTS = ['balance_as_of' => 'Balance as of', 'currency' => 'Currency', 'point_value_cents' => 'Value per point (cents)', 'expiring_balance' => 'Expiring balance',
+        'points_expire_on' => 'Points expire', 'lifetime_points' => 'Lifetime points', 'ytd_points' => 'Earned this year', 'member_since' => 'Member since', 'last_activity_on' => 'Last activity'];
+
+    /** Loyalty, rewards and membership programs on a person (also synced from AwardWallet). */
     public const PERSON_PROGRAMS = [
         'field' => 'kind',
-        'controls' => ['status_level', 'status_expires_on', 'balance', 'balance_as_of', 'points_expire_on'],
+        'controls' => ['status_level', 'status_rank', 'status_expires_on', 'next_level', 'status_points', 'points_to_next_level', 'balance', 'currency', 'balance_as_of',
+            'point_value_cents', 'face_value', 'card_last4', 'expiring_balance', 'points_expire_on', 'lifetime_points', 'ytd_points', 'member_since', 'last_activity_on', 'alliance'],
         'kinds' => [
-            'airline' => ['status_level' => 'Elite status', 'status_expires_on' => 'Status valid through', 'balance' => 'Miles', 'balance_as_of' => 'Balance as of', 'points_expire_on' => 'Miles expire'],
-            'hotel' => ['status_level' => 'Elite status', 'status_expires_on' => 'Status valid through', 'balance' => 'Points', 'balance_as_of' => 'Balance as of', 'points_expire_on' => 'Points expire'],
-            'car_rental' => ['status_level' => 'Status', 'status_expires_on' => 'Status valid through'],
-            'rail' => ['status_level' => 'Status', 'balance' => 'Points', 'balance_as_of' => 'Balance as of'],
-            'cruise' => ['status_level' => 'Tier', 'balance' => 'Points / nights', 'balance_as_of' => 'Balance as of'],
-            'card_rewards' => ['balance' => 'Points', 'balance_as_of' => 'Balance as of'],
-            'membership' => ['status_level' => 'Membership level', 'status_expires_on' => 'Renews / expires'],
-            'travel_service' => ['status_level' => 'Plan', 'status_expires_on' => 'Renews / expires'],
-            'other' => ['status_level' => 'Status', 'status_expires_on' => 'Valid through', 'balance' => 'Balance', 'balance_as_of' => 'Balance as of'],
+            'airline' => ['balance' => 'Miles', 'points_to_next_level' => 'Needed for next tier', 'alliance' => 'Alliance', 'points_expire_on' => 'Miles expire',
+                'expiring_balance' => 'Miles expiring', 'ytd_points' => 'Miles earned this year', 'lifetime_points' => 'Lifetime miles'] + self::ELITE + self::POINTS,
+            'hotel' => ['balance' => 'Points', 'status_points' => 'Qualifying nights this year', 'points_to_next_level' => 'Nights needed for next tier'] + self::ELITE + self::POINTS,
+            'car_rental' => ['status_level' => 'Status', 'status_rank' => 'Tier rank (0 = base)', 'status_expires_on' => 'Status valid through', 'next_level' => 'Next tier',
+                'balance' => 'Points / credits'] + self::POINTS,
+            'rail' => ['status_level' => 'Status', 'status_expires_on' => 'Status valid through', 'next_level' => 'Next tier', 'points_to_next_level' => 'Needed for next tier',
+                'balance' => 'Points'] + self::POINTS,
+            'cruise' => ['status_level' => 'Tier', 'status_rank' => 'Tier rank (0 = base)', 'next_level' => 'Next tier', 'points_to_next_level' => 'Points / nights to next tier',
+                'balance' => 'Points / nights'] + self::POINTS,
+            'card_rewards' => ['balance' => 'Points'] + self::POINTS,
+            'membership' => ['status_level' => 'Membership level', 'status_expires_on' => 'Renews / expires', 'member_since' => 'Member since'],
+            'travel_service' => ['status_level' => 'Plan', 'status_expires_on' => 'Renews / expires', 'member_since' => 'Member since'],
+            'voucher' => ['status_level' => 'Type', 'face_value' => 'Value ($)', 'balance' => 'Points / nights (if not dollars)', 'currency' => 'Currency',
+                'card_last4' => 'Card / certificate no. (last 4)', 'points_expire_on' => 'Expires'],
+            'other' => ['status_level' => 'Status', 'status_expires_on' => 'Valid through', 'next_level' => 'Next tier', 'balance' => 'Balance'] + self::POINTS,
         ],
-        'hints' => ['travel_service' => ['status_level' => 'e.g. Priority Pass Prestige, CLEAR Plus'], 'membership' => ['status_level' => 'e.g. Executive']],
+        'hints' => [
+            'travel_service' => ['status_level' => 'e.g. Priority Pass Prestige, CLEAR Plus'], 'membership' => ['status_level' => 'e.g. Executive'],
+            'airline' => ['point_value_cents' => 'Leave blank to use the published estimate', 'status_points' => 'e.g. MQDs, Tier Points or PQPs'],
+            'hotel' => ['point_value_cents' => 'Leave blank to use the published estimate'], 'card_rewards' => ['point_value_cents' => 'Leave blank to use the published estimate'],
+            'voucher' => ['status_level' => 'Gift card, travel voucher, certificate, companion ticket…', 'card_last4' => 'Only the last 4 — never the full number or PIN'],
+        ],
     ];
+
+    /** A program's default currency by kind. */
+    public const PROGRAM_CURRENCY = ['airline' => 'miles', 'hotel' => 'points', 'car_rental' => 'points', 'rail' => 'points', 'cruise' => 'points', 'card_rewards' => 'points',
+        'voucher' => 'dollars', 'other' => 'points'];
+
+    /**
+     * Estimated value of a point/mile in US cents, used when a program has no value of its own. ESTIMATES, not quotes:
+     * The Points Guy, "What are points and miles worth? TPG's December 2026 monthly valuations" (published 2026-12-01,
+     * https://thepointsguy.com/loyalty-programs/monthly-valuations). Matched on the AwardWallet provider code (best effort)
+     * or a pattern on the program name; refresh monthly-ish and note the date above.
+     *
+     * @var array<string, array{cents: string, codes: list<string>, pattern: string, alliance?: string}>
+     */
+    public const POINT_VALUES = [
+        'amex_mr' => ['cents' => '2.0', 'codes' => ['amex', 'americanexpress'], 'pattern' => '/membership rewards|american express|\\bamex\\b/i'],
+        'capital_one' => ['cents' => '1.85', 'codes' => ['capitalcards', 'capitalone'], 'pattern' => '/capital one/i'],
+        'chase_ur' => ['cents' => '2.1', 'codes' => ['chase'], 'pattern' => '/ultimate rewards|\\bchase\\b/i'],
+        'citi_ty' => ['cents' => '1.95', 'codes' => ['citybank', 'citi'], 'pattern' => '/thankyou|\\bciti\\b/i'],
+        'wells_fargo' => ['cents' => '1.8', 'codes' => ['wellsfargo'], 'pattern' => '/wells fargo/i'],
+        'us_bank' => ['cents' => '1.6', 'codes' => ['usbank'], 'pattern' => '/u\\.?s\\.? bank/i'],
+        'bilt' => ['cents' => '2.2', 'codes' => ['bilt'], 'pattern' => '/\\bbilt\\b/i'],
+        'rove' => ['cents' => '2.05', 'codes' => ['rove'], 'pattern' => '/\\brove\\b/i'],
+        'aeromexico' => ['cents' => '0.8', 'codes' => ['aeromexico'], 'pattern' => '/aerom.{1,2}xico/i', 'alliance' => 'SkyTeam'],
+        'aeroplan' => ['cents' => '1.4', 'codes' => ['aeroplan', 'aircanada'], 'pattern' => '/aeroplan|air canada/i', 'alliance' => 'Star Alliance'],
+        'alaska' => ['cents' => '1.6', 'codes' => ['alaskaair'], 'pattern' => '/alaska|atmos|mileage plan/i', 'alliance' => 'oneworld'],
+        'american' => ['cents' => '1.45', 'codes' => ['aa'], 'pattern' => '/aadvantage|american airlines/i', 'alliance' => 'oneworld'],
+        'ana' => ['cents' => '1.3', 'codes' => ['ana'], 'pattern' => '/\\bana\\b|all nippon/i', 'alliance' => 'Star Alliance'],
+        'avianca' => ['cents' => '1.65', 'codes' => ['taca', 'avianca'], 'pattern' => '/lifemiles|avianca/i', 'alliance' => 'Star Alliance'],
+        'avios' => ['cents' => '1.35', 'codes' => ['british', 'iberia', 'aerlingus', 'qatar'], 'pattern' => '/avios|british airways|executive club|iberia|aer lingus|qatar/i', 'alliance' => 'oneworld'],
+        'asia_miles' => ['cents' => '1.3', 'codes' => ['asia', 'cathay'], 'pattern' => '/asia miles|cathay/i', 'alliance' => 'oneworld'],
+        'delta' => ['cents' => '1.2', 'codes' => ['delta'], 'pattern' => '/delta|skymiles/i', 'alliance' => 'SkyTeam'],
+        'emirates' => ['cents' => '1.0', 'codes' => ['skywards', 'emirates'], 'pattern' => '/emirates|skywards/i'],
+        'etihad' => ['cents' => '1.1', 'codes' => ['etihad'], 'pattern' => '/etihad/i'],
+        'flying_blue' => ['cents' => '1.45', 'codes' => ['airfrance', 'klm'], 'pattern' => '/flying blue|air france|\\bklm\\b/i', 'alliance' => 'SkyTeam'],
+        'frontier' => ['cents' => '1.3', 'codes' => ['frontierairlines', 'frontier'], 'pattern' => '/frontier/i'],
+        'jetblue' => ['cents' => '1.35', 'codes' => ['jetblue'], 'pattern' => '/jetblue|trueblue/i'],
+        'qantas' => ['cents' => '1.25', 'codes' => ['qantas'], 'pattern' => '/qantas/i', 'alliance' => 'oneworld'],
+        'krisflyer' => ['cents' => '1.25', 'codes' => ['singaporeair', 'krisflyer'], 'pattern' => '/krisflyer|singapore airlines/i', 'alliance' => 'Star Alliance'],
+        'southwest' => ['cents' => '1.25', 'codes' => ['rapidrewards', 'southwest'], 'pattern' => '/southwest|rapid rewards/i'],
+        'turkish' => ['cents' => '1.1', 'codes' => ['turkish'], 'pattern' => '/turkish|miles&smiles|miles & smiles/i', 'alliance' => 'Star Alliance'],
+        'united' => ['cents' => '1.2', 'codes' => ['mileageplus', 'united'], 'pattern' => '/united|mileageplus/i', 'alliance' => 'Star Alliance'],
+        'virgin_atlantic' => ['cents' => '1.5', 'codes' => ['virgin'], 'pattern' => '/virgin atlantic|flying club/i', 'alliance' => 'SkyTeam'],
+        'accor' => ['cents' => '2.2', 'codes' => ['accorhotels', 'accor'], 'pattern' => '/accor|live limitless/i'],
+        'best_western' => ['cents' => '0.6', 'codes' => ['bestwestern'], 'pattern' => '/best western/i'],
+        'choice' => ['cents' => '0.8', 'codes' => ['choice', 'choicehotels'], 'pattern' => '/choice privileges|choice hotels/i'],
+        'hilton' => ['cents' => '0.4', 'codes' => ['hhonors', 'hilton'], 'pattern' => '/hilton/i'],
+        'ihg' => ['cents' => '0.55', 'codes' => ['ichotelsgroup', 'ihg'], 'pattern' => '/\\bihg\\b|intercontinental/i'],
+        'marriott' => ['cents' => '0.7', 'codes' => ['marriott', 'marriottbonvoy'], 'pattern' => '/marriott|bonvoy/i'],
+        'hyatt' => ['cents' => '1.65', 'codes' => ['goldpassport', 'hyatt'], 'pattern' => '/hyatt/i'],
+        'wyndham' => ['cents' => '0.55', 'codes' => ['triprewards', 'wyndham'], 'pattern' => '/wyndham/i'],
+    ];
+
+    public const POINT_VALUES_SOURCE = 'The Points Guy monthly valuations, December 2026 (estimates)';
+
+    /** The published valuation entry for a program, by provider code first, then by name. */
+    public static function pointValue(?string $providerCode, ?string $program): ?array
+    {
+        $code = strtolower(trim((string) $providerCode));
+        if ($code !== '') {
+            foreach (self::POINT_VALUES as $key => $v) {
+                if (in_array($code, $v['codes'], true)) {
+                    return ['key' => $key] + $v;
+                }
+            }
+        }
+        $name = trim((string) $program);
+        if ($name !== '') {
+            foreach (self::POINT_VALUES as $key => $v) {
+                if (preg_match($v['pattern'], $name)) {
+                    return ['key' => $key] + $v;
+                }
+            }
+        }
+
+        return null;
+    }
 
     public const ESTATE_DOCUMENTS = [
         'field' => 'kind',

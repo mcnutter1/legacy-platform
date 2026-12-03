@@ -48,6 +48,18 @@ return [
         'state_path' => env('SRVMGR_STATE_PATH', storage_path('app/srvmgr/state.json')),
     ],
 
+    // Logos and photos (re-encoded WebP, outside the web root, served only through an authorized route).
+    'media' => [
+        'root' => env('LEGACY_MEDIA_STORAGE', storage_path('app/media')),
+        'max_download_bytes' => (int) env('MEDIA_MAX_DOWNLOAD_BYTES', 12 * 1024 * 1024),
+        'timeout' => (int) env('MEDIA_TIMEOUT', 15),
+        'logo_size' => 256,
+        'photo_width' => 1600,
+        // Records resolved per background run, and how long before an unresolved record is searched again.
+        'batch' => (int) env('MEDIA_BATCH', 60),
+        'retry_days' => (int) env('MEDIA_RETRY_DAYS', 30),
+    ],
+
     'vault' => [
         'root' => env('LEGACY_PRIVATE_STORAGE', storage_path('app/private-vault')),
         // Base64 32-byte key-encryption key; independent of APP_KEY so key custody can be separated.
@@ -147,6 +159,7 @@ return [
         'connector_monarch_api' => (bool) env('FEATURE_MONARCH_API', false),
         'connector_invoices_api' => (bool) env('FEATURE_INVOICES_API', false),
         'connector_property_api' => (bool) env('FEATURE_PROPERTY_API', false),
+        'connector_awardwallet_api' => (bool) env('FEATURE_AWARDWALLET_API', true),
         'sms' => false,
         'standalone_entity_returns' => false,
         'chat_attachment_forwarding' => (bool) env('FEATURE_CHAT_ATTACHMENTS', false),

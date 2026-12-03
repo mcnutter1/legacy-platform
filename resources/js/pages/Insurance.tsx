@@ -11,6 +11,7 @@ import { CATEGORIES, LIFE_KINDS, annualPremium, categoryOf, coveredEntities, cov
 import { Legend, MatrixTable, Recommendations, type CoverageMatrixData } from '../components/coverageMatrix';
 import { date, humanize, money } from '../lib/format';
 import { Combobox, recordOption } from '../components/refPicker';
+import { MarkFor } from '../components/media';
 
 const ENDED = ['lapsed', 'cancelled', 'expired'];
 
@@ -28,7 +29,8 @@ function PolicyCardBody({ p }: { p: Policy }) {
   return (
     <>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <MarkFor type="insurance_policies" id={p.id} name={p.carrier || p.name} size={40} />
+        <div className="min-w-0 flex-1">
           <p className="eyebrow truncate">{kindLabel(p.kind)}</p>
           <p className="mt-1 truncate font-medium" title={p.name}>{p.name}</p>
           <p className="truncate text-xs text-muted">{[p.carrier, p.policy_number_last4 ? `••${p.policy_number_last4}` : null].filter(Boolean).join(' · ') || 'No carrier recorded'}</p>
@@ -69,8 +71,8 @@ function PolicyTable({ rows }: { rows: Policy[] }) {
                   const who = LIFE_KINDS.includes(p.kind) ? protectedPeople(p).map((x) => x.name) : [...coveredItems(p), ...coveredEntities(p)].map((x) => x.name);
                   return (
                     <tr key={p.id} className="cursor-pointer hover:bg-sunken/40" onClick={() => nav(path(`insurance/${p.id}`))}>
-                      <td><Link className="link font-medium" to={path(`insurance/${p.id}`)} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
-                        <span className="block text-xs text-muted">{kindLabel(p.kind)}{p.carrier ? ` · ${p.carrier}` : ''}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}</span></td>
+                      <td><span className="flex items-center gap-2"><MarkFor type="insurance_policies" id={p.id} name={p.carrier || p.name} size={28} /><span className="min-w-0"><Link className="link font-medium" to={path(`insurance/${p.id}`)} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
+                        <span className="block text-xs text-muted">{kindLabel(p.kind)}{p.carrier ? ` · ${p.carrier}` : ''}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}</span></span></span></td>
                       <td className="max-w-64 truncate text-sm" title={who.join(', ')}>{who.join(', ') || <span className="text-muted">—</span>}</td>
                       <td className="text-right">{h ? <><Money value={h.value} /><span className="block text-xs text-muted">{h.label}</span></> : '—'}</td>
                       <td className="text-right">{yr != null ? <Money value={yr} cents /> : '—'}</td>

@@ -376,7 +376,7 @@ function TopHoldings({ positions, total }: { positions: Position[]; total: numbe
     <div>
       <ul className="space-y-2 text-sm">{top.map((h) => (
         <li key={h.symbol ?? h.name} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2">
-          <span className="truncate" title={h.name ?? ''}><SecurityLink symbol={h.symbol} id={h.instrument_id}>{h.symbol ?? h.name}</SecurityLink></span>
+          <span className="truncate" title={h.name ?? ''}><SecurityLink symbol={h.symbol} id={h.instrument_id} logo={18}>{h.symbol ?? h.name}</SecurityLink></span>
           <span className="h-2 rounded-full bg-sunken"><span className="block h-2 rounded-full bg-pine" style={{ width: `${(Number(h.value) / max) * 100}%` }} /></span>
           <span className="num text-right text-xs"><Money value={h.value} /> <span className="text-muted">{pct(Number(h.value) / (total || 1), 1)}</span></span>
         </li>
@@ -461,7 +461,7 @@ function Positions({ d, quotes, pending }: { d: PortfolioData; quotes: Record<st
           return (
             <li key={`m-${p.symbol ?? p.name}-${i}`} className="flex items-start justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <SecurityLink symbol={p.symbol} id={p.lines[0]?.instrument_id} />
+                <SecurityLink symbol={p.symbol} id={p.lines[0]?.instrument_id} logo={24} />
                 <span className="block truncate text-xs text-muted">{p.name}</span>
                 <span className="block text-xs text-muted">{num(p.quantity, 2)} × {money(lq?.price ?? p.price, { cents: true })} · {bySecurity && p.lines.length > 1 ? `${p.lines.length} accounts` : p.lines[0]!.account}</span>
               </div>
@@ -487,7 +487,7 @@ function Positions({ d, quotes, pending }: { d: PortfolioData; quotes: Record<st
               return (
                 <Fragment key={k}>
                   <tr>
-                    <td><SecurityLink symbol={p.symbol} id={p.lines[0]?.instrument_id} /><span className="block max-w-56 truncate text-xs text-muted">{p.name}{p.sector ? ` · ${p.sector}` : ''}</span></td>
+                    <td><SecurityLink symbol={p.symbol} id={p.lines[0]?.instrument_id} logo={24} /><span className="block max-w-56 truncate text-xs text-muted">{p.name}{p.sector ? ` · ${p.sector}` : ''}</span></td>
                     <td className="text-sm text-muted">{multi ? <button className="link" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{p.lines.length} accounts</button>
                       : <Link className="hover:underline" to={path(`accounts/${p.account_id}`)}>{p.lines[0]!.account}</Link>}</td>
                     <td className="num text-right">{num(p.quantity, 4)}</td>

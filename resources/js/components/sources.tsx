@@ -10,6 +10,7 @@ const STYLE: Record<string, { bg: string; fg: string; glyph: string; name: strin
   invoices: { bg: '#3F7D5A', fg: '#fff', glyph: 'F', name: 'McNutt Finance' },
   property_manager: { bg: '#1F8A9E', fg: '#fff', glyph: 'B', name: 'Beach House PMS' },
   beach_house_pms: { bg: '#1F8A9E', fg: '#fff', glyph: 'B', name: 'Beach House PMS' },
+  awardwallet: { bg: '#2B4C7E', fg: '#fff', glyph: 'A', name: 'AwardWallet' },
   generic_csv: { bg: '#5B6B7A', fg: '#fff', glyph: 'C', name: 'CSV import' },
 };
 

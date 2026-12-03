@@ -53,7 +53,7 @@ class IntegrationController extends ApiController
         $d = $this->validated($r, ['label' => 'nullable|string|max:120', 'import_transactions' => 'nullable|boolean', 'auto_commit_transactions' => 'nullable|boolean',
             'transactions_days' => 'nullable|integer|min:1|max:730', 'sync_interval_hours' => 'nullable|integer|min:1|max:720',
             'sync_at' => ['nullable', 'string', 'regex:'.\App\Support\Cadence::AT], 'schedule_paused' => 'nullable|boolean',
-            'property_id' => 'nullable|string|max:26', 'entity_id' => 'nullable|string|max:26']);
+            'property_id' => 'nullable|string|max:26', 'entity_id' => 'nullable|string|max:26', 'person_map' => 'nullable|array|max:200', 'person_map.*' => 'nullable|string|max:26']);
 
         return $this->ok($this->present($this->svc()->updateOptions($connection, $d), true));
     }
@@ -236,8 +236,10 @@ class IntegrationController extends ApiController
             'last_sync_at' => $c->last_sync_at, 'last_success_at' => $c->last_success_at, 'last_error' => $c->last_error, 'last_job_id' => $c->last_job_id,
             'sync_interval_hours' => (int) $c->sync_interval_hours, 'options' => array_intersect_key($cfg, array_flip(['import_transactions', 'auto_commit_transactions', 'transactions_days'])),
             'tool_map' => json_decode((string) $c->tool_map, true), 'last_sync_stats' => json_decode((string) $c->last_sync_stats, true),
-            'linked_accounts' => DB::table('external_links')->where('connection_id', $c->id)->where('entity_type', 'account')->whereNull('archived_at')->count(),
+            'linked_accounts' => $c->provider === 'awardwallet' ? DB::table('person_programs')->where('source_ref', $c->id)->whereNull('archived_at')->count()
+                : DB::table('external_links')->where('connection_id', $c->id)->where('entity_type', 'account')->whereNull('archived_at')->count(),
             'target' => array_intersect_key($cfg, array_flip(['property_id', 'entity_id'])) ?: null, 'business' => $cfg['business'] ?? null,
+            'person_map' => $c->provider === 'awardwallet' ? (object) ($cfg['person_map'] ?? []) : null,
             'edit_version' => (int) $c->edit_version,
         ];
         if ($full) {

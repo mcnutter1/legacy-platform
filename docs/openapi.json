@@ -4159,6 +4159,378 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/media/map/{type}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_media_map_type",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/providers": {
+            "get": {
+                "operationId": "get_workspaces_workspace_media_providers",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/providers/{provider}": {
+            "put": {
+                "operationId": "put_workspaces_workspace_media_providers_provider",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/refresh": {
+            "post": {
+                "operationId": "post_workspaces_workspace_media_refresh",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/streetview/{property}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_media_streetview_property",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "property",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/subjects/{type}/{id}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_media_subjects_type_id",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_workspaces_workspace_media_subjects_type_id",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "$ref": "#/components/parameters/IfMatch"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/subjects/{type}/{id}/link": {
+            "post": {
+                "operationId": "post_workspaces_workspace_media_subjects_type_id_link",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/subjects/{type}/{id}/upload": {
+            "post": {
+                "operationId": "post_workspaces_workspace_media_subjects_type_id_upload",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/media/{media}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_media_media",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "media",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/net-worth": {
             "get": {
                 "operationId": "get_workspaces_workspace_net_worth",
@@ -7826,6 +8198,7 @@
                             "card_rewards",
                             "membership",
                             "travel_service",
+                            "voucher",
                             "other"
                         ]
                     },
@@ -7838,20 +8211,81 @@
                     "status_level": {
                         "type": "string"
                     },
+                    "status_rank": {
+                        "type": "integer"
+                    },
                     "status_expires_on": {
                         "type": "string",
                         "format": "date"
                     },
+                    "next_level": {
+                        "type": "string"
+                    },
+                    "status_points": {
+                        "type": "integer"
+                    },
+                    "points_to_next_level": {
+                        "type": "integer"
+                    },
                     "balance": {
                         "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "miles",
+                            "points",
+                            "nights",
+                            "credits",
+                            "dollars",
+                            "other"
+                        ]
                     },
                     "balance_as_of": {
                         "type": "string",
                         "format": "date"
                     },
+                    "point_value_cents": {
+                        "type": "string",
+                        "description": "Decimal string (price)"
+                    },
+                    "estimated_value": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)",
+                        "readOnly": true
+                    },
+                    "face_value": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "card_last4": {
+                        "type": "string"
+                    },
+                    "expiring_balance": {
+                        "type": "integer"
+                    },
                     "points_expire_on": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "lifetime_points": {
+                        "type": "integer"
+                    },
+                    "ytd_points": {
+                        "type": "integer"
+                    },
+                    "member_since": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "last_activity_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "alliance": {
+                        "type": "string"
                     },
                     "document_id": {
                         "type": "string",
@@ -7859,6 +8293,45 @@
                     },
                     "notes": {
                         "type": "string"
+                    },
+                    "sub_accounts": {
+                        "type": [
+                            "object",
+                            "array"
+                        ],
+                        "readOnly": true
+                    },
+                    "history": {
+                        "type": [
+                            "object",
+                            "array"
+                        ],
+                        "readOnly": true
+                    },
+                    "provider_code": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "external_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "source": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "source_ref": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "synced_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "sync_error": {
+                        "type": "string",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -17626,7 +18099,11 @@
                 "program",
                 "status_level",
                 "balance",
-                "status_expires_on"
+                "currency",
+                "estimated_value",
+                "points_expire_on",
+                "status_expires_on",
+                "synced_at"
             ],
             "readonly": false,
             "creatable": true,
@@ -17638,57 +18115,155 @@
                 "field": "kind",
                 "controls": [
                     "status_level",
+                    "status_rank",
                     "status_expires_on",
+                    "next_level",
+                    "status_points",
+                    "points_to_next_level",
                     "balance",
+                    "currency",
                     "balance_as_of",
-                    "points_expire_on"
+                    "point_value_cents",
+                    "face_value",
+                    "card_last4",
+                    "expiring_balance",
+                    "points_expire_on",
+                    "lifetime_points",
+                    "ytd_points",
+                    "member_since",
+                    "last_activity_on",
+                    "alliance"
                 ],
                 "kinds": {
                     "airline": {
-                        "status_level": "Elite status",
-                        "status_expires_on": "Status valid through",
                         "balance": "Miles",
+                        "points_to_next_level": "Needed for next tier",
+                        "alliance": "Alliance",
+                        "points_expire_on": "Miles expire",
+                        "expiring_balance": "Miles expiring",
+                        "ytd_points": "Miles earned this year",
+                        "lifetime_points": "Lifetime miles",
+                        "status_level": "Elite status",
+                        "status_rank": "Tier rank (0 = base)",
+                        "status_expires_on": "Status valid through",
+                        "next_level": "Next tier",
+                        "status_points": "Qualifying points / miles this year",
                         "balance_as_of": "Balance as of",
-                        "points_expire_on": "Miles expire"
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     },
                     "hotel": {
-                        "status_level": "Elite status",
-                        "status_expires_on": "Status valid through",
                         "balance": "Points",
+                        "status_points": "Qualifying nights this year",
+                        "points_to_next_level": "Nights needed for next tier",
+                        "status_level": "Elite status",
+                        "status_rank": "Tier rank (0 = base)",
+                        "status_expires_on": "Status valid through",
+                        "next_level": "Next tier",
                         "balance_as_of": "Balance as of",
-                        "points_expire_on": "Points expire"
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "expiring_balance": "Expiring balance",
+                        "points_expire_on": "Points expire",
+                        "lifetime_points": "Lifetime points",
+                        "ytd_points": "Earned this year",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     },
                     "car_rental": {
                         "status_level": "Status",
-                        "status_expires_on": "Status valid through"
+                        "status_rank": "Tier rank (0 = base)",
+                        "status_expires_on": "Status valid through",
+                        "next_level": "Next tier",
+                        "balance": "Points / credits",
+                        "balance_as_of": "Balance as of",
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "expiring_balance": "Expiring balance",
+                        "points_expire_on": "Points expire",
+                        "lifetime_points": "Lifetime points",
+                        "ytd_points": "Earned this year",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     },
                     "rail": {
                         "status_level": "Status",
+                        "status_expires_on": "Status valid through",
+                        "next_level": "Next tier",
+                        "points_to_next_level": "Needed for next tier",
                         "balance": "Points",
-                        "balance_as_of": "Balance as of"
+                        "balance_as_of": "Balance as of",
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "expiring_balance": "Expiring balance",
+                        "points_expire_on": "Points expire",
+                        "lifetime_points": "Lifetime points",
+                        "ytd_points": "Earned this year",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     },
                     "cruise": {
                         "status_level": "Tier",
+                        "status_rank": "Tier rank (0 = base)",
+                        "next_level": "Next tier",
+                        "points_to_next_level": "Points / nights to next tier",
                         "balance": "Points / nights",
-                        "balance_as_of": "Balance as of"
+                        "balance_as_of": "Balance as of",
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "expiring_balance": "Expiring balance",
+                        "points_expire_on": "Points expire",
+                        "lifetime_points": "Lifetime points",
+                        "ytd_points": "Earned this year",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     },
                     "card_rewards": {
                         "balance": "Points",
-                        "balance_as_of": "Balance as of"
+                        "balance_as_of": "Balance as of",
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "expiring_balance": "Expiring balance",
+                        "points_expire_on": "Points expire",
+                        "lifetime_points": "Lifetime points",
+                        "ytd_points": "Earned this year",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     },
                     "membership": {
                         "status_level": "Membership level",
-                        "status_expires_on": "Renews / expires"
+                        "status_expires_on": "Renews / expires",
+                        "member_since": "Member since"
                     },
                     "travel_service": {
                         "status_level": "Plan",
-                        "status_expires_on": "Renews / expires"
+                        "status_expires_on": "Renews / expires",
+                        "member_since": "Member since"
+                    },
+                    "voucher": {
+                        "status_level": "Type",
+                        "face_value": "Value ($)",
+                        "balance": "Points / nights (if not dollars)",
+                        "currency": "Currency",
+                        "card_last4": "Card / certificate no. (last 4)",
+                        "points_expire_on": "Expires"
                     },
                     "other": {
                         "status_level": "Status",
                         "status_expires_on": "Valid through",
+                        "next_level": "Next tier",
                         "balance": "Balance",
-                        "balance_as_of": "Balance as of"
+                        "balance_as_of": "Balance as of",
+                        "currency": "Currency",
+                        "point_value_cents": "Value per point (cents)",
+                        "expiring_balance": "Expiring balance",
+                        "points_expire_on": "Points expire",
+                        "lifetime_points": "Lifetime points",
+                        "ytd_points": "Earned this year",
+                        "member_since": "Member since",
+                        "last_activity_on": "Last activity"
                     }
                 },
                 "hints": {
@@ -17697,6 +18272,20 @@
                     },
                     "membership": {
                         "status_level": "e.g. Executive"
+                    },
+                    "airline": {
+                        "point_value_cents": "Leave blank to use the published estimate",
+                        "status_points": "e.g. MQDs, Tier Points or PQPs"
+                    },
+                    "hotel": {
+                        "point_value_cents": "Leave blank to use the published estimate"
+                    },
+                    "card_rewards": {
+                        "point_value_cents": "Leave blank to use the published estimate"
+                    },
+                    "voucher": {
+                        "status_level": "Gift card, travel voucher, certificate, companion ticket\u2026",
+                        "card_last4": "Only the last 4 \u2014 never the full number or PIN"
                     }
                 }
             },
@@ -17730,6 +18319,7 @@
                         "card_rewards",
                         "membership",
                         "travel_service",
+                        "voucher",
                         "other"
                     ],
                     "ref": null,
@@ -17787,8 +18377,68 @@
                     "ref_filter": null
                 },
                 {
+                    "name": "status_rank",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
                     "name": "status_expires_on",
                     "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "next_level",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "status_points",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "points_to_next_level",
+                    "type": "i",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -17817,8 +18467,105 @@
                     "ref_filter": null
                 },
                 {
+                    "name": "currency",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "miles",
+                        "points",
+                        "nights",
+                        "credits",
+                        "dollars",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
                     "name": "balance_as_of",
                     "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "point_value_cents",
+                    "type": "p",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "estimated_value",
+                    "type": "m",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "face_value",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "card_last4",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "expiring_balance",
+                    "type": "i",
                     "required": false,
                     "readonly": false,
                     "values": null,
@@ -17847,6 +18594,81 @@
                     "ref_filter": null
                 },
                 {
+                    "name": "lifetime_points",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "ytd_points",
+                    "type": "i",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "member_since",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "last_activity_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "alliance",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": "alliances",
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
                     "name": "document_id",
                     "type": "ref",
                     "required": false,
@@ -17866,6 +18688,126 @@
                     "type": "t",
                     "required": false,
                     "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "sub_accounts",
+                    "type": "j",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "history",
+                    "type": "j",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "provider_code",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "external_id",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "source",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "source_ref",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "synced_at",
+                    "type": "dt",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "sync_error",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
                     "values": null,
                     "ref": null,
                     "poly_type_field": null,

@@ -64,16 +64,39 @@ export interface PersonPrograms {
   created_at: string | null;
   updated_at: string | null;
   person_id: Ulid;
-  kind: 'airline' | 'hotel' | 'car_rental' | 'rail' | 'cruise' | 'card_rewards' | 'membership' | 'travel_service' | 'other';
+  kind: 'airline' | 'hotel' | 'car_rental' | 'rail' | 'cruise' | 'card_rewards' | 'membership' | 'travel_service' | 'voucher' | 'other';
   program: string;
   member_number?: string | null;
   status_level?: string | null;
+  status_rank?: number | null;
   status_expires_on?: ISODate | null;
+  next_level?: string | null;
+  status_points?: number | null;
+  points_to_next_level?: number | null;
   balance?: number | null;
+  currency?: 'miles' | 'points' | 'nights' | 'credits' | 'dollars' | 'other' | null;
   balance_as_of?: ISODate | null;
+  point_value_cents?: Decimal | null;
+  estimated_value?: Decimal | null;
+  face_value?: Decimal | null;
+  card_last4?: string | null;
+  expiring_balance?: number | null;
   points_expire_on?: ISODate | null;
+  lifetime_points?: number | null;
+  ytd_points?: number | null;
+  member_since?: ISODate | null;
+  last_activity_on?: ISODate | null;
+  alliance?: string | null;
   document_id?: Ulid | null;
   notes?: string | null;
+  sub_accounts?: unknown | null;
+  history?: unknown | null;
+  provider_code?: string | null;
+  external_id?: string | null;
+  source?: string | null;
+  source_ref?: string | null;
+  synced_at?: string | null;
+  sync_error?: string | null;
 }
 
 export interface PersonMedical {

@@ -55,6 +55,36 @@ final class ActionItemService
                     ['detail' => $d->status === 'renewing' ? 'Renewal in progress' : ($expired ? null : "Renewal window is {$window} days"),
                         'urgency_override' => $d->status === 'renewing' ? 'soon' : null]);
             }
+            // Loyalty programs: points about to expire (90 days), elite status ending, vouchers and certificates expiring.
+            $pointsBy = $today->copy()->addDays(90)->toDateString();
+            $since = $today->copy()->subDays(30)->toDateString();
+            foreach ($ctx->constrain(DB::table('person_programs'), 'household')->whereNull('archived_at')
+                ->where(fn ($w) => $w->whereBetween('points_expire_on', [$since, $pointsBy])->orWhere(fn ($x) => $x->whereNotNull('status_level')->whereBetween('status_expires_on', [$since, $horizon])))
+                ->get() as $p) {
+                if (! isset($people[$p->person_id])) {
+                    continue;
+                }
+                $who = $people[$p->person_id];
+                $subject = ['type' => 'person', 'id' => $p->person_id, 'label' => $who];
+                if ($p->points_expire_on && $p->points_expire_on >= $since && $p->points_expire_on <= $pointsBy) {
+                    $expired = $p->points_expire_on < $today->toDateString();
+                    if ($p->kind === 'voucher') {
+                        $add("program_redeemable:{$p->id}", 'redeemable_expiring', ($expired ? 'Expired: ' : 'Use before it expires: ')."{$p->program} ({$who})", $p->points_expire_on, $subject,
+                            $rec('person_programs', $p), ['amount' => $p->estimated_value !== null ? Dec::norm($p->estimated_value) : null, 'detail' => $p->status_level]);
+                    } elseif (($n = (int) ($p->expiring_balance ?: $p->balance)) > 0) {
+                        $unit = $p->currency && $p->currency !== 'other' ? $p->currency : 'points';
+                        $add("program_points:{$p->id}", 'points_expiring', ($expired ? 'Expired: ' : '').number_format($n)." {$unit} ".($expired ? '' : 'expire ')."— {$p->program} ({$who})", $p->points_expire_on,
+                            $subject, $rec('person_programs', $p), ['amount' => LoyaltyPrograms::value(null, $n, $p->point_value_cents),
+                                'detail' => 'Earning or redeeming any amount extends the expiry in most programs']);
+                    }
+                }
+                // Rank 0 is a program's base (non-elite) level: nothing to lose.
+                if ($p->status_level && (string) $p->status_rank !== '0' && $p->status_expires_on && $p->status_expires_on >= $since && $p->status_expires_on <= $horizon) {
+                    $add("program_status:{$p->id}", 'status_expiring', ($p->status_expires_on < $today->toDateString() ? 'Status ended: ' : 'Status ends: ')."{$p->status_level} — {$p->program} ({$who})",
+                        $p->status_expires_on, $subject, $rec('person_programs', $p),
+                        ['detail' => $p->points_to_next_level !== null && $p->next_level ? number_format((int) $p->points_to_next_level)." more to reach {$p->next_level}" : 'Requalify, or plan around losing the benefits']);
+                }
+            }
         }
         if ($ctx->canAny('insurance')) {
             foreach ($ctx->constrain(DB::table('insurance_policies'), 'insurance')->whereNull('archived_at')->where('status', 'active')->get() as $p) {
@@ -294,6 +324,7 @@ final class ActionItemService
         'system_repair' => 'property', 'system_service' => 'property', 'system_warranty' => 'property', 'system_end_of_life' => 'property', 'system_info' => 'property',
         'policy_renewal' => 'insurance', 'missing_document' => 'insurance', 'id_renewal' => 'family', 'estate_review' => 'estate', 'filing' => 'estate',
         'grant_expiring' => 'work', 'vest_confirm' => 'work', 'stale_source' => 'accounts', 'task' => 'tasks',
+        'points_expiring' => 'family', 'status_expiring' => 'family', 'redeemable_expiring' => 'family',
     ];
 
     private const DOMAIN_CATEGORY = ['tax' => 'tax', 'real_estate' => 'property', 'assets' => 'property', 'insurance' => 'insurance', 'household' => 'family', 'estate' => 'estate',

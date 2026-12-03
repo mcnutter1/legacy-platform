@@ -63,7 +63,7 @@ export function DipTile({ c, as: Tag = 'li' }: { c: Dip; as?: 'li' | 'div' }) {
     <Tag className="rounded-xl border border-line p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2"><SecurityLink symbol={c.symbol} className="text-lg font-semibold hover:text-pine hover:underline" /><Badge v={c.verdict} /></p>
+          <p className="flex flex-wrap items-center gap-2"><SecurityLink symbol={c.symbol} logo={28} className="text-lg font-semibold hover:text-pine hover:underline" /><Badge v={c.verdict} /></p>
           <p className="truncate text-xs text-muted">{c.name}</p>
         </div>
         <div className="text-right">

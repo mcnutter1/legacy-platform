@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useCommand, useMeta, useResource, useSaveResource, useWsQuery } from '../api/hooks';
+import { useArchiveResource, useCommand, useMeta, useResource, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
 import { Dialog, FormError, Money } from './ui';
@@ -143,6 +143,9 @@ function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void })
     case 'vest_confirm': return <VestConfirm item={item} r={r} onDone={onDone} />;
     case 'system_service': return <LogService item={item} r={r} kind="maintenance" onDone={onDone} />;
     case 'system_repair': return <LogService item={item} r={r} kind="repair" onDone={onDone} />;
+    case 'points_expiring': return <PointsExpiring r={r} onDone={onDone} />;
+    case 'status_expiring': return <StatusExpiring r={r} onDone={onDone} />;
+    case 'redeemable_expiring': return <RedeemableExpiring r={r} onDone={onDone} />;
     default: return null;
   }
 }
@@ -405,5 +408,65 @@ function LogService({ item, r, kind, onDone }: { item: ActionItem; r: AnyRecord;
       <FormError error={save.error} />
       <div className="flex justify-end"><button className="btn-primary" disabled={save.isPending}>Save</button></div>
     </form>
+  );
+}
+
+const SYNCED_NOTE = 'Synced from AwardWallet: the next sync refreshes balances and dates from the program.';
+
+/** Earned or redeemed to keep points alive: record the new expiry (and balance). */
+function PointsExpiring({ r, onDone }: { r: AnyRecord; onDone: () => void }) {
+  const u = useUpdate('person_programs', r, onDone);
+  const [v, setV] = useState({ points_expire_on: addYears(String(r.points_expire_on ?? today()), 1), balance: r.balance != null ? String(r.balance) : '' });
+  const unit = r.currency && r.currency !== 'other' && r.currency !== 'dollars' ? String(r.currency) : 'points';
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void u.run({ points_expire_on: v.points_expire_on || null, expiring_balance: null, ...(v.balance !== '' ? { balance: Number(v.balance) } : {}) }); }}>
+      <p className="text-sm text-ink-soft">Earning or redeeming any amount resets the clock in most programs (a small purchase through the program's shopping portal or a transfer works). Done? Record the new expiry date.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="New expiry date"><input type="date" value={v.points_expire_on} onChange={(e) => setV({ ...v, points_expire_on: e.target.value })} /></Field>
+        <Field label={`Balance (${unit})`}><input inputMode="numeric" value={v.balance} onChange={(e) => setV({ ...v, balance: e.target.value.replace(/[^\d]/g, '') })} /></Field>
+      </div>
+      {r.source === 'awardwallet' && <p className="text-xs text-muted">{SYNCED_NOTE}</p>}
+      <FormError error={u.err} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className="btn-ghost" disabled={u.busy} onClick={() => void u.run({ points_expire_on: null, expiring_balance: null })}>They don't expire</button>
+        <button className="btn-primary" disabled={u.busy}>Save</button>
+      </div>
+    </form>
+  );
+}
+
+/** Elite status ending: record the requalified tier and new end date, or the tier it drops to. */
+function StatusExpiring({ r, onDone }: { r: AnyRecord; onDone: () => void }) {
+  const u = useUpdate('person_programs', r, onDone);
+  const [v, setV] = useState({ status_level: String(r.status_level ?? ''), status_expires_on: addYears(String(r.status_expires_on ?? today()), 1) });
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void u.run({ status_level: v.status_level || null, status_expires_on: v.status_expires_on || null }); }}>
+      <p className="text-sm text-ink-soft">{r.next_level && r.points_to_next_level != null ? `${Number(r.points_to_next_level).toLocaleString()} more to reach ${String(r.next_level)}. ` : ''}Requalified, extended or downgraded? Update the tier and when it ends.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Status"><input maxLength={120} value={v.status_level} onChange={(e) => setV({ ...v, status_level: e.target.value })} /></Field>
+        <Field label="Valid through"><input type="date" value={v.status_expires_on} onChange={(e) => setV({ ...v, status_expires_on: e.target.value })} /></Field>
+      </div>
+      {r.source === 'awardwallet' && <p className="text-xs text-muted">{SYNCED_NOTE}</p>}
+      <FormError error={u.err} />
+      <div className="flex justify-end"><button className="btn-primary" disabled={u.busy}>Save</button></div>
+    </form>
+  );
+}
+
+/** A gift card, voucher or certificate about to expire: used it, or got it extended. */
+function RedeemableExpiring({ r, onDone }: { r: AnyRecord; onDone: () => void }) {
+  const u = useUpdate('person_programs', r, onDone);
+  const archive = useArchiveResource('person_programs');
+  const [until, setUntil] = useState('');
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-soft">{String(r.status_level ?? 'Voucher')}{r.card_last4 ? ` ending ${String(r.card_last4)}` : ''}{r.face_value != null ? <> worth <Money value={String(r.face_value)} cents /></> : ''}. Use it before it expires, or record a new expiry if it was extended.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Extended to"><input type="date" value={until} min={today()} onChange={(e) => setUntil(e.target.value)} /></Field>
+        <button type="button" className="btn-secondary" disabled={!until || u.busy} onClick={() => void u.run({ points_expire_on: until })}>Save new date</button>
+      </div>
+      <FormError error={u.err ?? archive.error} />
+      <div className="flex justify-end"><button type="button" className="btn-primary" disabled={archive.isPending} onClick={() => archive.mutate({ id: r.id, version: r.edit_version }, { onSuccess: onDone })}>Used it</button></div>
+    </div>
   );
 }

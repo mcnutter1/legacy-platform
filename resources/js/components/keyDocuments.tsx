@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import type { AnyRecord, ResourceMeta } from '../api/types';
 import { useResourceList } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Dialog } from './ui';
+import { Dialog, Money } from './ui';
 import { CardLink, RefLabel, ResourceForm, ResourceSection, useMetaFor } from './resource';
 import { DocThumb } from './documents';
 import { DueChip, idExpiry } from './people';
-import { date, humanize } from '../lib/format';
+import { SourceIcon } from './sources';
+import { date, humanize, relative } from '../lib/format';
 
 export type KeyType = 'person_documents' | 'asset_documents' | 'property_documents';
 
@@ -121,27 +122,74 @@ export function KeyDocumentsSection({ type, parentId, scopeId, subjectKind, titl
   );
 }
 
-/** Programs & memberships (airline, hotel, card rewards, CLEAR…) for one person. */
+const daysUntil = (iso: unknown) => (iso ? Math.round((new Date(`${String(iso).slice(0, 10)}T12:00:00`).getTime() - Date.now()) / 86_400_000) : null);
+const CURRENCY_UNIT: Record<string, string> = { miles: 'miles', points: 'points', nights: 'nights', credits: 'credits', dollars: '', other: '' };
+
+function ProgramCard({ r }: { r: AnyRecord }) {
+  const num = (r._redacted ?? []).includes('member_number') ? '•••' : r.member_number ? String(r.member_number) : null;
+  const voucher = r.kind === 'voucher';
+  const unit = CURRENCY_UNIT[String(r.currency ?? '')] ?? '';
+  const balance = r.balance != null ? Number(r.balance) : null;
+  const pointsLeft = daysUntil(r.points_expire_on);
+  const statusLeft = daysUntil(r.status_expires_on);
+  const expiring = balance !== null || voucher ? pointsLeft : null;
+  const earned = r.status_points != null ? Number(r.status_points) : null;
+  const needed = r.points_to_next_level != null ? Number(r.points_to_next_level) : null;
+  const pct = earned !== null && needed !== null && earned + needed > 0 ? Math.round((earned / (earned + needed)) * 100) : null;
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="eyebrow truncate">{humanize(String(r.kind))}{r.alliance ? ` · ${String(r.alliance)}` : ''}</p>
+          <p className="mt-1 truncate font-medium" title={String(r.program)}>{String(r.program)}</p>
+        </div>
+        {r.status_level ? <span className={`badge shrink-0 ${Number(r.status_rank ?? 1) > 0 && !voucher ? 'bg-gold-tint text-warning' : 'bg-sunken text-ink-soft'}`}>{String(r.status_level)}</span> : null}
+      </div>
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <p className="num text-lg font-semibold">
+          {voucher && r.face_value != null ? <Money value={String(r.face_value)} cents /> : balance !== null
+            ? <>{r.currency === 'dollars' ? '$' : ''}{balance.toLocaleString()}{unit ? <span className="ml-1 text-xs font-normal text-muted">{unit}</span> : null}</> : '—'}
+        </p>
+        {r.estimated_value != null && !voucher && <p className="text-xs text-muted">≈ <Money value={String(r.estimated_value)} />{r.point_value_cents ? ` at ${Number(r.point_value_cents)}¢` : ''}</p>}
+      </div>
+      {pct !== null && r.next_level ? (
+        <div className="mt-2">
+          <div className="h-1.5 w-full rounded-full bg-sunken" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`Progress to ${String(r.next_level)}`}>
+            <div className="h-1.5 rounded-full bg-pine" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted">{needed?.toLocaleString()} to {String(r.next_level)}</p>
+        </div>
+      ) : r.next_level ? <p className="mt-2 text-xs text-muted">Next: {String(r.next_level)}</p> : null}
+      {expiring !== null && expiring <= 90 && (
+        <p className="mt-2 text-xs text-warning">{expiring < 0 ? 'Expired' : `${r.expiring_balance ? `${Number(r.expiring_balance).toLocaleString()} ${unit || 'points'} expire` : voucher ? 'Expires' : 'Balance expires'} ${expiring === 0 ? 'today' : `in ${expiring}d`}`} · {date(String(r.points_expire_on))}</p>
+      )}
+      {statusLeft !== null && statusLeft <= 60 && Number(r.status_rank ?? 1) > 0 && r.status_level && (
+        <p className="mt-1 text-xs text-warning">{statusLeft < 0 ? 'Status ended' : `Status ends in ${statusLeft}d`} · {date(String(r.status_expires_on))}</p>
+      )}
+      {r.sync_error ? <p className="mt-1 text-xs text-negative">{String(r.sync_error)}</p> : null}
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
+        <span className="num truncate">{voucher ? (r.card_last4 && !(r._redacted ?? []).includes('card_last4') ? `••••${String(r.card_last4)}` : '') : num ? `No. ${num}` : ''}</span>
+        {r.synced_at ? <span className="flex shrink-0 items-center gap-1"><SourceIcon provider={String(r.source ?? 'awardwallet')} size={14} />Synced {relative(String(r.synced_at))}</span> : null}
+      </div>
+    </>
+  );
+}
+
+/** Programs & memberships (airline, hotel, card rewards, CLEAR…) for one person, with their estimated value (not counted in net worth). */
 export function ProgramsSection({ personId, scopeId }: { personId: string; scopeId?: string }) {
+  const { path } = useWorkspace();
+  const rows = useResourceList('person_programs', { filter: { person_id: personId }, limit: 200 });
+  const list = rows.data?.data ?? [];
+  const total = list.reduce((t, r) => t + Number(r.estimated_value ?? 0), 0);
+  const valued = list.filter((r) => r.estimated_value != null).length;
   return (
     <ResourceSection type="person_programs" title="Programs & memberships" noun="program" filter={{ person_id: personId }}
       defaults={{ person_id: personId, ...(scopeId ? { scope_id: scopeId } : {}) }}
-      card={(r) => {
-        const num = (r._redacted ?? []).includes('member_number') ? '•••' : r.member_number ? String(r.member_number) : null;
-        return (
-          <>
-            <p className="eyebrow">{humanize(String(r.kind))}</p>
-            <p className="mt-1 truncate font-medium">{String(r.program)}</p>
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <div className="min-w-0"><dt className="text-xs text-muted">Member no.</dt><dd className="num truncate">{num ?? '—'}</dd></div>
-              <div className="min-w-0"><dt className="text-xs text-muted">Status</dt><dd className="truncate">{r.status_level ? String(r.status_level) : '—'}</dd></div>
-              {r.balance != null && <div className="min-w-0"><dt className="text-xs text-muted">Balance</dt><dd className="num">{Number(r.balance).toLocaleString()}{r.balance_as_of ? <span className="block text-xs text-muted">as of {date(String(r.balance_as_of))}</span> : null}</dd></div>}
-              {r.status_expires_on ? <div className="min-w-0"><dt className="text-xs text-muted">Valid through</dt><dd className="num">{date(String(r.status_expires_on))}</dd></div> : null}
-            </dl>
-          </>
-        );
-      }}
-      description="Frequent-flyer, hotel and car-rental numbers, card rewards and memberships like CLEAR or Priority Pass, with status and balances. Member numbers are kept encrypted and shown only to people with identity access." />
+      card={(r) => <ProgramCard r={r} />}
+      description={<>
+        Frequent-flyer, hotel and car-rental programs, card rewards, vouchers and memberships like CLEAR or Priority Pass, with status, balances and expiring points. Member numbers are kept encrypted and shown only to people with identity access. Connect AwardWallet under <Link className="link" to={path('integrations')}>Integrations</Link> to keep them current.
+        {valued > 0 && <span className="mt-1 block text-ink"><strong>Estimated value <Money value={total} /></strong> across {valued} program{valued === 1 ? '' : 's'} — published point valuations unless you set your own; not counted in net worth.</span>}
+      </>} />
   );
 }
 

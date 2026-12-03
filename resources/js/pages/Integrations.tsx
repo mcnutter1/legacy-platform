@@ -5,6 +5,7 @@ import { api, ApiError, ws } from '../api/client';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { useScopes } from '../components/resource';
+import { MediaSourcesCard } from '../components/mediaProviders';
 import { JobStatus } from '../components/security';
 import { providerName, SourceIcon } from '../components/sources';
 import { Conflicts } from '../components/sourcesPanel';
@@ -13,16 +14,19 @@ import { date, humanize, num, relative } from '../lib/format';
 
 interface Instructions { summary: string; steps: string[]; links: { label: string; url: string }[]; notes: string[] }
 interface ProviderInfo { provider: string; label: string; auth_kind: 'oauth' | 'api_key'; enabled: boolean; default_url: string; instructions: Instructions; redirect_uri: string | null;
-  transport: 'mcp' | 'rest'; target: 'property' | 'entity' | null }
+  transport: 'mcp' | 'rest'; target: 'property' | 'entity' | 'household' | null }
 interface YearSummary { year: number; summary: { gross_revenue: string | null; taxes_collected: string | null; expenses: string | null; net_operating_income: string | null; bookings: number;
   days: Record<string, number> | null }; stays: number; new_stays: number; pending_skipped: number; expenses: number; undetermined: number }
 interface RestPreview {
-  ok: true; kind: 'property_manager' | 'invoices'; fetched_at: string; issues: string[];
+  ok: true; kind: 'property_manager' | 'invoices' | 'awardwallet'; fetched_at: string; issues: string[];
+  owners?: AwardWalletOwner[];
   remote_property?: Record<string, string>; property?: { id: string; name: string }; years?: YearSummary[];
   business?: { name: string; legal_name: string; entity_type: string; reporting_basis: string; books_closed_through: string | null };
   entity?: { id: string; name: string; kind: string; tax_classification: string | null } | null;
   accounts_map?: MappedAccount[]; pnl?: { income: string | null; cogs: string | null; expense: string | null; net: string | null } | null; year?: number;
 }
+interface AwardWalletOwner { key: string; kind: 'user' | 'member'; name: string; accounts: number; redeemables: number; person_id: string | null; person_name: string | null;
+  status: 'mapped' | 'matched' | 'unmatched' | 'ignored'; matched_by: string | null }
 interface MappedAccount { id: string; code: string; name: string; type: string; subtype: string | null; line: string }
 interface PlanRow { external_id: string; name: string; institution: string | null; kind: string; mask: string | null; balance: string | null; currency: string; holdings: number; transactions: number;
   action: 'new' | 'link' | 'linked' | 'possible_duplicate'; account_id: string | null; candidate: { id: string; name: string; score: number; reasons: string[] } | null; authoritative: boolean;
@@ -33,7 +37,7 @@ interface Connection {
   credential_hint: string | null; credential_set_at: string | null; token_expires_at: string | null; approved_at: string | null; last_sync_at: string | null; last_success_at: string | null;
   last_error: string | null; last_job_id: string | null; sync_interval_hours: number; options: { import_transactions?: boolean; auto_commit_transactions?: boolean; transactions_days?: number };
   tool_map: Record<string, string | null> | null; last_sync_stats: Record<string, unknown> | null; linked_accounts: number; edit_version: number;
-  target: { property_id?: string; entity_id?: string | null } | null; business: { name: string } | null;
+  target: { property_id?: string; entity_id?: string | null } | null; business: { name: string } | null; person_map?: Record<string, string> | null;
   tool_catalog?: { name: string; description: string | null }[] | null;
   last_preview?: (McpPreview | RestPreview) | null;
   accounts?: MappedAccount[];
@@ -49,7 +53,7 @@ export default function Integrations() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Operations" title="Integrations"
-        description="Live, read-only connections: Monarch Money and Snowball Analytics over their official MCP servers, the beach-house property-management system and McNutt Finance side-business books over their data APIs. Every synced record shows where it came from; accounts reported by more than one source are de-duplicated and disagreements are flagged for review." />
+        description="Live, read-only connections: Monarch Money and Snowball Analytics over their official MCP servers, the beach-house property-management system, McNutt Finance side-business books and AwardWallet loyalty programs over their data APIs. Every synced record shows where it came from; accounts reported by more than one source are de-duplicated and disagreements are flagged for review." />
       {params.get('connected') && <Notice tone="success">Authorization complete. Run Test, then Preview, then approve the mapping.</Notice>}
       <Query q={q}>
         {(d) => (
@@ -57,7 +61,7 @@ export default function Integrations() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {d.providers.map((p) => (
                 <Card key={p.provider} title={<span className="flex items-center gap-2"><SourceIcon provider={p.provider} size={24} />{p.label}</span>}
-                  subtitle={p.auth_kind === 'oauth' ? 'OAuth · read-only scope' : p.transport === 'rest' ? `API key · read-only · feeds ${p.target === 'property' ? 'a property' : 'a business'}` : 'Personal MCP key · read-only'}
+                  subtitle={p.auth_kind === 'oauth' ? 'OAuth · read-only scope' : p.transport === 'rest' ? `API key · read-only · feeds ${p.target === 'property' ? 'a property' : p.target === 'household' ? "each person's programs" : 'a business'}` : 'Personal MCP key · read-only'}
                   actions={<button className="btn-primary btn-sm" disabled={!p.enabled} onClick={() => setAdding(p)}>Add connection</button>}>
                   <p className="text-sm text-ink-soft">{p.instructions.summary}</p>
                   {!p.enabled && <p className="mt-2 text-xs text-warning">Turned off on this server (feature flag).</p>}
@@ -75,6 +79,7 @@ export default function Integrations() {
           </>
         )}
       </Query>
+      <MediaSourcesCard />
       {adding && <AddDialog p={adding} onClose={() => setAdding(null)} onCreated={(id) => { setAdding(null); setOpen(id); }} />}
     </div>
   );
@@ -127,6 +132,7 @@ function AddDialog({ p, onClose, onCreated }: { p: ProviderInfo; onClose: () => 
         <label className="field"><span>Privacy scope for the connection{p.target === 'entity' ? ' and a new business entity' : p.target ? '' : ' and imported accounts'}</span>
           <select value={v.scope_id} onChange={(e) => setV({ ...v, scope_id: e.target.value })}>{scopes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <p className="text-xs text-muted">{p.target === 'property' ? 'Stays and expenses are written to the chosen property and keep its privacy scope.'
+          : p.target === 'household' ? 'Programs are written to the person each AwardWallet user or member matches and keep that person’s privacy scope.'
           : p.target === 'entity' ? 'Use one connection (and one Finance key) per business.'
           : `New accounts from this connection are created in this scope. You can add more than one ${p.label} connection, for example one per login.`}</p>
         <FormError error={create.error} />
@@ -146,7 +152,7 @@ function ConnectionCard({ c: summary, provider, expanded, onToggle }: { c: Conne
   return (
     <Card title={<span className="flex items-center gap-2"><SourceIcon provider={c.provider} size={22} />{c.label}</span>}
       subtitle={<span>{providerName(c.provider)} · <StatusBadge status={c.status === 'needs_auth' || c.status === 'needs_test' || c.status === 'needs_review' ? 'needs_review' : c.status} label={humanize(c.status)} /> {STATUS_HINT[c.status] ?? ''}
-        {c.last_success_at ? ` · last sync ${relative(c.last_success_at)}` : ''} · {c.linked_accounts} linked account{c.linked_accounts === 1 ? '' : 's'}</span>}
+        {c.last_success_at ? ` · last sync ${relative(c.last_success_at)}` : ''} · {c.linked_accounts} {c.provider === 'awardwallet' ? 'program' : 'linked account'}{c.linked_accounts === 1 ? '' : 's'}</span>}
       actions={<button className="btn-secondary btn-sm" onClick={onToggle} aria-expanded={expanded}>{expanded ? 'Close' : 'Manage'}</button>}>
       {c.last_error && <Notice tone="danger">{c.last_error}</Notice>}
       {expanded && <ConnectionBody c={c} provider={provider} />}
@@ -161,7 +167,7 @@ function ConnectionBody({ c, provider }: { c: Connection; provider?: ProviderInf
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ server: { name: string | null; version: string | null }; tools: { name: string }[]; missing: string[];
-    property?: Record<string, string>; business?: { name: string; entity_type: string; reporting_basis: string }; scopes?: string[] } | null>(null);
+    property?: Record<string, string>; business?: { name: string; entity_type: string; reporting_basis: string }; scopes?: string[]; owners?: number; accounts?: number } | null>(null);
   const [loopback, setLoopback] = useState<OAuthStart | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: [wsId] });
   const run = async (name: string, fn: () => Promise<unknown>) => {
@@ -201,6 +207,7 @@ function ConnectionBody({ c, provider }: { c: Connection; provider?: ProviderInf
           </div>
           {testResult && rest && <Notice tone={testResult.missing.length ? 'warning' : 'success'}>Connected to {testResult.server.name ?? 'server'} ({testResult.server.version})
             {testResult.property ? ` · property “${testResult.property.name}”${testResult.property.city ? `, ${testResult.property.city}` : ''}` : ''}
+            {testResult.owners !== undefined ? ` · ${testResult.owners} user${testResult.owners === 1 ? '' : 's'} and members, ${testResult.accounts ?? 0} loyalty accounts` : ''}
             {testResult.business ? ` · ${humanize(testResult.business.entity_type)}, ${testResult.business.reporting_basis} basis · key scopes: ${(testResult.scopes ?? []).join(', ') || 'none'}` : ''}
             {testResult.missing.length ? `. The key is missing: ${testResult.missing.join(', ')}.` : '.'}</Notice>}
           {testResult && !rest && <Notice tone={testResult.missing.length ? 'warning' : 'success'}>Connected to {testResult.server.name ?? 'server'} {testResult.server.version ?? ''} · {testResult.tools.length} tools.
@@ -220,6 +227,7 @@ function ConnectionBody({ c, provider }: { c: Connection; provider?: ProviderInf
           {isRestPreview(c.last_preview) ? <RestPreviewView p={c.last_preview} />
             : c.last_preview && <PreviewTable p={c.last_preview as McpPreview} stale={!previewCurrent} />}
           {c.provider === 'invoices' && c.accounts && c.accounts.length > 0 && <AccountMapForm c={c} onSaved={refresh} />}
+          {c.provider === 'awardwallet' && isRestPreview(c.last_preview) && (c.last_preview.owners?.length ?? 0) > 0 && <OwnerMapForm c={c} owners={c.last_preview.owners ?? []} onSaved={refresh} />}
         </section>
       )}
 
@@ -230,7 +238,8 @@ function ConnectionBody({ c, provider }: { c: Connection; provider?: ProviderInf
             <Link className="link" to={path('schedules')}>Schedules &amp; run history</Link></p>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary btn-sm" disabled={busy !== null} onClick={() => startJob('sync', 'Sync')}>Sync now</button>
-            {rest && <Link className="btn-secondary btn-sm" to={path('businesses')}>Open Businesses &amp; rentals</Link>}
+            {rest && c.provider === 'awardwallet' ? <Link className="btn-secondary btn-sm" to={path('family')}>Open Family</Link>
+              : rest && <Link className="btn-secondary btn-sm" to={path('businesses')}>Open Businesses &amp; rentals</Link>}
           </div>
           {c.last_sync_stats && (rest ? <RestSyncStats s={c.last_sync_stats} /> : <SyncStats s={c.last_sync_stats} />)}
           {!rest && <OptionsForm c={c} onSaved={refresh} />}
@@ -298,7 +307,7 @@ function KeyForm({ c, onSaved }: { c: Connection; onSaved: () => void }) {
     <form className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_2fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); save.mutate({ key, server_url: url || undefined }, { onSuccess: () => { setKey(''); onSaved(); } }); }}>
       <label className="field"><span>{c.authorized ? 'Replace key' : c.mode === 'api' ? 'API key' : 'MCP key'}</span>
         <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} required minLength={8}
-          placeholder={c.provider === 'property_manager' ? 'fo_… from PMS Settings → Family Office API' : c.provider === 'invoices' ? 'fin_… from Finance → Settings → Data API access' : "Paste the key shown once on Snowball's MCP tab"} /></label>
+          placeholder={c.provider === 'property_manager' ? 'fo_… from PMS Settings → Family Office API' : c.provider === 'invoices' ? 'fin_… from Finance → Settings → Data API access' : c.provider === 'awardwallet' ? 'API key from your AwardWallet Business account settings' : "Paste the key shown once on Snowball's MCP tab"} /></label>
       <label className="field"><span>Server address (optional)</span><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={c.server_url ?? ''} inputMode="url" /></label>
       <button className="btn-primary" disabled={save.isPending || key.length < 8}>Save key</button>
       <div className="sm:col-span-3"><FormError error={save.error} /></div>
@@ -437,6 +446,10 @@ function RestPreviewView({ p }: { p: RestPreview }) {
             ['Expenses', <Money key="e" value={p.pnl.expense} cents />], ['Net', <Money key="n" value={p.pnl.net} cents />]]} />}
         </>
       )}
+      {p.kind === 'awardwallet' && p.owners && (
+        <p className="text-sm">{p.owners.length} AwardWallet user{p.owners.length === 1 ? '' : 's'} and members · {p.owners.reduce((t, o) => t + o.accounts, 0)} loyalty accounts ·{' '}
+          {p.owners.filter((o) => o.person_id && o.status !== 'ignored').length} matched to people. Check the people below before approving.</p>
+      )}
       {p.issues.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-xs text-warning">{p.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
     </div>
   );
@@ -492,7 +505,8 @@ interface Reconciliation { year: number; pms_gross_revenue?: string | null; lega
 
 function RestSyncStats({ s }: { s: Record<string, unknown> }) {
   const keys = ['stays_created', 'stays_updated', 'stays_archived', 'pending_skipped', 'expenses_created', 'expenses_updated', 'expenses_archived', 'undetermined', 'linked_to_monarch',
-    'lines_created', 'unknown_accounts'];
+    'lines_created', 'unknown_accounts', 'programs_created', 'programs_updated', 'programs_linked', 'programs_archived', 'vouchers_created', 'vouchers_updated', 'unmatched_owners',
+    'skipped_owners', 'account_errors'];
   const rec = (Array.isArray(s.reconciliation) ? s.reconciliation : []) as Reconciliation[];
   const est = s.tax_estimate as { year: number; net_business_income: string | null; business_tax: string | null } | null | undefined;
   return (
@@ -511,6 +525,51 @@ function RestSyncStats({ s }: { s: Record<string, unknown> }) {
         </ul>
       )}
       {est && <p className="text-xs text-muted">Finance tax estimate for {est.year} (provisional, comparison only): business net <Money value={est.net_business_income} cents />, added tax <Money value={est.business_tax} cents />.</p>}
+      {Array.isArray(s.issues) && s.issues.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-xs text-warning">{(s.issues as string[]).map((i) => <li key={i}>{i}</li>)}</ul>}
     </div>
+  );
+}
+
+const OWNER_STATUS: Record<AwardWalletOwner['status'], string> = { mapped: 'Chosen', matched: 'Matched', unmatched: 'No match — skipped', ignored: 'Ignored' };
+
+/** AwardWallet: which person each connected user or member's programs belong to. */
+function OwnerMapForm({ c, owners, onSaved }: { c: Connection; owners: AwardWalletOwner[]; onSaved: () => void }) {
+  const { id: wsId } = useWorkspace();
+  const people = useResourceList('persons', { limit: 200 });
+  const saved = c.person_map ?? {};
+  const [map, setMap] = useState<Record<string, string>>(() => Object.fromEntries(owners.map((o) => [o.key, saved[o.key] ?? ''])));
+  const [err, setErr] = useState<unknown>(null);
+  const [saving, setSaving] = useState(false);
+  const changed = Object.fromEntries(owners.filter((o) => (map[o.key] ?? '') !== (saved[o.key] ?? '')).map((o) => [o.key, map[o.key] || null]));
+  return (
+    <details className="text-sm" open={owners.some((o) => o.status === 'unmatched')}>
+      <summary className="cursor-pointer font-medium">People ({owners.length} AwardWallet user{owners.length === 1 ? '' : 's'} and members)</summary>
+      <p className="mt-2 text-xs text-muted">Programs land on the person each AwardWallet user or member belongs to. Automatic matches use the full name (or email) and are remembered; choose a person to override, or ignore someone you don't track here. Applies on the next sync.</p>
+      <div className="table-wrap mt-2">
+        <table className="data-table">
+          <thead><tr><th>AwardWallet</th><th className="text-right">Accounts</th><th>Status</th><th>Person</th></tr></thead>
+          <tbody>{owners.map((o) => (
+            <tr key={o.key}>
+              <td>{o.name} <span className="text-xs text-muted">({o.kind === 'user' ? 'connected user' : 'member'})</span></td>
+              <td className="num text-right">{o.accounts}{o.redeemables ? <span className="block text-xs text-muted">{o.redeemables} voucher{o.redeemables === 1 ? '' : 's'}</span> : null}</td>
+              <td className={`text-xs ${o.status === 'unmatched' ? 'text-warning' : ''}`}>{OWNER_STATUS[o.status]}{o.person_name && o.status !== 'ignored' ? ` · ${o.person_name}` : ''}{o.matched_by && o.status === 'matched' ? ` (by ${o.matched_by})` : ''}</td>
+              <td><label className="sr-only" htmlFor={`owner-${c.id}-${o.key}`}>Person for {o.name}</label>
+                <select id={`owner-${c.id}-${o.key}`} value={map[o.key] ?? ''} onChange={(e) => setMap({ ...map, [o.key]: e.target.value })}>
+                  <option value="">Match automatically</option>
+                  {(people.data?.data ?? []).map((p) => <option key={p.id} value={p.id}>{String(p.display_name)}</option>)}
+                  <option value="ignore">Ignore (don't sync)</option>
+                </select></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <div className="mt-2 flex items-center justify-end gap-3">
+        <FormError error={err} />
+        <button className="btn-secondary btn-sm" disabled={saving || Object.keys(changed).length === 0} onClick={async () => {
+          setSaving(true); setErr(null);
+          try { await api(ws(wsId, `integrations/${c.id}`), { method: 'PATCH', body: { person_map: changed }, ifMatch: c.edit_version }); onSaved(); } catch (x) { setErr(x); } finally { setSaving(false); }
+        }}>Save people</button>
+      </div>
+    </details>
   );
 }

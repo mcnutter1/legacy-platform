@@ -24,7 +24,7 @@ class ResourceController extends ApiController
         $page = $svc->list($type, $r->query());
 
         return response()->json([
-            'data' => (new RecordLabels($this->ctx()))->attach($type, SourceBadges::attach($type, collect($page->items())->map(fn ($row) => $svc->present($def, $row, $r->boolean('full')))->all())),
+            'data' => \App\Services\Media\MediaService::attach($type, (new RecordLabels($this->ctx()))->attach($type, SourceBadges::attach($type, collect($page->items())->map(fn ($row) => $svc->present($def, $row, $r->boolean('full')))->all()))),
             'next_cursor' => $page->nextCursor()?->encode(),
             'prev_cursor' => $page->previousCursor()?->encode(),
         ]);
@@ -36,7 +36,7 @@ class ResourceController extends ApiController
         $def = $svc->definition($type);
         $row = $svc->find($type, $id);
 
-        return $this->ok((new RecordLabels($this->ctx()))->attach($type, SourceBadges::attach($type, [$svc->present($def, $row)]))[0], 200, ['ETag' => '"'.$row->edit_version.'"']);
+        return $this->ok(\App\Services\Media\MediaService::attach($type, (new RecordLabels($this->ctx()))->attach($type, SourceBadges::attach($type, [$svc->present($def, $row)])))[0], 200, ['ETag' => '"'.$row->edit_version.'"']);
     }
 
     public function store(Request $r, string $type): JsonResponse

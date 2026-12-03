@@ -51,7 +51,9 @@ export function Breadcrumbs() {
   );
 }
 
-export function PageHeader({ eyebrow, title, description, actions, crumbs, scope }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[]; scope?: ReactNode }) {
+export function PageHeader({ eyebrow, title, description, actions, crumbs, scope, leading }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; crumbs?: Crumb[]; scope?: ReactNode;
+  /** A logo or mark shown before the title (e.g. the company behind an account). */
+  leading?: ReactNode }) {
   const loc = useLocation();
   const trailKey = JSON.stringify(crumbs ?? []);
   useEffect(() => {
@@ -62,9 +64,12 @@ export function PageHeader({ eyebrow, title, description, actions, crumbs, scope
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-            <h1 className="text-2xl leading-tight sm:text-3xl">{title}</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            {leading && <div className="shrink-0">{leading}</div>}
+            <div className="min-w-0">
+              {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
+              <h1 className="text-2xl leading-tight sm:text-3xl">{title}</h1>
+            </div>
           </div>
           {scope && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{scope}</div>}
         </div>

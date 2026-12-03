@@ -59,6 +59,47 @@ flowchart LR
   policies, coverages, claims, shopping cases/quotes; decisions, meetings, goals, tasks, emergency binders, break-glass.
 - **Vault:** documents, document_versions (ciphertext path, wrapped DEK, sha256, scan status), document_extractions, review_items.
 
+## Logos and photos
+
+- **Tables:** `media` (one WebP per workspace + sha256, with source, license, attribution) and `record_media` (subject →
+  chosen image, status `auto`/`pinned`/`none`, candidates, search terms, fingerprint). Both are unscoped; reads are
+  authorized through the linked record (`MediaService::readable`), so an image is visible only to people who can see a
+  record that uses it.
+- **Subjects** (`MediaService::SUBJECTS`): logos for accounts, liabilities, insurance policies, employments, contacts,
+  person programs and instruments; photos for properties and assets. Resource lists/shows get `_image`; other pages use
+  `GET media/map/{type}`.
+- **Lookup** runs only in the `media.resolve` job (PHP, bulk queue), queued on create/update and by "Find logos & photos
+  now". Order: Logo.dev (ticker/crypto, domain from its search API, then by name) → Wikidata logo (P154) → site icon; vehicle
+  photos from Commons (free licenses, title must name the make and model); homes from Street View (relayed live, never
+  stored). Results are cached per brand for 30 days; failures retry after `legacy.media.retry_days`.
+- **UI:** `components/media.tsx` (`Logo`, `Photo`, `MarkFor`, `RecordMark`, `RecordPhoto`, `CardPhoto`, `Thumb`,
+  `TickerLogo`, `ImageDialog`); keys and coverage in `components/mediaProviders.tsx` on the Integrations page.
+
+## Loyalty programs from AwardWallet
+
+- **Provider:** `AwardWalletProvider` (REST, `api_key`, host `business.awardwallet.com`, header `X-Authentication`), feature flag
+  `legacy.features.connector_awardwallet_api` (`FEATURE_AWARDWALLET_API`, default on). The key is stored like every integration
+  key (`source_connections.credential_encrypted`, set through a privileged step-up) and never logged. No other config.
+- **Sync** (`integration.sync` job → `AwardWalletSyncService`): lists connected users (`u:{userId}`) and members (`m:{memberId}`),
+  maps each to a person (the connection's `config.person_map`, else a unique full-name match, else an email match when the
+  member may read identity data; automatic matches are remembered). Unmatched owners are skipped and raised as a
+  `review_items` row (`integration_mapping`, an action item) until mapped or ignored in Integrations. Each account upserts a
+  `person_programs` row on `(source_ref = connection, external_id = account:{id})` — or links a program typed in by hand —
+  with kind, balance, status/rank, next tier and progress, lifetime/YTD points, expiring balance and dates (AwardWallet property
+  kinds 1–19), sub-accounts (`sub_accounts`) and the last 20 activity rows (`history`, sealed at rest). Full account detail
+  (`/account/{id}`) is fetched only when the user's detail response truncated history and the account changed since the last
+  sync (AwardWallet allows 20 detail calls per id per 10 minutes). Redeemables become `voucher` programs. Rows missing from a
+  complete pull are archived. A person's edits to name, kind, currency, point value, alliance and notes survive re-syncs; an
+  archived row stays archived.
+- **Never stored:** logins, passwords, PINs, autologin/update URLs, full card numbers (vouchers keep `card_last4`, encrypted and
+  identity-sensitive like `member_number`).
+- **Value:** `estimated_value` = balance × `point_value_cents` / 100 (or a voucher's face value), derived in
+  `App\Services\LoyaltyPrograms` on every save and sync. `point_value_cents` defaults from `Taxonomy::POINT_VALUES` (The Points
+  Guy monthly valuations, dated in the code) — an estimate. Programs are **not** assets and never enter net worth; the person's
+  Programs section shows the total.
+- **Action items:** points expiring within 90 days (`program_points:{id}`), elite status (rank > 0) ending within 60 days
+  (`program_status:{id}`), vouchers expiring (`program_redeemable:{id}`), with quick actions in `components/actionItems.tsx`.
+
 ## Calculators (`runners/legacy_runners`)
 
 | Job type | Module | Notes |

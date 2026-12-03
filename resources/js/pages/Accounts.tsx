@@ -8,6 +8,7 @@ import { Segmented, TrendChart } from '../components/trendChart';
 import { ResourceSection } from '../components/resource';
 import { DuplicatesPanel } from '../components/accountCuration';
 import { date, humanize, money, pct } from '../lib/format';
+import { MarkFor } from '../components/media';
 
 type Period = '1d' | '1m' | '3m' | 'ytd' | '1y';
 interface Change { amount: string; pct: string | null; accounts?: number }
@@ -101,8 +102,10 @@ export default function Accounts() {
                             {!collapsed && g.accounts.map((a) => (
                               <tr key={a.id} className="cursor-pointer hover:bg-sunken/30" onClick={() => nav(path(`accounts/${a.id}`))}>
                                 <td>
-                                  <Link className="font-medium hover:underline" to={path(`accounts/${a.id}`)} onClick={(e) => e.stopPropagation()}>{a.name}</Link>
-                                  <span className="block text-xs text-muted">{[a.institution, a.mask ? `••${a.mask}` : null, a.positions ? `${a.positions} positions` : null].filter(Boolean).join(' · ')}</span>
+                                  <span className="flex items-center gap-3"><MarkFor type="accounts" id={a.id} name={a.institution || a.name} size={30} /><span className="min-w-0">
+                                    <Link className="font-medium hover:underline" to={path(`accounts/${a.id}`)} onClick={(e) => e.stopPropagation()}>{a.name}</Link>
+                                    <span className="block text-xs text-muted">{[a.institution, a.mask ? `••${a.mask}` : null, a.positions ? `${a.positions} positions` : null].filter(Boolean).join(' · ')}</span>
+                                  </span></span>
                                 </td>
                                 <td className="text-sm">{humanize(a.kind)}{TAX[a.tax_bucket] ? <span className="block text-xs text-muted">{TAX[a.tax_bucket]}</span> : null}</td>
                                 <td className="text-right"><Money value={a.balance} />{a.as_of && a.as_of < d.as_of && <span className="block text-xs text-muted">{date(a.as_of)}</span>}</td>

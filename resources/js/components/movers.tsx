@@ -106,7 +106,7 @@ function Row({ m, emphasis }: { m: Mover; emphasis: 'pct' | 'gain' }) {
   const up = m.change_pct >= 0;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2">
-      <span className="min-w-0"><SecurityLink symbol={m.symbol} /><span className="block truncate text-xs text-muted" title={m.name}>{m.name}</span></span>
+      <span className="min-w-0"><SecurityLink symbol={m.symbol} logo={22} /><span className="block truncate text-xs text-muted" title={m.name}>{m.name}</span></span>
       {m.spark.length > 1 ? <Sparkline values={m.spark} width={64} height={22} positive={up} /> : <span />}
       <span className="text-right">
         {emphasis === 'pct'

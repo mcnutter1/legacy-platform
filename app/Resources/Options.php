@@ -78,8 +78,11 @@ final class Options
         'Disney Vacation Club' => 'Disney Vacation Club',
     ];
 
+    /** Airline alliances (suggestions for a program's alliance). */
+    public const ALLIANCES = ['oneworld' => 'oneworld', 'SkyTeam' => 'SkyTeam', 'Star Alliance' => 'Star Alliance'];
+
     public const LISTS = ['us_states' => self::US_STATES, 'countries' => self::COUNTRIES, 'colors' => self::COLORS, 'conditions' => self::CONDITIONS,
-        'id_authorities' => self::ID_AUTHORITIES, 'programs' => self::PROGRAMS];
+        'id_authorities' => self::ID_AUTHORITIES, 'programs' => self::PROGRAMS, 'alliances' => self::ALLIANCES];
 
     /** @return list<array{0: string, 1: string}> code/label pairs for the client */
     public static function pairs(string $list): array

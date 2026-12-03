@@ -10,6 +10,7 @@ import { useLiveQuotes } from '../components/movers';
 import { signedMoney, signedPct, tone } from '../components/investments';
 import { AnalystCard, DipChecklist, useOutlook } from '../components/dips';
 import { date, humanize, money, num, pct } from '../lib/format';
+import { RecordMark } from '../components/media';
 
 interface Metrics { day_change?: string; day_change_pct?: string; total_return?: string; total_return_pct?: string; dividend_yield?: string; dividends_received?: string; dividend_forecast_1y?: string }
 interface Pos { account_id: string; account: string; quantity: string; price: string | null; value: string; cost_basis: string | null; unrealized: string | null; share: string;
@@ -48,7 +49,7 @@ export default function Security() {
         const name = i.name ?? five.data?.meta?.name ?? i.symbol;
         return (
           <div className="space-y-6">
-            <PageHeader eyebrow={[i.symbol, humanize(i.asset_class), i.sector].filter(Boolean).join(' · ')} title={name}
+            <PageHeader leading={<RecordMark type="instruments" id={i.id} name={name} />} eyebrow={[i.symbol, humanize(i.asset_class), i.sector].filter(Boolean).join(' · ')} title={name}
               description={<>{humanize(i.kind)}{five.data?.meta?.exchange ? ` on ${five.data.meta.exchange}` : ''}{i.issuer && i.issuer !== name ? ` · ${i.issuer}` : ''} · as of {date(d.as_of)}</>}
               scope={<ScopeControls owners={owners} onOwners={setOwners} assumed={d.scope?.assumed_accounts ?? 0} />} />
             <Headline d={d} chart={five.data ?? null} />

@@ -12,6 +12,7 @@ import { ChartFrame, LineChart, color } from '../components/charts';
 import { LoanPaymentTracker } from '../components/loanTracker';
 import { date, humanize, money, pct, today } from '../lib/format';
 import { Combobox, recordOption } from '../components/refPicker';
+import { MarkFor } from '../components/media';
 
 interface InterestRow {
   id: string; name: string; lender: string | null; current_balance: string | null; interest_rate: string | null; interest_ytd: string | null; interest_ytd_as_of: string | null;
@@ -45,7 +46,7 @@ function InterestCard() {
                   <tbody>
                     {d.debts.map((r) => (
                       <tr key={r.id}>
-                        <td><Link className="link" to={path(`debts/${r.id}`)}>{r.name}</Link><span className="block text-xs text-muted">{[r.lender, r.collateral?.name].filter(Boolean).join(' · ')}</span></td>
+                        <td><span className="inline-flex items-center gap-2 align-middle"><MarkFor type="liabilities" id={r.id} name={r.lender || r.name} size={22} /><Link className="link" to={path(`debts/${r.id}`)}>{r.name}</Link></span><span className="block text-xs text-muted">{[r.lender, r.collateral?.name].filter(Boolean).join(' · ')}</span></td>
                         <td className="num text-right">{r.interest_rate ? pct(r.interest_rate, 3) : <span className="text-warning">Missing</span>}</td>
                         <td className="text-right">
                           {edit?.id === r.id ? (
@@ -84,8 +85,9 @@ interface Amort { baseline: { rows: { n: number; due: string; payment: string; i
 interface DebtRow {
   id: string; name: string; kind: string; lender: string | null; status: string; contingent: boolean; balance: string | null; balance_as_of: string | null; original_principal: string | null;
   rate: string | null; rate_type: string | null; payment: string | null; payment_frequency: string | null; monthly_payment: string | null; maturity_on: string | null; credit_limit: string | null;
-  collateral: { type: string; id: string; name: string; value: string | null } | null; ltv: string | null; paid_down: string | null;
+  collateral: { type: string; id: string; name: string; value: string | null; value_method?: string } | null; ltv: string | null; paid_down: string | null;
 }
+const atCost = (d: DebtRow) => (d.collateral?.value_method === 'cost' || d.collateral?.value_method === 'purchase price' ? `at ${d.collateral.value_method}` : null);
 const KIND: Record<string, string> = { heloc: 'HELOC', credit_card: 'Credit card', personal_loc: 'Personal line of credit', intrafamily_note: 'Intrafamily note', policy_loan: 'Policy loan' };
 const kindLabel = (k: string) => KIND[k] ?? humanize(k);
 const COLLATERAL_PATH: Record<string, (id: string) => string> = { property: (id) => `real-estate/${id}`, asset: (id) => `assets/${id}`, account: (id) => `accounts/${id}`, policy: (id) => `insurance/${id}` };
@@ -95,8 +97,9 @@ function DebtCard({ d }: { d: DebtRow }) {
   return (
     <>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><p className="eyebrow truncate">{kindLabel(d.kind)}{d.contingent ? ' · contingent' : ''}</p><p className="mt-1 truncate font-medium" title={d.name}>{d.name}</p>
-          <p className="truncate text-xs text-muted">{d.lender ?? 'No lender recorded'}</p></div>
+        <div className="flex min-w-0 items-start gap-3"><MarkFor type="liabilities" id={d.id} name={d.lender || d.name} size={40} />
+          <div className="min-w-0"><p className="eyebrow truncate">{kindLabel(d.kind)}{d.contingent ? ' · contingent' : ''}</p><p className="mt-1 truncate font-medium" title={d.name}>{d.name}</p>
+            <p className="truncate text-xs text-muted">{d.lender ?? 'No lender recorded'}</p></div></div>
         {d.status !== 'active' && <StatusBadge status={d.status} />}
       </div>
       <p className="mt-3 text-2xl font-semibold num">{d.balance != null ? money(d.balance) : '—'}</p>
@@ -108,7 +111,7 @@ function DebtCard({ d }: { d: DebtRow }) {
       <div className="mt-3 space-y-2 text-sm">
         {d.collateral && <p className="flex justify-between gap-2"><span className="text-xs text-muted">Secured by</span>
           {COLLATERAL_PATH[d.collateral.type] ? <CardLink to={COLLATERAL_PATH[d.collateral.type]!(d.collateral.id)} className="truncate">{d.collateral.name}</CardLink> : <span className="truncate">{d.collateral.name}</span>}</p>}
-        <LtvBar ltv={d.ltv} />
+        <LtvBar ltv={d.ltv} basis={atCost(d)} />
         {used != null && <div><div className="flex justify-between text-xs"><span className="text-muted">Credit used</span><span className="num">{Math.round(used * 100)}% of {money(d.credit_limit, { compact: true })}</span></div>
           <div className="mt-1 h-1.5 rounded-full bg-sunken" aria-hidden><div className={`h-1.5 rounded-full ${used > 0.5 ? 'bg-gold' : 'bg-positive'}`} style={{ width: `${Math.min(used * 100, 100)}%` }} /></div></div>}
         {d.paid_down != null && used == null && <div><div className="flex justify-between text-xs"><span className="text-muted">Paid down</span><span className="num">{Math.round(Number(d.paid_down) * 100)}% of {money(d.original_principal, { compact: true })}</span></div>
@@ -120,12 +123,12 @@ function DebtCard({ d }: { d: DebtRow }) {
 }
 
 const COLUMNS: Column<DebtRow>[] = [
-  { label: 'Debt', render: (d) => <><span className="font-medium">{d.name}</span><span className="block text-xs text-muted">{[kindLabel(d.kind), d.lender].filter(Boolean).join(' · ')}</span></> },
+  { label: 'Debt', render: (d) => <span className="flex items-center gap-2"><MarkFor type="liabilities" id={d.id} name={d.lender || d.name} size={28} /><span className="min-w-0"><span className="font-medium">{d.name}</span><span className="block text-xs text-muted">{[kindLabel(d.kind), d.lender].filter(Boolean).join(' · ')}</span></span></span> },
   { label: 'Balance', align: 'right', render: (d) => (d.balance != null ? <><Money value={d.balance} /><span className="block text-xs text-muted">{date(d.balance_as_of)}</span></> : '—') },
   { label: 'Rate', align: 'right', render: (d) => (d.rate ? <span className="num">{pct(d.rate, 3)}</span> : <span className="text-warning">Missing</span>) },
   { label: 'Payment / mo', align: 'right', render: (d) => (d.monthly_payment ? <Money value={d.monthly_payment} cents /> : '—') },
   { label: 'Secured by', render: (d) => d.collateral?.name ?? <span className="text-muted">Unsecured</span> },
-  { label: 'LTV', align: 'right', render: (d) => (d.ltv != null ? `${Math.round(Number(d.ltv) * 100)}%` : '—') },
+  { label: 'LTV', align: 'right', render: (d) => (d.ltv != null ? <>{`${Math.round(Number(d.ltv) * 100)}%`}{atCost(d) && <span className="block text-xs text-muted">{atCost(d)}</span>}</> : '—') },
   { label: 'Matures', render: (d) => (d.maturity_on ? date(d.maturity_on) : '—') },
 ];
 

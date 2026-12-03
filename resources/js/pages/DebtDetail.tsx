@@ -8,6 +8,7 @@ import { LoanPaymentTracker } from '../components/loanTracker';
 import { ChartFrame, LineChart, StackedBarChart, color } from '../components/charts';
 import { useWorkspace } from '../app/workspace';
 import { date, humanize, money, pct } from '../lib/format';
+import { RecordMark } from '../components/media';
 
 interface Row { due: string; payment: string; interest: string; principal: string; extra: string; balance: string; kind: 'history' | 'projected'; recorded?: boolean }
 interface YearRow { year: number; interest: string; principal: string; payments: string; end_balance: string; kind: string }
@@ -45,7 +46,7 @@ export default function DebtDetail() {
     <Query q={rec}>
       {(l) => (
         <div className="space-y-6">
-          <PageHeader eyebrow={humanize(String(l.kind))} title={String(l.name)}
+          <PageHeader leading={<RecordMark type="liabilities" id={String(l.id)} name={String(l.lender || l.name)} />} eyebrow={humanize(String(l.kind))} title={String(l.name)}
             description={<>{[l.lender, l.rate_type ? `${humanize(String(l.rate_type))} rate` : null].filter(Boolean).join(' · ')}
               {collateral && fin.data && <> · secured by <Link className="link" to={path(`${collateral.type === 'property' ? 'real-estate' : 'assets'}/${collateral.id}`)}>{fin.data.subject.name}</Link></>}</>}
             actions={<><Link className="btn-ghost btn-sm" to={path('debts')}>All debts</Link><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />

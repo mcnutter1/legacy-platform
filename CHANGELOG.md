@@ -3,6 +3,27 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Logos and photos across the app**: institutions, lenders, insurers, employers, vendors/contacts, loyalty programs and
+  securities show their brand logo (initials when none); homes and vehicles show a photo on cards, tables and detail
+  headers. Images come only from public sources — Logo.dev (keys set in Integrations › Logos & photos), Wikidata/Wikimedia
+  Commons (logos and freely licensed vehicle photos, with license and attribution kept), the site's public icon, and
+  Google Street View for homes (optional key; shown live, never stored). Nothing is generated. A background
+  `media.resolve` job (no web-request fetching) downloads through `SafeFetch` (https only, public addresses on every
+  redirect, size/time limits), re-encodes to WebP and de-duplicates; owners can pick another candidate, paste an image
+  link, upload, change the search, or hide the image from the record's edit dialog (choices are never overwritten).
+  Images are backed up to the S3 `media/` prefix. Migration `2026_12_03_000051_media` (additive). Implemented and tested
+  (`MediaTest`).
+- **AwardWallet integration** (Settings › Integrations): a read-only REST connection to the AwardWallet Business Account
+  Access API fills each person's loyalty programs — balances, elite status and rank, progress to the next tier, lifetime/YTD
+  points, expiring points, sub-accounts, the last 20 activity rows and gift cards/vouchers/certificates (new `voucher` kind).
+  AwardWallet users and members are matched to people by name (or email), with a People mapping on the connection; unmatched
+  ones are skipped and raised as a decision to review. Logins, PINs, sign-in links and full card numbers are never stored.
+  Programs gain currency, value per point, estimated value (balance × value; defaults from The Points Guy December 2026
+  valuations — estimates, kept out of net worth), tier fields, alliance and sync provenance (migration
+  `2026_12_03_000052_awardwallet_programs`, additive). Program cards show tier, balance, value, expiring points and tier
+  progress, with a total on the person's Programs section. New action items: points expiring within 90 days, elite status
+  ending within 60 days and vouchers expiring, each with a quick action. Flag `FEATURE_AWARDWALLET_API` (default on).
+  Implemented and tested against a faked API (`AwardWalletSyncTest`); not yet verified against a live AwardWallet account.
 - Forecasting builds on the retirement plan: a **Retirement Plan** forecast mirrors the plan (created automatically,
   primary, can't be deleted), and any scenario that follows the plan keeps its *tweaks* — spending, retirement and Social
   Security ages, plan events, inflation, pay, contributions — across plan changes while everything else re-syncs
@@ -12,6 +33,9 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Debts › loan-to-value was blank for loans secured by an asset or property with no accepted valuation (e.g. a boat
+  loan): the collateral now counts at cost / purchase price, as on the Assets and Real estate pages and the debt's
+  financing card, and the LTV is labelled "at cost". Implemented and tested (`HoldingsOverviewTest`).
 - Retirement projection paid mortgages off years early by counting escrow as principal: debts now amortize on
   principal & interest only, and escrow becomes the home's ongoing carrying cost (planning estimate; implemented and
   tested in `RetirementPlanningTest`).

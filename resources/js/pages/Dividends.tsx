@@ -225,7 +225,7 @@ function UpcomingCard({ d }: { d: Data }) {
                 <span>{new Date(`${m}-15`).toLocaleString('en-US', { month: 'long', year: 'numeric' })}</span><span className="num">{money(us.reduce((s, u) => s + u.amount, 0))}</span></h3>
               <ul className="divide-y divide-line text-sm">{us.map((u) => (
                 <li key={`${u.symbol}${u.ex_date}`} className="flex items-center justify-between gap-3 px-5 py-2">
-                  <span className="min-w-0"><SecurityLink symbol={u.symbol} id={u.instrument_id} /><span className="block truncate text-xs text-muted">Ex {date(u.ex_date)} · {money(u.per_share, { cents: true })}/share</span></span>
+                  <span className="min-w-0"><SecurityLink symbol={u.symbol} id={u.instrument_id} logo={22} /><span className="block truncate text-xs text-muted">Ex {date(u.ex_date)} · {money(u.per_share, { cents: true })}/share</span></span>
                   <span className="num shrink-0 text-right"><Money value={u.amount} />{u.taxable_share != null && u.taxable_share < 0.999 && <span className="block text-xs text-positive">{u.taxable_share <= 0.001 ? 'tax-advantaged' : `${pct(1 - u.taxable_share, 0)} tax-advantaged`}</span>}</span>
                 </li>
               ))}</ul>
@@ -303,7 +303,7 @@ function HoldingsTable({ d }: { d: Data }) {
             const share = v.forecast / sideTotal;
             return (
             <tr key={h.instrument_id}>
-              <td><SecurityLink symbol={h.symbol} id={h.instrument_id} /><span className="block max-w-52 truncate text-xs text-muted" title={h.name ?? ''}>{h.name}{h.sector ? ` · ${h.sector}` : ''}</span></td>
+              <td><SecurityLink symbol={h.symbol} id={h.instrument_id} logo={22} /><span className="block max-w-52 truncate text-xs text-muted" title={h.name ?? ''}>{h.name}{h.sector ? ` · ${h.sector}` : ''}</span></td>
               <td><TaxBadge share={h.forecast_1y > 0 ? h.taxable_share : h.value ? 1 - h.value_sheltered / h.value : null} /></td>
               <td className="text-right"><Money value={v.value} /></td>
               <td className="num text-right">{h.yield != null ? pct(h.yield, 2) : '—'}</td>

@@ -12,6 +12,7 @@ import { TrendChart } from '../components/trendChart';
 import { CashValueProjection } from '../components/cashValue';
 import { date, humanize, money } from '../lib/format';
 import { Combobox, recordOption } from '../components/refPicker';
+import { RecordMark } from '../components/media';
 
 /** Coverage lines grouped by the item they insure, with policy-level fees and credits last. */
 function CoverageSchedule({ p }: { p: Policy }) {
@@ -273,7 +274,7 @@ export default function PolicyDetail() {
         const h = headline(p);
         return (
           <div className="space-y-6">
-            <PageHeader eyebrow={`Insurance · ${kindLabel(p.kind)}`} title={p.name}
+            <PageHeader leading={<RecordMark type="insurance_policies" id={id} name={String(p.carrier || p.name)} />} eyebrow={`Insurance · ${kindLabel(p.kind)}`} title={p.name}
               description={<><Link className="link" to={path('insurance')}>All policies</Link>{p.carrier ? ` · ${p.carrier}` : ''}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}</>}
               actions={<button className="btn-secondary btn-sm" onClick={() => setEdit(true)} disabled={!record.data}>Edit</button>} />
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

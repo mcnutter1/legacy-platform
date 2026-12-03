@@ -12,6 +12,7 @@ import { AccountSources } from '../components/sourcesPanel';
 import { DuplicatesPanel, VisibilityButton, VisibilityNotice } from '../components/accountCuration';
 import { TitlePanel } from '../components/title';
 import { recordSources, SourceIcons } from '../components/sources';
+import { RecordMark } from '../components/media';
 
 interface Perf { status: string; message?: string; start_value?: number; end_value?: number; net_flows?: number; time_weighted?: { cumulative: number; annualized: number | null }; money_weighted?: { irr_annualized: number }; explanation?: string }
 
@@ -44,7 +45,7 @@ export default function AccountDetail() {
     <Query q={q}>
       {(a) => (
         <div className="space-y-6">
-          <PageHeader eyebrow={`${humanize(String(a.kind))} · ${a.institution ?? ''}`} title={String(a.name)}
+          <PageHeader leading={<RecordMark type="accounts" id={String(a.id)} name={String(a.institution || a.name)} />} eyebrow={`${humanize(String(a.kind))} · ${a.institution ?? ''}`} title={String(a.name)}
             description={<span>Tax bucket: {humanize(String(a.tax_bucket))} · Liquidity: {humanize(String(a.liquidity))} {a.mask ? `· ••${a.mask}` : ''}</span>}
             actions={<><SourceIcons sources={recordSources(a)} size={22} /><StatusBadge status={String(a.status)} /><VisibilityButton account={a} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>} />
           <VisibilityNotice account={a} />

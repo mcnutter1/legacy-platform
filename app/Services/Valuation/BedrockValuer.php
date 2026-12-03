@@ -43,8 +43,7 @@ final class BedrockValuer implements AssetValuer
             'messages' => [['role' => 'user', 'content' => [['text' => "Today is ".now()->toDateString().". Value this item:\n".json_encode($facts, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)]]]],
             'inferenceConfig' => ['maxTokens' => 800, 'temperature' => 0.2],
             // Newer Claude models refuse a forced tool choice; the system prompt requires the tool, and a JSON reply is accepted too.
-            'toolConfig' => ['tools' => [['toolSpec' => ['name' => self::TOOL, 'description' => 'Record the valuation.', 'inputSchema' => ['json' => self::schema()]]]],
-                'toolChoice' => ['auto' => (object) []]],
+            'toolConfig' => ['tools' => [['toolSpec' => ['name' => self::TOOL, 'description' => 'Record the valuation.', 'inputSchema' => ['json' => self::schema()]]]]],
         ]);
 
         return self::fromContent((array) ($res['output']['message']['content'] ?? []));

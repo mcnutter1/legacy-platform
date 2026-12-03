@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, ws, type Page } from './client';
 import type { AnyRecord, Job, Meta } from './types';
@@ -61,12 +61,22 @@ export function useSaveResource(type: string) {
   });
 }
 
+/**
+ * After deleting a record, refresh the workspace's data except queries about that record: those would now 404 while
+ * its page is still open (before navigating away), so they are only marked stale.
+ */
+export function refreshAfterDelete(qc: QueryClient, workspaceId: string, recordId: string) {
+  const aboutIt = (q: { queryKey: readonly unknown[] }) => JSON.stringify(q.queryKey).includes(recordId);
+  void qc.invalidateQueries({ queryKey: [workspaceId], predicate: aboutIt, refetchType: 'none' });
+  return qc.invalidateQueries({ queryKey: [workspaceId], predicate: (q) => !aboutIt(q) });
+}
+
 export function useArchiveResource(type: string) {
   const { id } = useWorkspace();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (vars: { id: string; version: number }) => api(ws(id, `r/${type}/${vars.id}`), { method: 'DELETE', ifMatch: vars.version }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: [id] }),
+    onSuccess: (_r, vars) => refreshAfterDelete(qc, id, vars.id),
   });
 }
 

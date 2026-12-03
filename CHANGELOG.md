@@ -42,6 +42,9 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Deleting a record (e.g. a job) showed "Not available" although the delete succeeded: the open page refetched the
+  record it had just deleted. Queries about a deleted record are now only marked stale. Implemented and tested
+  (`refreshAfterDelete.test.ts`).
 - Account holdings failed to load ("Something went wrong"): record labels looked up the linked security with an owner-scope
   filter, but securities are workspace-wide and have no scope. Implemented and tested (`RecordLabelsTest`).
 - Vehicle/boat studio photos showed their subject at very different sizes (a tightly cropped picture filled the card,

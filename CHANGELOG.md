@@ -3,6 +3,15 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Institution rules** (Integrations › Institution rules, resource `institution_rules`): when a synced account's
+  institution or name contains some text (optionally only from one provider), set its institution, rename it and pick
+  the website its logo comes from — e.g. Monarch's "United Wholesale Mortgage" account → "Carrington Mortgage"
+  (Carrington Mortgage Services). Rules apply when sync creates accounts, to existing accounts when a rule is saved or
+  removed, and in the logo lookup; sync never rewrites names afterwards. Built-in logo websites cover long source names
+  (E*TRADE from Morgan Stanley, Apple Card/Cash/Savings, Third Federal, Schwab) without a rule. Fixed alongside: the
+  logo lookup stored its automatic search words as if the owner had typed them, so a later institution change never
+  triggered a new search. Migration `2026_12_03_000054_institution_rules` (additive). Implemented and tested
+  (`InstitutionRulesTest`).
 - **Logos and photos across the app**: institutions, lenders, insurers, employers, vendors/contacts, loyalty programs and
   securities show their brand logo (initials when none); homes and vehicles show a photo on cards, tables and detail
   headers. Images come only from public sources — Logo.dev (keys set in Integrations › Logos & photos), Wikidata/Wikimedia

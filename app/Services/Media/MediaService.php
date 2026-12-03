@@ -3,6 +3,7 @@
 namespace App\Services\Media;
 
 use App\Resources\Registry;
+use App\Services\Integrations\InstitutionRules;
 use App\Support\AccessContext;
 use App\Support\ApiError;
 use App\Support\Audit;
@@ -267,7 +268,8 @@ final class MediaService
             $error = 'Search failed; it will be retried.';
         }
         $ids = array_values(array_filter(array_column($found, 'id')));
-        DB::table('record_media')->where('id', $rm->id)->update(['media_id' => $ids[0] ?? null, 'candidates' => json_encode($ids), 'query' => $query ?: null, 'domain' => $domain,
+        // query/domain hold only the owner's own search words: storing the automatic ones would freeze the lookup.
+        DB::table('record_media')->where('id', $rm->id)->update(['media_id' => $ids[0] ?? null, 'candidates' => json_encode($ids),
             'fingerprint' => $this->fingerprint($type, $row, $rm), 'resolved_at' => now(), 'error' => $error ?? ($ids || $candidates ? null : 'No image found'), 'updated_at' => now()]);
 
         return ['found' => (bool) $ids || (bool) $candidates, 'source' => $found[0]['source'] ?? ($candidates ? 'streetview' : null)];
@@ -384,6 +386,14 @@ final class MediaService
             $d = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
             $domain = $d && ! in_array($d, self::FREE_MAIL, true) ? $d : null;
         }
+        // Institution rules: what the family calls the institution and which website its logo comes from.
+        if ($type === 'accounts' || $type === 'liabilities') {
+            [$inst, $ruleDomain] = $type === 'accounts'
+                ? InstitutionRules::logoTerms($this->ctx->workspace->id, $this->providerOf($row->connection_id ?? null), $row->institution ?? null, $row->name ?? null)
+                : InstitutionRules::logoTerms($this->ctx->workspace->id, null, $query, null);
+            $query = $inst;
+            $domain ??= $ruleDomain;
+        }
         if ($rm?->query) {
             $query = $rm->query;
         }
@@ -395,6 +405,16 @@ final class MediaService
     {
         // Bump PIPELINE when stored images should be rebuilt (e.g. a quality change).
         return sha1(json_encode([self::PIPELINE, $this->lookupTerms($type, $row, $rm), $type === 'properties' ? $this->address($row) : null, array_keys($this->keys())]));
+    }
+
+    /** @var array<string, string>|null connection id => provider */
+    private ?array $providers = null;
+
+    private function providerOf(?string $connectionId): ?string
+    {
+        $this->providers ??= DB::table('source_connections')->where('workspace_id', $this->ctx->workspace->id)->pluck('provider', 'id')->all();
+
+        return $connectionId ? ($this->providers[$connectionId] ?? null) : null;
     }
 
     /** Download candidates until $max images are stored. @return list<array{id: string, source: string}> */

@@ -633,6 +633,7 @@ final class SyncService
 
     private function createAccount(object $c, array $a): string
     {
+        $a = InstitutionRules::applyToNew($c->workspace_id, $c->provider, $a);
         $id = (string) Str::ulid();
         DB::table('accounts')->insert([
             'id' => $id, 'workspace_id' => $c->workspace_id, 'scope_id' => $c->scope_id, 'name' => mb_substr($a['name'], 0, 255), 'institution' => $a['institution'],

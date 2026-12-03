@@ -192,6 +192,7 @@ final class ResourceService
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $m->id);
             in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $m->id, true);
             isset(\App\Services\Media\MediaService::SUBJECTS[$type]) && \App\Services\Media\MediaService::queue($this->ctx);
+            $type === 'institution_rules' && $this->applyInstitutionRules();
 
             return $m->fresh() ?? $m;
         });
@@ -273,6 +274,7 @@ final class ResourceService
             in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $row->id, false);
             isset(\App\Services\Media\MediaService::SUBJECTS[$type]) && array_intersect(array_keys($data), \App\Services\Media\MediaService::LOOKUP_FIELDS)
                 && \App\Services\Media\MediaService::queue($this->ctx);
+            $type === 'institution_rules' && $this->applyInstitutionRules();
 
             return $this->find($type, $row->id);
         });
@@ -293,7 +295,15 @@ final class ResourceService
             Outbox::publish('record.archived', ['type' => $type, 'id' => $row->id], $type, $row->id);
             $type === 'ownership_interests' && TitleService::syncDerived($this->ctx->workspace->id, (string) $row->subject_type, (string) $row->subject_id);
             $type === 'employments' && \App\Services\EmploymentService::archiveDependents($this->ctx, $row);
+            $type === 'institution_rules' && $this->applyInstitutionRules();
         });
+    }
+
+    /** A saved, changed or removed institution rule: bring accounts in line and look logos up again. */
+    private function applyInstitutionRules(): void
+    {
+        \App\Services\Integrations\InstitutionRules::applyExisting($this->ctx);
+        \App\Services\Media\MediaService::queue($this->ctx);
     }
 
     /** Serialize with decimal strings and field-level redaction. */

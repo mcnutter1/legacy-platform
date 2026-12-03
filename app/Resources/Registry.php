@@ -393,6 +393,17 @@ final class Registry
                 'search' => ['name', 'institution'],
                 'patterns' => ['mask' => '/^\d{2,4}$/'],
             ],
+            // What a data source calls an institution → what this family calls it, and where its logo comes from.
+            'institution_rules' => [
+                'domain' => 'ledger', 'label' => 'Institution rules', 'title' => 'match_text', 'unscoped' => true, 'order' => ['position', 'asc'],
+                'fields' => [
+                    'match_text' => 's!', 'match_field' => 'e:either|institution|name', 'provider' => 'e:'.implode('|', array_keys(\App\Services\Integrations\IntegrationService::PROVIDERS)),
+                    'set_institution' => 's', 'logo_domain' => 's', 'rename_to' => 's', 'position' => 'i', 'active' => 'b', 'notes' => 't',
+                ],
+                'list' => ['match_text', 'match_field', 'provider', 'set_institution', 'logo_domain', 'rename_to', 'active'],
+                'search' => ['match_text', 'set_institution', 'rename_to'],
+                'patterns' => ['logo_domain' => '/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i', 'match_text' => '/^.{2,120}$/u'],
+            ],
             'transactions' => [
                 'ref_filters' => ['split_parent_id' => ['account_id' => 'account_id']],
                 'domain' => 'ledger', 'label' => 'Transactions', 'title' => 'description', 'order' => ['posted_on', 'desc'], 'parent' => 'account_id',

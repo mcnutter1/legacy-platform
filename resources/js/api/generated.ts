@@ -661,6 +661,27 @@ export interface Accounts {
   source_roles?: unknown | null;
 }
 
+export interface InstitutionRules {
+  id: Ulid;
+  type: 'institution_rules';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  match_text: string;
+  match_field?: 'either' | 'institution' | 'name' | null;
+  provider?: 'monarch' | 'snowball' | 'property_manager' | 'invoices' | 'awardwallet' | null;
+  set_institution?: string | null;
+  logo_domain?: string | null;
+  rename_to?: string | null;
+  position?: number | null;
+  active?: boolean | null;
+  notes?: string | null;
+}
+
 export interface Transactions {
   id: Ulid;
   type: 'transactions';
@@ -2433,6 +2454,7 @@ export interface ResourceTypes {
   business_ledger_lines: BusinessLedgerLines;
   source_discrepancies: SourceDiscrepancies;
   accounts: Accounts;
+  institution_rules: InstitutionRules;
   transactions: Transactions;
   balance_snapshots: BalanceSnapshots;
   import_profiles: ImportProfiles;

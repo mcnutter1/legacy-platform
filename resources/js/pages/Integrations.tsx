@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, ws } from '../api/client';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { useScopes } from '../components/resource';
+import { ResourceSection, useScopes } from '../components/resource';
 import { MediaSourcesCard } from '../components/mediaProviders';
 import { JobStatus } from '../components/security';
 import { providerName, SourceIcon } from '../components/sources';
@@ -79,6 +79,8 @@ export default function Integrations() {
           </>
         )}
       </Query>
+      <ResourceSection type="institution_rules" title="Institution rules" noun="rule" view="table" defaults={{ match_field: 'either', active: true, position: 100 }}
+        description={<>When a synced account's institution or name contains <em>match text</em> (optionally only from one provider), set its institution, rename it, and take its logo from <em>logo domain</em> (e.g. <code>carringtonmortgage.com</code>). Rules apply to new accounts as they sync and to existing ones when saved; the first match by position wins. Well-known long names (E*TRADE from Morgan Stanley, Apple Card/Cash/Savings, Third Federal, Schwab) already get the right logo without a rule.</>} />
       <MediaSourcesCard />
       {adding && <AddDialog p={adding} onClose={() => setAdding(null)} onCreated={(id) => { setAdding(null); setOpen(id); }} />}
     </div>

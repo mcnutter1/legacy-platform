@@ -92,13 +92,22 @@ final class Sources
             $name = trim($m[1]);
         }
 
-        return array_values(array_unique(array_filter(array_map('trim', preg_split('/\s+\/\s+/', $name)), fn ($v) => $v !== '')));
+        $out = [];
+        foreach (preg_split('/\s+\/\s+/', $name) as $part) {
+            $out[] = trim($part);
+            // "Bank Name - Personal": the label after the dash is the account's, not the company's.
+            if (preg_match('/^(.+?)\s+[-–—]\s+.+$/u', $part, $m)) {
+                $out[] = trim($m[1]);
+            }
+        }
+
+        return array_values(array_unique(array_filter($out, fn ($v) => $v !== '')));
     }
 
     private const STOP = ['inc', 'llc', 'ltd', 'co', 'corp', 'corporation', 'company', 'the', 'of', 'and', 'plc', 'na', 'lp', 'llp', 'pc', 'a'];
 
     private const GENERIC = ['insurance', 'bank', 'mortgage', 'services', 'service', 'financial', 'finance', 'credit', 'union', 'group', 'holdings', 'technologies',
-        'technology', 'servicing', 'savings', 'trust', 'investments', 'national', 'federal', 'mutual'];
+        'technology', 'servicing', 'saving', 'trust', 'investment', 'national', 'federal', 'mutual', 'loan', 'association', 'companie', 'partner', 'personal'];
 
     /** @return list<string> */
     private static function tokens(string $s): array
@@ -128,8 +137,13 @@ final class Sources
             return false;
         }
         $distinct = array_values(array_diff($q, self::GENERIC)) ?: $q;
+        if (array_diff(array_diff($n, self::GENERIC), $q) || array_diff($distinct, $n)) {
+            return false;
+        }
+        // A looser match (generic words differ) must also be on a US-style domain: "Examplco Insurance" is not examplcosafety.co.za.
+        $full = ! array_diff($q, $n) && ! array_diff($n, $q);
 
-        return ! array_diff($n, $q) && ! array_diff($distinct, $n);
+        return $full || ! $domain || (bool) preg_match('/\.(com|net|org|us)$/', $domain);
     }
 
     /**

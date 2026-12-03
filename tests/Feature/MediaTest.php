@@ -80,6 +80,10 @@ class MediaTest extends TestCase
         $this->assertTrue($same('Top Line Appliance', 'Topline Appliances'));
         $this->assertTrue($same('Technology Credit Union', 'technologycreditunion', 'technologycreditunion.com'));
         $this->assertTrue($same('Crypto', 'Crypto.com'));
+        $this->assertTrue($same('Great Example Insurance Co.', 'Great Example Insurance Group', 'greatexampleinsurancegroup.com'));
+        $this->assertTrue($same('Third Example Savings & Loan Association', 'Third Example', 'thirdexample.com'));
+        $this->assertFalse($same('Examplco Insurance', 'Examplco', 'examplcosafety.co.za'), 'a loose match must be on a US-style domain');
+        $this->assertTrue($same('Example Technologies', 'Example Technologies Inc', 'example.de'), 'an exact name may be on any domain');
         $this->assertFalse($same('New Jersey Molding', 'New Jersey'), 'a place is not the business');
         $this->assertFalse($same('Examplco Insurance Company of America', 'Insurance Company of America'));
         $this->assertFalse($same('Principal Example Life Insurance Company', 'National Life Insurance Company'));
@@ -87,6 +91,7 @@ class MediaTest extends TestCase
         $this->assertFalse($same('Schwabb Retirement - Example', 'Example'));
         $this->assertSame(['Ace Example Insurance', 'Examplecorp'], Sources::variants('Ace Example Insurance / Examplecorp'));
         $this->assertSame(['Example Closets'], Sources::variants('Example Bros, Inc d/b/a Example Closets'));
+        $this->assertSame(['Bank Exampl - Personal', 'Bank Exampl'], Sources::variants('Bank Exampl - Personal'));
     }
 
     public function test_logo_is_found_stored_as_webp_shown_on_rows_and_keys_are_never_returned(): void

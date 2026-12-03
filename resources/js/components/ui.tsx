@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError } from '../api/client';
 import { WorkspaceContext } from '../app/workspace';
@@ -249,21 +249,74 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
   );
 }
 
+/**
+ * Tab strip that scrolls sideways when the tabs don't fit: a mouse wheel scrolls it horizontally, edge buttons and
+ * fades show there is more, the selected tab is kept in view, and arrow / Home / End keys move between tabs.
+ */
 export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: string; count?: number }[]; value: string; onChange: (id: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    measure();
+    // A vertical wheel scrolls the strip sideways while it can move; at either end the page scrolls as usual.
+    const wheel = (ev: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if ((ev.deltaY < 0 && el.scrollLeft <= 0) || (ev.deltaY > 0 && el.scrollLeft >= max - 1)) return;
+      ev.preventDefault();
+      el.scrollLeft += ev.deltaY;
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('scroll', measure, { passive: true });
+    return () => { ro?.disconnect(); el.removeEventListener('wheel', wheel); el.removeEventListener('scroll', measure); };
+  }, [tabs.length]);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [value]);
+  const nudge = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.7, behavior: 'smooth' });
+  const keys = (e: KeyboardEvent) => {
+    const i = tabs.findIndex((t) => t.id === value);
+    const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+    if (next === null || !tabs.length) return;
+    e.preventDefault();
+    const t = tabs[(next + tabs.length) % tabs.length]!;
+    onChange(t.id);
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(t.id)}"]`)?.focus());
+  };
+  const edge = 'absolute inset-y-0 z-10 flex w-9 items-center text-ink-soft hover:text-ink';
   return (
-    <div role="tablist" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          role="tab"
-          aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
-          className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 text-sm ${value === t.id ? 'border-pine font-medium text-ink' : 'border-transparent text-muted hover:text-ink'}`}
-        >
-          {t.label}
-          {t.count !== undefined && <span className="ml-1.5 rounded-full bg-sunken px-1.5 text-xs">{t.count}</span>}
-        </button>
-      ))}
+    <div className="relative mb-5 border-b border-line">
+      {edges.left && <button type="button" tabIndex={-1} aria-hidden onClick={() => nudge(-1)}
+        className={`${edge} left-0 justify-start bg-gradient-to-r from-canvas via-canvas/90 to-transparent`}>‹</button>}
+      <div ref={ref} role="tablist" onKeyDown={keys} className="no-scrollbar flex gap-1 overflow-x-auto overscroll-x-contain scroll-smooth">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            data-tab={t.id}
+            role="tab"
+            aria-selected={value === t.id}
+            tabIndex={value === t.id ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            className={`-mb-px min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 text-sm ${value === t.id ? 'border-pine font-medium text-ink' : 'border-transparent text-muted hover:text-ink'}`}
+          >
+            {t.label}
+            {t.count !== undefined && <span className="ml-1.5 rounded-full bg-sunken px-1.5 text-xs">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+      {edges.right && <button type="button" tabIndex={-1} aria-hidden onClick={() => nudge(1)}
+        className={`${edge} right-0 justify-end bg-gradient-to-l from-canvas via-canvas/90 to-transparent`}>›</button>}
     </div>
   );
 }

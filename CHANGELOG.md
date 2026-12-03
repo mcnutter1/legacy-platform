@@ -3,6 +3,8 @@
 ## Unreleased — forecasting
 
 ### Added
+- Tabs scroll sideways naturally when they don't fit: the mouse wheel scrolls the strip, fades with ‹ › buttons show
+  more tabs, the selected tab is kept in view, and arrow / Home / End keys move between tabs (roving tabindex).
 - Backups record the size of the vault files held offsite (`backup_runs.vault_bytes`); Settings › Backups shows
   database and file sizes separately (vault files are copied once and shared by every snapshot, so a snapshot's own
   size is the database export only).

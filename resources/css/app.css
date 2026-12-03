@@ -104,3 +104,9 @@
     .dropdown-option input[type="checkbox"] { @apply h-4 w-4 shrink-0 cursor-pointer rounded accent-pine; }
     .dropdown-footer { @apply border-t border-line bg-sunken/50 px-4 py-3 text-xs text-muted; }
 }
+
+/* Horizontal strips that scroll by wheel, swipe or edge buttons without showing a scrollbar. */
+@utility no-scrollbar {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+}

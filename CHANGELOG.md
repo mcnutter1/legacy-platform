@@ -33,6 +33,11 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Vehicle/boat studio photos showed their subject at very different sizes (a tightly cropped picture filled the card,
+  one with wide margins looked small): photos on a plain light or transparent backdrop are now trimmed to the subject
+  and re-centred at a fixed scale on a 16:9 canvas (a separate watermark and a cut-out's baked-in shadow don't count as
+  subject), and every frame — cards, rows, headers — shows them whole on that backdrop colour. Real-scene photos keep
+  their framing. Migration `2026_12_03_000053_media_backdrop` (additive). Implemented and tested (`MediaTest`).
 - Debts › loan-to-value was blank for loans secured by an asset or property with no accepted valuation (e.g. a boat
   loan): the collateral now counts at cost / purchase price, as on the Assets and Real estate pages and the debt's
   financing card, and the LTV is labelled "at cost". Implemented and tested (`HoldingsOverviewTest`).

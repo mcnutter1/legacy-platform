@@ -509,7 +509,7 @@ final class MediaService
     private static function present(object $m, string $role): array
     {
         return ['id' => $m->id, 'url' => "media/{$m->id}", 'role' => $role, 'source' => $m->source, 'attribution' => $m->attribution, 'license' => $m->license,
-            'page_url' => $m->page_url, 'width' => (int) $m->width, 'height' => (int) $m->height];
+            'page_url' => $m->page_url, 'width' => (int) $m->width, 'height' => (int) $m->height, 'backdrop' => $m->backdrop ?? null];
     }
 
     public function address(object $p): string

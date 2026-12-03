@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Media\ImageStore;
 use App\Services\Media\MediaService;
 use App\Services\Media\SafeFetch;
 use App\Services\Media\Sources;
@@ -160,5 +161,75 @@ class MediaTest extends TestCase
         $svc->resolve('accounts', DB::table('accounts')->find($acct));
         $this->assertNull(DB::table('record_media')->where('subject_id', $acct)->value('media_id'), 'a hidden image is not found again');
         $this->assertNull($this->getJson($this->wsUrl($ws, 'r/accounts'))->json('data.0._image'));
+    }
+
+    /** Bounding box of pixels darker than $max on every channel. */
+    private static function darkBox(\GdImage $im, int $max = 100): array
+    {
+        [$x0, $y0, $x1, $y1] = [PHP_INT_MAX, PHP_INT_MAX, -1, -1];
+        for ($y = 0; $y < imagesy($im); $y += 2) {
+            for ($x = 0; $x < imagesx($im); $x += 2) {
+                $c = imagecolorat($im, $x, $y);
+                if (max(($c >> 16) & 0xFF, ($c >> 8) & 0xFF, $c & 0xFF) <= $max) {
+                    [$x0, $y0, $x1, $y1] = [min($x0, $x), min($y0, $y), max($x1, $x), max($y1, $y)];
+                }
+            }
+        }
+
+        return [$x0, $y0, $x1, $y1];
+    }
+
+    private function storedImage(string $mediaId): \GdImage
+    {
+        return imagecreatefromwebp(ImageStore::path(DB::table('media')->find($mediaId)));
+    }
+
+    public function test_studio_photos_are_reframed_uniformly_and_real_scenes_are_left_alone(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws] = $this->makeWorkspace($u);
+        $png = function (\GdImage $im): string {
+            ob_start();
+            imagepng($im);
+
+            return (string) ob_get_clean();
+        };
+
+        // Off-centre subject on white, with a far-away watermark that must not count as subject.
+        $im = imagecreatetruecolor(1200, 800);
+        imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
+        imagefilledrectangle($im, 50, 500, 649, 699, imagecolorallocate($im, 20, 20, 20));
+        imagefilledrectangle($im, 1150, 780, 1185, 790, imagecolorallocate($im, 40, 40, 40));
+        $id = ImageStore::store($ws->id, $png($im), 'photo', ['source' => 'upload']);
+        $m = DB::table('media')->find($id);
+        $this->assertSame([1600, 900, '#ffffff'], [(int) $m->width, (int) $m->height, $m->backdrop]);
+        [$x0, $y0, $x1, $y1] = self::darkBox($this->storedImage($id));
+        // 600x200 subject scaled to 86% of the width, centred both ways.
+        $this->assertEqualsWithDelta(112, $x0, 6);
+        $this->assertEqualsWithDelta(1487, $x1, 6);
+        $this->assertEqualsWithDelta(450, ($y0 + $y1) / 2, 6);
+
+        // A cut-out on transparency: the semi-transparent baked-in shadow is not part of the subject.
+        $cut = imagecreatetruecolor(1000, 500);
+        imagealphablending($cut, false);
+        imagesavealpha($cut, true);
+        imagefill($cut, 0, 0, imagecolorallocatealpha($cut, 0, 0, 0, 127));
+        imagefilledrectangle($cut, 0, 380, 999, 499, imagecolorallocatealpha($cut, 0, 0, 0, 100));
+        imagefilledrectangle($cut, 300, 100, 699, 399, imagecolorallocate($cut, 30, 30, 30));
+        $id = ImageStore::store($ws->id, $png($cut), 'photo', ['source' => 'upload']);
+        $this->assertSame('#ffffff', DB::table('media')->where('id', $id)->value('backdrop'));
+        [$x0, $y0, $x1, $y1] = self::darkBox($this->storedImage($id));
+        // 400x300 subject: the height (78% of 900) binds, so it is 702 tall and centred.
+        $this->assertEqualsWithDelta(702, $y1 - $y0, 8);
+        $this->assertEqualsWithDelta(800, ($x0 + $x1) / 2, 6);
+
+        // A real scene (no plain border) keeps its own framing and is shown cropped to fill.
+        $scene = imagecreatetruecolor(1200, 800);
+        for ($y = 0; $y < 800; $y += 20) {
+            imagefilledrectangle($scene, 0, $y, 1199, $y + 19, imagecolorallocate($scene, 40 + $y % 160, 90, 140));
+        }
+        $id = ImageStore::store($ws->id, $png($scene), 'photo', ['source' => 'upload']);
+        $m = DB::table('media')->find($id);
+        $this->assertSame([1200, 800, null], [(int) $m->width, (int) $m->height, $m->backdrop]);
     }
 }

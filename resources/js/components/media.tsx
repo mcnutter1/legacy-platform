@@ -8,6 +8,8 @@ import { Dialog, FormError, Notice } from './ui';
 export interface MediaImage {
   id: string | null; url: string; role: 'logo' | 'photo'; source: string; attribution: string | null; license: string | null; page_url: string | null;
   width: number; height: number; pinned?: boolean;
+  /** Set for studio shots (subject re-centred on a plain backdrop): shown whole, letterboxed in this colour. */
+  backdrop?: string | null;
 }
 
 const SOURCE_LABEL: Record<string, string> = { logo_dev: 'Logo.dev', wikimedia: 'Wikimedia Commons', favicon: 'Website icon', streetview: 'Google Street View', link: 'Your link', upload: 'Your upload' };
@@ -69,8 +71,8 @@ export function Photo({ image, alt, className = '', placeholder, credit = true }
   const [broken, setBroken] = useState(false);
   if (!src || broken) return placeholder ? <div className={`flex items-center justify-center bg-sunken text-sm text-muted ${className}`}>{placeholder}</div> : null;
   return (
-    <figure className={`relative overflow-hidden bg-sunken ${className}`}>
-      <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className="h-full w-full object-cover" />
+    <figure className={`relative overflow-hidden bg-sunken ${className}`} style={image?.backdrop ? { backgroundColor: image.backdrop } : undefined}>
+      <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className={`h-full w-full ${image?.backdrop ? 'object-contain' : 'object-cover'}`} />
       {credit && image?.attribution && (
         <figcaption className="pointer-events-auto absolute bottom-0 right-0 max-w-full truncate rounded-tl-md bg-black/45 px-1.5 py-0.5 text-[10px] leading-tight text-white/90">
           {image.page_url ? <a href={image.page_url} target="_blank" rel="noreferrer noopener" className="hover:underline">{image.attribution}</a> : image.attribution}

@@ -185,19 +185,7 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
       </div>
       {st.firstShortfall && <Notice tone="danger">From {st.firstShortfall} income and savings no longer cover spending; the gap is shown as an unfunded shortfall that reduces net worth. Retire later, spend less, or add income.</Notice>}
       {result.issues.length > 0 && <Notice tone="warning"><ul className="list-disc pl-5">{result.issues.map((x) => <li key={x}>{x}</li>)}</ul></Notice>}
-      {ideas.length > 0 && (
-        <Card title="From your records" subtitle="Things Legacy knows about that this scenario doesn't include yet">
-          <ul className="divide-y divide-line">{ideas.map((x) => (
-            <li key={x.key} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-              <span><span className="font-medium">{x.title}</span><span className="block text-xs text-muted">{x.detail}</span></span>
-              <span className="flex gap-2">
-                <button className="btn-secondary btn-sm" onClick={() => persist(x.apply(cfg), true)}>{x.key.startsWith('retirement:') ? 'Apply' : 'Add'}</button>
-                <button className="btn-ghost btn-sm" onClick={() => persist({ ...cfg, dismissed: [...(cfg.dismissed ?? []), x.key] }, true)}>Dismiss</button>
-              </span>
-            </li>
-          ))}</ul>
-        </Card>
-      )}
+      {ideas.length > 0 && <NotIncluded ideas={ideas} cfg={cfg} persist={persist} />}
       <Card title="Net worth" actions={<div className="flex flex-wrap items-center gap-2 text-sm">
         <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label="Chart view">
           {([['net_worth', 'Net worth'], ['by_type', 'By account type']] as const).map(([k, l]) => (
@@ -360,5 +348,34 @@ function CompareTable({ seed, a, b }: { seed: Seed; a: { name: string; cfg: Fore
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Events found in the records that the scenario doesn't model yet; collapsed by default (choice remembered). */
+function NotIncluded({ ideas, cfg, persist }: { ideas: { key: string; title: string; detail: string; apply: (c: ForecastConfig) => ForecastConfig }[]; cfg: ForecastConfig;
+  persist: (c: ForecastConfig, immediate?: boolean) => void }) {
+  const KEY = 'forecast-not-included-open';
+  const [open, setOpenState] = useState(() => localStorage.getItem(KEY) === '1');
+  const setOpen = (v: boolean) => { setOpenState(v); localStorage.setItem(KEY, v ? '1' : '0'); };
+  const names = ideas.map((x) => x.title);
+  return (
+    <Card pad={open}
+      title={<button type="button" className="flex items-center gap-2 text-left hover:text-pine" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span aria-hidden className={`inline-block text-sm text-muted transition-transform ${open ? 'rotate-90' : ''}`}>›</span>Forecastable events not included</button>}
+      subtitle={open ? "Things Legacy knows about from your records that this scenario doesn't include yet"
+        : `${ideas.length} from your records: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`}
+      actions={<button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Review'}</button>}>
+      {open && (
+        <ul className="divide-y divide-line">{ideas.map((x) => (
+          <li key={x.key} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+            <span><span className="font-medium">{x.title}</span><span className="block text-xs text-muted">{x.detail}</span></span>
+            <span className="flex gap-2">
+              <button className="btn-secondary btn-sm" onClick={() => persist(x.apply(cfg), true)}>{x.key.startsWith('retirement:') ? 'Apply' : 'Add'}</button>
+              <button className="btn-ghost btn-sm" onClick={() => persist({ ...cfg, dismissed: [...(cfg.dismissed ?? []), x.key] }, true)}>Dismiss</button>
+            </span>
+          </li>
+        ))}</ul>
+      )}
+    </Card>
   );
 }

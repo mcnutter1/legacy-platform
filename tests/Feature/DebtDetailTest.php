@@ -64,4 +64,36 @@ class DebtDetailTest extends TestCase
         $this->makeWorkspace($other);
         $this->assertContains($this->signIn($other)->getJson($this->wsUrl($ws, "debts/{$loan}"))->status(), [403, 404]);
     }
+
+    public function test_recorded_payment_splits_rebuild_history_back_to_the_first_payment(): void
+    {
+        $y = (int) now()->format('Y');
+        $this->travelTo(Carbon::create($y, 6, 20));
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        // 3% loan of 10,000 opened Dec 10 of last year, first due Jan 10: two low intro payments of 200, then 400 from March.
+        $bal = 10000.0;
+        $splits = [];
+        foreach ([1 => 200, 2 => 200, 3 => 400, 4 => 400, 5 => 400, 6 => 400] as $m => $pay) {
+            $int = round($bal * 0.0025, 2);
+            $splits[$m] = [$pay, $pay - $int, $int];
+            $bal = round($bal - ($pay - $int), 2);
+        }
+        $loan = $this->send('POST', $this->wsUrl($ws, 'r/liabilities'), ['scope_id' => $joint->id, 'name' => 'Example Solar Loan', 'kind' => 'personal_loc',
+            'current_balance' => number_format($bal, 2, '.', ''), 'balance_as_of' => "{$y}-06-20", 'interest_rate' => '0.03', 'payment_amount' => '400', 'payment_day' => 10,
+            'origination_on' => ($y - 1).'-12-10', 'first_payment_on' => "{$y}-01-10", 'original_principal' => '10000'])->assertCreated()->json('data.id');
+        foreach ([1, 2, 3, 4] as $m) {
+            // Paid a few days off the due date; matched to the nearest due date.
+            $this->send('POST', $this->wsUrl($ws, 'r/liability_payments'), ['scope_id' => $joint->id, 'liability_id' => $loan, 'paid_on' => sprintf('%d-%02d-%02d', $y, $m, $m === 2 ? 7 : 12),
+                'total' => (string) $splits[$m][0], 'principal' => number_format($splits[$m][1], 2, '.', ''), 'interest' => number_format($splits[$m][2], 2, '.', '')])->assertCreated();
+        }
+
+        $s = $this->getJson($this->wsUrl($ws, "debts/{$loan}"))->assertOk()->json('data.schedule');
+        $hist = collect($s['rows'])->where('kind', 'history')->values();
+        $this->assertSame(["{$y}-01-10", "{$y}-02-10", "{$y}-03-10", "{$y}-04-10", "{$y}-05-10", "{$y}-06-10"], $hist->pluck('due')->all(), 'starts at the first payment, not the month after opening');
+        $this->assertSame(['200.00', '200.00', '400.00', '400.00'], $hist->take(4)->pluck('payment')->all(), 'recorded intro payments, not the current payment');
+        $this->assertTrue($hist[0]['recorded'] ?? false);
+        $this->assertSame('10000.00', $s['opening_balance']);
+    }
 }

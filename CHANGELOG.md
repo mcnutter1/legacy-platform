@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Added
+- Debt schedules rebuild history from recorded payments: a month with a recorded principal/interest split (statement,
+  lender transaction export or a reconstruction) uses it, other months still assume the scheduled payment, and history
+  starts at the first payment date. Debt detail marks rows *Recorded* vs *Rebuilt*. Implemented and tested
+  (`DebtDetailTest`); not verified against a lender amortization table.
 - Activity › Audit log names each event's record (e.g. the archived home system) with its picker detail, resolved when
   the log is read through the viewer's access (hidden records keep only type and id); the hash-chained metadata stays
   free of record content. Archiving a home system leaves its linked improvement on record (covered by a test).

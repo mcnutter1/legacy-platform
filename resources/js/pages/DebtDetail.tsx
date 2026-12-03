@@ -9,7 +9,7 @@ import { ChartFrame, LineChart, StackedBarChart, color } from '../components/cha
 import { useWorkspace } from '../app/workspace';
 import { date, humanize, money, pct } from '../lib/format';
 
-interface Row { due: string; payment: string; interest: string; principal: string; extra: string; balance: string; kind: 'history' | 'projected' }
+interface Row { due: string; payment: string; interest: string; principal: string; extra: string; balance: string; kind: 'history' | 'projected'; recorded?: boolean }
 interface YearRow { year: number; interest: string; principal: string; payments: string; end_balance: string; kind: string }
 interface Remaining { payoff_date: string | null; months: number; interest: string; payments?: string }
 interface InterestYear { year: number; ytd: string; ytd_as_of: string | null; ytd_source: string; projected: string; method: string; note: string | null }
@@ -105,10 +105,11 @@ function Overview({ s, extra, setExtra, apply, fin }: { s: NonNullable<Detail['s
   const r = Number(s.rate) / 12;
   const n = s.next;
   const hist = s.years.filter((y) => y.kind !== 'projected');
+  const recordedCount = s.rows.filter((x) => x.recorded).length;
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card title="Balance over time" subtitle={s.history_from ? `Rebuilt back to ${date(s.history_from)} from today’s balance, assuming each scheduled payment was made; projected forward to payoff.` : undefined}>
+        <Card title="Balance over time" subtitle={s.history_from ? `Rebuilt back to ${date(s.history_from)} from today’s balance${recordedCount ? ` using ${recordedCount} recorded payments; other months assume` : ', assuming'} each scheduled payment was made; projected forward to payoff.` : undefined}>
           <ChartFrame title="Remaining balance" summary={`Balance ${money(s.balance)} today, paid off ${date(s.remaining.payoff_date)}.`}
             chart={<LineChart labels={monthly.map((x) => x.due.slice(0, 7))} series={[
               { label: 'Balance (history)', values: monthly.map((x) => (x.kind === 'history' ? Number(x.balance) : null)), color: color(0) },
@@ -204,7 +205,7 @@ function ScheduleTables({ s }: { s: NonNullable<Detail['schedule']> }) {
             <tbody>{rows.map((r) => (
               <tr key={r.due}><td className="num">{date(r.due)}</td><td className="text-right"><Money value={r.payment} cents /></td><td className="text-right"><Money value={r.interest} cents /></td>
                 <td className="text-right"><Money value={r.principal} cents /></td><td className="text-right">{Number(r.extra) > 0 ? <Money value={r.extra} cents /> : '—'}</td>
-                <td className="text-right"><Money value={r.balance} cents /></td><td className="text-xs text-muted">{r.kind === 'history' ? 'Rebuilt' : 'Projected'}</td></tr>
+                <td className="text-right"><Money value={r.balance} cents /></td><td className="text-xs text-muted">{r.kind === 'history' ? (r.recorded ? 'Recorded' : 'Rebuilt') : 'Projected'}</td></tr>
             ))}</tbody>
             <tfoot><tr><th>Total</th><th className="text-right"><Money value={total('payment')} cents /></th><th className="text-right"><Money value={total('interest')} cents /></th>
               <th className="text-right"><Money value={total('principal')} cents /></th><th className="text-right"><Money value={total('extra')} cents /></th><th /><th /></tr></tfoot>

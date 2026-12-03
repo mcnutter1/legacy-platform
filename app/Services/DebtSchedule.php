@@ -3,10 +3,13 @@
 namespace App\Services;
 
 use App\Support\Dec;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Month-by-month schedule for a debt. History is rebuilt backward from the current balance assuming each scheduled
- * payment was made (no prepayments); the projection runs forward to payoff. Interest per month = balance × rate ÷ 12,
+ * Month-by-month schedule for a debt. History is rebuilt backward from the current balance: a month with a recorded
+ * payment that has its principal/interest split (from a statement, a lender's transaction export or a reconstruction)
+ * uses that split; other months assume the scheduled payment was made (no prepayments). History starts at the first
+ * payment date when one is set. The projection runs forward to payoff. Interest per month = balance × rate ÷ 12,
  * rounded to cents, applied before principal.
  */
 final class DebtSchedule
@@ -47,7 +50,17 @@ final class DebtSchedule
         $history = [];
         $b = $bal;
         $original = $l->original_principal !== null ? Dec::norm($l->original_principal) : null;
-        for ($due = $last, $n = 0; $due >= $from && $n < self::MAX_HISTORY && ($origination === null || $due > $origination); $due = self::shift($due, -1, $day), $n++) {
+        $firstDue = $l->first_payment_on ? substr((string) $l->first_payment_on, 0, 10) : null;
+        $recorded = self::recorded($l, $asOf, $day);
+        for ($due = $last, $n = 0; $due >= $from && $n < self::MAX_HISTORY && ($origination === null || $due > $origination) && ($firstDue === null || $due >= $firstDue); $due = self::shift($due, -1, $day), $n++) {
+            if (isset($recorded[$due])) {
+                $rec = $recorded[$due];
+                $history[] = ['due' => $due, 'payment' => $rec['total'], 'interest' => $rec['interest'], 'principal' => $rec['principal'], 'extra' => '0.00',
+                    'balance' => Dec::round($b, 2), 'kind' => 'history', 'recorded' => true];
+                $b = Dec::add($b, $rec['principal']);
+
+                continue;
+            }
             if ($amortizing) {
                 $interest = Dec::round(Dec::mul(Dec::div(Dec::add($b, $pi), Dec::add('1', $r), 12), $r), 2);
                 $principal = Dec::sub($pi, $interest);
@@ -95,6 +108,33 @@ final class DebtSchedule
                 ! $amortizing => 'The payment does not cover the monthly interest, so the balance does not go down at this payment.',
                 default => null,
             }];
+    }
+
+    /**
+     * Recorded payments with a principal/interest split, keyed by the scheduled due date nearest each payment
+     * (several payments against one due date are added together).
+     *
+     * @return array<string, array{total: string, principal: string, interest: string}>
+     */
+    private static function recorded(object $l, string $asOf, int $day): array
+    {
+        if (empty($l->id)) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table('liability_payments')->where('liability_id', $l->id)->whereNull('archived_at')->whereNotNull('principal')->where('paid_on', '<=', $asOf)
+            ->orderBy('paid_on')->get(['paid_on', 'total', 'principal', 'interest']) as $p) {
+            $on = substr((string) $p->paid_on, 0, 10);
+            $mid = self::due((int) substr($on, 0, 4), (int) substr($on, 5, 2), $day);
+            $due = collect([self::shift($mid, -1, $day), $mid, self::shift($mid, 1, $day)])
+                ->sortBy(fn ($d) => abs(strtotime($d) - strtotime($on)))->first();
+            $prev = $out[$due] ?? ['total' => '0', 'principal' => '0', 'interest' => '0'];
+            $out[$due] = ['total' => Dec::round(Dec::add($prev['total'], Dec::norm((string) $p->total)), 2),
+                'principal' => Dec::round(Dec::add($prev['principal'], Dec::norm((string) $p->principal)), 2),
+                'interest' => Dec::round(Dec::add($prev['interest'], Dec::norm((string) ($p->interest ?? '0'))), 2)];
+        }
+
+        return $out;
     }
 
     /** Interest in rows due within a year, optionally only after / through a date. */

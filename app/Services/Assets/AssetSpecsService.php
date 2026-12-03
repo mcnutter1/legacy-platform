@@ -158,7 +158,7 @@ final class AssetSpecsService
             };
         }
         if (isset($in['options']) && is_array($in['options'])) {
-            $opts = array_values(array_unique(array_filter(array_map(fn ($o) => is_string($o) ? mb_substr(trim(strip_tags($o)), 0, 80) : null, $in['options']))));
+            $opts = array_values(array_unique(array_filter(array_map(fn ($o) => is_string($o) ? mb_substr(trim(strip_tags($o)), 0, 120) : null, $in['options']))));
             if (count($opts) > self::MAX_OPTIONS) {
                 throw new ApiError('validation_failed', 'Up to '.self::MAX_OPTIONS.' options.', 422, ['options' => ['too many']]);
             }

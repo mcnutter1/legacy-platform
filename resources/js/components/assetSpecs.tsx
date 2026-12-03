@@ -136,7 +136,7 @@ function SpecsForm({ d }: { d: SpecsData }) {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {extra.map((o) => <span key={o} className="badge bg-sunken text-ink-soft">{o} <button type="button" aria-label={`Remove ${o}`} className="ml-1" onClick={() => toggle(o)}>×</button></span>)}
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = custom.trim(); if (v && !options.includes(v)) setSpecs({ ...specs, options: [...options, v] }); setCustom(''); }}>
-              <input aria-label="Add an option" className="input h-8 w-56 text-sm" placeholder="Add an option…" maxLength={80} value={custom} onChange={(e) => setCustom(e.target.value)} />
+              <input aria-label="Add an option" className="input h-8 w-56 text-sm" placeholder="Add an option…" maxLength={120} value={custom} onChange={(e) => setCustom(e.target.value)} />
               <button className="btn-ghost btn-sm" disabled={!custom.trim()}>Add</button>
             </form>
           </div>

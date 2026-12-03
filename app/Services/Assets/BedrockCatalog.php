@@ -55,7 +55,7 @@ final class BedrockCatalog implements AssetCatalogSource
         $groups = [];
         foreach (array_slice(is_array($o['option_groups'] ?? null) ? $o['option_groups'] : [], 0, 12) as $g) {
             $name = is_array($g) ? $str($g['group'] ?? null, 40) : null;
-            $opts = $name ? array_values(array_unique(array_filter(array_map(fn ($x) => $str($x), array_slice(is_array($g['options'] ?? null) ? $g['options'] : [], 0, 30))))) : [];
+            $opts = $name ? array_values(array_unique(array_filter(array_map(fn ($x) => $str($x, 120), array_slice(is_array($g['options'] ?? null) ? $g['options'] : [], 0, 30))))) : [];
             if ($name && $opts) {
                 $groups[] = ['group' => $name, 'options' => $opts];
             }

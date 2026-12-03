@@ -196,6 +196,8 @@ class AssetValuationTest extends TestCase
         $ok = ['can_value' => true, 'value' => 100, 'low' => 80, 'high' => 120, 'annual_rate' => -0.1, 'confidence' => 0.5, 'rationale' => '<b>Fine</b>'];
         $this->assertSame('Fine', BedrockValuer::validate($ok)['rationale']);
         $this->assertNull(BedrockValuer::validate(['can_value' => false] + $ok));
+        $this->assertSame(100.0, BedrockValuer::fromContent([['toolUse' => ['name' => 'record_valuation', 'input' => $ok]]])['value']);
+        $this->assertSame(100.0, BedrockValuer::fromContent([['text' => 'Here it is: '.json_encode($ok).' done']])['value'], 'JSON in text is accepted');
         foreach ([['low' => 150], ['high' => 90], ['high' => 1000], ['annual_rate' => 2], ['value' => -5], ['confidence' => 3], ['value' => 'lots']] as $bad) {
             try {
                 BedrockValuer::validate($bad + $ok);
@@ -204,5 +206,7 @@ class AssetValuationTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+        $this->expectException(\RuntimeException::class);
+        BedrockValuer::fromContent([['text' => 'no idea']]);
     }
 }

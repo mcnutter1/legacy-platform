@@ -140,10 +140,13 @@ final class Sources
         if (array_diff(array_diff($n, self::GENERIC), $q) || array_diff($distinct, $n)) {
             return false;
         }
-        // A looser match (generic words differ) must also be on a US-style domain: "Examplco Insurance" is not examplcosafety.co.za.
-        $full = ! array_diff($q, $n) && ! array_diff($n, $q);
+        if (! array_diff($q, $n)) {
+            // Same words, or the hit only adds generic ones ("Group"); added words must be on a US-style domain.
+            return ! array_diff($n, $q) || ! $domain || (bool) preg_match('/\.(com|net|org|us)$/', $domain);
+        }
 
-        return $full || ! $domain || (bool) preg_match('/\.(com|net|org|us)$/', $domain);
+        // The hit drops words ("Examplco" for "Examplco Insurance"): only its own exact domain proves it is the company.
+        return $sld !== null && $sld === implode('', $n);
     }
 
     /**

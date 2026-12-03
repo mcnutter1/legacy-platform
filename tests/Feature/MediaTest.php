@@ -82,7 +82,10 @@ class MediaTest extends TestCase
         $this->assertTrue($same('Crypto', 'Crypto.com'));
         $this->assertTrue($same('Great Example Insurance Co.', 'Great Example Insurance Group', 'greatexampleinsurancegroup.com'));
         $this->assertTrue($same('Third Example Savings & Loan Association', 'Third Example', 'thirdexample.com'));
-        $this->assertFalse($same('Examplco Insurance', 'Examplco', 'examplcosafety.co.za'), 'a loose match must be on a US-style domain');
+        $this->assertFalse($same('Examplco Insurance', 'Examplco', 'examplcosafety.co.za'));
+        $this->assertFalse($same('Examplco Insurance', 'EXAMPLCO', 'examplcorealty.com'), 'a shorter name needs its own exact domain');
+        $this->assertTrue($same('Examplco Insurance', 'Examplco', 'examplco.com'));
+        $this->assertFalse($same('Great Example Insurance', 'Great Example Insurance Group', 'greatexample.co.za'));
         $this->assertTrue($same('Example Technologies', 'Example Technologies Inc', 'example.de'), 'an exact name may be on any domain');
         $this->assertFalse($same('New Jersey Molding', 'New Jersey'), 'a place is not the business');
         $this->assertFalse($same('Examplco Insurance Company of America', 'Insurance Company of America'));

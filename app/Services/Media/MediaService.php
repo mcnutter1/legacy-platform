@@ -221,7 +221,7 @@ final class MediaService
         try {
             if ($role === 'logo') {
                 if ($query !== '' || $ticker) {
-                    $ck = 'media:brand:v3:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
+                    $ck = 'media:brand:v4:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
                     $cached = Cache::get($ck);
                     $found = is_array($cached) ? $cached : $this->fetchAll($sources->logos($query, $domain, $ticker, $kind), $role, 3);
                     Cache::put($ck, $found, now()->addDays(30));

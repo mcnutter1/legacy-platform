@@ -6,7 +6,7 @@
 - **Asset valuation engine** (`docs/ASSET_VALUATION.md`): every car, boat, ring, handbag, painting or other physical
   asset has a value today and an expected yearly change. Per-kind baseline curves (cars −20% then −15%/yr, jewelry and
   handbags lose the retail markup then appreciate, electronics −25%/yr…) work with no AI; optional AI estimates through
-  AWS Bedrock (Claude Sonnet, instance role, `ASSET_AI_VALUATION_ENABLED`, off by default) return a value, range,
+  AWS Bedrock (Claude Sonnet 5.5, instance role, `ASSET_AI_VALUATION_ENABLED`, off by default) return a value, range,
   confidence, yearly rate and rationale from descriptive attributes only — never names, serials, plates or locations —
   and are auto-accepted as market valuations unless a recent appraisal exists (then proposed). Re-value per asset and a
   30-day refresh (`legacy:tick asset_values`, job `asset.revalue`). Owners can set an asset's yearly rate. Asset pages

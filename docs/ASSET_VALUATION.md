@@ -53,7 +53,7 @@ stop depreciation at the floor.
 ## AI estimates (AWS Bedrock)
 
 - **Off by default.** `ASSET_AI_VALUATION_ENABLED=true` turns it on; `ASSET_AI_VALUATION_MODEL` (default Claude Sonnet
-  4.5 via the US cross-region inference profile), `ASSET_AI_VALUATION_REGION`, `ASSET_AI_VALUATION_REFRESH_DAYS` (30).
+  5.5 via the US cross-region inference profile `us.anthropic.claude-sonnet-5-5`), `ASSET_AI_VALUATION_REGION`, `ASSET_AI_VALUATION_REFRESH_DAYS` (30).
   Credentials come from the server's instance role (`bedrock:InvokeModel` on that inference profile); no keys.
 - **Runs only in the `asset.revalue` job** (bulk queue): from the asset's Re-value button, and daily
   (`legacy:tick asset_values`, 06:20) for assets not valued in the last 30 days, running as the member who added them

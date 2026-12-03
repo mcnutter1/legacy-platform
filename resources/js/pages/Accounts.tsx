@@ -39,6 +39,39 @@ function ChangeCell({ c }: { c: Change | null | undefined }) {
   );
 }
 
+/** Account groups as bars: assets by share of total assets, then debts by share of total debt, each with its change. */
+function GroupSummary({ groups, period, assets, liabilities }: { groups: Group[]; period: Period; assets: number; liabilities: number }) {
+  const owned = groups.filter((g) => Number(g.balance) > 0).sort((a, b) => Number(b.balance) - Number(a.balance));
+  const owed = groups.filter((g) => Number(g.balance) < 0).sort((a, b) => Number(a.balance) - Number(b.balance));
+  const rows = (list: Group[], total: number, tone: string) => (
+    <ul className="space-y-2.5 text-sm">{list.map((g) => {
+      const v = Math.abs(Number(g.balance));
+      const c = g.changes[period];
+      const n = c ? Number(c.amount) : null;
+      return (
+        <li key={g.key}>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate">{g.label} <span className="text-xs text-muted">· {g.accounts.length}</span></span>
+            <span className="num whitespace-nowrap"><Money value={String(v)} /> <span className="text-xs text-muted">{pct(v / (total || 1), 0)}</span></span>
+          </div>
+          <div className="mt-1 flex items-center gap-2">
+            <span className="h-1.5 flex-1 rounded-full bg-sunken"><span className={`block h-1.5 rounded-full ${tone}`} style={{ width: `${Math.min(100, (v / (total || 1)) * 100)}%` }} /></span>
+            <span className={`num w-20 text-right text-xs ${n === null || n === 0 ? 'text-muted' : n > 0 ? 'text-positive' : 'text-negative'}`}>
+              {n === null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${money(Math.abs(n), { compact: true })}`}</span>
+          </div>
+        </li>
+      );
+    })}</ul>
+  );
+  return (
+    <div className="space-y-5">
+      {owned.length > 0 && <div><p className="eyebrow mb-2">Assets · {money(assets, { compact: true })}</p>{rows(owned, assets, 'bg-pine')}</div>}
+      {owed.length > 0 && <div><p className="eyebrow mb-2">Debts · {money(liabilities, { compact: true })}</p>{rows(owed, liabilities, 'bg-negative')}</div>}
+      {!owned.length && !owed.length && <p className="text-sm text-muted">No balances yet.</p>}
+    </div>
+  );
+}
+
 export default function Accounts() {
   const { path } = useWorkspace();
   const nav = useNavigate();
@@ -71,12 +104,18 @@ export default function Accounts() {
                 <Stat label={`Change · ${PERIODS.find((p) => p.id === period)?.label}`} value={net ? `${Number(net.amount) >= 0 ? '+' : '−'}${money(Math.abs(Number(net.amount)))}` : '—'}
                   tone={net ? (Number(net.amount) >= 0 ? 'positive' : 'negative') : 'neutral'} hint={net ? 'Accounts with history over the period' : 'Not enough history yet'} />
               </div>
-              <Card title="Trend" subtitle="Weekly, from each account's balance history." actions={<Segmented value={String(weeks)} onChange={(v) => setWeeks(Number(v))} options={TREND_RANGES.map(([l, w]) => [String(w), l])} label="Trend range" />}>
-                <TrendChart title="Net worth, assets and liabilities" summary={`Net worth ${money(d.totals.net)}`}
-                  times={d.series.dates.slice(-weeks).map((x) => new Date(`${x}T12:00:00`).getTime())}
-                  lines={[{ label: 'Net worth', values: d.series.net.slice(-weeks) }, { label: 'Assets', values: d.series.assets.slice(-weeks), dashed: true },
-                    { label: 'Liabilities', values: d.series.liabilities.slice(-weeks), dashed: true }]} />
-              </Card>
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
+                <Card title="Trend" subtitle="Weekly, from each account's balance history." className="xl:col-span-3"
+                  actions={<Segmented value={String(weeks)} onChange={(v) => setWeeks(Number(v))} options={TREND_RANGES.map(([l, w]) => [String(w), l])} label="Trend range" />}>
+                  <TrendChart title="Net worth, assets and liabilities" summary={`Net worth ${money(d.totals.net)}`} height={220}
+                    times={d.series.dates.slice(-weeks).map((x) => new Date(`${x}T12:00:00`).getTime())}
+                    lines={[{ label: 'Net worth', values: d.series.net.slice(-weeks) }, { label: 'Assets', values: d.series.assets.slice(-weeks), dashed: true },
+                      { label: 'Liabilities', values: d.series.liabilities.slice(-weeks), dashed: true }]} />
+                </Card>
+                <Card title="Where it sits" subtitle={`By account type · change over ${PERIODS.find((p) => p.id === period)?.label}`} className="xl:col-span-2">
+                  <GroupSummary groups={d.groups} period={period} assets={Number(d.totals.assets)} liabilities={Math.abs(Number(d.totals.liabilities))} />
+                </Card>
+              </div>
               <Card pad={false}>
                 <div className="table-wrap">
                   <table className="data-table">

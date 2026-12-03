@@ -249,7 +249,7 @@ final class MediaService
         $candidates = [];
         try {
             if ($role === 'logo') {
-                if ($query !== '' || $ticker) {
+                if ($query !== '' || $ticker || $domain) {
                     $ck = 'media:brand:v5:'.$this->ctx->workspace->id.':'.sha1(mb_strtolower($query).'|'.$domain.'|'.$ticker);
                     $cached = Cache::get($ck);
                     $found = is_array($cached) ? $cached : $this->fetchAll($sources->logos($query, $domain, $ticker, $kind), $role, 3);

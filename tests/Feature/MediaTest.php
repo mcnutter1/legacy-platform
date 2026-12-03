@@ -128,6 +128,12 @@ class MediaTest extends TestCase
         $this->assertSame('image/webp', $res->headers->get('Content-Type'));
         $this->assertSame([], $svc->pending('accounts'), 'resolved records are not searched again');
 
+        // An account named only by a nickname is not searched, but a website set by the owner finds its logo.
+        $card = $this->send('POST', $this->wsUrl($ws, 'r/accounts'), ['scope_id' => $joint->id, 'name' => 'Example Store Card', 'kind' => 'credit_card'])->assertCreated()->json('data.id');
+        $this->assertFalse($svc->resolve('accounts', DB::table('accounts')->find($card))['found']);
+        $svc->update('accounts', $card, ['domain' => 'examplestore.com']);
+        $this->assertTrue($svc->resolve('accounts', DB::table('accounts')->find($card))['found']);
+
         $providers = $this->getJson($this->wsUrl($ws, 'media/providers'))->assertOk();
         $this->assertStringNotContainsString('pk_test_example_key', $providers->getContent());
         $this->assertStringNotContainsString('sk_test_example_key', $providers->getContent());

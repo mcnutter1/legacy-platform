@@ -3,6 +3,13 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Vehicle and boat specs & options** (asset page › Specs & options): trim, body style, drivetrain, engine, transmission,
+  fuel, colors, title/accident history (vehicles); boat type, hull, beam, propulsion, engines, horsepower, trailer and
+  storage (boats); and selected options & packages. **Decode VIN** fills make/model/year and specs from NHTSA's free vPIC
+  service (VIN only, on request, proposal to review); boat HINs are decoded locally (model year, build month). **Find trims
+  & options** asks Claude on Bedrock for the trims (with MSRP) and grouped option packages offered for the model year,
+  to pick from. Specs feed the AI value estimate (never the VIN). Migration `2026_12_03_000057_asset_specs` (additive).
+  Implemented and tested (`AssetSpecsTest`, NHTSA and the model faked).
 - **Asset valuation engine** (`docs/ASSET_VALUATION.md`): every car, boat, ring, handbag, painting or other physical
   asset has a value today and an expected yearly change. Per-kind baseline curves (cars −20% then −15%/yr, jewelry and
   handbags lose the retail markup then appreciate, electronics −25%/yr…) work with no AI; optional AI estimates through

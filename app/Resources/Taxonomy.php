@@ -70,6 +70,46 @@ final class Taxonomy
         ],
     ];
 
+    /**
+     * Vehicle and boat specifics kept in `assets.specs` (beyond the core make/model/year): what a pricing guide asks for.
+     * key => [label, type text|select|number|bool, options for select]. `options` (equipment/packages) is a list of names.
+     */
+    public const ASSET_SPECS = [
+        'vehicle' => [
+            'trim' => ['Trim', 'text', null],
+            'body_style' => ['Body style', 'select', ['Sedan', 'Coupe', 'Hatchback', 'Wagon', 'Convertible', 'SUV', 'Crossover', 'Pickup', 'Minivan', 'Van', 'Golf cart / LSV', 'Other']],
+            'drivetrain' => ['Drivetrain', 'select', ['FWD', 'RWD', 'AWD', '4WD']],
+            'engine' => ['Engine / motor', 'text', null],
+            'transmission' => ['Transmission', 'select', ['Automatic', 'Manual', 'CVT', 'Dual-clutch', 'Single-speed (EV)']],
+            'fuel' => ['Fuel', 'select', ['Gasoline', 'Diesel', 'Hybrid', 'Plug-in hybrid', 'Electric', 'Flex fuel']],
+            'cab_bed' => ['Cab / bed', 'text', null],
+            'battery_kwh' => ['Battery (kWh)', 'number', null],
+            'exterior_color' => ['Exterior color', 'text', null],
+            'interior' => ['Interior', 'text', null],
+            'doors' => ['Doors', 'number', null],
+            'seats' => ['Seats', 'number', null],
+            'wheels' => ['Wheels', 'text', null],
+            'title_status' => ['Title', 'select', ['Clean', 'Rebuilt / salvage', 'Lemon / buyback']],
+            'accidents' => ['Accident history', 'select', ['None reported', 'Minor', 'Major']],
+            'owners' => ['Previous owners', 'number', null],
+        ],
+        'boat' => [
+            'hull_type' => ['Boat type', 'select', ['Bowrider', 'Center console', 'Deck boat', 'Dual console', 'Jet boat', 'Pontoon', 'Ski / wake', 'Cruiser', 'Express / sport yacht',
+                'Bay boat', 'Bass / fishing', 'Walkaround', 'Sailboat', 'Catamaran', 'Personal watercraft', 'Other']],
+            'hull_material' => ['Hull material', 'select', ['Fiberglass', 'Aluminum', 'Composite', 'Wood', 'Inflatable / RIB']],
+            'beam_ft' => ['Beam (ft)', 'number', null],
+            'drive' => ['Propulsion', 'select', ['Outboard', 'Sterndrive', 'Inboard', 'Jet', 'Pod drive', 'Sail']],
+            'engine_count' => ['Engines', 'number', null],
+            'engine_make' => ['Engine make', 'text', null],
+            'engine_model' => ['Engine model', 'text', null],
+            'horsepower' => ['Total horsepower', 'number', null],
+            'fuel' => ['Fuel', 'select', ['Gasoline', 'Diesel', 'Electric']],
+            'trailer_included' => ['Trailer included', 'bool', null],
+            'freshwater' => ['Freshwater use only', 'bool', null],
+            'storage' => ['Kept', 'select', ['In the water', 'On a lift', 'On a trailer', 'Dry stack', 'Indoor storage']],
+        ],
+    ];
+
     public const PERSON_DOCUMENTS = [
         'field' => 'kind',
         'controls' => ['number_last4', 'issuing_authority', 'issued_on', 'expires_on', 'renew_reminder_days'],

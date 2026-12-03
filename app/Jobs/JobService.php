@@ -41,6 +41,7 @@ final class JobService
         'inbox.parse' => Handlers\InboxParseHandler::class,
         'media.resolve' => Handlers\MediaResolveHandler::class,
         'asset.revalue' => Handlers\AssetRevalueHandler::class,
+        'asset.catalog' => Handlers\AssetCatalogHandler::class,
     ];
 
     public const BULK = ['plan.montecarlo', 'plan.stress', 'import.normalize', 'document.extract', 'document.scan', 'report.build', 'yearclose.build', 'tax.strategies', 'integration.sync', 'property.county_records', 'property.tax_portal', 'media.resolve', 'asset.revalue'];

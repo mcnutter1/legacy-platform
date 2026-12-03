@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccessController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\AssetSpecsController;
 use App\Http\Controllers\Api\AssetValueController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\EarningsController;
@@ -179,6 +180,10 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/vault/linked', [VaultController::class, 'linked']);
         Route::get('/vault/documents/{document}/versions', [VaultController::class, 'versions']);
         Route::get('/vault/documents/{document}/thumbnail', [VaultController::class, 'thumbnail'])->where('document', $ulid);
+        Route::get('/assets/{asset}/specs', [AssetSpecsController::class, 'show'])->where('asset', $ulid);
+        Route::put('/assets/{asset}/specs', [AssetSpecsController::class, 'update'])->where('asset', $ulid);
+        Route::post('/assets/{asset}/decode-vin', [AssetSpecsController::class, 'decodeVin'])->where('asset', $ulid);
+        Route::post('/assets/{asset}/catalog', [AssetSpecsController::class, 'catalog'])->where('asset', $ulid);
         Route::get('/assets/{asset}/value', [AssetValueController::class, 'show'])->where('asset', $ulid);
         Route::post('/assets/{asset}/revalue', [AssetValueController::class, 'revalue'])->where('asset', $ulid);
         Route::put('/assets/{asset}/value-rate', [AssetValueController::class, 'rate'])->where('asset', $ulid);

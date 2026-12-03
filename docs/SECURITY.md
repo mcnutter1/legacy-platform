@@ -55,6 +55,8 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
   asset's descriptive attributes (kind, make, model, year, materials, condition, mileage, purchase price and month) to
   AWS Bedrock in our own account via the instance role — never names, descriptions, serials/VINs, plates, locations or
   owners. Answers are schema-forced, bounds-checked and stored as estimates (see `docs/ASSET_VALUATION.md`).
+- Vehicle "Decode VIN" sends the VIN (only) to NHTSA's public vPIC service when a person with VIN access asks
+  (rate-limited); results are proposals. The AI trims/options catalog sends only kind, make, model, year and trim.
 - Property lookup sends the typed address (or municipality/block/lot) to `geocoding.geo.census.gov` and
   `services2.arcgis.com` (NJOGIS parcels), and to `api.rentcast.io` / `api.bridgedataoutput.com` only when their keys are
   set. Results are cached 24 h; owner names are not stored. Zillow, Realtor.com and the Monmouth/Ocean clerk systems are

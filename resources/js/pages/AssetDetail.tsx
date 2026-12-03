@@ -12,6 +12,7 @@ import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
 import { RecordPhoto } from '../components/media';
 import { AssetValuePanel } from '../components/assetValue';
+import { AssetSpecsPanel } from '../components/assetSpecs';
 
 export default function AssetDetail() {
   const { id = '' } = useParams();
@@ -46,6 +47,7 @@ export default function AssetDetail() {
               }),
               ['Status', humanize(String(a.status ?? '—'))]]} />
           </Card>
+          {['vehicle', 'boat'].includes(String(a.kind)) && <AssetSpecsPanel id={id} />}
           <AssetValuePanel id={id} />
           {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />

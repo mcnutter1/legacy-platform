@@ -70,6 +70,27 @@ stop depreciation at the floor.
 - **Limits:** the model has no live listings or auction feeds; estimates reflect its training knowledge. Fast-moving
   markets (collector cars, top handbags) can be off; an appraisal always wins.
 
+## Vehicle and boat specifics (`AssetSpecsService`)
+
+The asset page's **Specs & options** card (vehicles and boats) records what a pricing guide asks for, stored in
+`assets.specs` (keys per kind in `Taxonomy::ASSET_SPECS`): trim, body style, drivetrain, engine, transmission, fuel,
+colors, title and accident history, owners (vehicles); boat type, hull material, beam, propulsion, engines and
+horsepower, trailer, freshwater use, storage (boats); plus a list of options & packages. Make, model, year, odometer,
+length and engine hours are edited alongside. Saved with `If-Match`; unknown keys are dropped and pick-lists enforced.
+
+- **Decode VIN** (vehicles): `POST assets/{id}/decode-vin` sends only the 17-character VIN to NHTSA's free vPIC service
+  (`vpic.nhtsa.dot.gov`), on request, rate-limited to 20 a minute per person, and only for people who may see the VIN. It
+  returns a *proposal* (make, model, year, trim/series, body, drivetrain, engine/motor, transmission, fuel, doors, seats,
+  wheels and standard equipment); nothing is saved until the owner chooses "Use these details".
+- **HIN** (boats) is decoded locally (33 CFR 181.25): manufacturer code, model year and build month; a mismatch with the
+  recorded year is pointed out.
+- **Find trims & options** queues `asset.catalog` (interactive queue): Claude on Bedrock lists the trims (with MSRP when
+  known) and grouped option packages offered for the make/model/year, sending only kind, make, model, year and trim.
+  Stored in `assets.specs_catalog` as suggestions to pick from; there is no free trim/option database (KBB, Edmunds and
+  J.D. Power data is licensed), so lists should be checked against the window sticker or build sheet.
+- **Valuation:** the specs (labelled) are added to what the valuer sees, so trim, drivetrain and options inform the AI
+  estimate. The VIN/HIN itself is never sent to the valuer.
+
 ## Where values flow
 
 - **Assets:** each asset's Value card (today, range, why, yearly change, history and a 5/10/20-year projection).

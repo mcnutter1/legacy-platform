@@ -186,6 +186,13 @@ final class AssetValuationService
                 $out[$labels[$f] ?? str_replace('_', ' ', $f)] = is_string($v) ? mb_substr($v, 0, 120) : $v;
             }
         }
+        // Vehicle/boat specifics (trim, drivetrain, engine, options…) as the owner recorded them.
+        foreach (\App\Services\Assets\AssetSpecsService::decodeJson($a->specs ?? null) as $k => $v) {
+            $label = Taxonomy::ASSET_SPECS[$a->kind][$k][0] ?? ($k === 'options' ? 'options & packages' : null);
+            if ($label !== null && $v !== null && $v !== '' && $v !== []) {
+                $out[$label] = $v;
+            }
+        }
         if ($a->cost !== null) {
             $out['purchase price (USD)'] = (float) $a->cost;
         }

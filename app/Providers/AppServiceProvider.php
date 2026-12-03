@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Support\KeyRing::boot();
         SchemaMacros::register();
         $this->app->bind(\App\Services\Valuation\AssetValuer::class, \App\Services\Valuation\BedrockValuer::class);
+        $this->app->bind(\App\Services\Assets\AssetCatalogSource::class, \App\Services\Assets\BedrockCatalog::class);
 
         $this->app->singleton(AuthGateway::class, function () {
             $driver = config('legacy.auth.driver');

@@ -118,6 +118,24 @@ class HomeSystemsTest extends TestCase
         $this->assertSame(1, $inv['summary']['retired']);
     }
 
+    public function test_archiving_a_system_keeps_its_improvement_and_the_audit_log_names_it(): void
+    {
+        [$ws, , $joint, $home] = $this->home();
+        $imp = $this->add($ws, 'property_improvements', ['scope_id' => $joint->id, 'property_id' => $home, 'description' => 'Example pantry build-out', 'kind' => 'building',
+            'cost' => '4200', 'placed_in_service_on' => now()->subMonth()->toDateString()]);
+        $sys = $this->add($ws, 'home_systems', ['scope_id' => $joint->id, 'property_id' => $home, 'kind' => 'built_ins', 'name' => 'Example pantry shelving',
+            'origin' => 'improvement', 'improvement_id' => $imp['id']]);
+
+        $this->withHeaders(['If-Match' => (string) $sys['edit_version']])->send('DELETE', $this->wsUrl($ws, "r/home_systems/{$sys['id']}"))->assertOk();
+        $this->assertNotNull(DB::table('home_systems')->where('id', $sys['id'])->value('archived_at'));
+        $this->assertNull(DB::table('property_improvements')->where('id', $imp['id'])->value('archived_at'), 'The improvement stays on record');
+        $this->getJson($this->wsUrl($ws, "r/property_improvements/{$imp['id']}"))->assertOk();
+
+        $event = collect($this->getJson($this->wsUrl($ws, 'access/audit'))->assertOk()->json('data'))->firstWhere('action', 'home_systems.archived');
+        $this->assertSame('Example pantry shelving', $event['subject_label']);
+        $this->assertSame([], $event['metadata'], 'Record content stays out of the hash-chained metadata');
+    }
+
     public function test_contents_limit_is_compared_with_the_inventory(): void
     {
         [$ws, , $joint, $home] = $this->home();

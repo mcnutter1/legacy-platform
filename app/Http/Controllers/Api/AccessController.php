@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Models\AccessGrant;
 use App\Models\Membership;
 use App\Models\Scope;
+use App\Resources\RecordLabels;
+use App\Resources\Registry;
 use App\Services\AccessService;
 use App\Support\ApiError;
 use App\Support\Audit;
@@ -134,8 +136,43 @@ class AccessController extends ApiController
         }
         $rows = $q->limit(100)->get(['id', 'actor_type', 'membership_id', 'action', 'subject_type', 'subject_id', 'scope_id', 'metadata', 'created_at', 'hash']);
 
-        return response()->json(['data' => $rows->map(fn ($e) => ['metadata' => json_decode((string) $e->metadata, true)] + (array) $e),
+        $labels = $this->auditSubjectLabels($ctx, $rows->all());
+
+        return response()->json(['data' => $rows->map(fn ($e) => ['metadata' => json_decode((string) $e->metadata, true)]
+            + ($labels["{$e->subject_type}:{$e->subject_id}"] ?? ['subject_label' => null, 'subject_detail' => null]) + (array) $e),
             'next_before' => $rows->count() === 100 ? $rows->last()->created_at : null]);
+    }
+
+    /**
+     * Readable names for audit subjects, resolved when the log is read (the hash-chained metadata stays free of record
+     * content). Only records the viewer can read are labelled, archived ones included; others keep just their type and id.
+     *
+     * @return array<string, array{subject_label: ?string, subject_detail: ?string}>
+     */
+    private function auditSubjectLabels(\App\Support\AccessContext $ctx, array $rows): array
+    {
+        $byType = [];
+        foreach ($rows as $e) {
+            if ($e->subject_type && $e->subject_id) {
+                $byType[$e->subject_type][$e->subject_id] = true;
+            }
+        }
+        $out = [];
+        $labels = new RecordLabels($ctx);
+        foreach ($byType as $type => $ids) {
+            $def = Registry::get($type);
+            if (! $def || empty($def['domain']) || ($def['unscoped'] ?? false) || ! $ctx->canAny($def['domain'])) {
+                continue;
+            }
+            $title = $def['title'] ?? null;
+            $visible = $ctx->constrain(DB::table($def['table'] ?? $type), $def['domain'], 'read', $def['year'] ?? null)->whereIn('id', array_keys($ids))->get();
+            $records = $visible->map(fn ($r) => ['id' => $r->id, '_title' => $title && ! isset($def['sensitive'][$title]) && isset($r->{$title}) ? (string) $r->{$title} : null])->all();
+            foreach ($labels->attach($type, $records) as $rec) {
+                $out["{$type}:{$rec['id']}"] = ['subject_label' => $rec['_title'] ?? null, 'subject_detail' => $rec['_subtitle'] ?? null];
+            }
+        }
+
+        return $out;
     }
 
     public function consents(): JsonResponse

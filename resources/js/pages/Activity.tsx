@@ -7,7 +7,7 @@ import { useWorkspace } from '../app/workspace';
 import { Card, PageHeader, Query, StatusBadge, Tabs } from '../components/ui';
 import { humanize, relative } from '../lib/format';
 
-interface AuditRow { id: string; actor_type: string; membership_id: string | null; action: string; subject_type: string | null; subject_id: string | null; metadata: Record<string, unknown> | null; created_at: string; hash: string }
+interface AuditRow { id: string; actor_type: string; membership_id: string | null; action: string; subject_type: string | null; subject_id: string | null; subject_label?: string | null; subject_detail?: string | null; metadata: Record<string, unknown> | null; created_at: string; hash: string }
 
 function AuditLog() {
   const { id } = useWorkspace();
@@ -24,8 +24,11 @@ function AuditLog() {
                 <tr key={e.id}>
                   <td className="num whitespace-nowrap">{relative(e.created_at)}</td>
                   <td>{e.action}<span className="block text-xs text-muted">{e.actor_type}</span></td>
-                  <td className="text-xs">{e.subject_type} {e.subject_id?.slice(-6)}</td>
-                  <td className="max-w-xs truncate text-xs text-muted">{e.metadata ? JSON.stringify(e.metadata) : ''}</td>
+                  <td className="text-sm">
+                    {e.subject_label ? <span className="font-medium">{e.subject_label}</span> : <span className="text-xs">{e.subject_id?.slice(-6)}</span>}
+                    <span className="block text-xs text-muted">{e.subject_type ? humanize(e.subject_type) : ''}{e.subject_detail ? ` · ${e.subject_detail}` : ''}</span>
+                  </td>
+                  <td className="max-w-xs truncate text-xs text-muted">{e.metadata && Object.keys(e.metadata).length > 0 ? JSON.stringify(e.metadata) : ''}</td>
                   <td><code className="text-xs text-muted">{e.hash?.slice(0, 8)}</code></td>
                 </tr>
               ))}</tbody>

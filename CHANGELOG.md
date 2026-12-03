@@ -3,6 +3,9 @@
 ## Unreleased — forecasting
 
 ### Added
+- Activity › Audit log names each event's record (e.g. the archived home system) with its picker detail, resolved when
+  the log is read through the viewer's access (hidden records keep only type and id); the hash-chained metadata stays
+  free of record content. Archiving a home system leaves its linked improvement on record (covered by a test).
 - Investment charts show gains and losses: `TrendChart` takes a `baseline` (the period's starting value, or the prior
   close for 1D) drawn as a dotted line, with the value line and fill green above it and red below it, and the hover
   tooltip showing the change from it. Used by Investments › Value over time and a security's price and position charts.

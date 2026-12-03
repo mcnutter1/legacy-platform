@@ -3,6 +3,19 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Asset valuation engine** (`docs/ASSET_VALUATION.md`): every car, boat, ring, handbag, painting or other physical
+  asset has a value today and an expected yearly change. Per-kind baseline curves (cars −20% then −15%/yr, jewelry and
+  handbags lose the retail markup then appreciate, electronics −25%/yr…) work with no AI; optional AI estimates through
+  AWS Bedrock (Claude Sonnet, instance role, `ASSET_AI_VALUATION_ENABLED`, off by default) return a value, range,
+  confidence, yearly rate and rationale from descriptive attributes only — never names, serials, plates or locations —
+  and are auto-accepted as market valuations unless a recent appraisal exists (then proposed). Re-value per asset and a
+  30-day refresh (`legacy:tick asset_values`, job `asset.revalue`). Owners can set an asset's yearly rate. Asset pages
+  show a Value card with history and a 5/10/20-year projection. All valued assets now join the forecast (vehicles plus a
+  new *Personal property* class) at their own rate, so projected net worth and **projected estate values include
+  jewelry, art, handbags and other belongings** (today's estate already counted them). Migration
+  `2026_12_03_000056_asset_valuation` (additive). Implemented and tested (`AssetValuationTest`, `forecast.test.ts`) with a
+  faked model; curves are rules of thumb (planning estimates), not verified against market data. **Outbound egress to
+  AWS Bedrock — needs human review before enabling.**
 - **Assets › Stored at**: physical assets record which home they are kept at (and where in it). Belongings of the
   personal-property kinds stored at a home count toward its personal property (Coverage C) estimate — on the property's
   Systems & fixtures tab ("Belongings stored here", added to the appliances against the policy limit) and in the

@@ -64,6 +64,10 @@ Host: shared McNutt Cloud server (`ubuntu@login.mcnutt.cloud`, 34.234.75.3). App
 6. Escrow `legacy.env` + `backup.key` offline (two places). Configure `OFFSITE_RSYNC_TARGET` for offsite copies.
 7. Have a CPA review and approve tax rule packs (Tax → Rule packs) before relying on "calculated" status.
 8. AWS key custody and offsite snapshots (see below).
+9. Asset AI valuation (optional): enable Bedrock model access for Anthropic Claude Sonnet 4.5 in the account, allow the
+   instance role `bedrock:InvokeModel` on the `us.anthropic.claude-sonnet-4-5-20250929-v1:0` inference profile and its
+   foundation models, then set `ASSET_AI_VALUATION_ENABLED=true` and `config:cache`. Estimates run in the bulk queue
+   (daily tick `asset_values`, 30-day refresh). Disable by setting it back to `false`. See `docs/ASSET_VALUATION.md`.
 
 ## AWS KMS key custody and S3 snapshots
 

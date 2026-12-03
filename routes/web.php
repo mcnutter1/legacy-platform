@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccessController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\AssetValueController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\EarningsController;
 use App\Http\Controllers\Api\FamilyController;
@@ -178,6 +179,10 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/vault/linked', [VaultController::class, 'linked']);
         Route::get('/vault/documents/{document}/versions', [VaultController::class, 'versions']);
         Route::get('/vault/documents/{document}/thumbnail', [VaultController::class, 'thumbnail'])->where('document', $ulid);
+        Route::get('/assets/{asset}/value', [AssetValueController::class, 'show'])->where('asset', $ulid);
+        Route::post('/assets/{asset}/revalue', [AssetValueController::class, 'revalue'])->where('asset', $ulid);
+        Route::put('/assets/{asset}/value-rate', [AssetValueController::class, 'rate'])->where('asset', $ulid);
+        Route::post('/assets/{asset}/valuations/{valuation}/accept', [AssetValueController::class, 'accept'])->where(['asset' => $ulid, 'valuation' => $ulid]);
         Route::get('/media/providers', [MediaController::class, 'providers']);
         Route::put('/media/providers/{provider}', [MediaController::class, 'saveProvider'])->where('provider', '[a-z_]+');
         Route::post('/media/refresh', [MediaController::class, 'refresh']);

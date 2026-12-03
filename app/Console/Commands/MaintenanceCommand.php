@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\File;
 
 class MaintenanceCommand extends Command
 {
-    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes|inbound|equity_vesting}';
+    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes|inbound|equity_vesting|asset_values}';
 
     protected $description = 'Run one bounded maintenance task (outbox dispatch, email delivery, due-date alerts, pruning, scheduled integration syncs)';
 
@@ -32,6 +32,7 @@ class MaintenanceCommand extends Command
             'property_taxes' => $this->propertyTaxes(),
             'inbound' => app(\App\Services\Inbound\InboundMail::class)->poll(50),
             'equity_vesting' => \App\Services\EquityService::vestDue(),
+            'asset_values' => $this->assetValues(),
             default => ['error' => 'unknown task'],
         };
         if (array_filter($res, fn ($v) => is_int($v) && $v > 0)) {
@@ -39,6 +40,37 @@ class MaintenanceCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Monthly AI value estimates: for each member who added assets that are due, queue one batch job running as them
+     * (their grants are re-checked when it runs). No-op while the engine's AI is off.
+     */
+    private function assetValues(): array
+    {
+        if (! config('legacy.asset_valuation.ai_enabled')) {
+            return ['asset_value_batches' => 0];
+        }
+        $queued = 0;
+        $owners = DB::table('assets')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', array_keys(\App\Services\Valuation\AssetCurves::KINDS))
+            ->where(fn ($q) => $q->whereNull('auto_valued_at')->orWhere('auto_valued_at', '<', now()->subDays((int) config('legacy.asset_valuation.refresh_days'))))
+            ->whereNotNull('created_by')->select('workspace_id', 'created_by')->distinct()->get();
+        foreach ($owners as $o) {
+            $m = Membership::where('workspace_id', $o->workspace_id)->where('user_id', $o->created_by)->first();
+            $u = $m ? User::find($m->user_id) : null;
+            if (! $m || ! $u || ! $m->isActive() || $u->disabled_at) {
+                continue;
+            }
+            $ctx = new AccessContext($u, Workspace::findOrFail($o->workspace_id), $m);
+            app()->instance(AccessContext::class, $ctx);
+            try {
+                $queued += \App\Services\Valuation\AssetValuationService::queue($ctx, null, true) ? 1 : 0;
+            } finally {
+                app()->forgetInstance(AccessContext::class);
+            }
+        }
+
+        return ['asset_value_batches' => $queued];
     }
 
     /** Queue a tax-portal refresh for each linked property that is due, as the member who set it up. */

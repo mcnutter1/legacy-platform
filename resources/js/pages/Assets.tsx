@@ -17,7 +17,7 @@ interface AssetRow {
 const signed = (v: string | null) => (v == null ? '—' : `${Number(v) >= 0 ? '+' : '−'}${money(Math.abs(Number(v)), { compact: true })}`);
 const tone = (v: string | null) => (v == null ? '' : Number(v) >= 0 ? 'text-positive' : 'text-negative');
 const describe = (a: AssetRow) => [a.model_year, a.make, a.model].filter(Boolean).join(' ');
-const valued = (a: AssetRow) => (a.value == null ? 'No value recorded' : a.at_cost ? 'At cost (no valuation)' : `Valued ${date(a.value_as_of)}${a.value_method ? ` · ${humanize(a.value_method)}` : ''}`);
+const valued = (a: AssetRow) => (a.value == null ? 'No value recorded' : a.at_cost ? 'At cost (no valuation)' : `Valued ${date(a.value_as_of)}${a.value_method ? ` · ${a.value_method === 'model' ? 'AI estimate' : humanize(a.value_method)}` : ''}`);
 
 function AssetCard({ a }: { a: AssetRow }) {
   return (

@@ -204,4 +204,24 @@ describe('forecast engine', () => {
     expect(r.rows.find((x) => x.year === 2036)!.expenses.find((i) => i.label.startsWith('Car: replacement after trade-in'))!.amount).toBeCloseTo(45000 - 45000 * 0.8 ** 5, 0);
     for (const row of r.rows.slice(0, 10)) expect(Object.values(row.by_class).reduce((t, v) => t + (v ?? 0), 0)).toBeCloseTo(row.net_worth, 4);
   });
+  it('grows personal assets at their own rate, lets the scenario override it, and lists them for the estate', () => {
+    const s = seed({ property: [
+      { id: 'ring', name: 'Example ring', kind: 'jewelry', class: 'personal', balance: 10000, growth: 0.04 },
+      { id: 'bag', name: 'Example bag', kind: 'handbag', class: 'personal', balance: 5000 },
+      { id: 'car', name: 'Example car', kind: 'vehicle', class: 'vehicle', balance: 40000, growth: -0.12 },
+    ] });
+    const c = defaultConfig(s);
+    expect(c.property.ring!.include).toBe(false);
+    const row = (r: ReturnType<typeof simulate>, y: number) => r.rows.find((x) => x.year === y)!;
+    const r = simulate(s, c);
+    const later = row(r, 2032);
+    const val = (id: string) => later.all_property.find((p) => p.id === id)!.value;
+    expect(val('ring')).toBeCloseTo(10000 * 1.04 ** 2, 0);
+    expect(val('bag')).toBeCloseTo(5000, 0);
+    expect(val('car')).toBeCloseTo(40000 * 0.88 ** 2, 0);
+    expect(later.all_property.find((p) => p.id === 'ring')!.cls).toBe('personal');
+    const tuned = simulate(s, { ...c, property: { ...c.property, ring: { include: true, growth: 0 } } });
+    expect(row(tuned, 2032).all_property.find((p) => p.id === 'ring')!.value).toBeCloseTo(10000, 0);
+    expect(row(tuned, 2032).by_class.personal).toBeCloseTo(10000, 0);
+  });
 });

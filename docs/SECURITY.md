@@ -51,6 +51,10 @@ access grants, OAuth tokens, `APP_KEY`, `VAULT_ROOT_KEY`, backup key, DB credent
 - ClamAV is not installed on the host today; uploads are marked `unscanned` and released. Set `VAULT_REQUIRE_SCAN=true`
   after installing `clamav-daemon`.
 - OpenAI extraction is off by default; enabling it sends document images to OpenAI under the workspace's consent.
+- Asset AI valuation is off by default (`ASSET_AI_VALUATION_ENABLED`). When on, the `asset.revalue` job sends only an
+  asset's descriptive attributes (kind, make, model, year, materials, condition, mileage, purchase price and month) to
+  AWS Bedrock in our own account via the instance role — never names, descriptions, serials/VINs, plates, locations or
+  owners. Answers are schema-forced, bounds-checked and stored as estimates (see `docs/ASSET_VALUATION.md`).
 - Property lookup sends the typed address (or municipality/block/lot) to `geocoding.geo.census.gov` and
   `services2.arcgis.com` (NJOGIS parcels), and to `api.rentcast.io` / `api.bridgedataoutput.com` only when their keys are
   set. Results are cached 24 h; owner names are not stored. Zillow, Realtor.com and the Monmouth/Ocean clerk systems are

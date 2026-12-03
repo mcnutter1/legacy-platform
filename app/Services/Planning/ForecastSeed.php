@@ -101,11 +101,17 @@ final class ForecastSeed
             }
         }
         if ($this->ctx->canAny('assets')) {
-            foreach ($this->ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')->where('kind', 'vehicle')->get() as $a) {
+            // Physical assets the valuation engine models: vehicles, boats, trailers and aircraft as "vehicle", everything else
+            // (jewelry, handbags, art, furnishings…) as "personal". Each carries its own expected yearly change.
+            $values = new \App\Services\Valuation\AssetValuationService($this->ctx);
+            foreach ($this->ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')
+                ->whereIn('kind', array_keys(\App\Services\Valuation\AssetCurves::KINDS))->orderBy('name')->get() as $a) {
                 [$val] = $nw->valuation('asset', $a->id, $today);
-                $val ??= $a->cost;
+                $val ??= \App\Services\Valuation\AssetCurves::baseline($a->kind, $a->cost, $a->acquired_on)['value'] ?? $a->cost;
                 if ($val !== null) {
-                    $property[] = ['id' => $a->id, 'name' => $a->name, 'kind' => 'vehicle', 'class' => 'vehicle', 'balance' => round((float) $val, 2)];
+                    $property[] = ['id' => $a->id, 'name' => $a->name, 'kind' => $a->kind,
+                        'class' => in_array($a->kind, \App\Resources\Taxonomy::CONVEYANCE_ASSETS, true) ? 'vehicle' : 'personal',
+                        'balance' => round((float) $val, 2), 'growth' => $values->rate($a)['rate']];
                 }
             }
         }

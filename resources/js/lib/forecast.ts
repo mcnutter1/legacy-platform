@@ -7,14 +7,17 @@
 import { humanize, money } from './format';
 import { projectPolicy, surrenderIn, type PolicyTerms, type Projection } from './cashValue';
 
-export type Cls = 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education' | 'real_estate' | 'vehicle';
+export type Cls = 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education' | 'real_estate' | 'vehicle' | 'personal';
+export type PropCls = 'real_estate' | 'vehicle' | 'personal';
 export type WithdrawCls = 'extra' | 'checking' | 'cash' | 'taxable' | 'tax_deferred' | 'roth' | 'hsa' | 'education';
 
 export interface SeedPerson { id: string; name: string; birth_date: string | null; age: number | null; adult: boolean; life_expectancy_age: number | null }
 export interface SeedAccount { id: string; name: string; kind: string; class: Cls; owner: string | null; balance: number; payroll_contribution: number; default_include: boolean; note: string | null }
 export interface SeedDebt { id: string; name: string; kind: string; balance: number; rate: number; monthly_payment: number; escrow_monthly: number; collateral_id: string | null; default_include: boolean; note: string | null }
 export interface SeedProperty {
-  id: string; name: string; kind: string; class: 'real_estate' | 'vehicle'; balance: number;
+  id: string; name: string; kind: string; class: PropCls; balance: number;
+  /** The asset's own expected yearly change (valuation engine); scenario and class settings override it. */
+  growth?: number | null;
   basis?: number | null; acquired_on?: string | null; depreciation_taken?: number; depreciation_yearly?: number;
 }
 export interface SeedGrant {
@@ -125,10 +128,10 @@ export interface ForecastConfig {
   dismissed?: string[];
 }
 
-export const DEFAULT_GROWTH: Record<Cls, number> = { checking: 0, cash: 0.03, taxable: 0.07, tax_deferred: 0.07, roth: 0.07, hsa: 0.07, education: 0.07, real_estate: 0.03, vehicle: -0.15 };
+export const DEFAULT_GROWTH: Record<Cls, number> = { checking: 0, cash: 0.03, taxable: 0.07, tax_deferred: 0.07, roth: 0.07, hsa: 0.07, education: 0.07, real_estate: 0.03, vehicle: -0.15, personal: 0 };
 export const CLASS_LABEL: Record<Cls | 'extra' | 'insurance', string> = {
   extra: 'Extra Savings', checking: 'Checking', cash: 'Cash & savings', taxable: 'Taxable investments', tax_deferred: 'Tax-deferred (401k/IRA)', roth: 'Tax-free (Roth)',
-  hsa: 'HSA', education: 'Education (529)', real_estate: 'Real estate', vehicle: 'Vehicles', insurance: 'Life insurance cash value',
+  hsa: 'HSA', education: 'Education (529)', real_estate: 'Real estate', vehicle: 'Vehicles', personal: 'Personal property', insurance: 'Life insurance cash value',
 };
 export const DEFAULT_ORDER: WithdrawCls[] = ['extra', 'checking', 'cash', 'taxable', 'tax_deferred', 'roth', 'hsa'];
 const PENALTY: Partial<Record<Cls, [number, number]>> = { tax_deferred: [0.10, 59.5], roth: [0.10, 59.5], hsa: [0.20, 65] };
@@ -643,13 +646,13 @@ export interface Row {
   income_total: number; expense_total: number; debt_payments: number; net: number;
   withdrawals: number; withdrawal_taxes: number; withdrawal_penalties: number; rmd: number; to_savings: number; shortfall: number;
   accounts: AccountYear[]; debts: { id: string; name: string; balance: number; paid: number; interest: number }[];
-  property: { id: string; name: string; value: number; cls: 'real_estate' | 'vehicle' }[];
+  property: { id: string; name: string; value: number; cls: PropCls }[];
   assets: number; liabilities: number; net_worth: number; investable: number; events: string[];
   by_class: Partial<Record<Cls | 'extra' | 'insurance' | 'debt', number>>;
   /** Life policies this year: cash (surrender) value while in force, and whether surrendered or paid out. */
   policies: { id: string; name: string; value: number; death_benefit: number; state: PolicyState; year: number | null }[];
   /** Every property still held, including ones left out of net worth (estate use). */
-  all_property: { id: string; name: string; cls: 'real_estate' | 'vehicle'; kind: string; value: number; basis: number | null }[];
+  all_property: { id: string; name: string; cls: PropCls; kind: string; value: number; basis: number | null }[];
   shortfall_debt: number;
 }
 export interface Result { rows: Row[]; start: number; end: number; retireYear: number | null; issues: string[] }
@@ -700,11 +703,11 @@ export function simulate(s: Seed, c: ForecastConfig, market: Market = {}): Resul
   });
   for (const d of debts) if (d.pmt <= d.bal * d.rate / 12 && d.bal > 0) issues.push(`${d.name}: the payment does not cover interest, so the balance grows.`);
   type Prop = {
-    id: string; name: string; cls: 'real_estate' | 'vehicle'; kind: string; value: number; rate: number; sold: boolean; included: boolean;
+    id: string; name: string; cls: PropCls; kind: string; value: number; rate: number; sold: boolean; included: boolean;
     basis: number | null; depTaken: number; depYearly: number; since: number;
     costPct?: { tax: number; ins: number; maint: number; pmi: number }; loan?: Debt; rent?: { monthly: number; vacancy: number; costs: number; growth?: Growth; start: number };
   };
-  const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, kind: p.kind, value: p.balance, rate: c.property[p.id]?.growth ?? c.class_growth?.[p.class] ?? DEFAULT_GROWTH[p.class], sold: false,
+  const props: Prop[] = s.property.map((p) => ({ id: p.id, name: p.name, cls: p.class, kind: p.kind, value: p.balance, rate: c.property[p.id]?.growth ?? p.growth ?? c.class_growth?.[p.class] ?? DEFAULT_GROWTH[p.class], sold: false,
     included: c.property[p.id]?.include ?? false, basis: p.basis ?? null, depTaken: p.depreciation_taken ?? 0, depYearly: p.depreciation_yearly ?? 0, since: Y0 }));
   const amortized = (loan: number, rate: number, years: number) => { const r = rate / 12, n = years * 12; return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n; };
   type Pol = { s: SeedPolicy; proj: Projection | null; include: boolean; state: PolicyState; year: number | null };

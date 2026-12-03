@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useMeta, useResource } from '../api/hooks';
-import { ResourceForm, useMetaFor } from '../components/resource';
+import { CellValue, ResourceForm, useMetaFor } from '../components/resource';
 import { Card, Dialog, KeyValue, PageHeader, PrintButton, Query, Tabs } from '../components/ui';
 import { FinancingPanel, ValuationsPanel } from '../components/property';
 import { TitlePanel } from '../components/title';
@@ -11,6 +11,7 @@ import { KeyDocumentsSection } from '../components/keyDocuments';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
 import { RecordPhoto } from '../components/media';
+import { AssetValuePanel } from '../components/assetValue';
 
 export default function AssetDetail() {
   const { id = '' } = useParams();
@@ -31,11 +32,13 @@ export default function AssetDetail() {
           {['vehicle', 'boat', 'aircraft', 'trailer', 'art', 'collectible', 'jewelry', 'handbag', 'musical_instrument'].includes(String(a.kind)) && <RecordPhoto type="assets" id={id} name={String(a.name)} />}
           <Card>
             <KeyValue items={[['Acquired', date(a.acquired_on as string)], ['Cost', money(a.cost as string)],
-              ...Object.entries(meta?.variants?.kinds[String(a.kind)] ?? {}).map(([f, label]): [string, string] => {
+              ...Object.entries(meta?.variants?.kinds[String(a.kind)] ?? {}).map(([f, label]): [string, ReactNode] => {
                 const v = a[f as keyof typeof a] as unknown;
-                const type = meta?.fields.find((x) => x.name === f)?.type;
+                const field = meta?.fields.find((x) => x.name === f);
+                const type = field?.type;
                 if (v === null || v === undefined || v === '') return [label, '—'];
                 if ((a._redacted ?? []).includes(f)) return [label, '•••'];
+                if (field && type === 'ref') return [label, <CellValue field={field} record={a} />];
                 const list = meta?.fields.find((x) => x.name === f)?.options;
                 const opt = list ? lists[list]?.find(([c]) => c === String(v))?.[1] : undefined;
                 if (opt) return [label, opt];
@@ -43,6 +46,7 @@ export default function AssetDetail() {
               }),
               ['Status', humanize(String(a.status ?? '—'))]]} />
           </Card>
+          <AssetValuePanel id={id} />
           {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
           <Tabs value={tab} onChange={setTab} tabs={[{ id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
           {tab === 'key' && <KeyDocumentsSection type="asset_documents" parentId={id} scopeId={String(a.scope_id ?? '')} subjectKind={String(a.kind)}

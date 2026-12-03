@@ -16,6 +16,8 @@ $beat(Schedule::command('legacy:tick property_taxes')->everyFiveMinutes()->witho
 // Action-item notifications: hourly so new items reach people the same day; dedup keeps it to one per stage.
 $beat(Schedule::command('legacy:tick alerts')->hourlyAt(15)->timezone('America/New_York')->withoutOverlapping(30), 'tick:alerts');
 $beat(Schedule::command('legacy:tick equity_vesting')->hourlyAt(20)->withoutOverlapping(30), 'tick:equity_vesting');
+// Asset value estimates (no-op until ASSET_AI_VALUATION_ENABLED): assets not valued in the last 30 days, once a day.
+$beat(Schedule::command('legacy:tick asset_values')->dailyAt('06:20')->withoutOverlapping(30), 'tick:asset_values');
 $beat(Schedule::command('legacy:tick prune')->dailyAt('03:40')->withoutOverlapping(30), 'tick:prune');
 $beat(Schedule::command('legacy:tick integrations')->everyFiveMinutes()->withoutOverlapping(10), 'tick:integrations');
 // Emailed imports (no-op until INBOUND_MAIL_QUEUE_URL is set): drain the SES notification queue.

@@ -106,6 +106,18 @@ return [
         'timeout' => 45,
     ],
 
+    // Asset valuation engine: AI estimates through AWS Bedrock (instance role; no keys). Off until the role may invoke the
+    // model. Only descriptive attributes are sent — never names, serial numbers, plates, locations or owners.
+    'asset_valuation' => [
+        'ai_enabled' => (bool) env('ASSET_AI_VALUATION_ENABLED', false),
+        'region' => env('ASSET_AI_VALUATION_REGION', env('AWS_DEFAULT_REGION', 'us-east-1')),
+        'model' => env('ASSET_AI_VALUATION_MODEL', 'us.anthropic.claude-sonnet-4-5-20250929-v1:0'),
+        'refresh_days' => (int) env('ASSET_AI_VALUATION_REFRESH_DAYS', 30),
+        'timeout' => 60,
+        // A recent appraisal or owner value is not replaced by an AI estimate (the AI one is kept as proposed).
+        'respect_manual_days' => 365,
+    ],
+
     // Index futures (pre-open view) and delayed quotes for held tickers on Investments. Fixed host; only ticker symbols are sent.
     'market' => [
         'futures_enabled' => (bool) env('MARKET_FUTURES_ENABLED', true),

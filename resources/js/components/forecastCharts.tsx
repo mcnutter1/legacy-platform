@@ -3,10 +3,10 @@ import { CLASS_LABEL, EVENT_META, describeEvent, eventAnchor, movable, type Cls,
 import { money } from '../lib/format';
 
 const INK = '#1f3a33', GRID = '#ebe8e1', AXIS = '#6b716c', NEG = '#9b3b2e';
-const STACK: (Cls | 'extra' | 'insurance')[] = ['checking', 'cash', 'extra', 'taxable', 'tax_deferred', 'roth', 'hsa', 'education', 'insurance', 'real_estate', 'vehicle'];
+const STACK: (Cls | 'extra' | 'insurance')[] = ['checking', 'cash', 'extra', 'taxable', 'tax_deferred', 'roth', 'hsa', 'education', 'insurance', 'real_estate', 'vehicle', 'personal'];
 const STACK_COLOR: Record<string, string> = {
   checking: '#c9d6cf', cash: '#9fbcae', extra: '#7aa58f', taxable: '#4f8a6f', tax_deferred: '#2f6b55', roth: '#1f4f40', hsa: '#5f8a9f', education: '#8a9fbf',
-  insurance: '#7f6f9f', real_estate: '#c7a46a', vehicle: '#b9b2a2', debt: '#d9a49a',
+  insurance: '#7f6f9f', real_estate: '#c7a46a', vehicle: '#b9b2a2', personal: '#a88f7a', debt: '#d9a49a',
 };
 
 function niceTicks(min: number, max: number, n = 5): number[] {

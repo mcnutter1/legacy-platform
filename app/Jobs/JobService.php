@@ -40,9 +40,10 @@ final class JobService
         'property.tax_portal' => Handlers\TaxPortalHandler::class,
         'inbox.parse' => Handlers\InboxParseHandler::class,
         'media.resolve' => Handlers\MediaResolveHandler::class,
+        'asset.revalue' => Handlers\AssetRevalueHandler::class,
     ];
 
-    public const BULK = ['plan.montecarlo', 'plan.stress', 'import.normalize', 'document.extract', 'document.scan', 'report.build', 'yearclose.build', 'tax.strategies', 'integration.sync', 'property.county_records', 'property.tax_portal', 'media.resolve'];
+    public const BULK = ['plan.montecarlo', 'plan.stress', 'import.normalize', 'document.extract', 'document.scan', 'report.build', 'yearclose.build', 'tax.strategies', 'integration.sync', 'property.county_records', 'property.tax_portal', 'media.resolve', 'asset.revalue'];
 
     /** Job-local directory for the job being executed (runner file paths must stay inside it). */
     public static ?string $currentWorkDir = null;

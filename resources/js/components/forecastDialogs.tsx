@@ -403,9 +403,9 @@ export function AccountDialog({ seed, config, id, onSave, onClose }: { seed: See
             <span>This payment is already in my living expenses (spending drops by the payment once it's paid off). Leave off when spending comes from Legacy's burn rate, which excludes loan payments.</span></label>
         </>}
         {prop && <>
-          <p className="text-sm text-ink-soft">{prop.class === 'vehicle' ? 'Vehicle' : 'Real estate'} · value {money(prop.balance)}</p>
+          <p className="text-sm text-ink-soft">{CLASS_LABEL[prop.class]} · value {money(prop.balance)}</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.include ?? false} onChange={(e) => setP({ ...p, include: e.target.checked })} /> Include in net worth</label>
-          <Field label="Growth rate" hint={prop.class === 'vehicle' ? 'Default -15%' : 'Default 3%'}><Pct value={p.growth ?? DEFAULT_GROWTH[prop.class]} onChange={(v) => setP({ ...p, growth: v })} /></Field>
+          <Field label="Growth rate" hint={prop.growth != null ? `The asset's own rate: ${(prop.growth * 100).toFixed(1)}% (Assets › value)` : `Default ${(DEFAULT_GROWTH[prop.class] * 100).toFixed(0)}%`}><Pct value={p.growth ?? prop.growth ?? DEFAULT_GROWTH[prop.class]} onChange={(v) => setP({ ...p, growth: v })} /></Field>
           <p className="text-xs text-muted">By default rentals and mortgaged homes count (so the mortgage is offset by the home's value); a paid-off home you live in is left out so it doesn't inflate retirement money. Add a Sell a property event to turn equity into savings.</p>
         </>}
         <div className="flex justify-end gap-2 border-t border-line pt-4"><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save}>Save</button></div>

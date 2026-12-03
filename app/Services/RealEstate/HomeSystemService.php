@@ -99,10 +99,11 @@ final class HomeSystemService
                 'replacement' => self::sum(...array_column($byClass, 'replacement')), 'by_class' => $byClass,
             ],
             'missing' => $missing,
-            'coverage' => $this->coverage($p->id, $byClass),
+            'contents' => $contents = (new HomeContents($this->ctx))->byProperty([$p->id])[$p->id] ?? null,
+            'coverage' => $this->coverage($p->id, $byClass, $contents['total'] ?? null),
             'categories' => Taxonomy::HOME_SYSTEM_CATEGORIES,
             'note' => 'Replacement costs without a quote, receipt or researched figure are catalog estimates (national installed prices by quality tier), not quotes. '
-                .'Built-in systems fall under the dwelling limit; freestanding appliances under personal property, alongside furniture, clothing and electronics not listed here.',
+                .'Built-in systems fall under the dwelling limit; freestanding appliances under personal property, together with belongings recorded in Assets as stored here.',
         ];
     }
 
@@ -284,7 +285,7 @@ final class HomeSystemService
     }
 
     /** Homeowners limits on file for the home, set against the inventory's replacement cost by coverage class. */
-    private function coverage(string $propertyId, array $byClass): ?array
+    private function coverage(string $propertyId, array $byClass, ?string $belongings = null): ?array
     {
         if (! $this->ctx->canAny('insurance')) {
             return null;
@@ -305,7 +306,13 @@ final class HomeSystemService
             'personal_property' => ['/personal property|contents|coverage c\b/', '/replacement cost|scheduled/']] as $class => [$re, $not]) {
             $lim = $limit($re, $not);
             $inv = $byClass[$class]['replacement'];
-            $out['classes'][$class] = ['limit' => $lim, 'inventory' => $inv, 'share_pct' => $lim && Dec::cmp($lim, '0') > 0 ? (int) round((float) $inv / (float) $lim * 100) : null];
+            $extra = [];
+            if ($class === 'personal_property' && $belongings !== null) {
+                // Belongings stored at the home (Assets › Stored at) sit under the same limit as freestanding appliances.
+                $extra = ['appliances' => $inv, 'belongings' => $belongings];
+                $inv = self::sum($inv, $belongings);
+            }
+            $out['classes'][$class] = ['limit' => $lim, 'inventory' => $inv, 'share_pct' => $lim && Dec::cmp($lim, '0') > 0 ? (int) round((float) $inv / (float) $lim * 100) : null] + $extra;
         }
         $out['equipment_breakdown'] = $lines->contains(fn ($l) => preg_match('/equipment breakdown/i', $l->coverage));
 

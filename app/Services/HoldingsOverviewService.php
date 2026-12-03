@@ -33,6 +33,9 @@ final class HoldingsOverviewService
         $nw = new NetWorthService;
         $taxes = $type === 'property' ? DB::table('property_tax_years')->whereIn('property_id', $records->pluck('id'))->whereNull('archived_at')->whereNotNull('tax_amount')
             ->orderByDesc('tax_year')->get(['property_id', 'tax_amount'])->unique('property_id')->pluck('tax_amount', 'property_id') : collect();
+        // Where assets are kept (only homes the caller can see are named).
+        $homes = $type === 'asset' && $this->ctx->canAny('real_estate')
+            ? $this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereIn('id', $records->pluck('stored_at_property_id')->filter()->unique())->pluck('name', 'id') : collect();
         $rows = [];
         foreach ($records as $r) {
             [$value, $method, $asOf] = $nw->valuation($type, $r->id, $today);
@@ -52,7 +55,8 @@ final class HoldingsOverviewService
             $row += $type === 'property'
                 ? ['city' => $r->city, 'state' => $r->state, 'annual_property_tax' => $r->annual_property_tax !== null ? Dec::norm($r->annual_property_tax) : (isset($taxes[$r->id]) ? Dec::norm($taxes[$r->id]) : null),
                     'year_built' => $r->year_built, 'living_area_sqft' => $r->living_area_sqft]
-                : ['make' => $r->make, 'model' => $r->model, 'model_year' => $r->model_year];
+                : ['make' => $r->make, 'model' => $r->model, 'model_year' => $r->model_year,
+                    'stored_at' => isset($homes[$r->stored_at_property_id ?? '']) ? ['id' => $r->stored_at_property_id, 'name' => $homes[$r->stored_at_property_id]] : null];
             $rows[] = $row;
         }
         $active = array_filter($rows, fn ($r) => $r['status'] === 'owned');

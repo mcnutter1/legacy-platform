@@ -494,8 +494,8 @@ final class Registry
             'assets' => [
                 'domain' => 'assets', 'label' => 'Assets', 'title' => 'name',
                 'fields' => [
-                    'name' => 's!', 'kind' => 'e:vehicle|boat|trailer|aircraft|jewelry|art|collectible|wine|business_interest|private_fund|digital_asset|intellectual_property|receivable|other!',
-                    'description' => 't', 'serial_number' => 's', 'location' => 's', 'acquired_on' => 'd', 'cost' => 'm', 'currency' => 'cur',
+                    'name' => 's!', 'kind' => 'e:'.implode('|', Taxonomy::ASSET_KINDS).'!',
+                    'description' => 't', 'serial_number' => 's', 'stored_at_property_id' => 'ref:properties', 'location' => 's', 'acquired_on' => 'd', 'cost' => 'm', 'currency' => 'cur',
                     'entity_id' => '~ref:legal_entities', 'liquidity' => 'e:daily|monthly|quarterly|restricted|illiquid', 'status' => 'e:owned|sold|gifted|lost',
                     'disposed_on' => 'd', 'disposal_amount' => 'm', 'unfunded_commitment' => 'm',
                     'make' => 's', 'model' => 's', 'model_year' => 'y', 'registration_state' => 's', 'registration_expires_on' => 'd',

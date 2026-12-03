@@ -11563,6 +11563,13 @@
                             "art",
                             "collectible",
                             "wine",
+                            "handbag",
+                            "furnishings",
+                            "electronics",
+                            "clothing",
+                            "sporting_goods",
+                            "tools",
+                            "musical_instrument",
                             "business_interest",
                             "private_fund",
                             "digital_asset",
@@ -11576,6 +11583,10 @@
                     },
                     "serial_number": {
                         "type": "string"
+                    },
+                    "stored_at_property_id": {
+                        "type": "string",
+                        "description": "ULID"
                     },
                     "location": {
                         "type": "string"
@@ -26113,6 +26124,8 @@
             "variants": {
                 "field": "kind",
                 "controls": [
+                    "stored_at_property_id",
+                    "location",
                     "make",
                     "model",
                     "model_year",
@@ -26143,7 +26156,9 @@
                         "registration_expires_on": "Registration expires",
                         "color": "Color",
                         "odometer": "Odometer (miles)",
-                        "odometer_as_of": "Odometer read on"
+                        "odometer_as_of": "Odometer read on",
+                        "stored_at_property_id": "Garaged / docked at",
+                        "location": "Where (slip, hangar, storage lot\u2026)"
                     },
                     "boat": {
                         "make": "Manufacturer",
@@ -26155,7 +26170,9 @@
                         "registration_expires_on": "Registration expires",
                         "length_ft": "Length (ft)",
                         "engine_hours": "Engine hours",
-                        "color": "Hull color"
+                        "color": "Hull color",
+                        "stored_at_property_id": "Garaged / docked at",
+                        "location": "Where (slip, hangar, storage lot\u2026)"
                     },
                     "trailer": {
                         "make": "Make",
@@ -26164,7 +26181,9 @@
                         "serial_number": "VIN",
                         "license_plate": "License plate",
                         "registration_state": "Registration state",
-                        "registration_expires_on": "Registration expires"
+                        "registration_expires_on": "Registration expires",
+                        "stored_at_property_id": "Garaged / docked at",
+                        "location": "Where (slip, hangar, storage lot\u2026)"
                     },
                     "aircraft": {
                         "make": "Manufacturer",
@@ -26173,13 +26192,17 @@
                         "serial_number": "Serial number",
                         "registration_number": "Tail number",
                         "registration_expires_on": "Registration expires",
-                        "engine_hours": "Airframe hours"
+                        "engine_hours": "Airframe hours",
+                        "stored_at_property_id": "Garaged / docked at",
+                        "location": "Where (slip, hangar, storage lot\u2026)"
                     },
                     "jewelry": {
                         "make": "Designer / brand",
                         "materials": "Metal & stones",
                         "serial_number": "Certificate / grading report no.",
-                        "condition": "Condition"
+                        "condition": "Condition",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
                     },
                     "art": {
                         "make": "Artist",
@@ -26188,7 +26211,9 @@
                         "materials": "Medium",
                         "dimensions": "Dimensions",
                         "serial_number": "Catalogue / inventory no.",
-                        "condition": "Condition"
+                        "condition": "Condition",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
                     },
                     "collectible": {
                         "make": "Maker / issuer",
@@ -26196,14 +26221,86 @@
                         "model_year": "Year",
                         "serial_number": "Serial / certificate no.",
                         "condition": "Condition / grade",
-                        "quantity": "Quantity"
+                        "quantity": "Quantity",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
                     },
                     "wine": {
                         "make": "Producer",
                         "model": "Wine",
                         "model_year": "Vintage",
                         "quantity": "Bottles",
-                        "dimensions": "Bottle size"
+                        "dimensions": "Bottle size",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "handbag": {
+                        "make": "Designer / brand",
+                        "model": "Style",
+                        "model_year": "Year",
+                        "materials": "Material & color",
+                        "serial_number": "Serial / date code",
+                        "condition": "Condition",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "furnishings": {
+                        "make": "Maker / brand",
+                        "model": "Item",
+                        "materials": "Materials",
+                        "dimensions": "Dimensions",
+                        "condition": "Condition",
+                        "quantity": "Quantity",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "electronics": {
+                        "make": "Brand",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "Serial number",
+                        "condition": "Condition",
+                        "quantity": "Quantity",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "clothing": {
+                        "make": "Designer / brand",
+                        "model": "Item",
+                        "materials": "Material",
+                        "condition": "Condition",
+                        "quantity": "Quantity",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "sporting_goods": {
+                        "make": "Brand",
+                        "model": "Model",
+                        "model_year": "Year",
+                        "serial_number": "Serial number",
+                        "condition": "Condition",
+                        "quantity": "Quantity",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "tools": {
+                        "make": "Brand",
+                        "model": "Model",
+                        "serial_number": "Serial number",
+                        "condition": "Condition",
+                        "quantity": "Quantity",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
+                    },
+                    "musical_instrument": {
+                        "make": "Maker",
+                        "model": "Model",
+                        "model_year": "Year made",
+                        "serial_number": "Serial number",
+                        "materials": "Materials",
+                        "condition": "Condition",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
                     },
                     "private_fund": {
                         "unfunded_commitment": "Unfunded commitment"
@@ -26223,7 +26320,9 @@
                         "model": "Model",
                         "model_year": "Year",
                         "serial_number": "Serial number",
-                        "condition": "Condition"
+                        "condition": "Condition",
+                        "stored_at_property_id": "Stored at",
+                        "location": "Where (room, safe, storage unit\u2026)"
                     }
                 },
                 "hints": {
@@ -26268,6 +26367,13 @@
                         "art",
                         "collectible",
                         "wine",
+                        "handbag",
+                        "furnishings",
+                        "electronics",
+                        "clothing",
+                        "sporting_goods",
+                        "tools",
+                        "musical_instrument",
                         "business_interest",
                         "private_fund",
                         "digital_asset",
@@ -26308,6 +26414,21 @@
                     "ref": null,
                     "poly_type_field": null,
                     "sensitive": "identity",
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "stored_at_property_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "properties",
+                    "poly_type_field": null,
+                    "sensitive": null,
                     "derived_from": null,
                     "required_without": null,
                     "options": null,

@@ -96,12 +96,12 @@ final class InsuranceService
             }
         }
         if ($ctx->canAny('assets')) {
-            foreach ($ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine', 'vehicle', 'boat', 'trailer', 'aircraft'])->get() as $a) {
+            foreach ($ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine', 'handbag', 'vehicle', 'boat', 'trailer', 'aircraft'])->get() as $a) {
                 if (! $cov->where('subject_type', 'asset')->where('subject_id', $a->id)->count()) {
                     $flags[] = ['severity' => 'normal', 'code' => 'unscheduled_asset', 'subject_id' => $a->id, 'message' => "{$a->name} is not scheduled on any policy."];
                 }
                 // Vehicles, boats and trailers are insured at stated/actual cash value; appraisals matter for scheduled valuables.
-                if (! in_array($a->kind, ['jewelry', 'art', 'collectible', 'wine', 'aircraft'], true)) {
+                if (! in_array($a->kind, ['jewelry', 'art', 'collectible', 'wine', 'handbag', 'aircraft'], true)) {
                     continue;
                 }
                 $val = DB::table('valuations')->where('subject_type', 'asset')->where('subject_id', $a->id)->whereIn('purpose', ['insurance', 'replacement'])->where('status', 'accepted')->max('as_of');
@@ -264,7 +264,7 @@ final class InsuranceService
             $type === 'property' => 'a homeowners policy',
             in_array($subject->kind, ['vehicle', 'trailer'], true) => 'an auto policy',
             $subject->kind === 'boat' => 'a boat policy',
-            in_array($subject->kind, ['jewelry', 'art', 'collectible', 'wine'], true) => 'a valuable-articles policy or scheduled personal property',
+            in_array($subject->kind, ['jewelry', 'art', 'collectible', 'wine', 'handbag'], true) => 'a valuable-articles policy or scheduled personal property',
             default => null,
         };
 

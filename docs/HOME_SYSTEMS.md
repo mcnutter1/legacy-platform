@@ -65,11 +65,29 @@ The tab totals in-service systems' replacement cost and actual cash value by cov
 active homeowners limits on file for the home (dwelling, other structures, personal property, and whether equipment
 breakdown is endorsed). The coverage matrix adds:
 
-- **high** — the personal-property limit is below the replacement cost of the inventoried appliances alone;
-- **medium** — those appliances use more than half the limit before furniture, clothing and electronics are counted;
+- **high** — the personal-property limit is below the replacement cost of the inventoried appliances plus the
+  belongings stored at the home;
+- **medium** — those use more than half the limit (anything not yet recorded still counts against it);
 - **high / medium** — the other-structures (Coverage B) limit is below, or more than 75% used by, the recorded detached
   structures and yard equipment (fence, patio, pool, hot tub, pergola);
 - **low** — no equipment breakdown endorsement while the inventory holds $50,000 or more of systems and appliances.
+
+### Belongings stored at a home (`HomeContents`)
+
+Assets have a **Stored at** property (plus a free-text spot such as a room, safe or storage unit). Owned assets of the
+personal-property kinds (`Taxonomy::PERSONAL_PROPERTY_ASSETS`: jewelry, art, collectibles, wine, handbags, furniture &
+furnishings, electronics, clothing, sporting goods, tools, musical instruments, other) stored at a home count toward
+its personal property (Coverage C) estimate, next to the freestanding appliances, and are listed on the Systems &
+fixtures tab under "Belongings stored here".
+
+- **Value used** (an estimate of what replacing the item would cost): the latest accepted replacement appraisal, then an
+  insurance appraisal, then market value, then the asset's cost (the whole record — all bottles, the full set). Items
+  with none of these are counted as "not valued".
+- **Scheduled items count too.** Items scheduled on a valuables floater are included in the total (owner decision) and
+  marked "Scheduled", so the total is the full value kept in the home.
+- **Vehicles, boats, trailers and aircraft** record where they are garaged or docked but never count: they are insured
+  on their own auto, boat or aviation policies.
+- Only assets and homes the viewer can see are counted.
 
 ## Action items (`ActionItemService` → `HomeSystemService::actionItems`)
 

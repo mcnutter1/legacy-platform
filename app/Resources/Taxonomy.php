@@ -18,29 +18,50 @@ final class Taxonomy
     private const TRAVELER = ['number_last4' => 'Known Traveler / PASS ID (last 4)', 'issuing_authority' => 'Program', 'issued_on' => 'Approved on',
         'expires_on' => 'Membership expires', 'renew_reminder_days' => 'Start renewing (days before expiry)'];
 
+    public const ASSET_KINDS = ['vehicle', 'boat', 'trailer', 'aircraft', 'jewelry', 'art', 'collectible', 'wine', 'handbag', 'furnishings', 'electronics', 'clothing',
+        'sporting_goods', 'tools', 'musical_instrument', 'business_interest', 'private_fund', 'digital_asset', 'intellectual_property', 'receivable', 'other'];
+
+    /** Belongings kept in a home: stored at a property, they count toward its personal property (Coverage C) estimate. */
+    public const PERSONAL_PROPERTY_ASSETS = ['jewelry', 'art', 'collectible', 'wine', 'handbag', 'furnishings', 'electronics', 'clothing', 'sporting_goods', 'tools',
+        'musical_instrument', 'other'];
+
+    /** Insured on their own policies (auto, boat, aviation): where they are kept is for reference only. */
+    public const CONVEYANCE_ASSETS = ['vehicle', 'boat', 'trailer', 'aircraft'];
+
+    private const STORED = ['stored_at_property_id' => 'Stored at', 'location' => 'Where (room, safe, storage unit…)'];
+
+    private const GARAGED = ['stored_at_property_id' => 'Garaged / docked at', 'location' => 'Where (slip, hangar, storage lot…)'];
+
     public const ASSETS = [
         'field' => 'kind',
-        'controls' => ['make', 'model', 'model_year', 'serial_number', 'license_plate', 'registration_number', 'registration_state', 'registration_expires_on',
+        'controls' => ['stored_at_property_id', 'location', 'make', 'model', 'model_year', 'serial_number', 'license_plate', 'registration_number', 'registration_state', 'registration_expires_on',
             'color', 'odometer', 'odometer_as_of', 'engine_hours', 'length_ft', 'materials', 'dimensions', 'condition', 'quantity', 'unfunded_commitment'],
         'kinds' => [
             'vehicle' => ['make' => 'Make', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'VIN', 'license_plate' => 'License plate', 'registration_state' => 'Registration state',
-                'registration_expires_on' => 'Registration expires', 'color' => 'Color', 'odometer' => 'Odometer (miles)', 'odometer_as_of' => 'Odometer read on'],
+                'registration_expires_on' => 'Registration expires', 'color' => 'Color', 'odometer' => 'Odometer (miles)', 'odometer_as_of' => 'Odometer read on'] + self::GARAGED,
             'boat' => ['make' => 'Manufacturer', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Hull ID (HIN)', 'registration_number' => 'Registration number',
-                'registration_state' => 'Registration state', 'registration_expires_on' => 'Registration expires', 'length_ft' => 'Length (ft)', 'engine_hours' => 'Engine hours', 'color' => 'Hull color'],
+                'registration_state' => 'Registration state', 'registration_expires_on' => 'Registration expires', 'length_ft' => 'Length (ft)', 'engine_hours' => 'Engine hours', 'color' => 'Hull color'] + self::GARAGED,
             'trailer' => ['make' => 'Make', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'VIN', 'license_plate' => 'License plate', 'registration_state' => 'Registration state',
-                'registration_expires_on' => 'Registration expires'],
+                'registration_expires_on' => 'Registration expires'] + self::GARAGED,
             'aircraft' => ['make' => 'Manufacturer', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'registration_number' => 'Tail number',
-                'registration_expires_on' => 'Registration expires', 'engine_hours' => 'Airframe hours'],
-            'jewelry' => ['make' => 'Designer / brand', 'materials' => 'Metal & stones', 'serial_number' => 'Certificate / grading report no.', 'condition' => 'Condition'],
+                'registration_expires_on' => 'Registration expires', 'engine_hours' => 'Airframe hours'] + self::GARAGED,
+            'jewelry' => ['make' => 'Designer / brand', 'materials' => 'Metal & stones', 'serial_number' => 'Certificate / grading report no.', 'condition' => 'Condition'] + self::STORED,
             'art' => ['make' => 'Artist', 'model' => 'Title of work', 'model_year' => 'Year created', 'materials' => 'Medium', 'dimensions' => 'Dimensions',
-                'serial_number' => 'Catalogue / inventory no.', 'condition' => 'Condition'],
-            'collectible' => ['make' => 'Maker / issuer', 'model' => 'Item', 'model_year' => 'Year', 'serial_number' => 'Serial / certificate no.', 'condition' => 'Condition / grade', 'quantity' => 'Quantity'],
-            'wine' => ['make' => 'Producer', 'model' => 'Wine', 'model_year' => 'Vintage', 'quantity' => 'Bottles', 'dimensions' => 'Bottle size'],
+                'serial_number' => 'Catalogue / inventory no.', 'condition' => 'Condition'] + self::STORED,
+            'collectible' => ['make' => 'Maker / issuer', 'model' => 'Item', 'model_year' => 'Year', 'serial_number' => 'Serial / certificate no.', 'condition' => 'Condition / grade', 'quantity' => 'Quantity'] + self::STORED,
+            'wine' => ['make' => 'Producer', 'model' => 'Wine', 'model_year' => 'Vintage', 'quantity' => 'Bottles', 'dimensions' => 'Bottle size'] + self::STORED,
+            'handbag' => ['make' => 'Designer / brand', 'model' => 'Style', 'model_year' => 'Year', 'materials' => 'Material & color', 'serial_number' => 'Serial / date code', 'condition' => 'Condition'] + self::STORED,
+            'furnishings' => ['make' => 'Maker / brand', 'model' => 'Item', 'materials' => 'Materials', 'dimensions' => 'Dimensions', 'condition' => 'Condition', 'quantity' => 'Quantity'] + self::STORED,
+            'electronics' => ['make' => 'Brand', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'condition' => 'Condition', 'quantity' => 'Quantity'] + self::STORED,
+            'clothing' => ['make' => 'Designer / brand', 'model' => 'Item', 'materials' => 'Material', 'condition' => 'Condition', 'quantity' => 'Quantity'] + self::STORED,
+            'sporting_goods' => ['make' => 'Brand', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'condition' => 'Condition', 'quantity' => 'Quantity'] + self::STORED,
+            'tools' => ['make' => 'Brand', 'model' => 'Model', 'serial_number' => 'Serial number', 'condition' => 'Condition', 'quantity' => 'Quantity'] + self::STORED,
+            'musical_instrument' => ['make' => 'Maker', 'model' => 'Model', 'model_year' => 'Year made', 'serial_number' => 'Serial number', 'materials' => 'Materials', 'condition' => 'Condition'] + self::STORED,
             'private_fund' => ['unfunded_commitment' => 'Unfunded commitment'],
             'business_interest' => ['unfunded_commitment' => 'Unfunded commitment'],
             'digital_asset' => ['serial_number' => 'Wallet / identifier'],
             'intellectual_property' => ['serial_number' => 'Registration / patent no.', 'registration_expires_on' => 'Expires'],
-            'other' => ['make' => 'Make / maker', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'condition' => 'Condition'],
+            'other' => ['make' => 'Make / maker', 'model' => 'Model', 'model_year' => 'Year', 'serial_number' => 'Serial number', 'condition' => 'Condition'] + self::STORED,
         ],
         'hints' => ['vehicle' => ['serial_number' => '17 characters (no I, O or Q)'], 'trailer' => ['serial_number' => 'Up to 17 characters'], 'boat' => ['serial_number' => '12 characters, e.g. ABC12345D404']],
         'patterns' => [

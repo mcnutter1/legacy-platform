@@ -952,9 +952,10 @@ export interface Assets {
   created_at: string | null;
   updated_at: string | null;
   name: string;
-  kind: 'vehicle' | 'boat' | 'trailer' | 'aircraft' | 'jewelry' | 'art' | 'collectible' | 'wine' | 'business_interest' | 'private_fund' | 'digital_asset' | 'intellectual_property' | 'receivable' | 'other';
+  kind: 'vehicle' | 'boat' | 'trailer' | 'aircraft' | 'jewelry' | 'art' | 'collectible' | 'wine' | 'handbag' | 'furnishings' | 'electronics' | 'clothing' | 'sporting_goods' | 'tools' | 'musical_instrument' | 'business_interest' | 'private_fund' | 'digital_asset' | 'intellectual_property' | 'receivable' | 'other';
   description?: string | null;
   serial_number?: string | null;
+  stored_at_property_id?: Ulid | null;
   location?: string | null;
   acquired_on?: ISODate | null;
   cost?: Decimal | null;

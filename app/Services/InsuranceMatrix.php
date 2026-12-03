@@ -37,7 +37,7 @@ final class InsuranceMatrix
         $props = $this->ctx->canAny('real_estate') ? $this->ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->where('status', 'owned')
             ->whereNotIn('kind', ['land'])->orderBy('name')->get(['id', 'name', 'kind', 'scope_id', 'flood_zone', 'flood_risk']) : collect();
         $assets = $this->ctx->canAny('assets') ? $this->ctx->constrain(DB::table('assets'), 'assets', 'read')->whereNull('archived_at')->where('status', 'owned')
-            ->whereIn('kind', ['vehicle', 'boat', 'trailer', 'aircraft', 'jewelry', 'art', 'collectible', 'wine'])->orderBy('name')->get(['id', 'name', 'kind']) : collect();
+            ->whereIn('kind', ['vehicle', 'boat', 'trailer', 'aircraft', 'jewelry', 'art', 'collectible', 'wine', 'handbag'])->orderBy('name')->get(['id', 'name', 'kind']) : collect();
 
         $sections = array_values(array_filter([
             $this->homes($props),
@@ -46,7 +46,7 @@ final class InsuranceMatrix
             $this->family($people),
             $this->cyber(),
             $this->businesses(),
-            $this->valuables($assets->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine'])),
+            $this->valuables($assets->whereIn('kind', ['jewelry', 'art', 'collectible', 'wine', 'handbag'])),
         ]));
         $this->exposures($props);
         // Recommendations a family member excluded; the cell they point at reads as not needed.
@@ -100,6 +100,7 @@ final class InsuranceMatrix
         $home = ['homeowners'];
         $rows = [];
         $inventory = (new RealEstate\HomeSystemService($this->ctx))->classTotals($props->pluck('id')->all());
+        $stored = (new RealEstate\HomeContents($this->ctx))->byProperty($props->pluck('id')->all());
         foreach ($props as $p) {
             $rental = in_array($p->kind, ['rental_str', 'rental_ltr', 'mixed'], true);
             $flood = $this->policiesCovering('property', $p->id, ['flood']);
@@ -135,15 +136,23 @@ final class InsuranceMatrix
             if ($c['replacement']['status'] === 'review') {
                 $this->rec('low', 'Home & property', "Confirm replacement cost on {$p->name}", 'No replacement-cost line is recorded. Actual cash value settles contents and roofs after depreciation; check the declarations page.', $subject, cell: ['home', $p->id, 'replacement']);
             }
-            $belongings = $inventory[$p->id]['personal_property'] ?? null;
+            $appliances = $inventory[$p->id]['personal_property'] ?? null;
+            $kept = $stored[$p->id]['total'] ?? null;
+            $belongings = $appliances !== null || $kept !== null ? Dec::add($appliances ?? '0', $kept ?? '0') : null;
             $contents = $c['contents']['limit'] ?? null;
+            $what = match (true) {
+                $appliances !== null && $kept !== null => 'The freestanding appliances in the home inventory and the belongings recorded as stored there',
+                $kept !== null => 'The belongings recorded in Assets as stored there',
+                default => 'The freestanding appliances and equipment in the home inventory',
+            };
+            $rest = $kept !== null ? 'before anything not yet recorded' : 'before furniture, clothing and electronics';
             if ($belongings && $contents && Dec::cmp($belongings, $contents) > 0) {
-                $this->rec('high', 'Home & property', "Contents limit on {$p->name} is below the appliances alone", 'The freestanding appliances and equipment in the home inventory would cost about $'
-                    .number_format((float) $belongings).' to replace, more than the $'.number_format((float) $contents).' personal property limit, before furniture, clothing and electronics. Raise the limit or schedule high-value items.',
+                $this->rec('high', 'Home & property', "Contents limit on {$p->name} is below what is recorded", "{$what} would cost about $"
+                    .number_format((float) $belongings).' to replace, more than the $'.number_format((float) $contents)." personal property limit, {$rest}. Raise the limit or schedule high-value items.",
                     $subject, cell: ['home', $p->id, 'contents']);
             } elseif ($belongings && $contents && Dec::cmp(Dec::mul($belongings, '2'), $contents) > 0) {
-                $this->rec('medium', 'Home & property', "Check the contents limit on {$p->name}", 'Inventoried appliances and equipment alone would use '.round((float) $belongings / (float) $contents * 100)
-                    .'% of the personal property limit; furniture, clothing and electronics are not counted yet. A room-by-room estimate usually lands well above this.', $subject, cell: ['home', $p->id, 'contents']);
+                $this->rec('medium', 'Home & property', "Check the contents limit on {$p->name}", "{$what} already use ".round((float) $belongings / (float) $contents * 100)
+                    ."% of the personal property limit, {$rest}. A room-by-room estimate usually lands well above this.", $subject, cell: ['home', $p->id, 'contents']);
             }
             $structures = $inventory[$p->id]['other_structures'] ?? null;
             $structuresLimit = $this->max($this->find('property', $p->id, $home, '/other structures|coverage b\b/'));
@@ -154,7 +163,7 @@ final class InsuranceMatrix
                 $this->rec('medium', 'Home & property', "Check the other structures limit on {$p->name}", 'Recorded detached structures and yard equipment already use '.round((float) $structures / (float) $structuresLimit * 100)
                     .'% of the other structures limit; hardscape and outbuildings not in the inventory count too.', $subject);
             }
-            $mechanical = Dec::add($inventory[$p->id]['dwelling'] ?? '0', $belongings ?? '0');
+            $mechanical = Dec::add($inventory[$p->id]['dwelling'] ?? '0', $appliances ?? '0');
             if ($c['equipment']['status'] === 'optional' && Dec::cmp($mechanical, '50000') >= 0) {
                 $this->rec('low', 'Home & property', "Consider equipment breakdown coverage on {$p->name}", 'The home inventory lists about $'.number_format((float) $mechanical)
                     .' of systems and appliances. Equipment breakdown (often $50–$100 a year) pays for electrical or mechanical failure — a furnace, generator or appliance control board — which the base policy and most warranties exclude after the first year.',

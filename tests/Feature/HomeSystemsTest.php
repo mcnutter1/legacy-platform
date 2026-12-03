@@ -159,6 +159,43 @@ class HomeSystemsTest extends TestCase
         $this->assertTrue($recs->contains(fn ($r) => $r['priority'] === 'high' && str_contains($r['title'], 'Other structures limit on Example Home')));
     }
 
+    public function test_belongings_stored_at_a_home_count_toward_its_contents_limit_but_vehicles_do_not(): void
+    {
+        [$ws, , $joint, $home] = $this->home();
+        $policy = $this->add($ws, 'insurance_policies', ['scope_id' => $joint->id, 'name' => 'Example homeowners', 'kind' => 'homeowners', 'status' => 'active']);
+        $this->add($ws, 'policy_coverages', ['scope_id' => $joint->id, 'policy_id' => $policy['id'], 'coverage' => 'Personal property', 'limit_amount' => '50000', 'subject_type' => 'property', 'subject_id' => $home]);
+        $this->add($ws, 'home_systems', ['scope_id' => $joint->id, 'property_id' => $home, 'kind' => 'refrigerator', 'name' => 'Example fridge', 'replacement_cost' => '5000']);
+        $asset = fn (array $a) => $this->add($ws, 'assets', ['scope_id' => $joint->id, 'status' => 'owned'] + $a);
+        $sofa = $asset(['name' => 'Example sofa', 'kind' => 'furnishings', 'cost' => '6000', 'stored_at_property_id' => $home, 'location' => 'Living room']);
+        $ring = $asset(['name' => 'Example ring', 'kind' => 'jewelry', 'cost' => '3000', 'stored_at_property_id' => $home]);
+        $accept = fn (array $v) => DB::table('valuations')->where('id', $v['id'])->update(['status' => 'accepted']);
+        $accept($this->add($ws, 'valuations', ['scope_id' => $joint->id, 'subject_type' => 'asset', 'subject_id' => $ring['id'], 'purpose' => 'replacement', 'value' => '9000',
+            'as_of' => now()->subMonth()->toDateString(), 'method' => 'appraisal']));
+        $this->add($ws, 'policy_coverages', ['scope_id' => $joint->id, 'policy_id' => $policy['id'], 'coverage' => 'Scheduled jewelry', 'limit_amount' => '9000', 'subject_type' => 'asset', 'subject_id' => $ring['id']]);
+        $asset(['name' => 'Example tablet', 'kind' => 'electronics', 'stored_at_property_id' => $home]);
+        $asset(['name' => 'Example car', 'kind' => 'vehicle', 'cost' => '40000', 'stored_at_property_id' => $home]);
+        $asset(['name' => 'Example lamp', 'kind' => 'furnishings', 'cost' => '500']);
+
+        $inv = $this->getJson($this->wsUrl($ws, "properties/{$home}/systems"))->assertOk()->json('data');
+        $this->assertSame(['15000.00', 3, 1, 1], [$inv['contents']['total'], $inv['contents']['count'], $inv['contents']['unvalued'], $inv['contents']['scheduled']],
+            'the sofa at cost and the ring at its replacement appraisal; the car and the unplaced lamp do not count');
+        $this->assertSame(['replacement appraisal', true], [collect($inv['contents']['items'])->firstWhere('name', 'Example ring')['basis'], collect($inv['contents']['items'])->firstWhere('name', 'Example ring')['scheduled']]);
+        $pp = $inv['coverage']['classes']['personal_property'];
+        $this->assertSame(['5000.00', '15000.00', '20000.00', 40], [$pp['appliances'], $pp['belongings'], $pp['inventory'], $pp['share_pct']]);
+
+        $recs = collect($this->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertOk()->json('data.recommendations'));
+        $this->assertFalse($recs->contains(fn ($r) => str_contains($r['title'], 'contents limit on Example Home') || str_contains($r['title'], 'Contents limit on Example Home')), '40% is fine');
+        $accept($this->add($ws, 'valuations', ['scope_id' => $joint->id, 'subject_type' => 'asset', 'subject_id' => $sofa['id'], 'purpose' => 'replacement', 'value' => '40000',
+            'as_of' => now()->toDateString(), 'method' => 'owner_override']));
+        $recs = collect($this->getJson($this->wsUrl($ws, 'insurance/matrix'))->assertOk()->json('data.recommendations'));
+        $rec = $recs->first(fn ($r) => str_contains($r['title'], 'Contents limit on Example Home'));
+        $this->assertSame('high', $rec['priority'] ?? null);
+        $this->assertStringContainsString('belongings recorded as stored there', $rec['detail']);
+
+        $row = collect($this->getJson($this->wsUrl($ws, 'holdings/asset'))->assertOk()->json('data.rows'))->firstWhere('name', 'Example car');
+        $this->assertSame(['id' => $home, 'name' => 'Example Home'], $row['stored_at']);
+    }
+
     public function test_documents_link_to_the_system_and_its_home_and_access_is_scoped(): void
     {
         [$ws, $ownerM, $joint, $home] = $this->home();

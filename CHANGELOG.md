@@ -3,6 +3,14 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Assets › Stored at**: physical assets record which home they are kept at (and where in it). Belongings of the
+  personal-property kinds stored at a home count toward its personal property (Coverage C) estimate — on the property's
+  Systems & fixtures tab ("Belongings stored here", added to the appliances against the policy limit) and in the
+  insurance review's contents-limit check. Value: replacement appraisal → insurance appraisal → market value → cost;
+  scheduled items are included. Vehicles, boats, trailers and aircraft record where they are garaged but never count.
+  New asset kinds: handbags (treated as valuables), furniture & furnishings, electronics, clothing, sporting goods,
+  tools, musical instruments. Migration `2026_12_03_000055_asset_stored_at` (additive). Implemented and tested
+  (`HomeSystemsTest`); a planning estimate, not an insurance appraisal.
 - **Institution rules** (Integrations › Institution rules, resource `institution_rules`): when a synced account's
   institution or name contains some text (optionally only from one provider), set its institution, rename it and pick
   the website its logo comes from — e.g. Monarch's "United Wholesale Mortgage" account → "Carrington Mortgage"

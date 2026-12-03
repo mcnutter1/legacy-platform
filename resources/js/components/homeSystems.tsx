@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { Fragment, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useWorkspace } from '../app/workspace';
 import { useArchiveResource, useResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { ResourceForm, ResourceSection, SectionHeader, useMetaFor, useView, ViewToggle } from './resource';
@@ -19,6 +20,9 @@ export interface HomeSystem {
   replacement: { value: string; low: string | null; high: string | null; method: string; as_of: string | null; source: 'record' | 'estimate' | 'catalog'; basis: string | null } | null;
   acv: string | null;
 }
+export interface HomeContents { total: string; count: number; unvalued: number; scheduled: number;
+  items: { id: string; name: string; kind: string; value: string | null; basis: string | null; scheduled: boolean }[] }
+
 interface ClassTotal { label: string; count: number; replacement: string; acv: string; unpriced: number }
 export interface HomeInventory {
   property: { id: string; name: string; kind: string };
@@ -26,7 +30,8 @@ export interface HomeInventory {
   summary: { count: number; retired: number; needs_repair: number; under_warranty: number; service_due: number; end_of_life: number; service_cost: string; out_of_pocket: string;
     covered_by_others: string; replacement: string; by_class: Record<string, ClassTotal> };
   missing: { label: string; kinds: string[] }[];
-  coverage: { policies: { id: string; name: string }[]; classes: Record<string, { limit: string | null; inventory: string; share_pct: number | null }>; equipment_breakdown: boolean } | null;
+  coverage: { policies: { id: string; name: string }[]; classes: Record<string, { limit: string | null; inventory: string; share_pct: number | null; belongings?: string }>; equipment_breakdown: boolean } | null;
+  contents: HomeContents | null;
   categories: Record<string, string>;
   note: string;
 }
@@ -181,6 +186,27 @@ function CoverageTable({ inv }: { inv: HomeInventory }) {
           <thead><tr><th scope="col">Coverage</th><th scope="col" className="text-right">Systems</th><th scope="col" className="text-right">Replacement cost</th><th scope="col" className="text-right">Actual cash value</th><th scope="col" className="text-right">Policy limit</th><th scope="col" className="text-right">Share of limit</th></tr></thead>
           <tbody>{classes.map(([k, t]) => {
             const row = c.classes[k];
+            const kept = k === 'personal_property' ? inv.contents : null;
+            const pct = row?.share_pct ?? null;
+            const shareCls = `text-right num ${pct !== null && pct >= (k === 'personal_property' ? 50 : 100) ? 'text-negative' : ''}`;
+            if (kept) return (
+              <Fragment key={k}>
+                <tr>
+                  <th scope="row" className="font-normal">{t.label}<span className="block text-xs text-muted">Freestanding appliances</span></th>
+                  <td className="text-right num">{t.count}{t.unpriced ? <span className="block text-xs text-muted">{t.unpriced} not priced</span> : null}</td>
+                  <td className="text-right"><Money value={t.replacement} /></td>
+                  <td className="text-right"><Money value={t.acv} /></td>
+                  <td className="text-right" rowSpan={2}>{row?.limit ? <Money value={row.limit} /> : <span className="text-muted">Not recorded</span>}</td>
+                  <td className={shareCls} rowSpan={2}>{pct !== null ? `${pct}%` : '—'}</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="font-normal pl-6 text-ink-soft">Belongings stored here<span className="block text-xs text-muted">From Assets</span></th>
+                  <td className="text-right num">{kept.count}{kept.unvalued ? <span className="block text-xs text-muted">{kept.unvalued} not valued</span> : null}</td>
+                  <td className="text-right"><Money value={kept.total} /></td>
+                  <td className="text-right text-muted">—</td>
+                </tr>
+              </Fragment>
+            );
             return (
               <tr key={k}>
                 <th scope="row" className="font-normal">{t.label}</th>
@@ -188,14 +214,39 @@ function CoverageTable({ inv }: { inv: HomeInventory }) {
                 <td className="text-right"><Money value={t.replacement} /></td>
                 <td className="text-right"><Money value={t.acv} /></td>
                 <td className="text-right">{row?.limit ? <Money value={row.limit} /> : <span className="text-muted">Not recorded</span>}</td>
-                <td className={`text-right num ${row?.share_pct !== null && row?.share_pct !== undefined && row.share_pct >= (k === 'personal_property' ? 50 : 100) ? 'text-negative' : ''}`}>{row?.share_pct !== null && row?.share_pct !== undefined ? `${row.share_pct}%` : '—'}</td>
+                <td className={shareCls}>{pct !== null ? `${pct}%` : '—'}</td>
               </tr>
             );
           })}</tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-muted">Built-in systems are rebuilt under the dwelling limit, which should cover the whole house. Freestanding appliances count against personal property together with furniture, clothing and electronics that are not listed here, so they should use only a small part of that limit.
+      <p className="mt-3 text-xs text-muted">Built-in systems are rebuilt under the dwelling limit, which should cover the whole house. Freestanding appliances count against personal property together with
+        belongings — {inv.contents ? 'the items recorded in Assets as stored here are included above, at their replacement appraisal, market value or cost; anything not recorded still counts' : 'furniture, clothing and electronics; set an asset\'s "Stored at" to this home to include it'}.
+        Vehicles and boats kept here are insured on their own policies and are not counted.
         {!c.equipment_breakdown && ' No equipment breakdown coverage is recorded: it pays for mechanical and electrical failure, which the base policy excludes.'}</p>
+    </Card>
+  );
+}
+
+/** Personal-property assets whose "Stored at" is this home, with the value counted toward its contents limit. */
+function BelongingsCard({ contents }: { contents: HomeContents }) {
+  const { path } = useWorkspace();
+  return (
+    <Card title="Belongings stored here" subtitle={`${contents.count} item${contents.count === 1 ? '' : 's'} from Assets · ${money(contents.total)} counted toward personal property`
+      + (contents.scheduled ? ` · ${contents.scheduled} also scheduled on a valuables policy` : '')}>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead><tr><th scope="col">Item</th><th scope="col">Kind</th><th scope="col" className="text-right">Value</th><th scope="col">Based on</th></tr></thead>
+          <tbody>{contents.items.map((i) => (
+            <tr key={i.id}>
+              <td><Link className="font-medium hover:underline" to={path(`assets/${i.id}`)}>{i.name}</Link>{i.scheduled && <span className="ml-2 badge bg-sunken text-ink-soft">Scheduled</span>}</td>
+              <td>{humanize(i.kind)}</td>
+              <td className="text-right">{i.value ? <Money value={i.value} /> : <span className="text-muted">Not valued</span>}</td>
+              <td className="text-sm text-muted">{i.basis ? humanize(i.basis) : 'Add a cost or appraisal'}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -271,6 +322,7 @@ export function HomeSystemsPanel({ property }: { property: AnyRecord }) {
               </div>
             </section>
             <CoverageTable inv={inv} />
+            {inv.contents && <BelongingsCard contents={inv.contents} />}
             <p className="text-xs text-muted">{inv.note}</p>
             {open && <SystemDialog id={open} inv={inv} scopeId={scopeId} propertyId={propertyId} onClose={() => setOpen(null)} />}
             {adding && <SystemDialog id="new" inv={inv} scopeId={scopeId} propertyId={propertyId} defaults={adding} onClose={() => setAdding(null)} />}

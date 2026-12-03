@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useWorkspace } from '../app/workspace';
 import { Card } from './ui';
 import { describeTweaks, planOnly, resetTweak, socialSecurityAt, type ForecastConfig, type ForecastEvent, type Seed } from '../lib/forecast';
 import { money } from '../lib/format';
+
+const OPEN_KEY = 'forecast-plan-basis-open';
 
 type Retire = Extract<ForecastEvent, { type: 'retire' }>;
 type Social = Extract<ForecastEvent, { type: 'social_security' }>;
@@ -28,11 +30,20 @@ export function PlanBasis({ seed, cfg, persist, isBase }: { seed: Seed; cfg: For
   const update = (e: ForecastEvent) => persist({ ...cfg, events: cfg.events.map((x) => (x.id === e.id ? e : x)) });
   const diff = (mine: number, theirs: number | undefined) => (theirs != null && Math.round(mine) !== Math.round(theirs) ? 'border-gold' : '');
 
+  const [open, setOpenState] = useState(() => localStorage.getItem(OPEN_KEY) === '1');
+  const setOpen = (v: boolean) => { setOpenState(v); localStorage.setItem(OPEN_KEY, v ? '1' : '0'); };
+  const title = isBase ? `Your retirement plan “${plan.name}”` : `Based on your retirement plan “${plan.name}”`;
+  const summary = [`Spending ${money(spend)}/yr`, ...people.map((p) => { const r = ev<Retire>('retire', p.id); return r ? `${p.name.split(' ')[0]} retires at ${r.age}` : null; }),
+    tweaks.length ? `${tweaks.length} tweak${tweaks.length === 1 ? '' : 's'} from the plan` : 'matches the plan'].filter(Boolean).join(' · ');
+
   return (
-    <Card title={isBase ? `Your retirement plan “${plan.name}”` : `Based on your retirement plan “${plan.name}”`}
-      subtitle={isBase ? 'This forecast mirrors the plan and keeps following it. Tune it here or duplicate it to model another version; changes are kept as tweaks.'
+    <Card title={<button type="button" className="flex items-center gap-2 text-left hover:text-pine" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span aria-hidden className={`inline-block text-sm text-muted transition-transform ${open ? 'rotate-90' : ''}`}>›</span>{title}</button>}
+      subtitle={!open ? summary : isBase ? 'This forecast mirrors the plan and keeps following it. Tune it here or duplicate it to model another version; changes are kept as tweaks.'
         : 'Everything follows the plan except the tweaks below, which this scenario keeps when the plan changes.'}
-      actions={<Link className="btn-ghost btn-sm" to={path('planning')}>Open the plan</Link>}>
+      pad={open}
+      actions={<><button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Tune'}</button><Link className="btn-ghost btn-sm" to={path('planning')}>Open the plan</Link></>}>
+      {open && <>
       <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]">
         <div>
           <label className="field">
@@ -89,6 +100,7 @@ export function PlanBasis({ seed, cfg, persist, isBase }: { seed: Seed; cfg: For
           </>
         )}
       </div>
+      </>}
     </Card>
   );
 }

@@ -9,7 +9,8 @@ import { Card, FormError, Money, Notice, PageHeader, Query, Stat, Tabs } from '.
 import { CashFlowBars, ForecastChart } from '../components/forecastCharts';
 import { DollarToggle } from '../components/retirement';
 import { AccountDialog, AssumptionsDialog, EventDialog, SetupWizard } from '../components/forecastDialogs';
-import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, describeEvent, effectiveConfig, eventAnchor, initialConfig, moveEvent, newEvent, simulate, stats, suggestions, type Chance, type ForecastConfig, type ForecastEvent,
+import { PlanBasis } from '../components/forecastPlan';
+import { CLASS_LABEL, EVENT_META, chanceOfSuccess, defaultConfig, describeEvent, effectiveConfig, eventAnchor, initialConfig, moveEvent, newEvent, simulate, stats, suggestions, withTweaks, type Chance, type ForecastConfig, type ForecastEvent,
   type Result, type Row, type Seed } from '../lib/forecast';
 import { money, pct } from '../lib/format';
 
@@ -28,6 +29,7 @@ export default function Forecasting() {
 }
 
 const withDefaults = (s: Seed, raw: unknown): ForecastConfig => ({ ...defaultConfig(s), ...((raw ?? {}) as Partial<ForecastConfig>) });
+const isBase = (x: AnyRecord | undefined) => (x?.config as Partial<ForecastConfig> | undefined)?.base === 'retirement_plan';
 
 function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRecord[]; reload: () => void }) {
   const { id: wsId, path: wsPath } = useWorkspace();
@@ -55,7 +57,9 @@ function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRe
     if (eff !== base) persist(eff, true);
   }, [current?.id, seed.retirement?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const persist = (next: ForecastConfig, immediate = false) => {
+  const persist = (raw: ForecastConfig, immediate = false) => {
+    // Differences from the retirement plan are kept as tweaks so they survive the next plan change.
+    const next = withTweaks(seed, raw);
     setCfg(next);
     if (!current) return;
     clearTimeout(timer.current);
@@ -69,8 +73,24 @@ function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRe
       } catch (e) { setSaveErr(e); } finally { setSaving(false); }
     }, immediate ? 0 : 700);
   };
+  /** One primary forecast: it drives projected net worth and the estate view. */
+  const unsetOtherPrimaries = async (keep: string) => {
+    for (const x of scenarios.filter((x) => x.is_primary && x.id !== keep)) {
+      await api(ws(wsId, `r/forecast_scenarios/${x.id}`), { method: 'PATCH', body: { is_primary: false }, ifMatch: Number(x.edit_version) }).catch(() => undefined);
+    }
+  };
+  const makePrimary = async (id: string) => {
+    const x = scenarios.find((y) => y.id === id);
+    if (!x) return;
+    await api(ws(wsId, `r/forecast_scenarios/${id}`), { method: 'PATCH', body: { is_primary: true }, ifMatch: id === current?.id ? version.current : Number(x.edit_version) })
+      .then((r) => { if (id === current?.id) version.current = Number((r as { data: AnyRecord }).data.edit_version); });
+    await unsetOtherPrimaries(id);
+    await qc.invalidateQueries({ queryKey: [wsId, 'r', 'forecast_scenarios'] });
+    reload();
+  };
   const create = async (name: string, config: ForecastConfig, isPrimary: boolean) => {
     const r = await api<{ data: AnyRecord }>(ws(wsId, 'r/forecast_scenarios'), { method: 'POST', body: { name, config, is_primary: isPrimary, ...(seed.scope_id ? { scope_id: seed.scope_id } : {}) } });
+    if (isPrimary) await unsetOtherPrimaries(String(r.data.id));
     await qc.invalidateQueries({ queryKey: [wsId, 'r', 'forecast_scenarios'] });
     reload();
     setCurrentId(String(r.data.id));
@@ -78,23 +98,32 @@ function ForecastApp({ seed, scenarios, reload }: { seed: Seed; scenarios: AnyRe
     version.current = Number(r.data.edit_version);
   };
 
+  // The "Retirement Plan" forecast mirrors the retirement plan; it is created once and becomes the primary forecast.
+  const ensuring = useRef(false);
+  const hasBase = scenarios.some(isBase);
+  useEffect(() => {
+    if (!seed.retirement || hasBase || ensuring.current) return;
+    ensuring.current = true;
+    void create('Retirement Plan', { ...initialConfig(seed), base: 'retirement_plan', follow_retirement: true, overrides: undefined }, true);
+  }, [seed.retirement?.scenario_id, hasBase]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!current || !cfg) {
+    if (seed.retirement) return <div className="space-y-6"><PageHeader eyebrow="Planning" title="Forecasting" /><Notice>Setting up the “Retirement Plan” forecast from your retirement plan…</Notice></div>;
     return (
       <div className="space-y-6">
         <PageHeader eyebrow="Planning" title="Forecasting" description="Project net worth and cash flow year by year through the end of your plan, and see how retirement, a home, kids or a windfall change it." />
-        {seed.retirement ? <Notice tone="success">Starting from your retirement plan “{seed.retirement.name}”: retirement and planning ages, Social Security, pensions, spending, healthcare and life events. The forecast keeps following it as the plan changes.</Notice>
-          : <Notice>Forecasts build on your retirement plan. <Link className="link" to={wsPath('planning')}>Set it up first</Link> (Social Security from your earnings record, spending, healthcare and life events), or continue with simple defaults.</Notice>}
+        <Notice>Forecasts build on your retirement plan. <Link className="link" to={wsPath('planning')}>Set it up first</Link> (Social Security from your earnings record, spending, healthcare and life events), or continue with simple defaults.</Notice>
         <SetupWizard seed={seed} onDone={(c) => void create('My forecast', c, true)} />
       </div>
     );
   }
-  return <ForecastView seed={seed} cfg={cfg} persist={persist} scenarios={scenarios} current={current} setCurrent={setCurrentId} create={create}
+  return <ForecastView seed={seed} cfg={cfg} persist={persist} scenarios={scenarios} current={current} setCurrent={setCurrentId} create={create} makePrimary={(id) => void makePrimary(id)}
     remove={(id) => archive.mutate({ id, version: Number(scenarios.find((x) => x.id === id)?.edit_version ?? 1) }, { onSuccess: () => { reload(); setCurrentId(undefined); } })}
     saving={saving} saveErr={saveErr} synced={synced} />;
 }
 
-function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, create, remove, saving, saveErr, synced }: {
-  seed: Seed; cfg: ForecastConfig; persist: (c: ForecastConfig, immediate?: boolean) => void; scenarios: AnyRecord[]; current: AnyRecord; setCurrent: (id: string) => void;
+function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, create, makePrimary, remove, saving, saveErr, synced }: {
+  seed: Seed; cfg: ForecastConfig; persist: (c: ForecastConfig, immediate?: boolean) => void; scenarios: AnyRecord[]; current: AnyRecord; setCurrent: (id: string) => void; makePrimary: (id: string) => void;
   create: (name: string, c: ForecastConfig, primary: boolean) => Promise<void>; remove: (id: string) => void; saving: boolean; saveErr: unknown; synced: boolean;
 }) {
   const [draft, setDraft] = useState<ForecastConfig | null>(null);
@@ -131,14 +160,16 @@ function ForecastView({ seed, cfg, persist, scenarios, current, setCurrent, crea
           <DollarToggle real={live.display === 'today'} onChange={(r) => persist({ ...cfg, display: r ? 'today' : 'future' }, true)} />
           <label className="field"><span className="sr-only">Scenario</span>
             <select value={String(current.id)} onChange={(e) => setCurrent(e.target.value)}>{scenarios.map((x) => <option key={String(x.id)} value={String(x.id)}>{String(x.name)}{x.is_primary ? ' (primary)' : ''}</option>)}</select></label>
-          <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the copy', `${current.name} (copy)`); if (n) void create(n, cfg, false); }}>Duplicate</button>
+          <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the copy', `${current.name} (copy)`); if (n) void create(n, { ...cfg, base: undefined }, false); }}>Duplicate</button>
           <button className="btn-secondary btn-sm" onClick={() => { const n = prompt('Name for the new scenario', 'New scenario'); if (n) void create(n, initialConfig(seed), false); }}>New</button>
-          {!current.is_primary && <button className="btn-ghost btn-sm" onClick={() => { if (confirm(`Delete "${current.name}"?`)) remove(String(current.id)); }}>Delete</button>}
+          {!current.is_primary && <button className="btn-ghost btn-sm" onClick={() => makePrimary(String(current.id))}>Make primary</button>}
+          {!current.is_primary && !isBase(current) && <button className="btn-ghost btn-sm" onClick={() => { if (confirm(`Delete "${current.name}"?`)) remove(String(current.id)); }}>Delete</button>}
           <button className="btn-secondary btn-sm" onClick={() => setAssumptions(true)}>Assumptions</button>
           <button className="btn-primary btn-sm" onClick={() => setEditing(newEvent(seed, 'expense', seed.year + 1, live.participants[0]))}>Add event</button>
         </div>} />
       <FormError error={saveErr} />
       {synced && seed.retirement && <Notice tone="success">Updated from your retirement plan “{seed.retirement.name}” (retirement and planning ages, Social Security, pensions, spending, healthcare and its life events). Your own events are unchanged.</Notice>}
+      {seed.retirement && live.follow_retirement !== false && <PlanBasis seed={seed} cfg={cfg} persist={persist} isBase={isBase(current)} />}
       {!seed.retirement && <Notice>This forecast uses simple defaults for retirement ages, Social Security and spending. <Link className="link" to={path('planning')}>Set up your retirement plan</Link> and the forecast will build on it automatically.</Notice>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label={`Net worth (end of ${seed.year})`} value={money(st.nwEoy, { compact: true })} hint={saving ? 'Saving…' : real ? "Today's dollars" : 'Future dollars'} />

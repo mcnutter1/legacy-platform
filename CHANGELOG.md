@@ -2,6 +2,15 @@
 
 ## Unreleased — forecasting
 
+### Added
+- Forecasting builds on the retirement plan: a **Retirement Plan** forecast mirrors the plan (created automatically,
+  primary, can't be deleted), and any scenario that follows the plan keeps its *tweaks* — spending, retirement and Social
+  Security ages, plan events, inflation, pay, contributions — across plan changes while everything else re-syncs
+  (`overrides` in the scenario config; plan-made events have stable ids). A "Based on your retirement plan" card tunes
+  spending (plan amount vs burn rate, ±%), retirement and claiming ages, lists each tweak (plan → this scenario) with
+  reset, and scenarios can be made primary (the primary drives projected net worth and the estate view). Planning
+  estimate; implemented and tested (`forecast.test.ts`).
+
 ### Fixed
 - Retirement projection paid mortgages off years early by counting escrow as principal: debts now amortize on
   principal & interest only, and escrow becomes the home's ongoing carrying cost (planning estimate; implemented and

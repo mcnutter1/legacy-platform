@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRetirementPlan, chanceOfSuccess, claimFactor, defaultConfig, eventAnchor, moveEvent, newEvent, rateAt, simulate, suggestions, type ForecastConfig, type ForecastEvent, type Seed } from '../lib/forecast';
+import { applyRetirementPlan, chanceOfSuccess, claimFactor, defaultConfig, describeTweaks, effectiveConfig, eventAnchor, moveEvent, newEvent, rateAt, resetTweak, simulate, suggestions, withTweaks, type ForecastConfig, type ForecastEvent, type Seed } from '../lib/forecast';
 
 const seed = (over: Partial<Seed> = {}): Seed => ({
   today: '2030-01-01', year: 2030,
@@ -140,6 +140,44 @@ describe('forecast engine', () => {
     expect(r.rows.find((x) => x.year === 2044)!.expenses.some((i) => i.label.startsWith('Health insurance'))).toBe(true);
     expect(r.rows.find((x) => x.year === 2045)!.expenses.some((i) => i.label.startsWith('Health insurance'))).toBe(false);
     expect(line(r.rows.find((x) => x.year === 2045)!.income, 'Pension')).toBeCloseTo(16000, 2);
+  });
+
+  it('keeps a scenario\'s tweaks to the plan across plan changes and resets them on request', () => {
+    const plan = (updated: string, retireAge: number, spending: number): Seed['retirement'] => ({ scenario_id: 'sc', name: 'Baseline', updated_at: updated, probability_success: null,
+      people: [{ id: 'a', retire_age: retireAge, death_age: 92, ss_claim_age: 67, ss_pia: 2000 }],
+      events: [{ kind: 'education', amount: 30000, year: 2036, label: 'College' }], assumptions: { inflation: 0.025, essential_spending: spending } });
+    const s1 = seed({ retirement: plan('2030-01-01 00:00:00', 62, 80000) });
+    const base = { ...applyRetirementPlan(s1, defaultConfig(s1)), base: 'retirement_plan' as const };
+    expect(withTweaks(s1, base).overrides).toBeUndefined();
+    expect(base.events.find((e) => e.source === 'retirement')!.id).toBe('ret-0-education');
+
+    // A copy that retires at 58, spends 10% more and drops the plan's college cost.
+    const retire = base.events.find((e) => e.type === 'retire')!;
+    let copy: ForecastConfig = { ...base, base: undefined, expenses: { use_actual: false, amount: 88000 },
+      events: base.events.filter((e) => e.source !== 'retirement').map((e) => (e === retire ? { ...e, age: 58 } as ForecastEvent : e)) };
+    copy = withTweaks(s1, copy);
+    expect(Object.keys(copy.overrides ?? {}).sort()).toEqual(['event:ret-0-education', 'expenses', 'retire:a']);
+    expect(describeTweaks(s1, copy).find((t) => t.key === 'retire:a')).toMatchObject({ plan: 'age 62', mine: 'age 58' });
+
+    // The plan changes: planning age and inflation follow it, the tweaks stay.
+    const s2 = seed({ retirement: { ...plan('2030-02-01 00:00:00', 63, 90000)!, people: [{ id: 'a', retire_age: 63, death_age: 95, ss_claim_age: 67, ss_pia: 2000 }] } });
+    const next = effectiveConfig(s2, copy);
+    expect((next.events.find((e) => e.type === 'retire') as { age: number }).age).toBe(58);
+    expect((next.events.find((e) => e.type === 'end_of_plan') as { age: number }).age).toBe(95);
+    expect(next.expenses.amount).toBe(88000);
+    expect(next.events.some((e) => e.source === 'retirement' && e.type === 'expense')).toBe(false);
+    const rebased = effectiveConfig(s2, base);
+    expect((rebased.events.find((e) => e.type === 'retire') as { age: number }).age).toBe(63);
+    expect(rebased.expenses.amount).toBe(90000);
+
+    // Reset one tweak, then the rest.
+    const one = resetTweak(s2, next, 'retire:a');
+    expect((one.events.find((e) => e.type === 'retire') as { age: number }).age).toBe(63);
+    expect(Object.keys(one.overrides ?? {}).sort()).toEqual(['event:ret-0-education', 'expenses']);
+    const all = resetTweak(s2, one);
+    expect(all.overrides).toBeUndefined();
+    expect(all.expenses.amount).toBe(90000);
+    expect(all.events.filter((e) => e.source === 'retirement')).toHaveLength(1);
   });
 
   it('suggests college for each child and pays it from their 529 even when the 529 is left out', () => {

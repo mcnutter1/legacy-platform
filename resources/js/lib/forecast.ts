@@ -113,6 +113,13 @@ export interface ForecastConfig {
   retirement_sync?: { scenario_id: string; updated_at: string } | null;
   /** Re-apply the retirement plan whenever it changes (default on). */
   follow_retirement?: boolean;
+  /** `retirement_plan`: the scenario that mirrors the retirement plan (created automatically, can't be deleted). */
+  base?: 'retirement_plan';
+  /**
+   * Tweaks to what the retirement plan sets (spending, ages, benefits, plan events…), keyed by `tweakKey`; re-applied
+   * after every re-sync so a scenario keeps its changes while everything else follows the plan. `null` = removed.
+   */
+  overrides?: Record<string, unknown>;
   /** Growth by account type from the plan's market outlook; an account's own rate wins. */
   class_growth?: Partial<Record<Cls, number>>;
   dismissed?: string[];
@@ -258,17 +265,17 @@ export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig
       return { ...(prev ?? { id: uid(), type: 'social_security', owner: p.id }), start_age: age, monthly: Math.round(monthly) };
     });
     if (p.pension?.annual) {
-      c.events.push({ id: uid(), source: 'retirement', type: 'pension', owner: p.id, name: `Pension (${person.name.split(' ')[0]})`, start_age: p.pension.start_age ?? p.retire_age ?? 65,
+      c.events.push({ id: `ret-pension-${p.id}`, source: 'retirement', type: 'pension', owner: p.id, name: `Pension (${person.name.split(' ')[0]})`, start_age: p.pension.start_age ?? p.retire_age ?? 65,
         annual: p.pension.annual, cola: p.pension.cola ?? 0, survivor_pct: (p.pension.survivor_pct ?? 0.5) * 100, tax_rate: 0.2 });
     }
     const pre65 = Number(a.healthcare_pre65 ?? 0);
     if (pre65 > 0 && (p.retire_age ?? 65) < 65) {
-      c.events.push({ id: uid(), source: 'retirement', type: 'healthcare', owner: p.id, name: `Health insurance before Medicare (${person.name.split(' ')[0]})`,
+      c.events.push({ id: `ret-hc-pre65-${p.id}`, source: 'retirement', type: 'healthcare', owner: p.id, name: `Health insurance before Medicare (${person.name.split(' ')[0]})`,
         from_retirement: true, until_age: 65, yearly: pre65, growth: { mode: 'increase', rate: 0.05 } });
     }
     const on65 = Number(a.healthcare_65 ?? 0);
     if (on65 > 0) {
-      c.events.push({ id: uid(), source: 'retirement', type: 'healthcare', owner: p.id, name: `Medicare premiums and out-of-pocket (${person.name.split(' ')[0]})`,
+      c.events.push({ id: `ret-hc65-${p.id}`, source: 'retirement', type: 'healthcare', owner: p.id, name: `Medicare premiums and out-of-pocket (${person.name.split(' ')[0]})`,
         from_retirement: false, when: { owner: p.id, age: 65 }, until_age: 130, yearly: on65, growth: { mode: 'increase', rate: 0.05 } });
     }
   }
@@ -278,7 +285,7 @@ export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig
     const y = eventYear(s, when);
     const amount = pe.today_dollars === false ? pe.amount / Math.pow(1 + c.inflation, Math.max(0, y - s.year)) : pe.amount;
     const tax = TAX_BY_KIND[pe.tax ?? 'none'] ?? 0;
-    const base = { id: `ret-${i}-${uid()}`, source: 'retirement', name: pe.label || undefined };
+    const base = { id: `ret-${i}-${pe.kind}`, source: 'retirement', name: pe.label || undefined };
     switch (pe.kind) {
       case 'windfall': case 'inheritance': case 'property_sale':
         c.events.push({ ...base, type: 'windfall', when, amount: Math.round(amount), tax_rate: tax, name: pe.label || (pe.kind === 'inheritance' ? 'Inheritance' : pe.kind === 'property_sale' ? 'Property sale' : 'Windfall') });
@@ -295,7 +302,125 @@ export function applyRetirementPlan(s: Seed, c0: ForecastConfig): ForecastConfig
   });
   c.retirement_sync = { scenario_id: plan.scenario_id, updated_at: plan.updated_at };
   applyPlanEconomics(s, c);
-  return c;
+  return c0.overrides && Object.keys(c0.overrides).length ? applyTweaks(c, c0.overrides) : c;
+}
+
+// ---------------------------------------------------------------- tweaks to the retirement plan
+
+const PLAN_SCALARS = ['inflation', 'expenses', 'survivor_expense_pct', 'class_growth'] as const;
+const UPSERTED = ['retire', 'end_of_plan', 'social_security'];
+
+/** The key a plan-set item is tracked under, or null for items the plan does not set. */
+export function eventTweakKey(e: ForecastEvent): string | null {
+  if (e.source === 'retirement') return `event:${e.id}`;
+  return UPSERTED.includes(e.type) && 'owner' in e && e.owner ? `${e.type}:${e.owner}` : null;
+}
+
+/** Everything the retirement plan can set, keyed for comparison. */
+function planSnapshot(c: ForecastConfig): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of PLAN_SCALARS) out[k] = c[k] ?? null;
+  for (const i of c.income) out[`income:${i.id}`] = i;
+  for (const [id, a] of Object.entries(c.accounts)) out[`contribution:${id}`] = a?.contribution ?? null;
+  for (const e of c.events) { const k = eventTweakKey(e); if (k) out[k] = e; }
+  return out;
+}
+
+const noId = (x: unknown) => (x && typeof x === 'object' && 'id' in (x as object) && 'type' in (x as object) ? { ...(x as object), id: undefined } : x);
+const same = (a: unknown, b: unknown) => JSON.stringify(noId(a)) === JSON.stringify(noId(b));
+
+/** The scenario as the retirement plan alone would set it (its own events and settings kept, tweaks dropped). */
+export function planOnly(s: Seed, c: ForecastConfig): ForecastConfig {
+  const stripped: ForecastConfig = { ...c, overrides: undefined };
+  // Upserted events keep their other fields from the scenario, so drop tweaked ones to rebuild them from the plan.
+  const tweaked = new Set(Object.keys(c.overrides ?? {}));
+  stripped.events = c.events.filter((e) => { const k = eventTweakKey(e); return !(k && tweaked.has(k) && UPSERTED.includes(e.type)); });
+  return applyRetirementPlan(s, stripped);
+}
+
+/** Differences from the plan that the scenario keeps across re-syncs. */
+export function planTweaks(s: Seed, c: ForecastConfig): Record<string, unknown> {
+  if (!s.retirement || c.follow_retirement === false) return {};
+  const mine = planSnapshot(c);
+  const plan = planSnapshot(planOnly(s, c));
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(mine), ...Object.keys(plan)])) {
+    if (!(k in mine)) { if (k.startsWith('event:') || UPSERTED.some((t) => k.startsWith(`${t}:`))) out[k] = null; continue; }
+    if (!(k in plan) || !same(mine[k], plan[k])) out[k] = mine[k];
+  }
+  return out;
+}
+
+/** Record the scenario's differences from the plan as tweaks (call before saving a scenario that follows the plan). */
+export function withTweaks(s: Seed, c: ForecastConfig): ForecastConfig {
+  if (!s.retirement || c.follow_retirement === false) return c;
+  const overrides = planTweaks(s, c);
+  return { ...c, overrides: Object.keys(overrides).length ? overrides : undefined };
+}
+
+function applyTweaks(c: ForecastConfig, ov: Record<string, unknown>): ForecastConfig {
+  const out: ForecastConfig = { ...c, overrides: ov, accounts: { ...c.accounts }, events: [...c.events], income: [...c.income] };
+  for (const [k, v] of Object.entries(ov)) {
+    if ((PLAN_SCALARS as readonly string[]).includes(k)) {
+      if (v != null) (out as unknown as Record<string, unknown>)[k] = v;
+    } else if (k.startsWith('income:')) {
+      const id = k.slice(7);
+      out.income = v ? (out.income.some((i) => i.id === id) ? out.income.map((i) => (i.id === id ? (v as IncomeSource) : i)) : [...out.income, v as IncomeSource]) : out.income.filter((i) => i.id !== id);
+    } else if (k.startsWith('contribution:')) {
+      const id = k.slice(13);
+      out.accounts[id] = { ...out.accounts[id], contribution: v == null ? undefined : Number(v) };
+    } else {
+      const idx = out.events.findIndex((e) => eventTweakKey(e) === k);
+      if (v == null) { if (idx >= 0) out.events.splice(idx, 1); } else if (idx >= 0) out.events[idx] = v as ForecastEvent; else out.events.push(v as ForecastEvent);
+    }
+  }
+  return out;
+}
+
+/** Undo one tweak (or all): that item follows the retirement plan again. */
+export function resetTweak(s: Seed, c: ForecastConfig, key?: string): ForecastConfig {
+  const ov = { ...(c.overrides ?? {}) };
+  if (key) delete ov[key]; else for (const k of Object.keys(ov)) delete ov[k];
+  const base = planOnly(s, { ...c, overrides: c.overrides });
+  return withTweaks(s, Object.keys(ov).length ? applyTweaks(base, ov) : { ...base, overrides: undefined });
+}
+
+export interface Tweak { key: string; label: string; plan: string; mine: string }
+
+/** Readable list of a scenario's tweaks: what the plan says and what this scenario uses instead. */
+export function describeTweaks(s: Seed, c: ForecastConfig): Tweak[] {
+  const ov = c.overrides ?? {};
+  if (!Object.keys(ov).length) return [];
+  const plan = planSnapshot(planOnly(s, c));
+  const who = (pid: string) => s.people.find((p) => p.id === pid)?.name.split(' ')[0] ?? 'Someone';
+  const ev = (x: unknown) => (x ? describeEvent(x as ForecastEvent, s) : 'Removed');
+  const exp = (x: unknown) => { const e = x as ForecastConfig['expenses'] | null; return !e ? '—' : e.use_actual ? `Burn rate (${money(s.expenses?.annual ?? 0)}/yr)` : `${money(e.amount)}/yr`; };
+  return Object.keys(ov).map((k) => {
+    const [kind, id = ''] = [k.slice(0, k.indexOf(':') < 0 ? k.length : k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+    const p = plan[k], m = ov[k];
+    switch (kind) {
+      case 'inflation': return { key: k, label: 'Inflation', plan: `${((Number(p) || 0) * 100).toFixed(1)}%`, mine: `${((Number(m) || 0) * 100).toFixed(1)}%` };
+      case 'expenses': return { key: k, label: 'Living expenses today', plan: exp(p), mine: exp(m) };
+      case 'survivor_expense_pct': return { key: k, label: 'Survivor spending', plan: `${p ?? '—'}%`, mine: `${m ?? '—'}%` };
+      case 'class_growth': return { key: k, label: 'Market outlook', plan: p ? 'Plan outlook' : 'Default growth', mine: m ? 'Custom' : 'Default growth' };
+      case 'income': return { key: k, label: (m as IncomeSource | null)?.name ?? (p as IncomeSource | null)?.name ?? 'Income', plan: p ? `${money((p as IncomeSource).amount)}/yr` : '—', mine: m ? `${money((m as IncomeSource).amount)}/yr` : 'Removed' };
+      case 'contribution': return { key: k, label: `Savings into ${s.accounts.find((a) => a.id === id)?.name ?? 'account'}`, plan: p != null ? `${money(Number(p))}/yr` : '—', mine: m != null ? `${money(Number(m))}/yr` : '—' };
+      case 'retire': return { key: k, label: `Retirement (${who(id)})`, plan: p ? `age ${(p as { age: number }).age}` : '—', mine: m ? `age ${(m as { age: number }).age}` : 'Removed' };
+      case 'end_of_plan': return { key: k, label: `Planning age (${who(id)})`, plan: p ? `${(p as { age: number }).age}` : '—', mine: m ? `${(m as { age: number }).age}` : 'Removed' };
+      case 'social_security': return { key: k, label: `Social Security (${who(id)})`, plan: ev(p), mine: ev(m) };
+      default: return { key: k, label: ((m ?? p) as ForecastEvent | null)?.name || EVENT_META[((m ?? p) as ForecastEvent).type]?.label || 'Plan event', plan: ev(p), mine: ev(m) };
+    }
+  });
+}
+
+/** Monthly Social Security when claiming at `age`, from the plan's PIA or the earnings-record estimate. */
+export function socialSecurityAt(s: Seed, pid: string, age: number): number | null {
+  const pia = s.retirement?.people.find((p) => p.id === pid)?.ss_pia;
+  const est = s.social_security[pid];
+  const fra = est?.fra_months ?? 67 * 12;
+  if (pia != null) return Math.round(pia * claimFactor(fra, age));
+  const opt = est?.claim_options.find((o) => o.age === Math.round(age));
+  return opt ? Math.round(opt.monthly) : est ? Math.round(est.pia * claimFactor(fra, age)) : null;
 }
 
 const OUTLOOK_GROWTH: Record<string, Partial<Record<Cls, number>>> = {
@@ -323,7 +448,7 @@ function applyPlanEconomics(s: Seed, c: ForecastConfig): void {
   }
   (a.streams ?? []).forEach((x, i) => {
     if (!x.amount) return;
-    c.events.push({ id: `ret-stream-${i}-${uid()}`, source: 'retirement', type: 'income', name: x.label, when: { year: x.start_year }, recurring: true, every: 1, end_year: x.end_year,
+    c.events.push({ id: `ret-stream-${i}`, source: 'retirement', type: 'income', name: x.label, when: { year: x.start_year }, recurring: true, every: 1, end_year: x.end_year,
       amount: Math.round(x.amount * (1 - (TAX_BY_KIND[(x.tax ?? 'ordinary') as keyof typeof TAX_BY_KIND] ?? 0.3))), growth: x.growth ? { mode: 'inflation' } : { mode: 'fixed' }, owner: null, ends_at_retirement: false });
   });
   const outlook = a.wizard?.outlook;
@@ -335,7 +460,7 @@ function applyPlanEconomics(s: Seed, c: ForecastConfig): void {
     let prev = first;
     for (const ph of phases.slice(1)) {
       if (!prev) break;
-      c.events.push({ id: `ret-phase-${ph.from_year}-${uid()}`, source: 'retirement', type: 'spending_change', name: 'Spending slows down', when: { year: ph.from_year }, pct: Math.round((ph.multiplier / prev) * 1000) / 10, one_time: 0, end_year: null });
+      c.events.push({ id: `ret-phase-${ph.from_year}`, source: 'retirement', type: 'spending_change', name: 'Spending slows down', when: { year: ph.from_year }, pct: Math.round((ph.multiplier / prev) * 1000) / 10, one_time: 0, end_year: null });
       prev = ph.multiplier;
     }
   }

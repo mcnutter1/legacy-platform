@@ -419,7 +419,7 @@ export function ResourceSection({ type, filter = {}, defaults = {}, hidden = [],
   const listBody = (rs: AnyRecord[], add: boolean) => cards ? (
     <CardGrid items={rs} onOpen={open} openLabel={(r) => `Open ${r._title ?? noun}`} card={(r) => (card ? card(r) : <DefaultCard meta={meta} record={r} />)}
       onAdd={add && meta.creatable ? () => setEditing('new') : undefined} addLabel={`Add ${noun}`} />
-  ) : <ResourceTable meta={meta} rows={rs} columns={columns} onSelect={open} />;
+  ) : <ResourceTable meta={meta} rows={rs} columns={columns ?? meta.list.filter((c) => !(c in filter))} onSelect={open} />;
   const suggestions = groupBy ? { [groupBy]: (groups ?? []).map((g) => g.key).filter((k): k is string => !!k) } : undefined;
   return (
     <section className="card">

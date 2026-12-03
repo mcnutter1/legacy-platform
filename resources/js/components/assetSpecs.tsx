@@ -20,13 +20,20 @@ interface SpecsData {
 interface Decoded { core: Partial<SpecsData['core']>; specs: Specs; equipment: string[]; warnings: string[]; source: string }
 type Core = SpecsData['core'];
 
+/** Fields that only apply to some configurations (shown once the deciding field allows them, or when already filled). */
+const SHOW_WHEN: Record<string, (s: Specs) => boolean> = {
+  cab_bed: (s) => s.body_style === 'Pickup',
+  battery_kwh: (s) => s.fuel === 'Electric' || s.fuel === 'Plug-in hybrid',
+  engine_count: (s) => s.drive !== 'Sail', engine_make: (s) => s.drive !== 'Sail', engine_model: (s) => s.drive !== 'Sail', horsepower: (s) => s.drive !== 'Sail',
+};
+
 /** Vehicle / boat specifics like a pricing guide asks for: VIN/HIN decode, trim, drivetrain, engine and options. */
-export function AssetSpecsPanel({ id }: { id: string }) {
+export function AssetSpecsPanel({ id, title = 'Specs & options' }: { id: string; title?: string }) {
   const q = useWsQuery<SpecsData>(['asset-specs', id], `assets/${id}/specs`, { retry: false });
-  return <Query q={q}>{(d) => <SpecsForm key={d.asset_id} d={d} />}</Query>;
+  return <Query q={q}>{(d) => <SpecsForm key={d.asset_id} d={d} title={title} />}</Query>;
 }
 
-function SpecsForm({ d }: { d: SpecsData }) {
+function SpecsForm({ d, title }: { d: SpecsData; title: string }) {
   const { id: wsId } = useWorkspace();
   const qc = useQueryClient();
   const [core, setCore] = useState<Core>(d.core);
@@ -64,7 +71,7 @@ function SpecsForm({ d }: { d: SpecsData }) {
   };
 
   return (
-    <Card title="Specs & options" subtitle={d.kind === 'vehicle' ? 'What a pricing guide asks for: trim, drivetrain, engine and options. Used for the AI value estimate.' : 'Hull, power and equipment. Used for the AI value estimate.'}
+    <Card title={title} subtitle={d.kind === 'vehicle' ? 'What a pricing guide asks for: trim, drivetrain, engine and options. Used for the AI value estimate.' : 'Hull, power and equipment. Used for the AI value estimate.'}
       actions={<>
         {d.kind === 'vehicle' && <button className="btn-secondary btn-sm" disabled={!d.vin?.valid || decode.isPending} title={d.vin?.valid ? 'Look up the VIN with NHTSA' : 'Add the 17-character VIN first (Edit)'}
           onClick={() => decode.mutate({}, { onSuccess: setDecoded })}>{decode.isPending ? 'Decoding…' : 'Decode VIN'}</button>}
@@ -96,7 +103,7 @@ function SpecsForm({ d }: { d: SpecsData }) {
             ? <label className="field"><span>Odometer (miles)</span><input type="number" inputMode="numeric" value={core.odometer ?? ''} onChange={(e) => setCore({ ...core, odometer: e.target.value ? Number(e.target.value) : null })} /></label>
             : <label className="field"><span>Length (ft)</span><input type="number" step="0.5" inputMode="decimal" value={core.length_ft ?? ''} onChange={(e) => setCore({ ...core, length_ft: e.target.value ? Number(e.target.value) : null })} /></label>}
           {d.kind === 'boat' && <label className="field"><span>Engine hours</span><input type="number" inputMode="numeric" value={core.engine_hours ?? ''} onChange={(e) => setCore({ ...core, engine_hours: e.target.value ? Number(e.target.value) : null })} /></label>}
-          {d.fields.map((f) => (
+          {d.fields.filter((f) => !SHOW_WHEN[f.key] || SHOW_WHEN[f.key]!(specs) || (specs[f.key] !== undefined && specs[f.key] !== '')).map((f) => (
             <label key={f.key} className={f.type === 'bool' ? 'flex items-center gap-2 self-end pb-2 text-sm' : 'field'}>
               {f.type === 'bool' ? <><input type="checkbox" checked={!!specs[f.key]} onChange={(e) => set(f.key, e.target.checked || undefined)} />{f.label}</> : <>
                 <span>{f.label}</span>

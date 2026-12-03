@@ -14,12 +14,18 @@ import { RecordPhoto } from '../components/media';
 import { AssetValuePanel } from '../components/assetValue';
 import { AssetSpecsPanel } from '../components/assetSpecs';
 
+/** Asset kinds with a specs tab, and what it is called for that kind. */
+const SPEC_TAB: Record<string, string> = { vehicle: 'Specs & options', boat: 'Specs & equipment' };
+
 export default function AssetDetail() {
   const { id = '' } = useParams();
   const q = useResource('assets', id);
   const meta = useMetaFor('assets');
   const [params] = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') ?? 'key');
+  const [chosen, setTab] = useState<string | null>(params.get('tab'));
+  // Kinds with specs open on that tab; the rest on key documents.
+  const kind = String((q.data as { kind?: unknown } | undefined)?.kind ?? '');
+  const tab = chosen ?? (SPEC_TAB[kind] ? 'specs' : 'key');
   const lists = useMeta().data?.options ?? {};
   const actions = useActionItems({ subject_type: 'asset', subject_id: id });
   const [edit, setEdit] = useState(false);
@@ -47,10 +53,11 @@ export default function AssetDetail() {
               }),
               ['Status', humanize(String(a.status ?? '—'))]]} />
           </Card>
-          {['vehicle', 'boat'].includes(String(a.kind)) && <AssetSpecsPanel id={id} />}
           <AssetValuePanel id={id} />
           {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
+          <Tabs value={tab} onChange={setTab} tabs={[...(SPEC_TAB[String(a.kind)] ? [{ id: 'specs', label: SPEC_TAB[String(a.kind)]! }] : []),
+            { id: 'key', label: 'Key documents' }, { id: 'documents', label: 'Documents' }, { id: 'financing', label: 'Loans & equity' }, { id: 'insurance', label: 'Insurance' }, { id: 'valuations', label: 'Valuations' }, { id: 'ownership', label: 'Owners' }]} />
+          {tab === 'specs' && SPEC_TAB[String(a.kind)] && <AssetSpecsPanel id={id} title={SPEC_TAB[String(a.kind)]!} />}
           {tab === 'key' && <KeyDocumentsSection type="asset_documents" parentId={id} scopeId={String(a.scope_id ?? '')} subjectKind={String(a.kind)}
             description="Registration, title, inspection, appraisal and other documents with their own numbers and dates. A registration keeps the plate, state and expiry above current; renew it each year to keep the old one in its history." />}
           {tab === 'documents' && <DocumentsSection subjectType="asset" subjectId={id} scopeId={String(a.scope_id ?? '')} docType={a.kind === 'vehicle' || a.kind === 'boat' || a.kind === 'trailer' || a.kind === 'aircraft' ? 'title' : 'appraisal'} />}

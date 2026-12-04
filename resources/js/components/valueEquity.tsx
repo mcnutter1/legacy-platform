@@ -22,6 +22,8 @@ export interface ValueEquity {
   type: Kind; id: string; name: string; kind: string; value: string | null; method: string; as_of: string | null; low: string | null; high: string | null;
   cost: string | null; acquired_on: string | null; owed: string; equity: string | null; ltv: string | null; rate: ValueRate; loans: Loan[]; loans_visible: boolean;
   history: { as_of: string; value: number; source: string }[]; series: YearRow[]; year: number; proposed_valuations: number; note: string;
+  insurance: { value: string | null; purpose: string | null; method: string | null; as_of: string | null; appraisal: boolean; appraised_on: string | null; limit: string | null; short: string | null;
+    visible: boolean; lines: { policy_id: string; policy: string; kind: string; coverage: string; limit: string | null }[] } | null;
   ai: { enabled: boolean; last_run: string | null; error: string | null; pending: boolean; rationale: string | null; confidence: number | null; basis: string;
     proposed: { id: string; value: string; as_of: string } | null; refresh_days: number } | null;
 }
@@ -171,8 +173,35 @@ function ValueSummary({ v }: { v: ValueEquity }) {
       </div>
       {ltv !== null && ltv > 0 && <div className="mt-2 h-1.5 rounded-full bg-sunken" role="img" aria-label={`Loan-to-value ${Math.round(ltv * 100)}%`}>
         <div className={`h-1.5 rounded-full ${ltv > 0.8 ? 'bg-negative' : ltv > 0.6 ? 'bg-gold' : 'bg-positive'}`} style={{ width: `${Math.min(100, ltv * 100)}%` }} /></div>}
+      {v.insurance && <InsuranceValue v={v} />}
       {v.proposed_valuations > 0 && <p className="mt-3 text-xs text-warning">{v.proposed_valuations} proposed valuation{v.proposed_valuations === 1 ? '' : 's'} to review in the history.</p>}
       <div className="mt-4 border-t border-line pt-4"><EstimateTools type={v.type} id={v.id} /></div>
+    </div>
+  );
+}
+
+/** Replacement / insured value: its own number, used for coverage, never for net worth. */
+function InsuranceValue({ v }: { v: ValueEquity }) {
+  const { path } = useWorkspace();
+  const i = v.insurance!;
+  const isProperty = v.type === 'property';
+  return (
+    <div className="mt-4 border-t border-line pt-4 text-sm">
+      <p className="text-xs uppercase tracking-wide text-muted">{isProperty ? 'Insurance: rebuild cost' : 'Insurance value'}</p>
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="text-xl font-semibold num">{i.value ? money(i.value) : '—'}</span>
+        {i.value && <span className={`badge ${i.appraisal ? 'bg-positive/10 text-positive' : 'bg-gold-tint text-warning'}`}>{i.appraisal ? 'Appraisal' : 'Estimate'}</span>}
+      </p>
+      <p className="text-xs text-muted">{i.value ? `${humanize(String(i.purpose))} value${i.as_of ? ` · ${date(i.as_of)}` : ''} · separate from market value; not in net worth` : 'No replacement or insurance value recorded. Record one with purpose “Replacement”.'}</p>
+      {i.visible && (
+        <div className="mt-2 space-y-1">
+          {i.lines.length === 0 ? <p className="text-xs text-ink-soft">{isProperty ? 'No dwelling coverage line names this home.' : 'Not scheduled on a policy.'}</p>
+            : i.lines.map((l) => <p key={l.policy_id + l.coverage} className="flex justify-between gap-2 text-xs"><Link className="link truncate" to={path(`insurance/${l.policy_id}`)}>{l.policy} · {l.coverage}</Link>
+              <span className="num">{l.limit ? money(l.limit) : 'no limit'}</span></p>)}
+          {i.short && <p className="text-xs text-negative">{isProperty ? 'Dwelling limit' : 'Scheduled limit'} is {money(i.short)} below the {isProperty ? 'rebuild' : 'replacement'} value.</p>}
+          {!isProperty && i.value && !i.appraisal && <p className="text-xs text-muted">Insurers schedule valuables at a certified appraisal{i.appraised_on ? ` (last ${date(i.appraised_on)})` : ''}.</p>}
+        </div>
+      )}
     </div>
   );
 }

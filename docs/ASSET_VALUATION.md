@@ -118,3 +118,16 @@ former Loans & equity and Valuations tabs (old `?tab=financing|valuations` links
 - **Estate:** today's estate already counted assets; projected years now include all of them, valued by the forecast.
 - **Insurance:** the home contents estimate prefers replacement/insurance appraisals, then market value (which may be an
   AI estimate).
+
+## Insurance value vs. market value
+
+Valuations carry a purpose. `market` (fair market value) drives net worth, the value chart and the AI trend.
+`replacement` (the cost to replace new) and `insurance` (an insurer-facing appraisal or agreed value) are the
+**insurance value**. They are never counted in net worth. Insurance values are used for:
+
+- Home contents compared with the policy's personal property limit (`HomeContents`: replacement → insurance → market).
+- The unscheduled jewelry and watch theft cap, and the insurer package report.
+- The coverage matrix's Valuables row: the replacement value compared with the scheduled limit. Only a valuation whose
+  method is `appraisal` counts as an appraisal; anything else is shown as an estimate and still prompts for a
+  certified appraisal before scheduling.
+- The Value tab's Insurance value block (`ValueEquityService::profile()['insurance']`).

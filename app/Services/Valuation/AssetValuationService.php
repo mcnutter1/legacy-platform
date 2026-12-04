@@ -4,6 +4,7 @@ namespace App\Services\Valuation;
 
 use App\Jobs\JobService;
 use App\Resources\Taxonomy;
+use App\Services\Assets\AssetSpecsService;
 use App\Support\AccessContext;
 use App\Support\ApiError;
 use App\Support\Audit;
@@ -187,7 +188,7 @@ final class AssetValuationService
             }
         }
         // Vehicle/boat specifics (trim, drivetrain, engine, options…) as the owner recorded them.
-        foreach (\App\Services\Assets\AssetSpecsService::decodeJson($a->specs ?? null) as $k => $v) {
+        foreach (AssetSpecsService::decodeJson($a->specs ?? null) as $k => $v) {
             $label = Taxonomy::ASSET_SPECS[$a->kind][$k][0] ?? ($k === 'options' ? 'options & packages' : null);
             if ($label !== null && $v !== null && $v !== '' && $v !== []) {
                 $out[$label] = $v;

@@ -2,10 +2,17 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Jobs\JobService;
 use App\Resources\ResourceService;
 use App\Services\NetWorthService;
+use App\Services\RealEstate\CostBasis;
+use App\Services\RealEstate\CountyRecordsService;
+use App\Services\RealEstate\Depreciation;
+use App\Services\RealEstate\HomeSystemService;
 use App\Services\RealEstate\PropertyLookupService;
+use App\Services\RealEstate\PropertyTaxPayments;
 use App\Services\RealEstate\PropertyTaxService;
+use App\Services\RealEstate\RentalUse;
 use App\Services\TitleService;
 use App\Support\ApiError;
 use App\Support\Audit;
@@ -14,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 /** Property public-record lookups, loans secured by property/vehicles/boats, and valuation review. */
 class PropertyController extends ApiController
@@ -82,7 +90,7 @@ class PropertyController extends ApiController
     {
         $p = DB::table('properties')->find((new ResourceService($this->ctx()))->find('properties', $property)->id);
         $year = max(1990, min(2100, (int) ($r->query('year') ?: now()->year)));
-        $d = \App\Services\RealEstate\Depreciation::forYear($p, $year);
+        $d = Depreciation::forYear($p, $year);
         $starts = array_map(fn ($c) => (int) substr($c['placed_in_service_on'], 0, 4), $d['components']);
         $from = $starts ? min(min($starts), $year - 1) : $year - 1;
 
@@ -92,20 +100,20 @@ class PropertyController extends ApiController
             'basis' => ['purchase_price' => $p->purchase_price, 'closing_costs' => $p->closing_costs, 'land_value' => $p->land_value, 'building_value' => $p->building_value,
                 'placed_in_service_on' => $p->placed_in_service_on, 'recovery_years' => $p->recovery_years, 'prior_depreciation' => $p->prior_depreciation,
                 'converted_to_rental_on' => $p->converted_to_rental_on, 'fmv_at_conversion' => $p->fmv_at_conversion, 'edit_version' => (int) $p->edit_version],
-            'suggested_split' => \App\Services\RealEstate\Depreciation::suggestedSplit($p),
-            'schedule' => \App\Services\RealEstate\Depreciation::schedule($p, max($from, $year - 15), $year + 10)]);
+            'suggested_split' => Depreciation::suggestedSplit($p),
+            'schedule' => Depreciation::schedule($p, max($from, $year - 15), $year + 10)]);
     }
 
     /** Adjusted cost basis: purchase + closing costs + improvements − depreciation, and the gain at today's value. */
     public function basis(string $property): JsonResponse
     {
-        return $this->ok((new \App\Services\RealEstate\CostBasis($this->ctx()))->for($property));
+        return $this->ok((new CostBasis($this->ctx()))->for($property));
     }
 
     /** The home inventory: systems & fixtures with life, warranty, service and replacement cost against the policy limits. */
     public function systems(string $property): JsonResponse
     {
-        return $this->ok((new \App\Services\RealEstate\HomeSystemService($this->ctx()))->inventory($property));
+        return $this->ok((new HomeSystemService($this->ctx()))->inventory($property));
     }
 
     /** Day counts for the vacation-home tests (IRC 280A) and rental income for a year, from stays and the use log. */
@@ -113,7 +121,7 @@ class PropertyController extends ApiController
     {
         $row = (new ResourceService($this->ctx()))->find('properties', $property);
         $year = max(2000, min(2100, (int) ($r->query('year') ?: now()->year)));
-        $u = \App\Services\RealEstate\RentalUse::year(DB::table('properties')->find($row->id), $year);
+        $u = RentalUse::year(DB::table('properties')->find($row->id), $year);
         $days = $u['days'];
         $threshold = max(14, intdiv($days['rental'], 10));
 
@@ -136,7 +144,7 @@ class PropertyController extends ApiController
         // The scheduled refresh runs as the member who last refreshed it by hand.
         DB::table('properties')->where('id', $row->id)->update(['tax_portal_membership_id' => $ctx->membership->id]);
         $started = now();
-        $jobs = app(\App\Jobs\JobService::class);
+        $jobs = app(JobService::class);
         try {
             $res = (new PropertyTaxService($ctx))->syncPortal($row);
         } catch (\Throwable $e) {
@@ -151,7 +159,7 @@ class PropertyController extends ApiController
     /** Each installment as the collector (portal), the bank (Monarch) and any mortgage escrow see it. */
     public function taxPayments(string $property): JsonResponse
     {
-        return $this->ok((new \App\Services\RealEstate\PropertyTaxPayments($this->ctx()))->status($property));
+        return $this->ok((new PropertyTaxPayments($this->ctx()))->status($property));
     }
 
     public function payTaxInstallment(Request $r, string $installment): JsonResponse
@@ -192,10 +200,10 @@ class PropertyController extends ApiController
     public function countyRecords(string $property): JsonResponse
     {
         $row = (new ResourceService($this->ctx()))->find('properties', $property, 'write');
-        if (! \App\Services\RealEstate\CountyRecordsService::supports($row)) {
+        if (! CountyRecordsService::supports($row)) {
             throw ApiError::unsupported('County tax cards are integrated for Monmouth and Ocean County parcels with a municipality code, block and lot. Look up public records first.');
         }
-        $job = app(\App\Jobs\JobService::class)->enqueue($this->ctx(), 'property.county_records', ['property_id' => $row->id], 'property', $row->id, $row->scope_id);
+        $job = app(JobService::class)->enqueue($this->ctx(), 'property.county_records', ['property_id' => $row->id], 'property', $row->id, $row->scope_id);
 
         return $this->accepted($job->present());
     }
@@ -315,7 +323,7 @@ class PropertyController extends ApiController
         }
         $d = $this->validated($r, ['source' => 'required|in:'.implode(',', array_keys(self::ESTIMATE_SOURCES)), 'value' => 'required|string|max:24', 'low' => 'nullable|string|max:24',
             'high' => 'nullable|string|max:24', 'as_of' => 'nullable|date_format:Y-m-d|before_or_equal:today', 'url' => 'nullable|url:https|max:500', 'note' => 'nullable|string|max:1000',
-            'accept' => 'nullable|boolean', 'source_label' => 'nullable|string|max:80']);
+            'accept' => 'nullable|boolean', 'source_label' => 'nullable|string|max:80', 'purpose' => 'nullable|in:market,replacement,insurance']);
         $num = fn ($v) => $v === null || $v === '' ? null : Dec::tryNorm(str_replace([',', '$', ' '], '', (string) $v));
         [$value, $low, $high] = [$num($d['value']), $num($d['low'] ?? null), $num($d['high'] ?? null)];
         if ($value === null || Dec::cmp($value, '0') <= 0 || ($low && Dec::cmp($low, $value) > 0) || ($high && Dec::cmp($high, $value) < 0)) {
@@ -324,16 +332,16 @@ class PropertyController extends ApiController
         [$label, $method] = self::ESTIMATE_SOURCES[$d['source']];
         $label = $d['source'] === 'other' && ! empty($d['source_label']) ? mb_substr($d['source_label'], 0, 80) : $label;
         $accept = (bool) ($d['accept'] ?? false);
-        $vid = (string) \Illuminate\Support\Str::ulid();
+        $vid = (string) Str::ulid();
         DB::table('valuations')->insert([
             'id' => $vid, 'workspace_id' => $ctx->workspace->id, 'scope_id' => $subject->scope_id, 'subject_type' => $type, 'subject_id' => $subject->id,
-            'purpose' => 'market', 'value' => $value, 'low' => $low, 'high' => $high, 'currency' => 'USD', 'as_of' => $d['as_of'] ?? now()->toDateString(),
+            'purpose' => $d['purpose'] ?? 'market', 'value' => $value, 'low' => $low, 'high' => $high, 'currency' => 'USD', 'as_of' => $d['as_of'] ?? now()->toDateString(),
             'method' => $method, 'source' => $label.' (entered by '.$ctx->user->name.')', 'status' => $accept ? 'accepted' : 'proposed',
             'accepted_by' => $accept ? $ctx->user->id : null, 'accepted_at' => $accept ? now() : null,
             'rationale' => trim(($d['note'] ?? '').(! empty($d['url']) ? "\nSource: ".$d['url'] : '')) ?: null,
             'created_by' => $ctx->user->id, 'updated_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1,
         ]);
-        Audit::log('valuation.recorded', 'valuation', $vid, ['source' => $d['source'], 'accepted' => $accept], scopeId: $subject->scope_id);
+        Audit::log('valuation.recorded', 'valuation', $vid, ['source' => $d['source'], 'purpose' => $d['purpose'] ?? 'market', 'accepted' => $accept], scopeId: $subject->scope_id);
 
         return $this->ok(['valuation_id' => $vid, 'status' => $accept ? 'accepted' : 'proposed'], 201);
     }

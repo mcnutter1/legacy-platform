@@ -2,10 +2,14 @@
 
 namespace App\Services;
 
+use App\Services\Valuation\InsuredValue;
 use App\Support\AccessContext;
+use App\Support\ApiError;
+use App\Support\Audit;
 use App\Support\Dec;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * The coverage matrix: what each home, vehicle, person and the household as a whole is insured for, read from the
@@ -397,23 +401,37 @@ final class InsuranceMatrix
         $rows = [];
         foreach ($items as $a) {
             $lines = $this->lines->where('subject_type', 'asset')->where('subject_id', $a->id);
-            $appraised = DB::table('valuations')->where('subject_type', 'asset')->where('subject_id', $a->id)->whereIn('purpose', ['insurance', 'replacement'])->where('status', 'accepted')->max('as_of');
+            // Insurance value is its own track: the replacement/insured valuation, never market value.
+            $iv = InsuredValue::for($this->ctx->workspace->id, 'asset', $a->id);
+            $appraised = $iv['appraised_on'] ?? null;
+            $fresh = $appraised && $appraised >= now()->subYears(3)->toDateString();
             $subject = ['type' => 'asset', 'id' => $a->id, 'name' => $a->name];
             $c = [
+                'insured_value' => $iv ? ['status' => 'optional', 'limit' => $iv['value'], 'note' => ($iv['appraisal'] ? 'Appraisal ' : 'Estimate ').date('M Y', strtotime($iv['as_of']))] : ['status' => 'gap', 'note' => 'No replacement value'],
                 'scheduled' => $this->cell($lines),
-                'appraisal' => $appraised ? ['status' => $appraised >= now()->subYears(3)->toDateString() ? 'covered' : 'partial', 'text' => 'Appraised '.date('M Y', strtotime((string) $appraised))] : ['status' => 'gap'],
+                'appraisal' => $fresh ? ['status' => 'covered', 'text' => 'Appraised '.date('M Y', strtotime((string) $appraised))]
+                    : ($appraised ? ['status' => 'partial', 'text' => 'Appraised '.date('M Y', strtotime((string) $appraised))]
+                    : ($iv ? ['status' => 'partial', 'note' => 'Estimate only'] : ['status' => 'gap'])),
             ];
+            $limit = $c['scheduled']['limit'] ?? null;
             if ($lines->isEmpty()) {
-                $this->rec('medium', 'Valuables', "{$a->name} is not scheduled", 'Homeowners policies cap theft of jewelry, art and collectibles at a few thousand dollars. Scheduling it on a valuable-articles floater covers loss and mysterious disappearance at an agreed value, usually with no deductible.', $subject, cell: ['valuables', $a->id, 'scheduled']);
+                $this->rec('medium', 'Valuables', "{$a->name} is not scheduled", 'Homeowners policies cap theft of jewelry, art and collectibles at a few thousand dollars. Scheduling it on a valuable-articles floater covers loss and mysterious disappearance at an agreed value, usually with no deductible.'
+                    .($iv ? ' Its replacement value on file is $'.number_format((float) $iv['value']).'.' : ''), $subject, cell: ['valuables', $a->id, 'scheduled']);
+            } elseif ($iv && $limit !== null && Dec::cmp($limit, $iv['value']) < 0) {
+                $c['scheduled'] = ['status' => 'partial', 'note' => 'Under by $'.number_format((float) Dec::sub($iv['value'], $limit))] + $c['scheduled'];
+                $this->rec('medium', 'Valuables', "{$a->name} is scheduled below its replacement value", 'Scheduled for $'.number_format((float) $limit).' but replacement is estimated at $'.number_format((float) $iv['value'])
+                    .'. Agreed-value schedules pay the scheduled amount, so ask the carrier to raise it (with an appraisal).', $subject, cell: ['valuables', $a->id, 'scheduled']);
             }
-            if (! $appraised || $c['appraisal']['status'] === 'partial') {
-                $this->rec('low', 'Valuables', "Get a current appraisal for {$a->name}", 'Insurers schedule valuables at appraised value; refresh it every 3–5 years so the limit keeps up with replacement cost.', $subject, cell: ['valuables', $a->id, 'appraisal']);
+            if (! $fresh) {
+                $this->rec('low', 'Valuables', "Get a current appraisal for {$a->name}", $iv && ! $appraised
+                    ? 'The replacement value on file is an estimate, not an appraisal. Insurers schedule valuables at a certified appraisal; get one before scheduling, then every 3–5 years.'
+                    : 'Insurers schedule valuables at appraised value; refresh it every 3–5 years so the limit keeps up with replacement cost.', $subject, cell: ['valuables', $a->id, 'appraisal']);
             }
             $rows[] = ['id' => $a->id, 'label' => $a->name, 'sublabel' => ucfirst($a->kind), 'link' => "assets/{$a->id}", 'cells' => $c];
         }
 
         return ['id' => 'valuables', 'label' => 'Valuables', 'description' => 'Jewelry, art and collections: scheduled for agreed value, with a current appraisal.',
-            'columns' => self::cols(['scheduled' => 'Scheduled', 'appraisal' => 'Appraisal (3 yrs)']), 'rows' => $rows];
+            'columns' => self::cols(['insured_value' => 'Replacement value', 'scheduled' => 'Scheduled limit', 'appraisal' => 'Appraisal (3 yrs)']), 'rows' => $rows];
     }
 
     private const PROPERTY_LABEL = ['primary' => 'Primary home', 'second_home' => 'Second home', 'rental_ltr' => 'Long-term rental', 'rental_str' => 'Short-term rental', 'mixed' => 'Mixed use', 'commercial' => 'Commercial'];
@@ -626,16 +644,16 @@ final class InsuranceMatrix
     public function dismiss(string $key, ?string $note, bool $restore = false): void
     {
         $all = $this->build();
-        $rec = collect([...$all['recommendations'], ...$all['excluded']])->firstWhere('key', $key) ?? throw \App\Support\ApiError::notFound();
+        $rec = collect([...$all['recommendations'], ...$all['excluded']])->firstWhere('key', $key) ?? throw ApiError::notFound();
         $scope = $this->scopeFor($rec);
         if (! $scope) {
-            throw \App\Support\ApiError::forbidden('You cannot change insurance recommendations.');
+            throw ApiError::forbidden('You cannot change insurance recommendations.');
         }
         $dedup = self::DISMISS_PREFIX.$key;
         $row = DB::table('review_items')->where('workspace_id', $this->ctx->workspace->id)->where('dedup_key', $dedup)->first();
         $vals = ['status' => $restore ? 'resolved' : 'dismissed', 'resolved_by' => $this->ctx->user->id, 'resolved_at' => now(), 'archived_at' => $restore ? now() : null,
             'resolution' => json_encode(['note' => $note ? mb_substr($note, 0, 200) : null]), 'title' => mb_substr($rec['title'], 0, 255), 'updated_at' => now(), 'updated_by' => $this->ctx->user->id];
-        $id = $row->id ?? (string) \Illuminate\Support\Str::ulid();
+        $id = $row->id ?? (string) Str::ulid();
         if ($row) {
             DB::table('review_items')->where('id', $row->id)->update($vals + ['edit_version' => $row->edit_version + 1]);
         } elseif (! $restore) {
@@ -644,7 +662,7 @@ final class InsuranceMatrix
                 'reason' => mb_substr($rec['detail'], 0, 2000), 'severity' => $rec['priority'] === 'high' ? 'high' : 'normal', 'dedup_key' => $dedup,
                 'created_by' => $this->ctx->user->id, 'created_at' => now(), 'edit_version' => 1]);
         }
-        \App\Support\Audit::log($restore ? 'insurance.recommendation_restored' : 'insurance.recommendation_excluded', 'review_item', $id, ['key' => $key], scopeId: $scope);
+        Audit::log($restore ? 'insurance.recommendation_restored' : 'insurance.recommendation_excluded', 'review_item', $id, ['key' => $key], scopeId: $scope);
     }
 
     private function scopeFor(array $rec): ?string

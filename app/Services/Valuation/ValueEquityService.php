@@ -91,10 +91,36 @@ final class ValueEquityService
             'ai' => $assetProfile ? ['enabled' => $assetProfile['ai']['enabled'], 'last_run' => $assetProfile['ai']['last_run'], 'error' => $assetProfile['ai']['error'],
                 'pending' => $assetProfile['ai']['pending'], 'rationale' => $assetProfile['rationale'], 'confidence' => $assetProfile['confidence'], 'basis' => $assetProfile['basis'],
                 'proposed' => $assetProfile['proposed'], 'refresh_days' => $assetProfile['ai']['refresh_days']] : null,
+            'insurance' => $this->insurance($type, $s),
             'proposed_valuations' => DB::table('valuations')->where('workspace_id', $this->ctx->workspace->id)->where('subject_type', $type)->where('subject_id', $s->id)
                 ->where('status', 'proposed')->whereNull('archived_at')->count(),
             'note' => 'Planning view: past years use the latest accepted valuation (or purchase price) at year end; future years grow today\'s value at the yearly rate, and loans follow their payment schedules.',
         ];
+    }
+
+    /**
+     * The insurance track, separate from market value: the replacement/insured value, whether it is a formal appraisal,
+     * and the scheduled limits that name this item (only read with insurance access).
+     */
+    private function insurance(string $type, object $s): ?array
+    {
+        $iv = InsuredValue::for($this->ctx->workspace->id, $type, $s->id);
+        $lines = $this->ctx->canAny('insurance') ? InsuredValue::scheduled($this->ctx->workspace->id, $type, $s->id) : [];
+        if ($type === 'property') {
+            $lines = array_values(array_filter($lines, fn ($l) => preg_match('/dwelling|coverage a\b/i', (string) $l['coverage'])));
+        }
+        if (! $iv && ! $lines) {
+            return null;
+        }
+        $limit = null;
+        foreach ($lines as $l) {
+            $limit = $l['limit'] !== null && ($limit === null || Dec::cmp($l['limit'], $limit) > 0) ? $l['limit'] : $limit;
+        }
+
+        return ['value' => $iv['value'] ?? null, 'purpose' => $iv['purpose'] ?? null, 'method' => $iv['method'] ?? null, 'as_of' => $iv['as_of'] ?? null,
+            'appraisal' => $iv['appraisal'] ?? false, 'appraised_on' => $iv['appraised_on'] ?? null, 'lines' => $lines, 'limit' => $limit,
+            'short' => $iv && $limit !== null && Dec::cmp($limit, $iv['value']) < 0 ? Dec::sub($iv['value'], $limit) : null,
+            'visible' => $this->ctx->canAny('insurance')];
     }
 
     /** Owner's yearly change for a home (null clears it back to the default). */

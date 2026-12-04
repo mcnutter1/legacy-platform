@@ -226,7 +226,7 @@ export function EstimateTools({ type, id }: { type: 'property' | 'asset'; id: st
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <button className="btn-primary btn-sm" onClick={() => setEntry({ source: type === 'property' ? 'zillow' : 'appraisal', value: '', low: '', high: '', url: '', note: '', as_of: new Date().toISOString().slice(0, 10), accept: '1' })}>Record an estimate</button>
+        <button className="btn-primary btn-sm" onClick={() => setEntry({ source: type === 'property' ? 'zillow' : 'appraisal', purpose: 'market', value: '', low: '', high: '', url: '', note: '', as_of: new Date().toISOString().slice(0, 10), accept: '1' })}>Record an estimate</button>
         {type === 'property' && <button className="btn-secondary btn-sm" onClick={() => setShowComps(true)}>From nearby sales</button>}
       </div>
       {type === 'property' && slug && (
@@ -269,6 +269,10 @@ export function EstimateTools({ type, id }: { type: 'property' | 'asset'; id: st
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="field"><span>Source</span><select value={entry.source} onChange={(e) => setEntry({ ...entry, source: e.target.value })}>
                 {ESTIMATE_SOURCES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              <label className="field sm:col-span-2"><span>What this value is</span><select value={entry.purpose} onChange={(e) => setEntry({ ...entry, purpose: e.target.value })}>
+                <option value="market">Market value (what it would sell for; counts in net worth)</option>
+                <option value="replacement">Replacement cost (what it costs to replace new; used for insurance)</option>
+                <option value="insurance">Insurance appraisal / agreed value (used for scheduling)</option></select></label>
               <label className="field"><span>As of</span><input type="date" value={entry.as_of} onChange={(e) => setEntry({ ...entry, as_of: e.target.value })} required /></label>
               <label className="field"><span>Value</span><input inputMode="decimal" value={entry.value} onChange={(e) => setEntry({ ...entry, value: e.target.value })} placeholder="1,950,000" required /></label>
               <div className="grid grid-cols-2 gap-2">

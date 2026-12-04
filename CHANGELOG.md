@@ -3,6 +3,13 @@
 ## Unreleased — forecasting
 
 ### Added
+- Insurance value as its own track, separate from market value (FMV). The latest accepted *replacement* or *insurance*
+  valuation is the item's insurance value (`App\Services\Valuation\InsuredValue`). The Value tab shows it under
+  market value: estimate vs. appraisal, the scheduled limits that name the item, and how far a limit falls short.
+  Insurance values never count in net worth. The coverage matrix's Valuables section adds a Replacement value column
+  and flags a scheduled limit below replacement value. It only treats a valuation made by appraisal as an appraisal,
+  so preliminary estimates still prompt for a certified appraisal. "Record an estimate" now asks what the value is
+  (market, replacement cost, or insurance appraisal / agreed value).
 - Assisted NJ filing. NJ has no filing API for annual reports or sales tax (portal only; payroll has a registered bulk
   upload; returns need IRS e-file provider status). Each filing now shows the portal's fields in order with values
   and copy buttons, and uses the family's inbox address as the confirmation email. Authenticated agency confirmations

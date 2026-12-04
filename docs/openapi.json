@@ -27721,7 +27721,10 @@
                     },
                     "jewelry": {
                         "make": "Designer / brand",
+                        "model": "Collection, model & reference",
+                        "model_year": "Year made or bought",
                         "materials": "Metal & stones",
+                        "dimensions": "Size",
                         "serial_number": "Certificate / grading report no.",
                         "condition": "Condition",
                         "stored_at_property_id": "Stored at",

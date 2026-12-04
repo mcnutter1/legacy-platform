@@ -197,6 +197,18 @@ final class AssetValuationService
         if ($a->cost !== null) {
             $out['purchase price (USD)'] = (float) $a->cost;
         }
+        // The insurance track's retail/replacement figure anchors resale better than the purchase price alone.
+        if ($iv = InsuredValue::for($a->workspace_id, 'asset', $a->id)) {
+            $out[($iv['purpose'] === 'insurance' ? 'insurance appraisal' : 'retail / replacement price').' (USD, '.substr($iv['as_of'], 0, 7).')'] = (float) $iv['value'];
+        }
+        // Box and papers: which kinds of documents are on file (never their contents, numbers or titles).
+        $docs = DB::table('document_links as l')->join('documents as d', 'd.id', '=', 'l.document_id')->where('l.workspace_id', $a->workspace_id)
+            ->where('l.subject_type', 'asset')->where('l.subject_id', $a->id)->whereNull('l.archived_at')->whereNull('d.archived_at')->pluck('d.doc_type')->unique()->all();
+        $papers = array_values(array_intersect_key(['certificate' => 'certificate of authenticity', 'receipt' => 'original receipt', 'invoice' => 'original invoice',
+            'appraisal' => 'appraisal', 'warranty' => 'warranty card', 'title' => 'title'], array_flip($docs)));
+        if ($papers) {
+            $out['documentation on file'] = implode(', ', $papers);
+        }
         if ($a->acquired_on) {
             $out['purchased'] = substr((string) $a->acquired_on, 0, 7);
         }

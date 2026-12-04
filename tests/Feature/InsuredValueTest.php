@@ -2,7 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Membership;
+use App\Models\Workspace;
+use App\Services\DocumentAttach;
+use App\Services\Valuation\AssetValuationService;
+use App\Services\VaultService;
+use App\Support\AccessContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Insurance value is its own track: replacement/insurance valuations drive coverage checks, never net worth. */
@@ -37,5 +44,29 @@ class InsuredValueTest extends TestCase
         $titles = array_column($m['recommendations'], 'title');
         $this->assertContains('Example handbag is scheduled below its replacement value', $titles);
         $this->assertContains('Get a current appraisal for Example handbag', $titles, 'an estimate is not an appraisal');
+    }
+
+    public function test_jewelry_valuation_facts_include_the_reference_retail_price_and_papers_but_no_identifiers(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $b = $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'Example bracelet', 'kind' => 'jewelry', 'status' => 'owned', 'make' => 'Example Maison',
+            'model' => 'Classic bangle, ref. EX-1', 'materials' => '18K yellow gold', 'serial_number' => 'SN-998877', 'cost' => '7791', 'acquired_on' => '2025-09-19'])->assertCreated()->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, "estimates/asset/{$b}"), ['source' => 'other', 'source_label' => 'Boutique invoice', 'purpose' => 'replacement', 'value' => '7350',
+            'accept' => true, 'as_of' => '2025-09-19'])->assertCreated();
+        foreach (['certificate', 'receipt'] as $type) {
+            $doc = VaultService::class;
+            $ctx = new AccessContext($u, Workspace::find($ws->id), Membership::where('workspace_id', $ws->id)->first());
+            $d = app($doc)->store($ctx, "%PDF-1.4\n% example {$type}\n", ['scope_id' => $joint->id, 'filename' => "{$type}.pdf", 'title' => "Example {$type}", 'doc_type' => $type, 'origin' => 'upload']);
+            DocumentAttach::attach($ctx, [$d['document_id']], 'assets', $b);
+        }
+        $ctx = new AccessContext($u, Workspace::find($ws->id), Membership::where('workspace_id', $ws->id)->first());
+        $facts = (new AssetValuationService($ctx))->facts(DB::table('assets')->find($b));
+        $this->assertSame('Classic bangle, ref. EX-1', $facts['Collection, model & reference']);
+        $this->assertSame(7350.0, $facts['retail / replacement price (USD, 2025-09)']);
+        $this->assertSame('certificate of authenticity, original receipt', $facts['documentation on file']);
+        $this->assertStringNotContainsString('SN-998877', json_encode($facts));
+        $this->assertStringNotContainsString('Example bracelet', json_encode($facts));
     }
 }

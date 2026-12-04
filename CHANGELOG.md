@@ -135,6 +135,10 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- AI asset valuations get the facts that matter for jewelry. Jewelry now has collection/model/reference, year and size
+  fields (they were missing, so a bracelet's model never reached the valuer). The valuer is also given the item's
+  retail / replacement price from the insurance track, and which papers are on file (certificate of authenticity,
+  receipt, appraisal), never their numbers or contents.
 - Breadcrumbs include every parent: key documents (section → person/asset/property → IDs or key documents), planning scenarios
   and runs (Scenarios & goals → scenario), estate runs (Detailed runs), equity grants (employer → Equity), paystub reviews
   (the paystub) and inbox messages (Email instead of a repeated Imports).

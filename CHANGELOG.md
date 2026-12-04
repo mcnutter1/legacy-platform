@@ -135,6 +135,9 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Insurance values are easier to find: an asset's summary card shows Market value and Insurance value side by side, and
+  every asset and property Insurance tab opens with an Insurance value card (estimate or appraisal, scheduled limit,
+  shortfall). "Recorded value" on homeowners-covered items now says Replacement value.
 - A replacement or insurance value entered by hand no longer holds back the AI market estimate as a proposal; only a
   recent hand-entered *market* value does.
 - AI asset valuations get the facts that matter for jewelry. Jewelry now has collection/model/reference, year and size

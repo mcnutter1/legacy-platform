@@ -181,13 +181,13 @@ function ValueSummary({ v }: { v: ValueEquity }) {
 }
 
 /** Replacement / insured value: its own number, used for coverage, never for net worth. */
-function InsuranceValue({ v }: { v: ValueEquity }) {
+function InsuranceValue({ v, bare }: { v: ValueEquity; bare?: boolean }) {
   const { path } = useWorkspace();
   const i = v.insurance!;
   const isProperty = v.type === 'property';
   return (
-    <div className="mt-4 border-t border-line pt-4 text-sm">
-      <p className="text-xs uppercase tracking-wide text-muted">{isProperty ? 'Insurance: rebuild cost' : 'Insurance value'}</p>
+    <div className={bare ? 'text-sm' : 'mt-4 border-t border-line pt-4 text-sm'}>
+      {!bare && <p className="text-xs uppercase tracking-wide text-muted">{isProperty ? 'Insurance: rebuild cost' : 'Insurance value'}</p>}
       <p className="flex items-baseline justify-between gap-2">
         <span className="text-xl font-semibold num">{i.value ? money(i.value) : '—'}</span>
         {i.value && <span className={`badge ${i.appraisal ? 'bg-positive/10 text-positive' : 'bg-gold-tint text-warning'}`}>{i.appraisal ? 'Appraisal' : 'Estimate'}</span>}
@@ -204,6 +204,26 @@ function InsuranceValue({ v }: { v: ValueEquity }) {
       )}
     </div>
   );
+}
+
+/** The insurance track on its own card (an asset's or property's Insurance tab), beside market value. */
+export function InsuranceValueCard({ type, id }: { type: Kind; id: string }) {
+  const q = useValueEquity(type, id);
+  const v = q.data;
+  if (!v) return null;
+  return (
+    <Card title={type === 'property' ? 'Insurance value: rebuild cost' : 'Insurance value'}
+      subtitle={`What it would cost to replace, used for coverage and scheduling. Market value (${v.value ? money(v.value) : '—'}) is what it would sell for and is what counts in net worth.`}>
+      {v.insurance ? <InsuranceValue v={v} bare />
+        : <p className="text-sm text-muted">No replacement or insurance value recorded. On the Value tab, use “Record an estimate” and choose “Replacement cost” or “Insurance appraisal”.</p>}
+    </Card>
+  );
+}
+
+/** One line for summary cards: the insurance value and whether it's an appraisal or an estimate. */
+export function insuranceValueText(v: ValueEquity | undefined): string {
+  const i = v?.insurance;
+  return i?.value ? `${money(i.value)} (${i.appraisal ? 'appraisal' : 'estimate'}${i.as_of ? `, ${date(i.as_of)}` : ''})` : '—';
 }
 
 function AiCard({ v }: { v: ValueEquity }) {

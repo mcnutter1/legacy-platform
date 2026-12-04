@@ -8,6 +8,7 @@ import type { VaultDoc } from './documents';
 import { date, humanize } from '../lib/format';
 import type { PolicyTerms } from '../lib/cashValue';
 import { Combobox, recordOption } from './refPicker';
+import { InsuranceValueCard } from './valueEquity';
 
 export const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
 export const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
@@ -142,6 +143,7 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
     <Query q={q}>
       {(c) => !c.visible ? <Notice>You don't have access to insurance in this workspace.</Notice> : (
         <div className="space-y-6">
+          <InsuranceValueCard type={type} id={id} />
           {c.policies.length === 0 && <Notice tone="warning">No policy covers this {type === 'property' ? 'property' : 'item'} yet{c.expected ? `; it usually needs ${c.expected}` : ''}. Link one below.</Notice>}
           {c.policies.map((p) => (
             <Card key={p.id} title={<Link className="link" to={path(`insurance/${p.id}`)}>{p.name}</Link>}
@@ -153,7 +155,7 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
               {p.via && (
                 <p className="border-b border-line px-5 py-3 text-sm text-ink-soft">
                   Covered as personal property because it’s kept at {p.via.name ? <Link className="link" to={path(`real-estate/${p.via.id}`)}>{p.via.name}</Link> : 'a home on this policy'}; it isn’t named on the policy.
-                  {p.via.item_value && <> Recorded value <Money value={p.via.item_value} />.</>}
+                  {p.via.item_value && <> Replacement value <Money value={p.via.item_value} />.</>}
                 </p>
               )}
               {p.warnings.length > 0 && (

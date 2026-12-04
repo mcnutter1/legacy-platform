@@ -9,7 +9,7 @@ import { DocumentsSection, useLinkedDocs } from '../components/documents';
 import { KeyDocumentsSection } from '../components/keyDocuments';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { date, humanize, money } from '../lib/format';
-import { Chip, SummaryCard, ValueEquityTab } from '../components/valueEquity';
+import { Chip, SummaryCard, ValueEquityTab, insuranceValueText, useValueEquity } from '../components/valueEquity';
 import { AssetSpecsPanel } from '../components/assetSpecs';
 
 /** Asset kinds with a specs tab, and what it is called for that kind. */
@@ -17,6 +17,7 @@ const SPEC_TAB: Record<string, string> = { vehicle: 'Specs & options', boat: 'Sp
 
 export default function AssetDetail() {
   const { id = '' } = useParams();
+  const valueEq = useValueEquity('asset', id);
   const q = useResource('assets', id);
   const meta = useMetaFor('assets');
   const [params] = useSearchParams();
@@ -40,6 +41,7 @@ export default function AssetDetail() {
             actions={<><PrintButton subject="asset" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)}>Edit</button></>}
             chips={<Chip>{humanize(String(a.status ?? 'owned'))}</Chip>}
             facts={<KeyValue items={[['Acquired', date(a.acquired_on as string)], ['Cost', money(a.cost as string)],
+              ['Market value', valueEq.data?.value ? money(valueEq.data.value) : '—'], ['Insurance value', insuranceValueText(valueEq.data)],
               ...Object.entries(meta?.variants?.kinds[String(a.kind)] ?? {}).map(([f, label]): [string, ReactNode] => {
                 const v = a[f as keyof typeof a] as unknown;
                 const field = meta?.fields.find((x) => x.name === f);

@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useResource, useResourceList, useSaveResource, useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { DocThumb, DocumentsSection, useLinkedDocs } from '../components/documents';
 import { ActionList, useActionItems } from '../components/actionItems';
@@ -219,7 +219,7 @@ export default function PolicyDetail() {
           <div className="space-y-6">
             <PageHeader leading={<RecordMark type="insurance_policies" id={id} name={String(p.carrier || p.name)} />} eyebrow={`Insurance · ${kindLabel(p.kind)}`} title={p.name}
               description={<><Link className="link" to={path('insurance')}>All policies</Link>{p.carrier ? ` · ${p.carrier}` : ''}{p.policy_number_last4 ? ` · ••${p.policy_number_last4}` : ''}</>}
-              actions={<button className="btn-secondary btn-sm" onClick={() => setEdit(true)} disabled={!record.data}>Edit</button>} />
+              actions={<><PrintButton subject="policy" id={id} /><button className="btn-secondary btn-sm" onClick={() => setEdit(true)} disabled={!record.data}>Edit</button></>} />
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Stat label="Premium per year" value={yr != null ? money(yr, { cents: true }) : '—'} hint={p.premium_frequency !== 'annual' && p.premium ? `${money(p.premium, { cents: true })} ${humanize(p.premium_frequency)}` : undefined} />
               <Stat label={h?.label ?? (life ? 'Death benefit' : 'Limit')} value={h ? money(h.value, { compact: true }) : '—'} />

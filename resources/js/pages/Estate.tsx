@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useCommand, useResourceList, useTabCounts, useWsQuery } from '../api/hooks';
 import type { AnyRecord, Job } from '../api/types';
 import { useWorkspace } from '../app/workspace';
@@ -14,7 +14,8 @@ import { money, pct } from '../lib/format';
 
 export default function Estate() {
   const facts = useWsQuery<EstateFacts>(['estate-outlook'], 'estate/outlook');
-  const [tab, setTab] = useState('documents');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'documents');
   const [setup, setSetup] = useState(false);
   const [real, setReal] = useState(true);
   const details = useRef<HTMLDivElement>(null);

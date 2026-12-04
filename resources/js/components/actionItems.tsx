@@ -367,7 +367,7 @@ function InsuranceGap({ item, onDone }: { item: ActionItem; onDone: () => void }
   const [note, setNote] = useState('');
   const cmd = useCommand<{ key: string; note?: string }>('insurance/recommendations/exclude');
   const key = item.context?.rec_key;
-  const to = item.subject.id && GAP_TAB[item.subject.type] ? GAP_TAB[item.subject.type]!(item.subject.id) : 'insurance';
+  const to = item.subject.id && GAP_TAB[item.subject.type] ? GAP_TAB[item.subject.type]!(item.subject.id) : 'insurance?tab=recommendations';
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-soft">

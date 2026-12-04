@@ -3,6 +3,17 @@
 ## Unreleased — forecasting
 
 ### Added
+- Reports overhaul. Twelve packages (new: real estate portfolio, insurance review, benefits summary, action plan), each a zip with
+  a formatted PDF report (headline figures, methodology, contents, every section as a labelled table with money, dates and
+  percentages formatted; landscape when tables are wide), one CSV per section under `tables/` and a manifest with hashes; the
+  PDF is also stored on its own and downloads directly (`POST reports/{id}/download` with `format=pdf`). Packages read through
+  `ResourceService` and print names instead of ids. Existing packages now cover what the platform added: claims and loss history,
+  the coverage matrix and recommendations, home systems and contents by coverage class, valuables and vehicles, loans and LTV,
+  valuation history, improvements, property taxes and expenses, donations, pre-tax benefits, claim payments, fiduciary roles,
+  trust terms, accounts and policies missing beneficiaries, and scenario assumptions. The Reports page asks for the tax unit,
+  scenario, binder or person a package needs (CPA, retirement and emergency packages previously failed without them).
+  Print to PDF now also covers insurance policies and claims (claim dossier includes the payout calculation).
+- Insurance: Gaps & recommendations moved to their own Recommendations tab; every coverage matrix cell is the same size.
 - Insurance claims page (`insurance/claims/:id`): a stage tracker (reported → opened → adjuster inspection → contractor
   assessment → estimates submitted → review → approved → paid → repairs & depreciation → closed, or denied/withdrawn) with
   a dated timeline and notes; contractor quotes; a line-by-line breakdown of what was claimed, covered, depreciated or
@@ -101,6 +112,9 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- Breadcrumbs include every parent: key documents (section → person/asset/property → IDs or key documents), planning scenarios
+  and runs (Scenarios & goals → scenario), estate runs (Detailed runs), equity grants (employer → Equity), paystub reviews
+  (the paystub) and inbox messages (Email instead of a repeated Imports).
 - Tab badges are accurate everywhere: a tab shows a count only when it lists records, and the count equals the rows in
   its table across all pages (new `GET r/{type}/count`, same filters and access as the list; `useTabCounts`). Fixed
   subset counts (rental expenses showed only unclassified ones, policy claims only open ones, entity filings only open

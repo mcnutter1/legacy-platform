@@ -17,6 +17,7 @@ interface HistoryEntry { number_hint?: string; issuing_authority?: string; issue
   document_id?: string; version_id?: string; replaced_at: string; replaced_by?: string }
 interface Version { id: string; version_no: number; original_filename: string | null; created_at: string }
 
+const SECTION: Record<KeyType, string> = { person_documents: 'People & entities', asset_documents: 'Assets', property_documents: 'Real estate' };
 const TAB: Record<KeyType, string> = { person_documents: 'ids', asset_documents: 'key', property_documents: 'key' };
 
 /** One key document: its kind-specific details, validity, the scan, and every earlier version it replaced. */
@@ -32,6 +33,7 @@ export default function KeyDocument() {
   const [edit, setEdit] = useState(false);
   const [renew, setRenew] = useState(false);
   const r = q.data;
+  const owner = useResource(k?.subject ?? 'persons', r && k ? String(r[k.parent as keyof AnyRecord] ?? '') || undefined : undefined);
   const versions = useWsQuery<Version[]>(['doc-versions', r?.document_id], `vault/documents/${String(r?.document_id ?? '')}/versions`, { enabled: !!r?.document_id });
   if (!k) return <ErrorState error={new Error('Unknown document type')} />;
   if (q.isLoading || !meta) return <Loading />;
@@ -49,6 +51,8 @@ export default function KeyDocument() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow={kindLabel(kind)} title={String(r.label || kindLabel(kind))}
+        crumbs={[{ label: SECTION[t], to: k.path.split('/')[0]! }, ...(owner.data ? [{ label: String(owner.data._title ?? owner.data.name ?? owner.data.display_name ?? 'Record'), to: `${k.path}/${parentId}` }] : []),
+          { label: t === 'person_documents' ? 'IDs & vital records' : 'Key documents', to: `${k.path}/${parentId}?tab=${TAB[t]}` }]}
         description={<span>For <Link className="link" to={path(`${k.path}/${parentId}?tab=${TAB[t]}`)}><RefLabel type={k.subject} id={parentId} /></Link>
           {single ? ' · one current record; renew it when a new one is issued' : ''}</span>}
         actions={<>

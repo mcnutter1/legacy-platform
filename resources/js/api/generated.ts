@@ -2521,6 +2521,7 @@ export interface ReportManifests {
   redactions?: unknown | null;
   status?: string | null;
   document_id?: string | null;
+  pdf_document_id?: string | null;
   sha256?: string | null;
   job_id?: string | null;
 }

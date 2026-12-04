@@ -85,8 +85,8 @@ export function PageHeader({ eyebrow, title, description, actions, crumbs, scope
   );
 }
 
-/** Opens a formatted PDF report of a property, asset, business or employment in a new tab (print or save from there). */
-export function PrintButton({ subject, id }: { subject: 'property' | 'asset' | 'business' | 'employment'; id: string }) {
+/** Opens a formatted PDF report of a property, asset, business, job, insurance policy or claim in a new tab (print or save from there). */
+export function PrintButton({ subject, id }: { subject: 'property' | 'asset' | 'business' | 'employment' | 'policy' | 'claim'; id: string }) {
   const ws = useContext(WorkspaceContext);
   if (!ws || !id) return null;
   return (

@@ -39,3 +39,7 @@ Follow [AGENTS.md](../AGENTS.md). Summary of what matters most when generating c
   and the inventory maths in `HomeSystemService` (docs/HOME_SYSTEMS.md). Add kinds there, not in UI code.
 - Never use real names, SSNs, account numbers or addresses in examples or tests.
 - Tests: PHP feature tests use `Tests\TestCase` helpers (`makeUser`, `makeWorkspace`, `signIn`, `send`, `wsUrl`).
+- Report packages live in `app/Services/Reports/Packages.php` (`KINDS` + one method each returning titled sections, highlights and a
+  methodology note; read through `ResourceService` and print names, never ids). `ReportService` zips the formatted PDF, one CSV per
+  section and the manifest, and stores the PDF on its own too. When a new domain lands, add it to the relevant package and to the
+  `RecordReport` dossier for its record type.

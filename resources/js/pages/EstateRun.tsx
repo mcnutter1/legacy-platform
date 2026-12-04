@@ -16,7 +16,7 @@ export default function EstateRun() {
     <Query q={q}>
       {(r) => (
         <div className="space-y-6">
-          <PageHeader eyebrow="Estate model" title="Who receives what" description={`${date(r.created_at)} · engine ${r.engine_version ?? '—'}`} actions={<StatusBadge status={r.status} />} />
+          <PageHeader eyebrow="Estate model" title="Who receives what" crumbs={[{ label: 'Detailed runs', to: 'estate?tab=runs' }]} description={`${date(r.created_at)} · engine ${r.engine_version ?? '—'}`} actions={<StatusBadge status={r.status} />} />
           {r.summary && <Notice>{r.summary.note}</Notice>}
           {r.summary && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -3,15 +3,24 @@
 namespace App\Http\Controllers\Api;
 
 use App\Jobs\JobService;
+use App\Models\ComputeJob;
+use App\Resources\ResourceService;
+use App\Services\Auth\AuthGateway;
+use App\Services\DocumentAttach;
 use App\Services\ExportService;
+use App\Services\KeyDocuments;
 use App\Services\Notifications\NotificationService;
 use App\Services\Reports\RecordReport;
 use App\Services\Reports\ReportService;
+use App\Services\VaultService;
 use App\Support\ApiError;
+use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** Reports, export grants, review decisions (shown in Action items), jobs and notifications. */
 class WorkflowController extends ApiController
@@ -23,14 +32,16 @@ class WorkflowController extends ApiController
         return response()->json(['data' => $res], 202);
     }
 
-    public function reportDownload(\App\Services\VaultService $vault, string $manifest): JsonResponse
+    /** The zipped package (PDF, CSVs, manifest) or, with format=pdf, just its PDF. */
+    public function reportDownload(Request $r, VaultService $vault, string $manifest): JsonResponse
     {
         $m = $this->ctx()->constrain(DB::table('report_manifests'), 'reports', 'read')->where('id', $manifest)->first();
-        if (! $m || ! $m->document_id) {
+        $doc = $r->input('format') === 'pdf' ? ($m->pdf_document_id ?? null) : ($m->document_id ?? null);
+        if (! $m || ! $doc) {
             throw ApiError::notFound();
         }
 
-        return $this->ok(['url' => $vault->issueDownload($this->ctx(), $m->document_id)]);
+        return $this->ok(['url' => $vault->issueDownload($this->ctx(), $doc)]);
     }
 
     public function createExport(Request $r, ExportService $svc, string $manifest): JsonResponse
@@ -96,13 +107,13 @@ class WorkflowController extends ApiController
             if ($run) {
                 $kind = ['capital_loss_st' => 'capital_loss_st', 'capital_loss_lt' => 'capital_loss_lt', 'passive_suspended' => 'passive_loss'][$ev['kind']] ?? null;
                 if ($kind) {
-                    DB::table('tax_carryforwards')->insert(['id' => (string) \Illuminate\Support\Str::ulid(), 'workspace_id' => $run->workspace_id, 'scope_id' => $run->scope_id,
+                    DB::table('tax_carryforwards')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $run->workspace_id, 'scope_id' => $run->scope_id,
                         'tax_unit_id' => $run->tax_unit_id, 'jurisdiction' => 'US', 'kind' => $kind, 'origin_year' => $run->tax_year, 'amount' => $ev['amount'],
                         'source' => 'derived', 'source_ref' => $run->id, 'created_by' => $ctx->user->id, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
                 }
             }
         }
-        \App\Support\Audit::log('review.'.$status, 'review_item', $row->id, ['kind' => $row->kind], scopeId: $row->scope_id);
+        Audit::log('review.'.$status, 'review_item', $row->id, ['kind' => $row->kind], scopeId: $row->scope_id);
 
         return $this->ok(['status' => $status]);
     }
@@ -121,29 +132,29 @@ class WorkflowController extends ApiController
         }
         $fields = (array) ($c['fields'] ?? []);
         if (! empty($c['sealed'])) {
-            $fields = (json_decode(\Illuminate\Support\Facades\Crypt::decryptString($c['sealed']), true) ?: []) + $fields;
+            $fields = (json_decode(Crypt::decryptString($c['sealed']), true) ?: []) + $fields;
         }
-        $svc = new \App\Resources\ResourceService($ctx);
+        $svc = new ResourceService($ctx);
         $recordId = DB::transaction(function () use ($svc, $c, $row, $ctx, $fields) {
             $id = match ($c['action']) {
                 'create' => $svc->create($c['type'], $fields + ['scope_id' => $c['scope_id'] ?? $row->scope_id])->id,
                 'update' => $svc->update($c['type'], (string) $c['record_id'], $fields, (int) $c['base_version'])->id,
-                'renew' => \App\Services\KeyDocuments::renew($ctx, $c['type'], (string) $c['record_id'], $fields + (! empty($c['attach']) && ! isset($fields['document_id']) ? ['document_id' => $c['attach'][0]] : []),
+                'renew' => KeyDocuments::renew($ctx, $c['type'], (string) $c['record_id'], $fields + (! empty($c['attach']) && ! isset($fields['document_id']) ? ['document_id' => $c['attach'][0]] : []),
                     (int) $c['base_version'])->id,
                 'archive' => tap((string) $c['record_id'], fn ($id) => $svc->archive($c['type'], $id, (int) $c['base_version'])),
             };
             if (! empty($c['attach'])) {
-                \App\Services\DocumentAttach::attach($ctx, (array) $c['attach'], $c['type'], $id);
+                DocumentAttach::attach($ctx, (array) $c['attach'], $c['type'], $id);
             }
-            if (isset(\App\Services\KeyDocuments::TYPES[$c['type']]) && $c['action'] !== 'archive') {
-                \App\Services\KeyDocuments::afterSave($ctx, $c['type'], $id);
+            if (isset(KeyDocuments::TYPES[$c['type']]) && $c['action'] !== 'archive') {
+                KeyDocuments::afterSave($ctx, $c['type'], $id);
             }
             DB::table('review_items')->where('id', $row->id)->update(['status' => 'resolved', 'resolved_by' => $ctx->user->id, 'resolved_at' => now(),
                 'resolution' => json_encode(['applied' => true, 'record_id' => $id]), 'updated_at' => now()]);
 
             return $id;
         });
-        \App\Support\Audit::log('review.applied', 'review_item', $row->id, ['type' => $c['type'], 'action' => $c['action'], 'record_id' => $recordId], scopeId: $row->scope_id);
+        Audit::log('review.applied', 'review_item', $row->id, ['type' => $c['type'], 'action' => $c['action'], 'record_id' => $recordId], scopeId: $row->scope_id);
 
         return $this->ok(['status' => 'applied', 'type' => $c['type'], 'record_id' => $recordId]);
     }
@@ -157,7 +168,7 @@ class WorkflowController extends ApiController
     {
         $ctx = $this->ctx();
 
-        return $this->ok(\App\Models\ComputeJob::where('workspace_id', $ctx->workspace->id)->where('initiator_membership_id', $ctx->membership->id)
+        return $this->ok(ComputeJob::where('workspace_id', $ctx->workspace->id)->where('initiator_membership_id', $ctx->membership->id)
             ->orderByDesc('created_at')->limit(50)->get()->map->present());
     }
 
@@ -204,7 +215,7 @@ class WorkflowController extends ApiController
             if ((clone $q)->exists()) {
                 $q->update($vals);
             } else {
-                DB::table('notification_preferences')->insert($vals + ['id' => (string) \Illuminate\Support\Str::ulid(), 'workspace_id' => $ctx->workspace->id,
+                DB::table('notification_preferences')->insert($vals + ['id' => (string) Str::ulid(), 'workspace_id' => $ctx->workspace->id,
                     'membership_id' => $ctx->membership->id, 'created_at' => now()]);
             }
         }
@@ -239,7 +250,7 @@ class WorkflowController extends ApiController
             'delivery_attention' => DB::table('notification_deliveries')->where('workspace_id', $ws)->whereIn('status', ['delivery_unknown', 'failed'])->orderByDesc('updated_at')->limit(20)
                 ->get(['id', 'status', 'attempts', 'last_error', 'updated_at']),
             'notifications_health' => $notify->health(),
-            'auth_health' => app(\App\Services\Auth\AuthGateway::class)->health(),
+            'auth_health' => app(AuthGateway::class)->health(),
             'backup' => ($f = config('legacy.backup_status_file')) && is_readable($f) ? json_decode((string) file_get_contents($f), true) : null,
             'release' => config('legacy.release'),
         ]);

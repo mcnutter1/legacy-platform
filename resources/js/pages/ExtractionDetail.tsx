@@ -20,7 +20,7 @@ export default function ExtractionDetail() {
     <Query q={q}>
       {(ex) => (
         <div className="space-y-6">
-          <PageHeader eyebrow="Review" title="Confirm paystub values"
+          <PageHeader eyebrow="Review" title="Confirm paystub values" crumbs={ex.document_id ? [{ label: 'Paystub', to: `vault/${ex.document_id}` }] : undefined}
             description={ex.engine === 'assistant' ? `${String(ex.model ?? 'A connected app')} read these values from your paystub. Compare them with the paystub, correct anything that differs, then approve.` : undefined}
             actions={ex.document_id ? <Link className="btn-secondary btn-sm" to={path(`vault/${ex.document_id}`)}>Open paper copy</Link> : undefined} />
           {!ex.document_id && ex.status === 'needs_review' && (

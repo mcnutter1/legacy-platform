@@ -33,16 +33,17 @@ function describe(c: MatrixCell): string {
     c.policies?.length ? `on ${c.policies.map((p) => p.name + (p.starts ? ` (starts ${p.starts})` : '')).join(', ')}` : null].filter(Boolean).join(' · ');
 }
 
-function Cell({ c }: { c: MatrixCell }) {
+/** Every cell is the same two-line box (status or limit, then a detail line) so rows and sections line up; hover for the full text. */
+function Cell({ c, fill }: { c: MatrixCell; fill?: boolean }) {
   const s = STATUS[c.status];
-  if (c.status === 'na') return <span className="text-xs text-muted/60" aria-label="Not applicable">—</span>;
+  const box = `${fill ? 'w-full' : 'w-[7.5rem]'} flex h-11 flex-col justify-center rounded-md border px-2 text-left`;
+  if (c.status === 'na') return <div className={`${box} items-center border-dashed border-line/70 text-xs text-muted/60`} aria-label="Not applicable">—</div>;
   const starts = c.policies?.find((p) => p.starts)?.starts;
+  const detail = c.note ?? (starts ? `Starts ${starts}` : c.text ?? (c.deductible ? `${money(c.deductible, { compact: true })} ded.` : c.limit ? s.label : null));
   return (
-    <div className={`min-w-[6.5rem] rounded-md border px-2 py-1 text-left ${s.cls}`} title={describe(c)}>
-      <span className="flex items-center gap-1 text-xs font-medium"><span aria-hidden>{s.mark}</span>{c.limit ? <span className="num">{money(c.limit, { compact: true })}</span> : s.label}</span>
-      {(c.note || c.text || c.deductible || starts) && (
-        <span className="block truncate text-[11px] leading-tight opacity-80">{c.note ?? (starts ? `Starts ${starts}` : c.text ?? `${money(c.deductible!, { compact: true })} ded.`)}</span>
-      )}
+    <div className={`${box} ${s.cls}`} title={describe(c)}>
+      <span className="flex items-center gap-1 truncate text-xs font-medium"><span aria-hidden>{s.mark}</span>{c.limit ? <span className="num">{money(c.limit, { compact: true })}</span> : s.label}</span>
+      <span className="block truncate text-[11px] leading-tight opacity-80" aria-hidden>{detail ?? '\u00a0'}</span>
       <span className="sr-only">{describe(c)}</span>
     </div>
   );
@@ -70,15 +71,15 @@ export function MatrixTable({ s }: { s: MatrixSection }) {
       <div className="table-wrap">
         <table className="data-table">
           <caption className="sr-only">{s.label} coverage</caption>
-          <thead><tr><th scope="col" className="min-w-40">{s.rows.length === 1 && !s.rows[0]!.link ? '' : 'Item'}</th>{s.columns.map((c) => <th key={c.id} scope="col" className="whitespace-nowrap">{c.label}</th>)}</tr></thead>
+          <thead><tr><th scope="col" className="w-56 min-w-56">{s.rows.length === 1 && !s.rows[0]!.link ? '' : 'Item'}</th>{s.columns.map((c) => <th key={c.id} scope="col" className="w-[8.5rem] min-w-[8.5rem] whitespace-normal align-bottom leading-tight">{c.label}</th>)}</tr></thead>
           <tbody>
             {s.rows.map((r) => (
               <tr key={r.id}>
-                <th scope="row" className="text-left font-normal">
+                <th scope="row" className="w-56 min-w-56 text-left align-middle font-normal">
                   {r.link ? <Link className="link font-medium" to={path(r.link)}>{r.label}</Link> : <span className="font-medium">{r.label}</span>}
                   {r.sublabel && <span className="block text-xs text-muted">{r.sublabel}</span>}
                 </th>
-                {s.columns.map((c) => <td key={c.id} className="align-top">{r.cells[c.id] ? <Cell c={r.cells[c.id]!} /> : null}</td>)}
+                {s.columns.map((c) => <td key={c.id} className="align-middle"><Cell c={r.cells[c.id] ?? { status: 'na' }} /></td>)}
               </tr>
             ))}
           </tbody>
@@ -106,7 +107,7 @@ export function SubjectCoverage({ sectionId, subject, revenue, card, section }: 
     <div className="space-y-3">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {s.columns.map((c) => row.cells[c.id] && row.cells[c.id]!.status !== 'na' && (
-          <div key={c.id} className="min-w-0"><dt className="mb-1 text-xs text-muted">{c.label}</dt><dd><Cell c={row.cells[c.id]!} /></dd></div>
+          <div key={c.id} className="min-w-0"><dt className="mb-1 truncate text-xs text-muted">{c.label}</dt><dd><Cell c={row.cells[c.id]!} fill /></dd></div>
         ))}
       </dl>
       {homeBusiness && revenue != null && Number(revenue) >= 100000 && (
@@ -117,7 +118,7 @@ export function SubjectCoverage({ sectionId, subject, revenue, card, section }: 
           {recs.map((r) => <li key={r.key} className="flex items-start gap-2"><span className={`badge shrink-0 ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span><span>{r.title}</span></li>)}
         </ul>
       )}
-      <p className="text-xs"><Link className="link" to={path('insurance?tab=coverage')}>Coverage matrix and recommendations</Link></p>
+      <p className="text-xs"><Link className="link" to={path('insurance?tab=coverage')}>Coverage matrix</Link> · <Link className="link" to={path('insurance?tab=recommendations')}>Recommendations</Link></p>
     </div>
   );
   if (section) return <div className="mt-5 border-t border-line pt-4"><h3 className="mb-2 text-sm font-semibold">Insurance</h3>{body}</div>;

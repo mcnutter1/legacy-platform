@@ -62,7 +62,7 @@ export default function Scenario() {
     <Query q={q}>
       {(s) => (
         <div className="space-y-6">
-          <PageHeader eyebrow={`Scenario · ${plan.data?._title ?? ''}`} title={String(s.name)} description={s.is_baseline ? 'Baseline scenario' : 'Alternative scenario'}
+          <PageHeader eyebrow={`Scenario · ${plan.data?._title ?? ''}`} title={String(s.name)} crumbs={[{ label: 'Scenarios & goals', to: 'planning/scenarios' }]} description={s.is_baseline ? 'Baseline scenario' : 'Alternative scenario'}
             actions={<>
               <StatusBadge status={String(s.status ?? 'draft')} />
               <button className="btn-secondary btn-sm" onClick={() => { const name = prompt('Name for the new branch', `${s.name} (alternative)`); if (name) branch.mutate({ name }, { onSuccess: (r) => nav(path(`planning/scenarios/${r.id}`)) }); }}>Branch</button>

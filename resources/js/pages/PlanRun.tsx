@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { useWsQuery } from '../api/hooks';
+import { useResource, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Money, Notice, PageHeader, Query, Stat, StatusBadge } from '../components/ui';
 import { BarChart, ChartFrame, LineChart, color } from '../components/charts';
@@ -15,6 +15,7 @@ export default function PlanRunPage() {
   const { run = '' } = useParams();
   const { path } = useWorkspace();
   const q = useWsQuery<PlanRun>(['plan-run', run], `planning/runs/${run}`, { refetchInterval: (query) => (query.state.data?.status === 'pending' ? 2000 : false) });
+  const scenario = useResource('plan_scenarios', q.data?.scenario_id);
   const [real, setReal] = useState(false);
   return (
     <Query q={q}>
@@ -24,7 +25,7 @@ export default function PlanRunPage() {
         const defl = (y: Row) => (real ? n(y.deflator) || 1 : 1);
         return (
           <div className="space-y-6">
-            <PageHeader eyebrow={`Plan run · ${humanize(r.kind)}`} title="Projection results" crumbs={[{ label: 'Scenario', to: `planning/scenarios/${r.scenario_id}` }]} description={`${date(r.created_at)} · engine ${r.engine_version ?? '—'}${r.seed !== null ? ` · seed ${r.seed}` : ''}${r.paths ? ` · ${r.paths} paths` : ''}`}
+            <PageHeader eyebrow={`Plan run · ${humanize(r.kind)}`} title="Projection results" crumbs={[{ label: 'Scenarios & goals', to: 'planning/scenarios' }, { label: String(scenario.data?.name ?? 'Scenario'), to: `planning/scenarios/${r.scenario_id}` }]} description={`${date(r.created_at)} · engine ${r.engine_version ?? '—'}${r.seed !== null ? ` · seed ${r.seed}` : ''}${r.paths ? ` · ${r.paths} paths` : ''}`}
               actions={<><StatusBadge status={r.status} /><Link className="btn-secondary btn-sm" to={path(`planning/scenarios/${r.scenario_id}`)}>Scenario</Link></>} />
             {r.status === 'pending' && <Notice>Running…</Notice>}
             {(r.issues ?? []).length > 0 && <Notice tone="warning"><ul className="list-disc pl-5">{(r.issues ?? []).map((i, k) => <li key={k}>{i.message}</li>)}</ul></Notice>}

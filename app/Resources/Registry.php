@@ -1080,7 +1080,7 @@ final class Registry
             ],
             'report_manifests' => [
                 'domain' => 'reports', 'label' => 'Reports', 'title' => 'title', 'readonly' => true, 'order' => ['created_at', 'desc'],
-                'fields' => ['kind' => '~s', 'title' => '~s', 'params' => '~j', 'as_of' => '~d', 'currency' => '~s', 'run_ids' => '~j', 'source_scope' => '~j', 'redactions' => '~j', 'status' => '~s', 'document_id' => '~s', 'sha256' => '~s', 'job_id' => '~s'],
+                'fields' => ['kind' => '~s', 'title' => '~s', 'params' => '~j', 'as_of' => '~d', 'currency' => '~s', 'run_ids' => '~j', 'source_scope' => '~j', 'redactions' => '~j', 'status' => '~s', 'document_id' => '~s', 'pdf_document_id' => '~s', 'sha256' => '~s', 'job_id' => '~s'],
                 'list' => ['title', 'kind', 'as_of', 'status', 'created_at'],
             ],
         ];

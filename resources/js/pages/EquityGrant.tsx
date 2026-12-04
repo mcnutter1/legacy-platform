@@ -11,6 +11,7 @@ export default function EquityGrant() {
   const { path } = useWorkspace();
   const { id = '' } = useParams();
   const g = useResource('equity_grants', id);
+  const job = useResource('employments', g.data?.employment_id ? String(g.data.employment_id) : undefined);
   const tranches = useResourceList('equity_tranches', { filter: { grant_id: id }, limit: 200 });
   const accounts = useResourceList('accounts', { limit: 200 });
   const gen = useCommand(`equity/grants/${id}/tranches`);
@@ -26,7 +27,7 @@ export default function EquityGrant() {
       {(grant) => (
         <div className="space-y-6">
           <PageHeader eyebrow={`${humanize(String(grant.grant_type))} grant`} title={String(grant.company_name)}
-            crumbs={grant.employment_id ? [{ label: 'Job equity', to: `employment/${grant.employment_id}?tab=equity` }] : undefined}
+            crumbs={grant.employment_id ? [{ label: String(job.data?._title ?? job.data?.employer_name ?? 'Job'), to: `employment/${grant.employment_id}` }, { label: 'Equity', to: `employment/${grant.employment_id}?tab=equity` }] : undefined}
             description={<>Granted {date(grant.grant_date as string)} · {num(grant.units as string, 0)} units{grant.strike_price ? ` · strike ${sharePrice(grant.strike_price as string)}` : ''} · <Link className="link" to={path(grant.employment_id ? `employment/${grant.employment_id}?tab=equity` : 'employment')}>{grant.employment_id ? 'Back to the job' : 'Employment'}</Link></>}
             actions={<>
               <StatusBadge status={String(grant.status)} />

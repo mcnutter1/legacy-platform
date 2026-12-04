@@ -43,6 +43,10 @@ final class Domains
         'retirement_report' => ['planning'],
         'beneficiary_report' => ['estate'],
         'net_worth' => ['ledger', 'portfolio', 'debt', 'real_estate', 'assets'],
+        'real_estate_portfolio' => ['real_estate'],
+        'insurance_review' => ['insurance'],
+        'benefits_summary' => ['compensation'],
+        'action_plan' => [],
     ];
 
     public static function valid(string $domain): bool

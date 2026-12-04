@@ -40,7 +40,7 @@ automated test yet · **P** = partial / gated as unsupported · **—** = not st
 | 4 Legal, estate, insurance | Estate distribution: title/beneficiary first, trusts, federal + NJ inheritance, liquidity, first-death fixtures | V | `runners/tests/test_engines.py` (estate) |
 | 4 | Insurance gaps/overlaps/umbrella underlying, loss scenario, quote compare | I | `InsuranceService` |
 | 4 | Governance prompts, emergency binder break-glass with waiting period/dual approval | I | `GovernanceService` |
-| 4 | Report packages (CSV formula-safe, PDF, manifest) + expiring code-protected export links | V / I | `SafetyHelpersTest` (CSV), `ComputeJobsTest` (report ready) |
+| 4 | Report packages (CSV formula-safe, PDF, manifest) + expiring code-protected export links | V / I | `SafetyHelpersTest` (CSV), `ComputeJobsTest` (report ready), `ReportPackagesTest` (all 12 packages, PDF in every bundle, policy/claim dossiers) |
 | 5 ChatGPT & production | OAuth DCR, PKCE S256, code single use, refresh rotation + reuse revocation | V | `tests/Feature/OAuthMcpTest.php` |
 | 5 | MCP tools trimmed to scopes, origin check, suspension cuts access | V | `OAuthMcpTest` |
 | 5 | Paystub intake via MCP / link → review | I | `IntakeController`, `McpServer::paystubIntake` |

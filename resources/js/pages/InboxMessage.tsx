@@ -53,7 +53,7 @@ export default function InboxMessagePage() {
         const open = ['new', 'held'].includes(m.status);
         return (
           <div className="space-y-6">
-            <PageHeader eyebrow="Imports · Email" title={m.subject || '(no subject)'} crumbs={[{ label: 'Imports', to: 'imports' }]}
+            <PageHeader eyebrow="Imports · Email" title={m.subject || '(no subject)'} crumbs={[{ label: 'Email', to: 'imports' }]}
               description={<>From <strong>{m.from_name ? `${m.from_name} <${m.from_address}>` : m.from_address ?? 'unknown sender'}</strong> to {m.to} · {date(m.received_at)}</>}
               actions={<>
                 <InboxBadge status={m.status} />

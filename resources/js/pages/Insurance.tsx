@@ -152,8 +152,27 @@ function Policies() {
 
 interface Analysis { policies: number; annual_premiums: string; life_death_benefit: string; net_surrender_value: string; flags: { severity: string; code: string; message: string; policy_id?: string }[]; note: string }
 
-/** Every home, vehicle, person and the household against the coverages each needs, with the gaps and what to do about them. */
-function Coverage({ analysis }: { analysis: Analysis | undefined }) {
+/** Every home, vehicle, person and the household against the coverages each needs. */
+function Coverage() {
+  const q = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix');
+  return (
+    <Query q={q}>
+      {(m) => (
+        <div className="space-y-6">
+          <TabIntro title="Coverage matrix" description="What each home, vehicle and person is insured for, read from the policies on file, and where the gaps are."
+            facts={[{ label: 'Covered', value: m.summary.covered, tone: 'positive' }, { label: 'Partial', value: m.summary.partial }, { label: 'Gaps', value: m.summary.gap, tone: m.summary.gap ? 'negative' : 'neutral' },
+              { label: 'To confirm', value: m.summary.review }]} />
+          <div className="flex flex-wrap items-center justify-between gap-2"><Legend /><p className="text-xs text-muted">Hover a cell for the policy, limit and deductible.</p></div>
+          {m.sections.map((s) => <MatrixTable key={s.id} s={s} />)}
+          <p className="text-xs text-muted">{m.note}</p>
+        </div>
+      )}
+    </Query>
+  );
+}
+
+/** The gaps the matrix found, with what to do about them, and policy-level checks. */
+function RecommendationsTab({ analysis }: { analysis: Analysis | undefined }) {
   const { path } = useWorkspace();
   const q = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix');
   // Renewals and lapses are action items; the rest are policy-level checks.
@@ -161,25 +180,18 @@ function Coverage({ analysis }: { analysis: Analysis | undefined }) {
   return (
     <Query q={q}>
       {(m) => {
-        const high = m.recommendations.filter((r) => r.priority === 'high').length;
+        const by = (p: string) => m.recommendations.filter((r) => r.priority === p).length;
         return (
           <div className="space-y-6">
-            <TabIntro title="Coverage matrix" description="What each home, vehicle and person is insured for, read from the policies on file, and where the gaps are."
-              facts={[{ label: 'Covered', value: m.summary.covered, tone: 'positive' }, { label: 'Partial', value: m.summary.partial }, { label: 'Gaps', value: m.summary.gap, tone: m.summary.gap ? 'negative' : 'neutral' },
-                { label: 'To confirm', value: m.summary.review }, { label: 'High-priority actions', value: high, tone: high ? 'negative' : 'neutral' }]} />
-            <Card title="Gaps & recommendations" subtitle="Highest priority first. Rules of thumb to discuss with your agent, not advice.">
-              <Recommendations items={m.recommendations} excluded={m.excluded} />
-              {flags.length > 0 && (
-                <div className="mt-4 border-t border-line pt-3">
-                  <p className="eyebrow">Policy checks</p>
-                  <ul className="mt-2 space-y-2 text-sm">{flags.map((f, i) => <li key={i} className="flex items-start gap-3"><StatusBadge status={f.severity === 'high' ? 'failed' : f.severity === 'normal' ? 'needs_review' : 'draft'} label={humanize(f.code)} />
-                    <span>{f.message}{f.policy_id && <> <Link className="link" to={path(`insurance/${f.policy_id}`)}>Open policy</Link></>}</span></li>)}</ul>
-                </div>
-              )}
-            </Card>
-            <div className="flex flex-wrap items-center justify-between gap-2"><Legend /><p className="text-xs text-muted">Hover a cell for the policy, limit and deductible.</p></div>
-            {m.sections.map((s) => <MatrixTable key={s.id} s={s} />)}
-            <p className="text-xs text-muted">{m.note}</p>
+            <TabIntro title="Gaps & recommendations" description="Highest priority first. Rules of thumb to discuss with your agent, not advice. High and medium items also appear in Action items."
+              facts={[{ label: 'High', value: by('high'), tone: by('high') ? 'negative' : 'neutral' }, { label: 'Medium', value: by('medium') }, { label: 'Low', value: by('low') }, { label: 'Excluded', value: m.excluded.length }]} />
+            <Card><Recommendations items={m.recommendations} excluded={m.excluded} /></Card>
+            {flags.length > 0 && (
+              <Card title="Policy checks" subtitle="Duplicates, dependencies and other issues found on individual policies.">
+                <ul className="space-y-2 text-sm">{flags.map((f, i) => <li key={i} className="flex items-start gap-3"><StatusBadge status={f.severity === 'high' ? 'failed' : f.severity === 'normal' ? 'needs_review' : 'draft'} label={humanize(f.code)} />
+                  <span>{f.message}{f.policy_id && <> <Link className="link" to={path(`insurance/${f.policy_id}`)}>Open policy</Link></>}</span></li>)}</ul>
+              </Card>
+            )}
           </div>
         );
       }}
@@ -218,8 +230,9 @@ export default function Insurance() {
         )}
       </Query>
       {(actions.data ?? []).length > 0 && <Card title="Action items" subtitle="Renewals and missing policy documents"><ActionList items={actions.data ?? []} limit={6} /></Card>}
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'coverage', label: 'Coverage' }, { id: 'policies', label: 'Policies', count: schedule.data?.filter((p) => !ENDED.includes(p.status)).length }, { id: 'claims', label: 'Claims', count: claims.data }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
-      {tab === 'coverage' && <Coverage analysis={a.data} />}
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'coverage', label: 'Coverage' }, { id: 'recommendations', label: 'Recommendations', count: mx.data?.recommendations.length }, { id: 'policies', label: 'Policies', count: schedule.data?.filter((p) => !ENDED.includes(p.status)).length }, { id: 'claims', label: 'Claims', count: claims.data }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
+      {tab === 'coverage' && <Coverage />}
+      {tab === 'recommendations' && <RecommendationsTab analysis={a.data} />}
       {tab === 'policies' && <Policies />}
       {tab === 'claims' && <ResourceSection type="insurance_claims" view="table" noun="claim" onOpen={(r) => navigate(path(`insurance/claims/${r.id}`))}
         columns={['loss_date', 'description', 'policy_id', 'stage', 'estimated_loss', 'paid_amount']} />}

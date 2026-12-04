@@ -18214,6 +18214,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "pdf_document_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "sha256": {
                         "type": "string",
                         "readOnly": true
@@ -43765,6 +43769,21 @@
                 },
                 {
                     "name": "document_id",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "pdf_document_id",
                     "type": "s",
                     "required": false,
                     "readonly": true,

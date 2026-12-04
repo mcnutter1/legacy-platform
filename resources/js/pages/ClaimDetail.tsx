@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useResource, useSaveResource, useWsQuery } from '../api/hooks';
 import type { AnyRecord } from '../api/types';
 import { useWorkspace } from '../app/workspace';
-import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
+import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, PrintButton, Query, Stat, StatusBadge, Tabs } from '../components/ui';
 import { ResourceForm, ResourceSection, useMetaFor } from '../components/resource';
 import { DocumentsSection, useLinkedDocs } from '../components/documents';
 import { date, humanize, money } from '../lib/format';
@@ -260,6 +260,7 @@ export default function ClaimDetail() {
               </>}
               actions={<div className="flex gap-2">
                 {next && !ENDED.includes(String(c.stage)) && <button className="btn-primary btn-sm" onClick={() => setStage(next)}>Move to {w.stages.find((s) => s.id === next)?.label}</button>}
+                <PrintButton subject="claim" id={cid} />
                 <button className="btn-secondary btn-sm" onClick={() => setEdit(true)} disabled={!record.data}>Edit</button>
               </div>} />
             <StageTracker w={w} onPick={setStage} />

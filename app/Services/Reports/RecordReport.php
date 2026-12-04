@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Resources\Options;
 use App\Resources\Registry;
 use App\Resources\ResourceService;
+use App\Services\ClaimService;
 use App\Services\NetWorthService;
 use App\Services\RealEstate\CostBasis;
 use App\Support\AccessContext;
@@ -79,6 +80,27 @@ final class RecordReport
             ['Tax forms', 'tax_documents', ['employment_id' => '@'], ['tax_year', 'form', 'payer', 'status', 'corrected']],
             ['Documents', 'documents', 'links', []],
         ]],
+        'policy' => ['type' => 'insurance_policies', 'poly' => 'policy', 'groups' => [
+            'Overview' => ['kind', 'status', 'carrier', 'agent', 'policy_number_last4', 'owner_id', 'term_start', 'term_end', 'premium', 'premium_frequency', 'deductible', 'face_amount',
+                'employer_sponsored', 'employment_id', 'carrier_rating'],
+            'Cash value' => ['cash_value', 'cash_value_as_of', 'loan_balance', 'surrender_charge', 'cost_basis', 'credited_rate', 'guaranteed_rate'],
+        ], 'sections' => [
+            ['Coverage lines', 'policy_coverages', ['policy_id' => '@'], ['coverage', 'line_kind', 'subject_id', 'limit_amount', 'deductible', 'premium', 'valuation_basis']],
+            ['Premium history', 'policy_premiums', ['policy_id' => '@'], ['period_year', 'amount', 'notes'], 'amount'],
+            ['Claims', 'insurance_claims', ['policy_id' => '@'], ['loss_date', 'description', 'cause', 'stage', 'estimated_loss', 'paid_amount'], 'paid_amount'],
+            ['Documents', 'documents', 'links', []],
+        ]],
+        'claim' => ['type' => 'insurance_claims', 'poly' => 'claim', 'groups' => [
+            'Overview' => ['policy_id', 'property_id', 'asset_id', 'loss_date', 'reported_on', 'cause', 'claim_number', 'stage', 'closed_on'],
+            'Adjusters & deductible' => ['adjuster', 'adjuster_contact', 'public_adjuster', 'public_adjuster_fee_pct', 'deductible', 'deductible_basis'],
+        ], 'sections' => [
+            ['Payout calculation', 'claim_math', 'claim', []],
+            ['What was covered and what wasn’t', 'claim_items', ['claim_id' => '@'], ['category', 'description', 'claimed_amount', 'approved_amount', 'depreciation', 'decision', 'reason'], 'claimed_amount'],
+            ['Contractor quotes', 'claim_quotes', ['claim_id' => '@'], ['contractor', 'trade', 'quoted_on', 'subtotal', 'tax', 'total', 'status'], 'total'],
+            ['Payments', 'claim_payments', ['claim_id' => '@'], ['paid_on', 'kind', 'amount', 'payer', 'payee'], 'amount'],
+            ['Timeline', 'claim_events', ['claim_id' => '@'], ['occurred_on', 'stage', 'title', 'notes']],
+            ['Documents', 'documents', 'links', []],
+        ]],
     ];
 
     /** System bookkeeping that means nothing on paper. */
@@ -91,7 +113,9 @@ final class RecordReport
         'due_on' => 'Due', 'as_of' => 'As of', 'maturity_on' => 'Matures', 'incurred_on' => 'Date', 'pay_date' => 'Pay date', 'owner_id' => 'Owner', 'policy_id' => 'Policy',
         'contractor_id' => 'Contractor', 'person_id' => 'Person', 'employer_entity_id' => 'Employer entity', 'entity_id' => 'Held by entity', 'limit_amount' => 'Limit',
         'bonus_target_pct' => 'Bonus target', 'retirement_deferral_pct' => 'Retirement deferral', 'employer_match_pct' => 'Employer match', 'tax_year' => 'Year',
-        'instrument_number' => 'Instrument no.', 'number' => 'Number', 'recovery_years' => 'Recovery period (years)', 'run_kind' => 'Run'];
+        'instrument_number' => 'Instrument no.', 'policy_number_last4' => 'Policy number (last 4)', 'claimed_amount' => 'Claimed', 'approved_amount' => 'Covered',
+        'public_adjuster_fee_pct' => 'Public adjuster fee (%)', 'loss_date' => 'Date of loss', 'reported_on' => 'Reported', 'closed_on' => 'Closed', 'paid_on' => 'Paid',
+        'occurred_on' => 'Date', 'quoted_on' => 'Quoted', 'period_year' => 'Year', 'estimated_loss' => 'Estimated loss', 'paid_amount' => 'Paid', 'subject_id' => 'Covers', 'number' => 'Number', 'recovery_years' => 'Recovery period (years)', 'run_kind' => 'Run'];
 
     private const NAMES = ['primary' => 'Primary residence', 'rental_ltr' => 'Long-term rental', 'rental_str' => 'Short-term rental', 'mixed' => 'Mixed use',
         'llc' => 'LLC', 's_corp' => 'S corporation', 'c_corp' => 'C corporation', 'sole_prop' => 'Sole proprietorship', 'w2' => 'W-2', 'k1_partner' => 'K-1 partner',
@@ -157,13 +181,16 @@ final class RecordReport
                 'property' => 'Real estate · '.$this->human((string) $row['kind']),
                 'asset' => 'Asset · '.$this->human((string) $row['kind']),
                 'business' => 'Business · '.$this->human((string) $row['kind']),
+                'policy' => 'Insurance policy · '.$this->human((string) $row['kind']),
+                'claim' => 'Insurance claim'.(! empty($row['cause']) ? ' · '.$this->human((string) $row['cause']) : ''),
                 default => 'Employment · '.$this->human((string) ($row['kind'] ?? '')),
             },
-            'title' => (string) ($row['name'] ?? $row['employer_name'] ?? 'Record'),
+            'title' => (string) ($row['name'] ?? $row['employer_name'] ?? $row['description'] ?? 'Record'),
             'subtitle' => $this->subtitle($subject, $row),
             'highlights' => $highlights,
             'groups' => array_filter($groups),
-            'text' => array_filter(['Description' => $row['description'] ?? null, 'Notes' => is_string($row['notes'] ?? null) ? $row['notes'] : null]),
+            'text' => array_filter([$subject === 'claim' ? 'Things to check' : '' => $subject === 'claim' ? implode("\n", array_column((new ClaimService($this->ctx))->worksheet($id)['warnings'], 'text')) : null,
+                'Description' => $subject === 'claim' ? null : ($row['description'] ?? null), 'Notes' => is_string($row['notes'] ?? null) ? $row['notes'] : null]),
             'sections' => $sections,
             'workspace' => $this->ctx->workspace->name, 'printed_by' => $this->ctx->user->name, 'printed_at' => now()->format('M j, Y g:i A T'),
         ];
@@ -176,6 +203,8 @@ final class RecordReport
                 ! empty($row['block']) ? 'Block '.$row['block'].' Lot '.($row['lot'] ?? '—') : null])) ?: null,
             'asset' => implode(' ', array_filter([$row['model_year'] ?? null, $row['make'] ?? null, $row['model'] ?? null])) ?: null,
             'employment' => implode(' · ', array_filter([$row['title'] ?? null, $this->ref('persons', $row['person_id'] ?? null)])) ?: null,
+            'policy' => implode(' · ', array_filter([$row['carrier'] ?? null, ! empty($row['term_end']) ? 'Term ends '.$this->date($row['term_end']) : null])) ?: null,
+            'claim' => implode(' · ', array_filter([$this->ref('insurance_policies', $row['policy_id'] ?? null), 'Loss on '.$this->date($row['loss_date'] ?? null)])) ?: null,
             default => implode(' · ', array_filter([$row['jurisdiction'] ?? null, isset($row['formed_on']) ? 'Formed '.$this->date($row['formed_on']) : null])) ?: null,
         };
     }
@@ -194,6 +223,15 @@ final class RecordReport
         } elseif ($subject === 'asset') {
             [$value, , $asOf] = app(NetWorthService::class)->valuation('asset', $id, now()->toDateString());
             $out = [['Cost', $this->money($row['cost'] ?? null)], ['Acquired', $this->date($row['acquired_on'] ?? null)], ['Current value', $this->money($value)], ['Valued as of', $this->date($asOf)]];
+        } elseif ($subject === 'claim') {
+            $t = (new ClaimService($this->ctx))->worksheet($id)['totals'];
+            $settled = $t['basis'] === 'breakdown' && Dec::isZero(Dec::norm($t['pending']));
+            $out = [[$t['basis'] === 'breakdown' ? 'Claimed' : 'Quoted', $this->money($t['loss'])], ['Deductible', $this->money($t['deductible'])],
+                [$settled ? 'Expected payout' : 'Potential payout', $this->money($settled ? $t['expected_payout'] : $t['potential_payout'])], ['Paid', $this->money($t['paid'])], ['Out of pocket', $this->money($t['out_of_pocket'])]];
+        } elseif ($subject === 'policy') {
+            $f = ['monthly' => '12', 'quarterly' => '4', 'semiannual' => '2'][$row['premium_frequency'] ?? ''] ?? '1';
+            $out = [['Premium per year', isset($row['premium']) ? $this->money(Dec::mul(Dec::norm($row['premium']), $f)) : '—'], ['Deductible', $this->money($row['deductible'] ?? null)],
+                ['Face amount', $this->money($row['face_amount'] ?? null)], ['Renews', $this->date($row['term_end'] ?? null)]];
         } elseif ($subject === 'employment') {
             $out = [['Base salary', $this->money($row['base_salary'] ?? null)], ['Bonus target', $this->percent($row['bonus_target_pct'] ?? null)],
                 ['Started', $this->date($row['start_on'] ?? null)], ['Status', empty($row['end_on']) ? 'Current' : 'Ended '.$this->date($row['end_on'])]];
@@ -215,6 +253,9 @@ final class RecordReport
         }
         if ($type === 'expenses') {
             return $this->expenses($title, $id);
+        }
+        if ($type === 'claim_math') {
+            return $this->claimMath($title, $id);
         }
         $def = $this->rs->definition($type);
         $filter = match ($filter) {
@@ -243,6 +284,28 @@ final class RecordReport
         }
 
         return $out;
+    }
+
+    /** The claim worksheet: loss → not covered → limits → deductible → payout → fees → paid → out of pocket. */
+    private function claimMath(string $title, string $id): array
+    {
+        $w = (new ClaimService($this->ctx))->worksheet($id);
+        $t = $w['totals'];
+        $rows = [[$t['basis'] === 'breakdown' ? 'Claimed (breakdown)' : ($t['basis'] === 'quotes' ? 'Contractor quotes' : 'Estimated loss'), $this->money($t['loss'])]];
+        if ($t['basis'] === 'breakdown') {
+            Dec::isZero(Dec::norm($t['not_covered'])) || $rows[] = ['Not covered', '−'.$this->money($t['not_covered'])];
+            Dec::isZero(Dec::norm($t['pending'])) || $rows[] = ['Awaiting a decision', '−'.$this->money($t['pending'])];
+            Dec::cmp(Dec::norm($t['covered']), Dec::norm($t['covered_after_limits'])) === 0 || $rows[] = ['Above coverage limits', '−'.$this->money(Dec::sub(Dec::norm($t['covered']), Dec::norm($t['covered_after_limits'])))];
+            $rows[] = ['Covered', $this->money($t['covered_after_limits'])];
+        }
+        $rows[] = ['Deductible'.($w['deductible']['label'] ? ' ('.$w['deductible']['label'].')' : ''), '−'.$this->money($t['deductible'])];
+        $rows[] = ['Expected payout', $this->money($t['expected_payout'])];
+        Dec::isZero(Dec::norm($t['pending'])) || $rows[] = ['If the pending lines are approved', $this->money($t['potential_payout'])];
+        Dec::isZero(Dec::norm($t['depreciation'])) || $rows[] = ['Recoverable depreciation (after repairs)', $this->money($t['depreciation'])];
+        Dec::isZero(Dec::norm($t['public_adjuster_fee'])) || $rows[] = ['Public adjuster fee', '−'.$this->money($t['public_adjuster_fee'])];
+        array_push($rows, ['Net to you', $this->money($t['net_recovery'])], ['Paid so far', $this->money($t['paid'])], ['Still to come', $this->money($t['outstanding'])], ['Out of pocket', $this->money($t['out_of_pocket'])]);
+
+        return ['title' => $title, 'rows' => $rows, 'total' => null, 'more' => false, 'columns' => [['label' => 'Step', 'num' => false], ['label' => 'Amount', 'num' => true]]];
     }
 
     private function documents(string $title, string $poly, string $id): array

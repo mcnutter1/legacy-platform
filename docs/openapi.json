@@ -3298,6 +3298,40 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/insurance/claims/{claim}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_insurance_claims_claim",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "claim",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/insurance/coverage/{type}/{id}": {
             "get": {
                 "operationId": "get_workspaces_workspace_insurance_coverage_type_id",
@@ -16741,25 +16775,112 @@
                     "description": {
                         "type": "string"
                     },
+                    "cause": {
+                        "type": "string",
+                        "enum": [
+                            "wind",
+                            "storm",
+                            "water",
+                            "hail",
+                            "fire",
+                            "smoke",
+                            "theft",
+                            "vandalism",
+                            "flood",
+                            "freeze",
+                            "lightning",
+                            "collision",
+                            "liability",
+                            "other"
+                        ]
+                    },
+                    "claim_number": {
+                        "type": "string"
+                    },
+                    "stage": {
+                        "type": "string",
+                        "enum": [
+                            "reported",
+                            "opened",
+                            "inspection",
+                            "contractor_assessment",
+                            "submitted",
+                            "negotiation",
+                            "approved",
+                            "paid",
+                            "repairs",
+                            "closed",
+                            "denied",
+                            "withdrawn"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "property_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "asset_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "reported_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
                     "estimated_loss": {
                         "type": "string",
                         "pattern": "^-?\\d+(\\.\\d+)?$",
                         "description": "Decimal string (money)"
                     },
-                    "paid_amount": {
+                    "deductible": {
                         "type": "string",
                         "pattern": "^-?\\d+(\\.\\d+)?$",
                         "description": "Decimal string (money)"
                     },
-                    "status": {
+                    "deductible_basis": {
                         "type": "string",
                         "enum": [
-                            "open",
-                            "paid",
-                            "denied",
-                            "closed",
-                            "withdrawn"
+                            "all_other_perils",
+                            "wind_hail",
+                            "hurricane",
+                            "named_storm",
+                            "flood",
+                            "theft",
+                            "other"
                         ]
+                    },
+                    "paid_amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)",
+                        "readOnly": true
+                    },
+                    "adjuster": {
+                        "type": "string"
+                    },
+                    "adjuster_contact": {
+                        "type": "string"
+                    },
+                    "public_adjuster": {
+                        "type": "string"
+                    },
+                    "public_adjuster_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "public_adjuster_fee_pct": {
+                        "type": "string",
+                        "description": "Decimal string"
+                    },
+                    "closed_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "notes": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -16768,6 +16889,344 @@
                     "description"
                 ],
                 "description": "Claims (insurance)"
+            },
+            "ClaimEvents": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "stage": {
+                        "type": "string",
+                        "enum": [
+                            "reported",
+                            "opened",
+                            "inspection",
+                            "contractor_assessment",
+                            "submitted",
+                            "negotiation",
+                            "approved",
+                            "paid",
+                            "repairs",
+                            "closed",
+                            "denied",
+                            "withdrawn",
+                            "note"
+                        ]
+                    },
+                    "occurred_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "claim_id",
+                    "stage",
+                    "occurred_on",
+                    "title"
+                ],
+                "description": "Claim timeline (insurance)"
+            },
+            "ClaimQuotes": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "contractor": {
+                        "type": "string"
+                    },
+                    "contractor_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "trade": {
+                        "type": "string",
+                        "enum": [
+                            "general",
+                            "roofing",
+                            "siding",
+                            "fencing",
+                            "drywall",
+                            "painting",
+                            "flooring",
+                            "plumbing",
+                            "electrical",
+                            "hvac",
+                            "mitigation",
+                            "mold",
+                            "carpentry",
+                            "landscaping",
+                            "auto_body",
+                            "other"
+                        ]
+                    },
+                    "quoted_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "subtotal": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "tax": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "total": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "requested",
+                            "received",
+                            "submitted",
+                            "approved",
+                            "selected",
+                            "declined",
+                            "superseded"
+                        ]
+                    },
+                    "scope": {
+                        "type": "string"
+                    },
+                    "exclusions": {
+                        "type": "string"
+                    },
+                    "document_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "claim_id",
+                    "contractor",
+                    "total"
+                ],
+                "description": "Contractor quotes (insurance)"
+            },
+            "ClaimItems": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "quote_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "coverage_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "dwelling",
+                            "other_structures",
+                            "personal_property",
+                            "loss_of_use",
+                            "mitigation",
+                            "debris_removal",
+                            "code_upgrade",
+                            "mold",
+                            "fees",
+                            "other"
+                        ]
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "claimed_amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "approved_amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "depreciation": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "decision": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "covered",
+                            "partial",
+                            "not_covered",
+                            "withdrawn"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "claim_id",
+                    "category",
+                    "description",
+                    "claimed_amount"
+                ],
+                "description": "Claim breakdown (insurance)"
+            },
+            "ClaimPayments": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "scope_id": {
+                        "type": "string"
+                    },
+                    "edit_version": {
+                        "type": "integer"
+                    },
+                    "_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "_subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "paid_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "advance",
+                            "acv",
+                            "depreciation",
+                            "supplement",
+                            "final",
+                            "public_adjuster_fee",
+                            "other"
+                        ]
+                    },
+                    "amount": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "payer": {
+                        "type": "string"
+                    },
+                    "payee": {
+                        "type": "string"
+                    },
+                    "reference": {
+                        "type": "string"
+                    },
+                    "document_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "notes": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "claim_id",
+                    "paid_on",
+                    "kind",
+                    "amount"
+                ],
+                "description": "Claim payments (insurance)"
             },
             "InsuranceShoppingCases": {
                 "type": "object",
@@ -17481,7 +17940,8 @@
                             "vehicle",
                             "liability",
                             "improvement",
-                            "home_system"
+                            "home_system",
+                            "claim"
                         ]
                     },
                     "subject_id": {
@@ -40021,14 +40481,14 @@
             "type": "insurance_claims",
             "label": "Claims",
             "domain": "insurance",
-            "title": null,
+            "title": "description",
             "list": [
-                "policy_id",
                 "loss_date",
                 "description",
+                "policy_id",
+                "stage",
                 "estimated_loss",
-                "paid_amount",
-                "status"
+                "paid_amount"
             ],
             "readonly": false,
             "creatable": true,
@@ -40084,6 +40544,139 @@
                     "ref_filter": null
                 },
                 {
+                    "name": "cause",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "wind",
+                        "storm",
+                        "water",
+                        "hail",
+                        "fire",
+                        "smoke",
+                        "theft",
+                        "vandalism",
+                        "flood",
+                        "freeze",
+                        "lightning",
+                        "collision",
+                        "liability",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "claim_number",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "stage",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "reported",
+                        "opened",
+                        "inspection",
+                        "contractor_assessment",
+                        "submitted",
+                        "negotiation",
+                        "approved",
+                        "paid",
+                        "repairs",
+                        "closed",
+                        "denied",
+                        "withdrawn"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "status",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "property_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "properties",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "asset_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "assets",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "reported_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
                     "name": "estimated_loss",
                     "type": "m",
                     "required": false,
@@ -40099,9 +40692,420 @@
                     "ref_filter": null
                 },
                 {
+                    "name": "deductible",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "deductible_basis",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "all_other_perils",
+                        "wind_hail",
+                        "hurricane",
+                        "named_storm",
+                        "flood",
+                        "theft",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
                     "name": "paid_amount",
                     "type": "m",
                     "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "adjuster",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "adjuster_contact",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "public_adjuster",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "public_adjuster_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "public_adjuster_fee_pct",
+                    "type": "pct",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "closed_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
+        "claim_events": {
+            "type": "claim_events",
+            "label": "Claim timeline",
+            "domain": "insurance",
+            "title": "title",
+            "list": [
+                "occurred_on",
+                "stage",
+                "title"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "claim_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": "occurred_on",
+            "variants": null,
+            "fields": [
+                {
+                    "name": "claim_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "insurance_claims",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "stage",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "reported",
+                        "opened",
+                        "inspection",
+                        "contractor_assessment",
+                        "submitted",
+                        "negotiation",
+                        "approved",
+                        "paid",
+                        "repairs",
+                        "closed",
+                        "denied",
+                        "withdrawn",
+                        "note"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "occurred_on",
+                    "type": "d",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "title",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
+        "claim_quotes": {
+            "type": "claim_quotes",
+            "label": "Contractor quotes",
+            "domain": "insurance",
+            "title": "contractor",
+            "list": [
+                "contractor",
+                "trade",
+                "quoted_on",
+                "total",
+                "status"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "claim_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "variants": null,
+            "fields": [
+                {
+                    "name": "claim_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "insurance_claims",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "contractor",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "contractor_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "contacts",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "trade",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "general",
+                        "roofing",
+                        "siding",
+                        "fencing",
+                        "drywall",
+                        "painting",
+                        "flooring",
+                        "plumbing",
+                        "electrical",
+                        "hvac",
+                        "mitigation",
+                        "mold",
+                        "carpentry",
+                        "landscaping",
+                        "auto_body",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "quoted_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "subtotal",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "tax",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "total",
+                    "type": "m",
+                    "required": true,
                     "readonly": false,
                     "values": null,
                     "ref": null,
@@ -40119,12 +41123,433 @@
                     "required": false,
                     "readonly": false,
                     "values": [
-                        "open",
-                        "paid",
-                        "denied",
-                        "closed",
+                        "requested",
+                        "received",
+                        "submitted",
+                        "approved",
+                        "selected",
+                        "declined",
+                        "superseded"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "scope",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "exclusions",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
+        "claim_items": {
+            "type": "claim_items",
+            "label": "Claim breakdown",
+            "domain": "insurance",
+            "title": "description",
+            "list": [
+                "category",
+                "description",
+                "claimed_amount",
+                "approved_amount",
+                "depreciation",
+                "decision"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "claim_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": null,
+            "variants": null,
+            "fields": [
+                {
+                    "name": "claim_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "insurance_claims",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "quote_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "claim_quotes",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": {
+                        "claim_id": "claim_id"
+                    }
+                },
+                {
+                    "name": "coverage_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "policy_coverages",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": {
+                        "policy_id": "claim_id.policy_id"
+                    }
+                },
+                {
+                    "name": "category",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "dwelling",
+                        "other_structures",
+                        "personal_property",
+                        "loss_of_use",
+                        "mitigation",
+                        "debris_removal",
+                        "code_upgrade",
+                        "mold",
+                        "fees",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "description",
+                    "type": "s",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "claimed_amount",
+                    "type": "m",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "approved_amount",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "depreciation",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "decision",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "pending",
+                        "covered",
+                        "partial",
+                        "not_covered",
                         "withdrawn"
                     ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "reason",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                }
+            ]
+        },
+        "claim_payments": {
+            "type": "claim_payments",
+            "label": "Claim payments",
+            "domain": "insurance",
+            "title": null,
+            "list": [
+                "paid_on",
+                "kind",
+                "amount",
+                "payer",
+                "payee"
+            ],
+            "readonly": false,
+            "creatable": true,
+            "parent": "claim_id",
+            "unscoped": false,
+            "searchable": false,
+            "date": "paid_on",
+            "variants": null,
+            "fields": [
+                {
+                    "name": "claim_id",
+                    "type": "ref",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "insurance_claims",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "paid_on",
+                    "type": "d",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "kind",
+                    "type": "enum",
+                    "required": true,
+                    "readonly": false,
+                    "values": [
+                        "advance",
+                        "acv",
+                        "depreciation",
+                        "supplement",
+                        "final",
+                        "public_adjuster_fee",
+                        "other"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "amount",
+                    "type": "m",
+                    "required": true,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "payer",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "payee",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "reference",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "notes",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
                     "ref": null,
                     "poly_type_field": null,
                     "sensitive": null,
@@ -41704,7 +43129,8 @@
                         "vehicle",
                         "liability",
                         "improvement",
-                        "home_system"
+                        "home_system",
+                        "claim"
                     ],
                     "ref": null,
                     "poly_type_field": null,

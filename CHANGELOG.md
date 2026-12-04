@@ -3,6 +3,15 @@
 ## Unreleased — forecasting
 
 ### Added
+- Insurance claims page (`insurance/claims/:id`): a stage tracker (reported → opened → adjuster inspection → contractor
+  assessment → estimates submitted → review → approved → paid → repairs & depreciation → closed, or denied/withdrawn) with
+  a dated timeline and notes; contractor quotes; a line-by-line breakdown of what was claimed, covered, depreciated or
+  denied and why, tied to the policy's coverage lines; payments; documents (also filed under the policy). The payout
+  worksheet (`GET insurance/claims/{id}`) caps covered amounts at each coverage limit, subtracts the deductible (picked
+  from the policy's deductible lines by cause of loss, flagging a hurricane deductible), separates recoverable
+  depreciation, a public adjuster's fee, what's been paid, what's still to come and the out-of-pocket cost. *Implemented*;
+  it is a worksheet from recorded figures, not the carrier's settlement. Claim status now follows the stage, and the paid
+  amount rolls up from payments. Emailed attachments can be filed to a claim.
 - Insurance coverage gaps (high and medium priority recommendations from the coverage matrix) are now action items under
   Insurance, on the home, asset, person or business they concern. The quick action opens the record's insurance tab or
   excludes the gap as not needed, which also removes it from the Insurance page. High-priority gaps rank as "soon" and are

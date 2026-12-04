@@ -81,6 +81,7 @@ final class RecordLabels
                 $out["{$type}:{$p->id}"] = new LabelRow(array_diff_key((array) $p, $sensitive));
             }
         }
+
         return $out;
     }
 
@@ -133,6 +134,10 @@ final class RecordLabels
                 $r->installed_on ? 'installed '.self::d($r->installed_on) : null, $parent('properties', $r->property_id)->name ?? null, $r->status !== 'in_service' ? self::e($r->status) : null])],
             'home_system_warranties' => [$join([$r->provider, self::e($r->coverage ?? $r->kind)]),
                 $join([$parent('home_systems', $r->system_id)->name ?? null, self::d($r->starts_on).' – '.($r->ends_on ? self::d($r->ends_on) : 'lifetime')])],
+            'insurance_claims' => [$join([$r->description, self::d($r->loss_date)]), $join([$parent('insurance_policies', $r->policy_id)->name ?? null, self::e($r->stage ?? $r->status)])],
+            'claim_quotes' => [$join([$r->contractor, $r->total !== null ? self::m($r->total) : null]), $join([self::e($r->trade), $r->quoted_on ? self::d($r->quoted_on) : null, self::e($r->status)])],
+            'claim_items' => [$join([$r->description, self::m($r->claimed_amount)]), $join([self::e($r->category), self::e($r->decision)])],
+            'claim_payments' => [$join([self::e($r->kind), self::m($r->amount)]), $join([self::d($r->paid_on), $r->payer])],
             'home_system_services' => [$join([$r->summary, self::d($r->service_on)]), $join([$parent('home_systems', $r->system_id)->name ?? null, self::e($r->kind), $r->cost !== null ? self::m($r->cost) : null])],
             'tax_documents' => [$join([(string) $r->tax_year, $r->form, $r->payer]),
                 $join([$parent('persons', $r->person_id)->display_name ?? null, self::e($r->status), $r->corrected ? 'corrected' : null])],

@@ -190,6 +190,8 @@ interface Loss { loss: string; deductible: string; applicable_limit: string | nu
 interface QuoteCompare { baseline: Record<string, unknown>; quotes: { quote_id: string; carrier: string; premium: string; carrier_rating: string | null; differences: { field: string; kind: string; message: string }[] }[]; note: string }
 
 export default function Insurance() {
+  const { path } = useWorkspace();
+  const navigate = useNavigate();
   const a = useWsQuery<Analysis>(['insurance-analysis'], 'insurance/analysis');
   const mx = useWsQuery<CoverageMatrixData>(['insurance-matrix'], 'insurance/matrix');
   const [params, setParams] = useSearchParams();
@@ -219,7 +221,8 @@ export default function Insurance() {
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'coverage', label: 'Coverage' }, { id: 'policies', label: 'Policies', count: schedule.data?.filter((p) => !ENDED.includes(p.status)).length }, { id: 'claims', label: 'Claims', count: claims.data }, { id: 'loss', label: 'Loss scenario' }, { id: 'shopping', label: 'Shopping' }]} />
       {tab === 'coverage' && <Coverage analysis={a.data} />}
       {tab === 'policies' && <Policies />}
-      {tab === 'claims' && <ResourceSection type="insurance_claims" view="table" noun="claim" />}
+      {tab === 'claims' && <ResourceSection type="insurance_claims" view="table" noun="claim" onOpen={(r) => navigate(path(`insurance/claims/${r.id}`))}
+        columns={['loss_date', 'description', 'policy_id', 'stage', 'estimated_loss', 'paid_amount']} />}
       {tab === 'loss' && (
         <Card title="What would a loss cost us?">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

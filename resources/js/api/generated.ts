@@ -2146,9 +2146,109 @@ export interface InsuranceClaims {
   policy_id: Ulid;
   loss_date: ISODate;
   description: string;
+  cause?: 'wind' | 'storm' | 'water' | 'hail' | 'fire' | 'smoke' | 'theft' | 'vandalism' | 'flood' | 'freeze' | 'lightning' | 'collision' | 'liability' | 'other' | null;
+  claim_number?: string | null;
+  stage?: 'reported' | 'opened' | 'inspection' | 'contractor_assessment' | 'submitted' | 'negotiation' | 'approved' | 'paid' | 'repairs' | 'closed' | 'denied' | 'withdrawn' | null;
+  status?: string | null;
+  property_id?: Ulid | null;
+  asset_id?: Ulid | null;
+  reported_on?: ISODate | null;
   estimated_loss?: Decimal | null;
+  deductible?: Decimal | null;
+  deductible_basis?: 'all_other_perils' | 'wind_hail' | 'hurricane' | 'named_storm' | 'flood' | 'theft' | 'other' | null;
   paid_amount?: Decimal | null;
-  status?: 'open' | 'paid' | 'denied' | 'closed' | 'withdrawn' | null;
+  adjuster?: string | null;
+  adjuster_contact?: string | null;
+  public_adjuster?: string | null;
+  public_adjuster_id?: Ulid | null;
+  public_adjuster_fee_pct?: Decimal | null;
+  closed_on?: ISODate | null;
+  notes?: string | null;
+}
+
+export interface ClaimEvents {
+  id: Ulid;
+  type: 'claim_events';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  claim_id: Ulid;
+  stage: 'reported' | 'opened' | 'inspection' | 'contractor_assessment' | 'submitted' | 'negotiation' | 'approved' | 'paid' | 'repairs' | 'closed' | 'denied' | 'withdrawn' | 'note';
+  occurred_on: ISODate;
+  title: string;
+  notes?: string | null;
+}
+
+export interface ClaimQuotes {
+  id: Ulid;
+  type: 'claim_quotes';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  claim_id: Ulid;
+  contractor: string;
+  contractor_id?: Ulid | null;
+  trade?: 'general' | 'roofing' | 'siding' | 'fencing' | 'drywall' | 'painting' | 'flooring' | 'plumbing' | 'electrical' | 'hvac' | 'mitigation' | 'mold' | 'carpentry' | 'landscaping' | 'auto_body' | 'other' | null;
+  quoted_on?: ISODate | null;
+  subtotal?: Decimal | null;
+  tax?: Decimal | null;
+  total: Decimal;
+  status?: 'requested' | 'received' | 'submitted' | 'approved' | 'selected' | 'declined' | 'superseded' | null;
+  scope?: string | null;
+  exclusions?: string | null;
+  document_id?: Ulid | null;
+  notes?: string | null;
+}
+
+export interface ClaimItems {
+  id: Ulid;
+  type: 'claim_items';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  claim_id: Ulid;
+  quote_id?: Ulid | null;
+  coverage_id?: Ulid | null;
+  category: 'dwelling' | 'other_structures' | 'personal_property' | 'loss_of_use' | 'mitigation' | 'debris_removal' | 'code_upgrade' | 'mold' | 'fees' | 'other';
+  description: string;
+  claimed_amount: Decimal;
+  approved_amount?: Decimal | null;
+  depreciation?: Decimal | null;
+  decision?: 'pending' | 'covered' | 'partial' | 'not_covered' | 'withdrawn' | null;
+  reason?: string | null;
+}
+
+export interface ClaimPayments {
+  id: Ulid;
+  type: 'claim_payments';
+  scope_id?: Ulid;
+  edit_version: number;
+  _title: string | null;
+  _subtitle?: string | null;
+  _redacted?: string[];
+  created_at: string | null;
+  updated_at: string | null;
+  claim_id: Ulid;
+  paid_on: ISODate;
+  kind: 'advance' | 'acv' | 'depreciation' | 'supplement' | 'final' | 'public_adjuster_fee' | 'other';
+  amount: Decimal;
+  payer?: string | null;
+  payee?: string | null;
+  reference?: string | null;
+  document_id?: Ulid | null;
+  notes?: string | null;
 }
 
 export interface InsuranceShoppingCases {
@@ -2346,7 +2446,7 @@ export interface DocumentLinks {
   created_at: string | null;
   updated_at: string | null;
   document_id: Ulid;
-  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability' | 'improvement' | 'home_system';
+  subject_type: 'person' | 'entity' | 'account' | 'property' | 'asset' | 'policy' | 'employment' | 'vehicle' | 'liability' | 'improvement' | 'home_system' | 'claim';
   subject_id: Ulid;
   role?: string | null;
 }
@@ -2511,6 +2611,10 @@ export interface ResourceTypes {
   policy_premiums: PolicyPremiums;
   policy_values: PolicyValues;
   insurance_claims: InsuranceClaims;
+  claim_events: ClaimEvents;
+  claim_quotes: ClaimQuotes;
+  claim_items: ClaimItems;
+  claim_payments: ClaimPayments;
   insurance_shopping_cases: InsuranceShoppingCases;
   insurance_quotes: InsuranceQuotes;
   plans: Plans;

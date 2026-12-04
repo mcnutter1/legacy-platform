@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useResource, useResourceList, useSaveResource, useTabCounts, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { Card, Dialog, FormError, KeyValue, Money, Notice, PageHeader, Query, Stat, StatusBadge, Tabs } from '../components/ui';
@@ -195,6 +195,7 @@ function CashValue({ p }: { p: Policy }) {
 export default function PolicyDetail() {
   const { id = '' } = useParams();
   const { path } = useWorkspace();
+  const navigate = useNavigate();
   const q = useWsQuery<Policy>(['insurance-policy', id], `insurance/policies/${id}`);
   const record = useResource('insurance_policies', id);
   const meta = useMetaFor('insurance_policies');
@@ -247,7 +248,8 @@ export default function PolicyDetail() {
             {tab === 'documents' && <DocumentsSection subjectType="policy" subjectId={p.id} scopeId={p.scope_id} docType="declarations"
               description="Declarations pages, the full policy, endorsements, ID cards and renewal notices." />}
             {tab === 'premiums' && <ResourceSection type="policy_premiums" filter={{ policy_id: p.id }} view="table" noun="premium year" />}
-            {tab === 'claims' && <ResourceSection type="insurance_claims" filter={{ policy_id: p.id }} view="table" noun="claim" />}
+            {tab === 'claims' && <ResourceSection type="insurance_claims" filter={{ policy_id: p.id }} hidden={['policy_id']} view="table" noun="claim"
+              onOpen={(r) => navigate(path(`insurance/claims/${r.id}`))} columns={['loss_date', 'description', 'stage', 'estimated_loss', 'paid_amount']} />}
             <Dialog open={edit} onClose={() => setEdit(false)} title="Edit policy" wide>
               {meta && record.data && <ResourceForm key={record.data.edit_version} meta={meta} record={record.data} hidden={['insured']} onSaved={() => setEdit(false)} onCancel={() => setEdit(false)} />}
             </Dialog>

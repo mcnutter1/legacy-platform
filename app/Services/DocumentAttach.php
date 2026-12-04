@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\DB;
 /** Links vault documents to the record a change was about (a key document links to its person, asset or property). */
 final class DocumentAttach
 {
-    private const LINKABLE = ['person', 'entity', 'account', 'property', 'asset', 'policy', 'employment', 'liability', 'improvement', 'home_system'];
+    private const LINKABLE = ['person', 'entity', 'account', 'property', 'asset', 'policy', 'employment', 'liability', 'improvement', 'home_system', 'claim'];
 
     /** Records that are documents' subjects themselves and also file them under their parent (an improvement or a home system and its property). */
-    private const ALSO_PARENT = ['property_improvements', 'home_systems'];
+    private const ALSO_PARENT = ['property_improvements', 'home_systems', 'insurance_claims'];
 
     /** @return list<array{0: string, 1: string}> [subject_type, subject_id] pairs */
     public static function subjectsFor(string $type, object $row): array

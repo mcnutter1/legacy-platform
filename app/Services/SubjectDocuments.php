@@ -17,6 +17,7 @@ final class SubjectDocuments
         'person' => ['persons', 'household'], 'entity' => ['legal_entities', 'governance'], 'property' => ['properties', 'real_estate'],
         'asset' => ['assets', 'assets'], 'account' => ['accounts', 'ledger'], 'policy' => ['insurance_policies', 'insurance'], 'employment' => ['employments', 'compensation'],
         'liability' => ['liabilities', 'debt'], 'improvement' => ['property_improvements', 'real_estate'], 'home_system' => ['home_systems', 'real_estate'],
+        'claim' => ['insurance_claims', 'insurance'],
     ];
 
     public function __construct(private readonly AccessContext $ctx) {}
@@ -68,6 +69,12 @@ final class SubjectDocuments
                 ->map(fn ($w) => (object) ['document_id' => $w->document_id, 'label' => "Warranty — {$w->provider}"]), 'home_system');
             $add($this->ctx->constrain(DB::table('home_system_services'), 'real_estate')->whereIn('system_id', $names->keys())->whereNull('archived_at')->whereNotNull('document_id')->get(['document_id', 'summary', 'service_on'])
                 ->map(fn ($s) => (object) ['document_id' => $s->document_id, 'label' => "Service {$s->service_on} — {$s->summary}"]), 'home_system');
+        }
+        if ($type === 'claim' && ($q = $from('claim_quotes', 'insurance'))) {
+            $add($q->where('claim_id', $id)->whereNotNull('document_id')->get(['document_id', 'contractor'])
+                ->map(fn ($x) => (object) ['document_id' => $x->document_id, 'label' => "Quote — {$x->contractor}"]), 'claim');
+            $add($this->ctx->constrain(DB::table('claim_payments'), 'insurance')->whereNull('archived_at')->where('claim_id', $id)->whereNotNull('document_id')
+                ->get(['document_id', 'paid_on'])->map(fn ($x) => (object) ['document_id' => $x->document_id, 'label' => 'Payment '.substr((string) $x->paid_on, 0, 10)]), 'claim');
         }
         if ($type === 'policy' && ($q = $from('insurance_policies', 'insurance'))) {
             $add($q->where('id', $id)->whereNotNull('document_id')->get(['document_id', DB::raw("'Policy document' as label")]), 'policy');

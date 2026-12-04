@@ -187,6 +187,7 @@ final class ResourceService
         $this->assertRefContext($def, $data, null);
         isset(KeyDocuments::TYPES[$type]) && KeyDocuments::beforeCreate($this->ctx, $type, $data);
         $data = HomeSystems::prepare($type, $data, null);
+        $data = \App\Services\ClaimService::prepare($type, $data, null);
         $data = \App\Services\LoyaltyPrograms::prepare($type, $data, null);
 
         return DB::transaction(function () use ($def, $data, $scopeId, $type) {
@@ -206,6 +207,7 @@ final class ResourceService
             $this->refreshDerivedBalances($type, $m->id);
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $m->id);
             in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $m->id, true);
+            in_array($type, \App\Services\ClaimService::TYPES, true) && \App\Services\ClaimService::afterSave($this->ctx, $type, $m->id, true);
             isset(\App\Services\Media\MediaService::SUBJECTS[$type]) && \App\Services\Media\MediaService::queue($this->ctx);
             $type === 'institution_rules' && $this->applyInstitutionRules();
 
@@ -263,6 +265,7 @@ final class ResourceService
         $this->assertRefs($def, $data);
         $this->assertRefContext($def, $data, $row);
         $data = HomeSystems::prepare($type, $data, $row);
+        $data = \App\Services\ClaimService::prepare($type, $data, $row);
         $data = \App\Services\LoyaltyPrograms::prepare($type, $data, $row);
         $newScope = $input['scope_id'] ?? null;
         if ($newScope && $newScope !== $row->scope_id) {
@@ -287,6 +290,7 @@ final class ResourceService
             $this->refreshDerivedBalances($type, $row->id);
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $row->id);
             in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $row->id, false);
+            in_array($type, \App\Services\ClaimService::TYPES, true) && \App\Services\ClaimService::afterSave($this->ctx, $type, $row->id, false);
             isset(\App\Services\Media\MediaService::SUBJECTS[$type]) && array_intersect(array_keys($data), \App\Services\Media\MediaService::LOOKUP_FIELDS)
                 && \App\Services\Media\MediaService::queue($this->ctx);
             $type === 'institution_rules' && $this->applyInstitutionRules();

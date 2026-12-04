@@ -12,7 +12,7 @@ import { date, humanize } from '../lib/format';
 
 const LINK_TYPES: [string, string, string][] = [['property', 'properties', 'Property'], ['improvement', 'property_improvements', 'Property improvement'],
   ['home_system', 'home_systems', 'Home system or appliance'], ['asset', 'assets', 'Asset or vehicle'],
-  ['account', 'accounts', 'Account'], ['liability', 'liabilities', 'Debt'], ['policy', 'insurance_policies', 'Insurance policy'], ['person', 'persons', 'Person'],
+  ['account', 'accounts', 'Account'], ['liability', 'liabilities', 'Debt'], ['policy', 'insurance_policies', 'Insurance policy'], ['claim', 'insurance_claims', 'Insurance claim'], ['person', 'persons', 'Person'],
   ['entity', 'legal_entities', 'Entity or trust'], ['employment', 'employments', 'Job']];
 
 interface Draft { selected: boolean; title: string; doc_type: string; tax_year: string; subject_type: string; subject_id: string }

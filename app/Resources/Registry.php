@@ -21,6 +21,8 @@ final class Registry
     private const VALUE_STATES = 'actual|provisional|projected|override';
     private const PROPERTY_KINDS = 'primary|second_home|rental_ltr|rental_str|mixed|land|commercial';
     private const POLICY_KINDS = 'homeowners|flood|auto|boat|jewelry|valuable_articles|umbrella|term_life|whole_life|universal_life|variable_life|permanent_life|group_life|disability|long_term_care|health|cyber|general_liability|professional_liability|business_owners|workers_comp|other';
+    private const CLAIM_STAGES = 'reported|opened|inspection|contractor_assessment|submitted|negotiation|approved|paid|repairs|closed|denied|withdrawn';
+    private const CLAIM_CAUSES = 'wind|storm|water|hail|fire|smoke|theft|vandalism|flood|freeze|lightning|collision|liability|other';
     private const SUBJECT_TYPES = 'account|asset|property|liability|policy|entity|person|holding|document|trust|plan|equity_grant';
 
     private const PERSON_DOC_KINDS = 'passport|passport_card|drivers_license|state_id|real_id|birth_certificate|social_security_card|global_entry|tsa_precheck|nexus|'
@@ -79,6 +81,11 @@ final class Registry
         'policy_values' => ['notes'],
         'insurance_shopping_cases' => ['decision'],
         'insurance_quotes' => ['notes'],
+        'insurance_claims' => ['claim_number', 'adjuster_contact', 'notes'],
+        'claim_events' => ['notes'],
+        'claim_quotes' => ['scope', 'exclusions', 'notes'],
+        'claim_items' => ['reason'],
+        'claim_payments' => ['reference', 'notes'],
         'forecast_scenarios' => ['notes'],
         'ss_profiles' => ['notes'],
         'college_plans' => ['notes'],
@@ -107,7 +114,7 @@ final class Registry
         'document' => 'documents', 'trust' => 'legal_entities', 'plan' => 'plans', 'equity_grant' => 'equity_grants',
         'transaction' => 'transactions', 'tax_unit' => 'tax_units', 'estate_document' => 'estate_documents',
         'contact' => 'contacts', 'payroll_snapshot' => 'payroll_snapshots', 'tax_run' => 'tax_runs', 'employment' => 'employments',
-        'improvement' => 'property_improvements', 'home_system' => 'home_systems',
+        'improvement' => 'property_improvements', 'home_system' => 'home_systems', 'claim' => 'insurance_claims',
     ];
 
     private static function definitions(): array
@@ -938,9 +945,49 @@ final class Registry
                 'list' => ['as_of', 'cash_value', 'surrender_value', 'loan_balance', 'death_benefit', 'notes'],
             ],
             'insurance_claims' => [
-                'domain' => 'insurance', 'label' => 'Claims', 'order' => ['loss_date', 'desc'], 'parent' => 'policy_id',
-                'fields' => ['policy_id' => 'ref:insurance_policies!', 'loss_date' => 'd!', 'description' => 's!', 'estimated_loss' => 'm', 'paid_amount' => 'm', 'status' => 'e:open|paid|denied|closed|withdrawn'],
-                'list' => ['policy_id', 'loss_date', 'description', 'estimated_loss', 'paid_amount', 'status'],
+                'domain' => 'insurance', 'label' => 'Claims', 'title' => 'description', 'order' => ['loss_date', 'desc'], 'parent' => 'policy_id',
+                'fields' => [
+                    'policy_id' => 'ref:insurance_policies!', 'loss_date' => 'd!', 'description' => 's!', 'cause' => 'e:'.self::CLAIM_CAUSES, 'claim_number' => 's',
+                    'stage' => 'e:'.self::CLAIM_STAGES, 'status' => '~s', 'property_id' => 'ref:properties', 'asset_id' => 'ref:assets', 'reported_on' => 'd',
+                    'estimated_loss' => 'm', 'deductible' => 'm', 'deductible_basis' => 'e:all_other_perils|wind_hail|hurricane|named_storm|flood|theft|other',
+                    'paid_amount' => '~m', 'adjuster' => 's', 'adjuster_contact' => 's', 'public_adjuster' => 's', 'public_adjuster_id' => 'ref:contacts',
+                    'public_adjuster_fee_pct' => 'pct', 'closed_on' => 'd', 'notes' => 't',
+                ],
+                'list' => ['loss_date', 'description', 'policy_id', 'stage', 'estimated_loss', 'paid_amount'],
+            ],
+            'claim_events' => [
+                'domain' => 'insurance', 'label' => 'Claim timeline', 'title' => 'title', 'parent' => 'claim_id', 'order' => ['occurred_on', 'desc'], 'date' => 'occurred_on',
+                'fields' => ['claim_id' => 'ref:insurance_claims!', 'stage' => 'e:'.self::CLAIM_STAGES.'|note!', 'occurred_on' => 'd!', 'title' => 's!', 'notes' => 't'],
+                'list' => ['occurred_on', 'stage', 'title'],
+            ],
+            'claim_quotes' => [
+                'domain' => 'insurance', 'label' => 'Contractor quotes', 'title' => 'contractor', 'parent' => 'claim_id', 'order' => ['quoted_on', 'desc'],
+                'fields' => [
+                    'claim_id' => 'ref:insurance_claims!', 'contractor' => 's!', 'contractor_id' => 'ref:contacts',
+                    'trade' => 'e:general|roofing|siding|fencing|drywall|painting|flooring|plumbing|electrical|hvac|mitigation|mold|carpentry|landscaping|auto_body|other',
+                    'quoted_on' => 'd', 'subtotal' => 'm', 'tax' => 'm', 'total' => 'm!', 'status' => 'e:requested|received|submitted|approved|selected|declined|superseded',
+                    'scope' => 't', 'exclusions' => 't', 'document_id' => 'ref:documents', 'notes' => 't',
+                ],
+                'list' => ['contractor', 'trade', 'quoted_on', 'total', 'status'],
+            ],
+            'claim_items' => [
+                'domain' => 'insurance', 'label' => 'Claim breakdown', 'title' => 'description', 'parent' => 'claim_id',
+                'ref_filters' => ['quote_id' => ['claim_id' => 'claim_id'], 'coverage_id' => ['policy_id' => 'claim_id.policy_id']],
+                'fields' => [
+                    'claim_id' => 'ref:insurance_claims!', 'quote_id' => 'ref:claim_quotes', 'coverage_id' => 'ref:policy_coverages',
+                    'category' => 'e:dwelling|other_structures|personal_property|loss_of_use|mitigation|debris_removal|code_upgrade|mold|fees|other!',
+                    'description' => 's!', 'claimed_amount' => 'm!', 'approved_amount' => 'm', 'depreciation' => 'm',
+                    'decision' => 'e:pending|covered|partial|not_covered|withdrawn', 'reason' => 't',
+                ],
+                'list' => ['category', 'description', 'claimed_amount', 'approved_amount', 'depreciation', 'decision'],
+            ],
+            'claim_payments' => [
+                'domain' => 'insurance', 'label' => 'Claim payments', 'parent' => 'claim_id', 'order' => ['paid_on', 'desc'], 'date' => 'paid_on',
+                'fields' => [
+                    'claim_id' => 'ref:insurance_claims!', 'paid_on' => 'd!', 'kind' => 'e:advance|acv|depreciation|supplement|final|public_adjuster_fee|other!', 'amount' => 'm!',
+                    'payer' => 's', 'payee' => 's', 'reference' => 's', 'document_id' => 'ref:documents', 'notes' => 't',
+                ],
+                'list' => ['paid_on', 'kind', 'amount', 'payer', 'payee'],
             ],
             'insurance_shopping_cases' => [
                 'domain' => 'insurance', 'label' => 'Insurance shopping', 'title' => 'name',
@@ -1016,7 +1063,7 @@ final class Registry
             ],
             'document_links' => [
                 'domain' => 'vault', 'label' => 'Linked documents', 'parent' => 'document_id',
-                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability|improvement|home_system!', 'subject_id' => 'poly!', 'role' => 's'],
+                'fields' => ['document_id' => 'ref:documents!', 'subject_type' => 'e:person|entity|account|property|asset|policy|employment|vehicle|liability|improvement|home_system|claim!', 'subject_id' => 'poly!', 'role' => 's'],
                 'list' => ['document_id', 'subject_type', 'subject_id', 'role'],
                 'poly' => ['subject_id' => 'subject_type'],
             ],

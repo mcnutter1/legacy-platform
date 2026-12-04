@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Resources\Taxonomy;
+use App\Services\RealEstate\HomeContents;
 use App\Support\AccessContext;
 use App\Support\ApiError;
 use App\Support\Dec;
@@ -11,6 +13,11 @@ use Illuminate\Support\Facades\DB;
 final class InsuranceService
 {
     public const LIFE_KINDS = ['term_life', 'whole_life', 'universal_life', 'variable_life', 'permanent_life', 'group_life'];
+
+    private const VALUABLES = ['jewelry', 'art', 'collectible', 'wine', 'handbag'];
+
+    /** Typical HO-3 theft limit for unscheduled jewelry and watches when the policy doesn't record one. */
+    private const JEWELRY_SUBLIMIT = '1500';
 
     public const CASH_VALUE_KINDS = ['whole_life', 'universal_life', 'variable_life', 'permanent_life'];
 
@@ -259,6 +266,13 @@ final class InsuranceService
                     'limit_amount' => $c->limit_amount, 'limit_text' => $c->limit_text, 'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis])->values()];
         }
         usort($out, fn ($a, $b) => [$a['status'] !== 'active', $a['kind'], $a['name']] <=> [$b['status'] !== 'active', $b['kind'], $b['name']]);
+        foreach ($out as &$o) {
+            $o += ['via' => null, 'warnings' => self::inForce($policies[$o['id']])];
+        }
+        unset($o);
+        if ($type === 'asset') {
+            $out = [...$out, ...$this->throughHome($ctx, $id, $policies, array_column($out, 'id'))];
+        }
         $expected = match (true) {
             $type === 'property' && in_array($subject->kind, ['rental_ltr', 'rental_str'], true) => 'a homeowners or landlord (dwelling) policy',
             $type === 'property' => 'a homeowners policy',
@@ -316,6 +330,79 @@ final class InsuranceService
     private function isPlaceholder(object $c): bool
     {
         return $c->coverage === self::PLACEHOLDER && $c->limit_amount === null && $c->limit_text === null && $c->deductible === null && $c->premium === null;
+    }
+
+    /** Why a policy might not be paying out today. */
+    private static function inForce(object $p): array
+    {
+        $today = now()->toDateString();
+
+        return array_values(array_filter([
+            $p->status !== 'active' ? ['level' => 'warning', 'text' => 'This policy is '.str_replace('_', ' ', (string) $p->status).', not in force.'] : null,
+            $p->status === 'active' && $p->term_end && $p->term_end < $today ? ['level' => 'warning', 'text' => 'The term ended '.date('M j, Y', strtotime((string) $p->term_end)).'; confirm it renewed.'] : null,
+            $p->term_start && $p->term_start > $today ? ['level' => 'info', 'text' => 'Coverage starts '.date('M j, Y', strtotime((string) $p->term_start)).'.'] : null,
+        ]));
+    }
+
+    /**
+     * Belongings kept at a home are covered by its homeowners policy as personal property (Coverage C) without being named
+     * on it. List those policies with the lines that apply and what might leave the item short: limits, the jewelry theft
+     * sub-limit, not being scheduled, or depreciated-value settlement.
+     */
+    private function throughHome(AccessContext $ctx, string $id, \Illuminate\Support\Collection $policies, array $direct): array
+    {
+        $a = DB::table('assets')->where('id', $id)->first(['id', 'kind', 'stored_at_property_id']);
+        if (! $a?->stored_at_property_id || ! in_array($a->kind, Taxonomy::PERSONAL_PROPERTY_ASSETS, true)) {
+            return [];
+        }
+        $propId = $a->stored_at_property_id;
+        $pids = DB::table('policy_coverages')->whereIn('policy_id', $policies->where('kind', 'homeowners')->keys())->where('subject_type', 'property')
+            ->where('subject_id', $propId)->whereNull('archived_at')->pluck('policy_id')->unique()->diff($direct)->values();
+        if ($pids->isEmpty()) {
+            return [];
+        }
+        $home = $ctx->canAny('real_estate') ? $ctx->constrain(DB::table('properties'), 'real_estate', 'read')->whereNull('archived_at')->where('id', $propId)->value('name') : null;
+        $contents = (new HomeContents($ctx))->byProperty([$propId])[$propId] ?? ['total' => '0', 'items' => []];
+        $me = collect($contents['items'])->firstWhere('id', $a->id) ?? ['value' => null, 'scheduled' => false];
+        $money = fn (string $v) => '$'.number_format((float) $v);
+        $where = $home ?? 'this home';
+        $out = [];
+        foreach ($pids as $pid) {
+            $p = $policies[$pid];
+            $lines = DB::table('policy_coverages')->where('policy_id', $pid)->whereNull('archived_at')
+                ->where(fn ($q) => $q->whereNull('subject_id')->orWhere(fn ($q) => $q->where('subject_type', 'property')->where('subject_id', $propId)))
+                ->orderBy('created_at')->get()->reject(fn ($c) => $this->isPlaceholder($c));
+            $limit = fn (string $re, ?string $not = null) => $lines->filter(fn ($l) => $l->limit_amount !== null && preg_match($re.'i', $l->coverage) && (! $not || ! preg_match($not.'i', $l->coverage)))
+                ->map(fn ($l) => Dec::norm((string) $l->limit_amount))->sort(fn ($x, $y) => Dec::cmp($y, $x))->first();
+            $contentsLimit = $limit('/personal property|contents|coverage c\b/', '/replacement cost|scheduled|special/');
+            $warnings = self::inForce($p);
+            if ($contentsLimit === null) {
+                $warnings[] = ['level' => 'warning', 'text' => 'No personal property (Coverage C) limit is recorded on this policy, so whether it is enough can’t be checked. Add it from the declarations page.'];
+            } elseif (Dec::cmp($contents['total'], $contentsLimit) > 0) {
+                $warnings[] = ['level' => 'warning', 'text' => "Belongings recorded at {$where} total {$money($contents['total'])}, more than the {$money($contentsLimit)} personal property limit."];
+            }
+            if ($a->kind === 'jewelry' && ! $me['scheduled']) {
+                $sub = $limit('/jewel|watch|valuables|special limit/');
+                $cap = $sub ?? self::JEWELRY_SUBLIMIT;
+                $all = collect($contents['items'])->filter(fn ($i) => $i['kind'] === 'jewelry' && ! $i['scheduled'] && $i['value'] !== null)->reduce(fn ($c, $i) => Dec::add($c, $i['value']), '0');
+                $short = ($me['value'] !== null && Dec::cmp($me['value'], $cap) > 0) || Dec::cmp($all, $cap) > 0;
+                $warnings[] = ['level' => $short ? 'warning' : 'info', 'text' => "Theft of unscheduled jewelry and watches is capped at {$money($cap)} for all pieces together"
+                    .($sub === null ? ' (the common HO-3 limit; none is recorded)' : '').'; unscheduled jewelry here totals '.$money($all).'. Schedule it to cover its full appraised value, including loss.'];
+            } elseif (in_array($a->kind, self::VALUABLES, true) && ! $me['scheduled']) {
+                $warnings[] = ['level' => 'warning', 'text' => 'Not scheduled: covered only as general contents, for the policy’s named perils and after the deductible. Loss or mysterious disappearance isn’t covered. Scheduling it covers its appraised value.'];
+            }
+            if (! $lines->contains(fn ($l) => preg_match('/personal property replacement|replacement cost.*(contents|personal)|contents replacement/i', $l->coverage))) {
+                $warnings[] = ['level' => 'info', 'text' => 'No contents replacement-cost line is recorded; a claim may pay depreciated value.'];
+            }
+            $shown = $lines->filter(fn ($l) => $l->line_kind === 'deductible' || preg_match('/personal property|contents|coverage c\b|jewel|watch|valuables|special limit|deductible/i', $l->coverage));
+            $out[] = ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'carrier' => $p->carrier, 'status' => $p->status, 'term_end' => $p->term_end,
+                'premium' => $p->premium, 'premium_frequency' => $p->premium_frequency, 'edit_version' => $p->edit_version,
+                'lines' => $shown->map(fn ($c) => ['id' => $c->id, 'coverage' => $c->coverage, 'line_kind' => $c->line_kind, 'limit_amount' => $c->limit_amount, 'limit_text' => $c->limit_text,
+                    'deductible' => $c->deductible, 'premium' => $c->premium, 'valuation_basis' => $c->valuation_basis])->values(),
+                'via' => ['type' => 'property', 'id' => $propId, 'name' => $home, 'item_value' => $me['value']], 'warnings' => $warnings];
+        }
+
+        return $out;
     }
 
     private function subject(AccessContext $ctx, string $type, string $id): object

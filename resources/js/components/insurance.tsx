@@ -89,7 +89,13 @@ export function lineLimit(l: { limit_amount: string | null; limit_text: string |
 }
 
 interface Line { id: string; coverage: string; line_kind: string; limit_amount: string | null; limit_text: string | null; deductible: string | null; premium: string | null; valuation_basis: string | null }
-interface CoveringPolicy { id: string; name: string; kind: string; carrier: string | null; status: string; term_end: string | null; premium: string | null; premium_frequency: string; lines: Line[] }
+interface CoverageWarning { level: 'warning' | 'info'; text: string }
+interface CoveringPolicy {
+  id: string; name: string; kind: string; carrier: string | null; status: string; term_end: string | null; premium: string | null; premium_frequency: string; lines: Line[];
+  /** Set when the item isn't named on the policy but is covered through where it's kept (a home's personal property). */
+  via: { type: 'property'; id: string; name: string | null; item_value: string | null } | null;
+  warnings: CoverageWarning[];
+}
 interface Coverage { visible: boolean; policies: CoveringPolicy[]; expected: string | null }
 export type CoveredType = 'property' | 'asset' | 'entity';
 type Subject = { subject_type: CoveredType; subject_id: string };
@@ -142,9 +148,24 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
               subtitle={<>{humanize(p.kind)}{p.carrier ? ` · ${p.carrier}` : ''}{p.term_end ? ` · renews ${date(p.term_end)}` : ''}{p.status !== 'active' && <> · <StatusBadge status={p.status} /></>}</>}
               actions={<div className="flex items-center gap-3">
                 {p.premium && <span className="text-right text-sm"><Money value={p.premium} cents /><span className="block text-xs text-muted">per {p.premium_frequency === 'annual' ? 'year' : humanize(p.premium_frequency)} (whole policy)</span></span>}
-                <button className="btn-ghost btn-sm" disabled={unlink.isPending} onClick={() => { if (window.confirm(`Remove this ${type} from ${p.name}? Its coverage lines stay on the policy.`)) unlink.mutate({ policy: p.id, subject_type: type, subject_id: id }); }}>Remove</button>
+                {!p.via && <button className="btn-ghost btn-sm" disabled={unlink.isPending} onClick={() => { if (window.confirm(`Remove this ${type} from ${p.name}? Its coverage lines stay on the policy.`)) unlink.mutate({ policy: p.id, subject_type: type, subject_id: id }); }}>Remove</button>}
               </div>} pad={false}>
-              {p.lines.length === 0 ? <p className="p-5 text-sm text-muted">Listed as covered; no limits are recorded for this item on the policy.</p> : (
+              {p.via && (
+                <p className="border-b border-line px-5 py-3 text-sm text-ink-soft">
+                  Covered as personal property because it’s kept at {p.via.name ? <Link className="link" to={path(`real-estate/${p.via.id}`)}>{p.via.name}</Link> : 'a home on this policy'}; it isn’t named on the policy.
+                  {p.via.item_value && <> Recorded value <Money value={p.via.item_value} />.</>}
+                </p>
+              )}
+              {p.warnings.length > 0 && (
+                <ul className="space-y-1.5 border-b border-line px-5 py-3 text-sm" aria-label={`Coverage concerns for ${p.name}`}>
+                  {p.warnings.map((w, k) => (
+                    <li key={k} className={`flex items-start gap-2 ${w.level === 'warning' ? 'text-warning' : 'text-ink-soft'}`}>
+                      <span aria-hidden className="shrink-0">{w.level === 'warning' ? '⚠' : 'ℹ'}</span><span><span className="sr-only">{w.level === 'warning' ? 'Warning: ' : 'Note: '}</span>{w.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {p.lines.length === 0 ? <p className="p-5 text-sm text-muted">{p.via ? 'No personal property lines are recorded on this policy yet.' : 'Listed as covered; no limits are recorded for this item on the policy.'}</p> : (
                 <div className="table-wrap">
                   <table className="data-table">
                     <caption className="sr-only">Coverage for this item under {p.name}</caption>
@@ -162,7 +183,7 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); link.mutate({ policy, subject_type: type, subject_id: id, coverage_ids: chosen }, { onSuccess: () => { setPolicy(''); setChosen([]); } }); }}>
               <label className="field max-w-md"><span>Policy</span>
                 <Combobox label="Policy" required value={policy} onChange={(v) => { setPolicy(v); setChosen([]); }} loading={policies.isLoading}
-                  options={(policies.data?.data ?? []).filter((p) => !LIFE_KINDS.includes(String(p.kind)) && !c.policies.some((x) => x.id === p.id)).map((p) => recordOption(p))} /></label>
+                  options={(policies.data?.data ?? []).filter((p) => !LIFE_KINDS.includes(String(p.kind)) && !c.policies.some((x) => x.id === p.id && !x.via)).map((p) => recordOption(p))} /></label>
               {policy && <LineChoices lines={(lines.data?.data ?? []).filter((l: AnyRecord) => !l.subject_id && l.line_kind === 'coverage') as unknown as Line[]} value={chosen} onChange={setChosen} />}
               <FormError error={link.error ?? unlink.error} />
               <button className="btn-primary" disabled={!policy || link.isPending}>Link policy</button>

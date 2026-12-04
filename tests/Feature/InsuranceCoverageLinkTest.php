@@ -49,6 +49,40 @@ class InsuranceCoverageLinkTest extends TestCase
         $this->getJson($this->wsUrl($ws, 'insurance/coverage/property/01ARZ3NDEKTSV4RRFFQ69G5FAV'))->assertStatus(404);
     }
 
+    public function test_belongings_kept_at_a_home_show_its_homeowners_policy_with_coverage_warnings(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Home', 'kind' => 'primary'])->json('data.id');
+        $ring = $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'Example Ring', 'kind' => 'jewelry', 'cost' => '6000', 'stored_at_property_id' => $home])->assertCreated()->json('data.id');
+        $bag = $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'Example Bag', 'kind' => 'handbag', 'cost' => '900', 'stored_at_property_id' => $home])->json('data.id');
+        $car = $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'Example Sedan', 'kind' => 'vehicle', 'stored_at_property_id' => $home])->json('data.id');
+        $ho = $this->send('POST', $this->wsUrl($ws, 'r/insurance_policies'), ['scope_id' => $joint->id, 'name' => 'Example Homeowners', 'kind' => 'homeowners', 'status' => 'active'])->json('data.id');
+        $dwelling = $this->send('POST', $this->wsUrl($ws, 'r/policy_coverages'), ['scope_id' => $joint->id, 'policy_id' => $ho, 'coverage' => 'Dwelling', 'limit_amount' => '900000'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, 'r/policy_coverages'), ['scope_id' => $joint->id, 'policy_id' => $ho, 'coverage' => 'Personal property', 'limit_amount' => '5000'])->assertCreated();
+        $cov = fn (string $id) => $this->getJson($this->wsUrl($ws, "insurance/coverage/asset/{$id}"))->assertOk()->json('data.policies');
+
+        $this->assertSame([], $cov($ring), 'the policy is not tied to the home yet');
+        $this->send('POST', $this->wsUrl($ws, "insurance/policies/{$ho}/covers"), ['subject_type' => 'property', 'subject_id' => $home, 'coverage_ids' => [$dwelling]])->assertOk();
+
+        $p = $cov($ring)[0];
+        $this->assertSame([$ho, $home, 'Example Home', ['Personal property']], [$p['id'], $p['via']['id'], $p['via']['name'], array_column($p['lines'], 'coverage')]);
+        $text = implode(' | ', array_column($p['warnings'], 'text'));
+        $this->assertStringContainsString('capped at $1,500', $text);
+        $this->assertStringContainsString('more than the $5,000 personal property limit', $text);
+        $this->assertStringContainsString('Not scheduled', implode(' | ', array_column($cov($bag)[0]['warnings'], 'text')));
+        $this->assertSame([], $cov($car), 'vehicles are insured on their own policies');
+
+        // Scheduled on a valuables policy: listed directly, and the home policy no longer warns about the theft cap.
+        $va = $this->send('POST', $this->wsUrl($ws, 'r/insurance_policies'), ['scope_id' => $joint->id, 'name' => 'Example Valuables', 'kind' => 'valuable_articles', 'status' => 'lapsed'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, "insurance/policies/{$va}/covers"), ['subject_type' => 'asset', 'subject_id' => $ring])->assertOk();
+        [$direct, $through] = $cov($ring);
+        $this->assertSame([$va, null, $ho], [$direct['id'], $direct['via'], $through['id']]);
+        $this->assertStringContainsString('not in force', $direct['warnings'][0]['text']);
+        $this->assertStringNotContainsString('capped at', implode(' | ', array_column($through['warnings'], 'text')));
+    }
+
     public function test_a_business_can_be_linked_to_a_policy(): void
     {
         $u = $this->makeUser('owner');

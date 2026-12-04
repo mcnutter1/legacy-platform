@@ -252,6 +252,7 @@ export default function ClaimDetail() {
         return (
           <div className="space-y-6">
             <PageHeader eyebrow={`Insurance claim${c.cause ? ` · ${humanize(String(c.cause))}` : ''}`} title={String(c.description)}
+              crumbs={w.policy ? [{ label: w.policy.name, to: `insurance/${w.policy.id}` }, { label: 'Claims', to: `insurance/${w.policy.id}?tab=claims` }] : undefined}
               description={<>
                 {w.policy ? <Link className="link" to={path(`insurance/${w.policy.id}`)}>{w.policy.name}</Link> : 'Policy'}
                 {w.subject && subjectPath && <> · <Link className="link" to={subjectPath}>{w.subject.name}</Link></>}

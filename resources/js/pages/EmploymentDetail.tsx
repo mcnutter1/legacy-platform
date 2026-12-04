@@ -255,6 +255,7 @@ function W2Tab({ d }: { d: Detail }) {
 
 function BenefitsTab({ d }: { d: Detail }) {
   const { path } = useWorkspace();
+  const nav = useNavigate();
   const save = useSaveResource('insurance_policies');
   const all = useResourceList('insurance_policies', { limit: 200 });
   const [pick, setPick] = useState('');
@@ -274,6 +275,7 @@ function BenefitsTab({ d }: { d: Detail }) {
       </div>
       <ResourceSection type="insurance_policies" title="Insurance through this job" filter={{ employment_id: d.id }}
         defaults={{ kind: 'group_life', employer_sponsored: true, owner_type: 'person', owner_id: d.person_id, insured: [{ person_id: d.person_id }], status: 'active', premium_frequency: 'monthly' }}
+        onOpen={(p) => nav(path(`insurance/${p.id}`))}
         extraActions={<Link className="btn-secondary btn-sm" to={path('insurance')}>Open Insurance</Link>}
         description="Group life, disability and health plans. They also appear on Insurance and in the Estate outlook, and coverage ends when the job does. For group life, enter the death benefit (e.g. 2× salary) as the face amount." />
       {linkable.length > 0 && (

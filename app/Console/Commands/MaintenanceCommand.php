@@ -6,10 +6,16 @@ use App\Jobs\JobService;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\EquityService;
+use App\Services\Filings\FilingService;
+use App\Services\Inbound\InboundMail;
 use App\Services\Notifications\AlertService;
 use App\Services\Notifications\NotificationService;
 use App\Services\OutboxProcessor;
+use App\Services\Valuation\AssetCurves;
+use App\Services\Valuation\AssetValuationService;
 use App\Support\AccessContext;
+use App\Support\ApiError;
 use App\Support\Cadence;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +23,7 @@ use Illuminate\Support\Facades\File;
 
 class MaintenanceCommand extends Command
 {
-    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes|inbound|equity_vesting|asset_values}';
+    protected $signature = 'legacy:tick {task : outbox|notify|alerts|prune|integrations|property_taxes|inbound|equity_vesting|asset_values|filings}';
 
     protected $description = 'Run one bounded maintenance task (outbox dispatch, email delivery, due-date alerts, pruning, scheduled integration syncs)';
 
@@ -30,9 +36,10 @@ class MaintenanceCommand extends Command
             'prune' => $this->prune(),
             'integrations' => $this->integrations(),
             'property_taxes' => $this->propertyTaxes(),
-            'inbound' => app(\App\Services\Inbound\InboundMail::class)->poll(50),
-            'equity_vesting' => \App\Services\EquityService::vestDue(),
+            'inbound' => app(InboundMail::class)->poll(50),
+            'equity_vesting' => EquityService::vestDue(),
             'asset_values' => $this->assetValues(),
+            'filings' => $this->filings(),
             default => ['error' => 'unknown task'],
         };
         if (array_filter($res, fn ($v) => is_int($v) && $v > 0)) {
@@ -40,6 +47,31 @@ class MaintenanceCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** Roll every business's filing calendar forward (new periods, adopted entries), running as the entity's creator. */
+    private function filings(): array
+    {
+        $stats = ['entities' => 0, 'created' => 0];
+        foreach (DB::table('legal_entities')->whereNull('archived_at')->where('auto_filings', true)->where('status', '!=', 'dissolved')->whereNotNull('created_by')->get(['id', 'workspace_id', 'created_by']) as $e) {
+            $m = Membership::where('workspace_id', $e->workspace_id)->where('user_id', $e->created_by)->first();
+            $u = $m ? User::find($m->user_id) : null;
+            if (! $m || ! $u || ! $m->isActive() || $u->disabled_at) {
+                continue;
+            }
+            $ctx = new AccessContext($u, Workspace::findOrFail($e->workspace_id), $m);
+            app()->instance(AccessContext::class, $ctx);
+            try {
+                $stats['created'] += (new FilingService($ctx))->sync($e->id)['created'];
+                $stats['entities']++;
+            } catch (ApiError) {
+                // The creator no longer has write access to this entity; skip it.
+            } finally {
+                app()->forgetInstance(AccessContext::class);
+            }
+        }
+
+        return $stats;
     }
 
     /**
@@ -52,7 +84,7 @@ class MaintenanceCommand extends Command
             return ['asset_value_batches' => 0];
         }
         $queued = 0;
-        $owners = DB::table('assets')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', array_keys(\App\Services\Valuation\AssetCurves::KINDS))
+        $owners = DB::table('assets')->whereNull('archived_at')->where('status', 'owned')->whereIn('kind', array_keys(AssetCurves::KINDS))
             ->where(fn ($q) => $q->whereNull('auto_valued_at')->orWhere('auto_valued_at', '<', now()->subDays((int) config('legacy.asset_valuation.refresh_days'))))
             ->whereNotNull('created_by')->select('workspace_id', 'created_by')->distinct()->get();
         foreach ($owners as $o) {
@@ -64,7 +96,7 @@ class MaintenanceCommand extends Command
             $ctx = new AccessContext($u, Workspace::findOrFail($o->workspace_id), $m);
             app()->instance(AccessContext::class, $ctx);
             try {
-                $queued += \App\Services\Valuation\AssetValuationService::queue($ctx, null, true) ? 1 : 0;
+                $queued += AssetValuationService::queue($ctx, null, true) ? 1 : 0;
             } finally {
                 app()->forgetInstance(AccessContext::class);
             }

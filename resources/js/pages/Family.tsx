@@ -82,7 +82,7 @@ export default function Family() {
               {records === 'people' && <ResourceSection type="persons" onOpen={(r) => nav(path(`family/people/${r.id}`))} description="People can exist without a login. Link a login under Access when someone joins." />}
               {records === 'entities' && <ResourceSection type="legal_entities" onOpen={(r) => nav(path(`${isBusiness(String(r.kind)) ? 'businesses' : 'family/entities'}/${r.id}`))} />}
               {records === 'roles' && <ResourceSection type="control_roles" description="Managers, officers, trustees and signatories." />}
-              {records === 'filings' && <ResourceSection type="legal_obligations" description="Annual reports, franchise taxes, registered-agent renewals and other compliance dates." />}
+              {records === 'filings' && <ResourceSection type="legal_obligations" view="table" columns={['title', 'entity_id', 'form', 'due_on', 'fee', 'status']} description="Annual reports, returns, payroll and sales tax filings for every business and trust. Each business's Filings tab keeps its calendar current and prepares each filing." />}
               {records === 'ownership' && <ResourceSection type="ownership_interests" description="Effective-dated fractional ownership of accounts, properties, assets and entities." />}
             </Card>
           )}

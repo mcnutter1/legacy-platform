@@ -2,14 +2,17 @@
 
 namespace App\Services;
 
+use App\Resources\RecordLabels;
 use App\Resources\Registry;
 use App\Resources\ResourceService;
+use App\Services\RealEstate\HomeSystemService;
 use App\Support\AccessContext;
 use App\Support\ApiError;
 use App\Support\Audit;
 use App\Support\Dec;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Action items generated from the records themselves: renewals and expirations (IDs, policies, registrations, estate
@@ -130,7 +133,7 @@ final class ActionItemService
             if (! $ctx->canAny($domain)) {
                 continue;
             }
-            $flowed = array_keys(array_filter(\App\Resources\Registry::get($table)['variants']['flows'] ?? [], fn ($f) => isset($f['expires_on'])));
+            $flowed = array_keys(array_filter(Registry::get($table)['variants']['flows'] ?? [], fn ($f) => isset($f['expires_on'])));
             $docs = $ctx->constrain(DB::table($table), $domain)->whereNull('archived_at')->whereIn('status', ['current', 'renewing', 'expired'])->whereNotNull('expires_on')
                 ->whereNotIn('kind', $flowed ?: ['-'])->get();
             $names = $docs->isEmpty() ? collect() : $ctx->constrain(DB::table($subjects), $domain)->whereIn('id', $docs->pluck($parent))->pluck('name', 'id');
@@ -201,9 +204,11 @@ final class ActionItemService
             }
         }
         if ($ctx->canAny('governance')) {
-            foreach ($ctx->constrain(DB::table('legal_obligations'), 'governance')->whereNull('archived_at')->where('status', 'open')->where('due_on', '<=', $horizon)->get() as $o) {
+            foreach ($ctx->constrain(DB::table('legal_obligations'), 'governance')->whereNull('archived_at')->whereIn('status', ['open', 'prepared', 'extended'])->where('due_on', '<=', $horizon)->get() as $o) {
                 $add("filing:{$o->id}", 'filing', "Filing due: {$o->title}", $o->due_on, ['type' => $o->entity_id ? 'entity' : 'governance', 'id' => $o->entity_id, 'label' => $o->title],
-                    $rec('legal_obligations', $o), ['detail' => $o->recurrence && $o->recurrence !== 'none' ? ucfirst($o->recurrence) : null, 'context' => ['recurrence' => $o->recurrence]]);
+                    $rec('legal_obligations', $o), ['detail' => implode(' · ', array_filter([$o->form, $o->status !== 'open' ? ucfirst($o->status) : null, $o->fee !== null ? 'Fee $'.number_format((float) $o->fee, 2) : null,
+                        ! $o->form && $o->recurrence && $o->recurrence !== 'none' ? ucfirst($o->recurrence) : null])) ?: null, 'amount' => $o->fee !== null ? Dec::norm($o->fee) : null,
+                        'context' => ['recurrence' => $o->recurrence], 'link' => $o->entity_id ? "family/entities/{$o->entity_id}?tab=filings&filing={$o->id}" : null]);
             }
         }
         foreach ((new ResourceService($ctx))->query(Registry::get('tasks'))->whereNull('archived_at')->whereIn('status', ['open', 'in_progress'])->whereNotNull('due_on')->where('due_on', '<=', $horizon)->limit(50)->get() as $t) {
@@ -233,10 +238,10 @@ final class ActionItemService
                 if ($t->condition === 'time' && ! $jobEnded) {
                     continue;
                 }
-                $type = \App\Resources\RecordLabels::e($g->grant_type);
+                $type = RecordLabels::e($g->grant_type);
                 $add("vest_confirm:{$t->id}", 'vest_confirm', "Confirm vesting: {$g->company_name} {$type}", $t->vest_date, ['type' => 'grant', 'id' => $g->id, 'label' => $g->company_name],
                     $rec('equity_tranches', $t), ['detail' => number_format((float) $t->units).' units scheduled '.Carbon::parse($t->vest_date)->format('M j, Y').' · '
-                        .($jobEnded ? 'the job ended '.Carbon::parse($end)->format('M j, Y').' — vested (acceleration) or forfeited?' : \App\Resources\RecordLabels::e($t->condition).' condition — was it met?'),
+                        .($jobEnded ? 'the job ended '.Carbon::parse($end)->format('M j, Y').' — vested (acceleration) or forfeited?' : RecordLabels::e($t->condition).' condition — was it met?'),
                         'urgency_override' => 'now']);
             }
             foreach ($ctx->constrain(DB::table('equity_grants'), 'compensation')->whereNull('archived_at')->where('election_83b_filed', false)->whereNotNull('election_83b_deadline')
@@ -287,7 +292,7 @@ final class ActionItemService
             }
         }
         // Home systems: repairs, service due, warranties ending, end of life, and an incomplete inventory.
-        foreach ((new \App\Services\RealEstate\HomeSystemService($ctx))->actionItems() as [$key, $kind, $title, $due, $subject, $record, $extra]) {
+        foreach ((new HomeSystemService($ctx))->actionItems() as [$key, $kind, $title, $due, $subject, $record, $extra]) {
             $add($key, $kind, $title, $due, $subject, $record, $extra);
         }
         $nw = $netWorth ?? ($ctx->canAny('assets') || $ctx->canAny('real_estate') ? app(NetWorthService::class)->compute($ctx) : ['unvalued' => []]);
@@ -374,7 +379,7 @@ final class ActionItemService
             throw new ApiError('validation_failed', 'Snooze until a date within the next year.', 422, ['until' => ['must be after today and within a year']]);
         }
         DB::table('action_snoozes')->updateOrInsert(['workspace_id' => $this->ctx->workspace->id, 'membership_id' => $this->ctx->membership->id, 'item_key' => $key],
-            ['id' => DB::table('action_snoozes')->where('workspace_id', $this->ctx->workspace->id)->where('membership_id', $this->ctx->membership->id)->where('item_key', $key)->value('id') ?? (string) \Illuminate\Support\Str::ulid(),
+            ['id' => DB::table('action_snoozes')->where('workspace_id', $this->ctx->workspace->id)->where('membership_id', $this->ctx->membership->id)->where('item_key', $key)->value('id') ?? (string) Str::ulid(),
                 'snoozed_until' => $date, 'note' => $note ? mb_substr($note, 0, 255) : null, 'created_at' => now(), 'updated_at' => now()]);
         Audit::log('action_item.snoozed', 'action_item', null, ['key' => $key, 'until' => $date]);
 

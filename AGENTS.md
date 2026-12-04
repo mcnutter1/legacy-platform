@@ -19,6 +19,7 @@ MCP: [docs/MCP.md](docs/MCP.md) · Changes: [CHANGELOG.md](CHANGELOG.md).
 | Tax rule packs (versioned JSON, hashed, approved by a named reviewer) | `runners/legacy_runners/tax/packs/*.json` |
 | Home inventory (systems & fixtures, warranties, service, replacement cost) | `app/Services/RealEstate/HomeSystem*.php`, `Taxonomy::HOME_SYSTEM_CATALOG`, [docs/HOME_SYSTEMS.md](docs/HOME_SYSTEMS.md) |
 | MCP + OAuth facade | `app/Services/Mcp/*`, `app/Http/Controllers/{Mcp,OAuth}Controller.php` |
+| Business filings (rules, calendar, packets) | `app/Services/Filings/*`, `docs/ENTITY_FILINGS.md` |
 | React UI | `resources/js/**` (pages in `resources/js/pages`) |
 | Deploy | `deploy.sh`, `deploy/build-artifact.sh`, `deploy/server/*`, `scripts/*` |
 
@@ -49,5 +50,5 @@ MCP: [docs/MCP.md](docs/MCP.md) · Changes: [CHANGELOG.md](CHANGELOG.md).
 php artisan test && (cd runners && .venv/bin/python -m pytest -q) && npm run typecheck && npm test && php artisan legacy:openapi --check && npm run build
 ```
 
-Changes to tax rules, access control, migrations, outbound egress (OpenAI, notifications, SSO) or deployment need
+Changes to tax rules, filing rules (`app/Services/Filings/FilingRules.php`), access control, migrations, outbound egress (OpenAI, notifications, SSO) or deployment need
 human review. Domain-specific guidance: `.github/instructions/*.instructions.md`.

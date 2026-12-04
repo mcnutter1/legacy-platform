@@ -7,6 +7,7 @@ import { ResourceForm, ResourceSection, useMetaFor } from '../components/resourc
 import { DueChip } from '../components/people';
 import { DocumentsSection, type VaultDoc } from '../components/documents';
 import { EntityCoverage } from '../components/coverageMatrix';
+import { EntityFilings } from '../components/entityFilings';
 import { ProfitAndLoss, ScheduleCView, change, eligible, isBusiness, type Business, type Pnl } from '../components/business';
 import { date, humanize, money, pct, relative } from '../lib/format';
 import type { EntityCard } from './Family';
@@ -172,8 +173,7 @@ export function EntityView({ id, business = false }: { id: string; business?: bo
               <ResourceSection type="ownership_interests" title="Ownership records" filter={{ subject_type: 'entity', subject_id: id }} description="Who owns this entity, with fractions that total 100%." />
             </div>
           )}
-          {tab === 'filings' && <ResourceSection type="legal_obligations" title="Filings & obligations" filter={{ entity_id: id }} defaults={{ status: 'open', recurrence: 'annual' }}
-            description="Annual reports, franchise taxes, BOI reports, trust and partnership returns. Reminders go out 30 days ahead." />}
+          {tab === 'filings' && <EntityFilings entityId={id} scopeId={String(rec.data?.scope_id ?? d.scope_id ?? '')} />}
           {tab === 'trust' && (
             <div className="space-y-6">
               <ResourceSection type="trust_details" title="Trust terms" filter={{ entity_id: id }} />

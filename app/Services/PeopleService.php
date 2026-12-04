@@ -111,7 +111,7 @@ final class PeopleService
             ->where('owner_type', 'entity')->where('owner_id', $id)->get()->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind, 'face_amount' => $p->face_amount, 'status' => $p->status])->values()->all() : [];
         $out['obligations'] = $this->ctx->constrain(DB::table('legal_obligations'), 'governance', 'read')->whereNull('archived_at')->where('entity_id', $id)->orderBy('due_on')->get()
             ->map(fn ($o) => ['id' => $o->id, 'title' => $o->title, 'kind' => $o->kind, 'due_on' => $o->due_on, 'status' => $o->status, 'recurrence' => $o->recurrence,
-                'overdue' => $o->status === 'open' && $o->due_on < now()->toDateString(), 'responsible' => $o->responsible_person_id ? $this->name($o->responsible_person_id) : null])->values()->all();
+                'overdue' => in_array($o->status, ['open', 'prepared', 'extended'], true) && $o->due_on < now()->toDateString(), 'responsible' => $o->responsible_person_id ? $this->name($o->responsible_person_id) : null])->values()->all();
         $out['trust'] = null;
         $out['beneficiary_of'] = [];
         if ($this->ctx->canAny('estate')) {

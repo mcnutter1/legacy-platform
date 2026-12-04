@@ -243,6 +243,15 @@ export interface LegalEntities {
   accounting_basis?: 'cash' | 'accrual' | null;
   registered_agent?: string | null;
   status?: 'active' | 'dormant' | 'dissolved' | null;
+  state_entity_id?: string | null;
+  naics_code?: string | null;
+  principal_address?: string | null;
+  has_employees?: boolean | null;
+  pays_contractors?: boolean | null;
+  collects_sales_tax?: boolean | null;
+  sales_tax_frequency?: 'monthly' | 'quarterly' | 'annual' | null;
+  foreign_states?: unknown | null;
+  auto_filings?: boolean | null;
   notes?: string | null;
 }
 
@@ -368,13 +377,26 @@ export interface LegalObligations {
   created_at: string | null;
   updated_at: string | null;
   title: string;
-  kind: 'annual_report' | 'franchise_tax' | 'boi_report' | 'trust_return' | 'gift_return' | 'estate_return' | 'partnership_return' | 'license' | 'insurance_audit' | 'other';
+  kind: 'annual_report' | 'franchise_tax' | 'boi_report' | 'income_tax_return' | 'partnership_return' | 'trust_return' | 'gift_return' | 'estate_return' | 'information_return' | 'payroll_return' | 'sales_tax' | 'license' | 'insurance_audit' | 'other';
   entity_id?: Ulid | null;
   jurisdiction?: string | null;
   due_on: ISODate;
   recurrence?: 'annual' | 'quarterly' | 'monthly' | 'none' | null;
-  status?: 'open' | 'filed' | 'waived' | 'na' | null;
+  status?: 'open' | 'prepared' | 'extended' | 'filed' | 'waived' | 'na' | null;
   responsible_person_id?: Ulid | null;
+  form?: string | null;
+  authority?: string | null;
+  period?: string | null;
+  period_start?: ISODate | null;
+  period_end?: ISODate | null;
+  rule_key?: string | null;
+  generated?: boolean | null;
+  fee?: Decimal | null;
+  portal_url?: string | null;
+  filed_on?: ISODate | null;
+  confirmation?: string | null;
+  amount_paid?: Decimal | null;
+  document_id?: Ulid | null;
   notes?: string | null;
 }
 

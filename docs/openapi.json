@@ -2425,6 +2425,77 @@
                 ]
             }
         },
+        "/api/v1/workspaces/{workspace}/family/entities/{entity}/filing-rules": {
+            "get": {
+                "operationId": "get_workspaces_workspace_family_entities_entity_filing_rules",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entity",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/family/entities/{entity}/filings/sync": {
+            "post": {
+                "operationId": "post_workspaces_workspace_family_entities_entity_filings_sync",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entity",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/api/v1/workspaces/{workspace}/family/people/{person}": {
             "get": {
                 "operationId": "get_workspaces_workspace_family_people_person",
@@ -2479,6 +2550,40 @@
                     },
                     {
                         "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/filings/{filing}/packet": {
+            "get": {
+                "operationId": "get_workspaces_workspace_filings_filing_packet",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filing",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -5671,6 +5776,40 @@
                     },
                     {
                         "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/api/v1/workspaces/{workspace}/print/filing/{filing}": {
+            "get": {
+                "operationId": "get_workspaces_workspace_print_filing_filing",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "202": {
+                        "description": "Accepted (job queued)"
+                    },
+                    "4XX": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filing",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -9367,6 +9506,41 @@
                             "dissolved"
                         ]
                     },
+                    "state_entity_id": {
+                        "type": "string"
+                    },
+                    "naics_code": {
+                        "type": "string"
+                    },
+                    "principal_address": {
+                        "type": "string"
+                    },
+                    "has_employees": {
+                        "type": "boolean"
+                    },
+                    "pays_contractors": {
+                        "type": "boolean"
+                    },
+                    "collects_sales_tax": {
+                        "type": "boolean"
+                    },
+                    "sales_tax_frequency": {
+                        "type": "string",
+                        "enum": [
+                            "monthly",
+                            "quarterly",
+                            "annual"
+                        ]
+                    },
+                    "foreign_states": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "auto_filings": {
+                        "type": "boolean"
+                    },
                     "notes": {
                         "type": "string"
                     }
@@ -9795,10 +9969,14 @@
                             "annual_report",
                             "franchise_tax",
                             "boi_report",
+                            "income_tax_return",
+                            "partnership_return",
                             "trust_return",
                             "gift_return",
                             "estate_return",
-                            "partnership_return",
+                            "information_return",
+                            "payroll_return",
+                            "sales_tax",
                             "license",
                             "insurance_audit",
                             "other"
@@ -9828,12 +10006,66 @@
                         "type": "string",
                         "enum": [
                             "open",
+                            "prepared",
+                            "extended",
                             "filed",
                             "waived",
                             "na"
                         ]
                     },
                     "responsible_person_id": {
+                        "type": "string",
+                        "description": "ULID"
+                    },
+                    "form": {
+                        "type": "string"
+                    },
+                    "authority": {
+                        "type": "string"
+                    },
+                    "period": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "period_start": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "period_end": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "rule_key": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "generated": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "fee": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "portal_url": {
+                        "type": "string"
+                    },
+                    "filed_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "confirmation": {
+                        "type": "string"
+                    },
+                    "amount_paid": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Decimal string (money)"
+                    },
+                    "document_id": {
                         "type": "string",
                         "description": "ULID"
                     },
@@ -20996,6 +21228,145 @@
                     "ref_filter": null
                 },
                 {
+                    "name": "state_entity_id",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "naics_code",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "principal_address",
+                    "type": "t",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "has_employees",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "pays_contractors",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "collects_sales_tax",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "sales_tax_frequency",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "monthly",
+                        "quarterly",
+                        "annual"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "foreign_states",
+                    "type": "j",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "auto_filings",
+                    "type": "b",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
                     "name": "notes",
                     "type": "t",
                     "required": false,
@@ -21780,10 +22151,17 @@
             "title": "title",
             "list": [
                 "title",
-                "kind",
+                "form",
                 "entity_id",
+                "period",
                 "due_on",
-                "status"
+                "fee",
+                "status",
+                "authority",
+                "jurisdiction",
+                "filed_on",
+                "confirmation",
+                "amount_paid"
             ],
             "readonly": false,
             "creatable": true,
@@ -21817,10 +22195,14 @@
                         "annual_report",
                         "franchise_tax",
                         "boi_report",
+                        "income_tax_return",
+                        "partnership_return",
                         "trust_return",
                         "gift_return",
                         "estate_return",
-                        "partnership_return",
+                        "information_return",
+                        "payroll_return",
+                        "sales_tax",
                         "license",
                         "insurance_audit",
                         "other"
@@ -21906,6 +22288,8 @@
                     "readonly": false,
                     "values": [
                         "open",
+                        "prepared",
+                        "extended",
                         "filed",
                         "waived",
                         "na"
@@ -21926,6 +22310,201 @@
                     "readonly": false,
                     "values": null,
                     "ref": "persons",
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "form",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "authority",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "period",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "period_start",
+                    "type": "d",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "period_end",
+                    "type": "d",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "rule_key",
+                    "type": "s",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "generated",
+                    "type": "b",
+                    "required": false,
+                    "readonly": true,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "fee",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "portal_url",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "filed_on",
+                    "type": "d",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "confirmation",
+                    "type": "s",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "amount_paid",
+                    "type": "m",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "document_id",
+                    "type": "ref",
+                    "required": false,
+                    "readonly": false,
+                    "values": null,
+                    "ref": "documents",
                     "poly_type_field": null,
                     "sensitive": null,
                     "derived_from": null,

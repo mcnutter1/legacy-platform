@@ -18,6 +18,7 @@ $beat(Schedule::command('legacy:tick alerts')->hourlyAt(15)->timezone('America/N
 $beat(Schedule::command('legacy:tick equity_vesting')->hourlyAt(20)->withoutOverlapping(30), 'tick:equity_vesting');
 // Asset value estimates (no-op until ASSET_AI_VALUATION_ENABLED): assets not valued in the last 30 days, once a day.
 $beat(Schedule::command('legacy:tick asset_values')->dailyAt('06:20')->withoutOverlapping(30), 'tick:asset_values');
+$beat(Schedule::command('legacy:tick filings')->dailyAt('05:50')->timezone('America/New_York')->withoutOverlapping(30), 'tick:filings');
 $beat(Schedule::command('legacy:tick prune')->dailyAt('03:40')->withoutOverlapping(30), 'tick:prune');
 $beat(Schedule::command('legacy:tick integrations')->everyFiveMinutes()->withoutOverlapping(10), 'tick:integrations');
 // Emailed imports (no-op until INBOUND_MAIL_QUEUE_URL is set): drain the SES notification queue.

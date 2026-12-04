@@ -208,6 +208,7 @@ final class ResourceService
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $m->id);
             in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $m->id, true);
             in_array($type, \App\Services\ClaimService::TYPES, true) && \App\Services\ClaimService::afterSave($this->ctx, $type, $m->id, true);
+            in_array($type, \App\Services\Filings\FilingService::TYPES, true) && \App\Services\Filings\FilingService::afterSave($this->ctx, $type, $m->id);
             isset(\App\Services\Media\MediaService::SUBJECTS[$type]) && \App\Services\Media\MediaService::queue($this->ctx);
             $type === 'institution_rules' && $this->applyInstitutionRules();
 
@@ -291,6 +292,7 @@ final class ResourceService
             isset(KeyDocuments::TYPES[$type]) && KeyDocuments::afterSave($this->ctx, $type, $row->id);
             in_array($type, HomeSystems::TYPES, true) && HomeSystems::afterSave($this->ctx, $type, $row->id, false);
             in_array($type, \App\Services\ClaimService::TYPES, true) && \App\Services\ClaimService::afterSave($this->ctx, $type, $row->id, false);
+            in_array($type, \App\Services\Filings\FilingService::TYPES, true) && \App\Services\Filings\FilingService::afterSave($this->ctx, $type, $row->id);
             isset(\App\Services\Media\MediaService::SUBJECTS[$type]) && array_intersect(array_keys($data), \App\Services\Media\MediaService::LOOKUP_FIELDS)
                 && \App\Services\Media\MediaService::queue($this->ctx);
             $type === 'institution_rules' && $this->applyInstitutionRules();

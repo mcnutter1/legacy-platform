@@ -63,7 +63,7 @@ final class BusinessService
         $prior = $lines ? FinanceSyncService::scheduleC($this->totals($e->id, ($y - 1).'-01-01', ($y - 1).'-12-31'), [])['book'] : null;
         $conn = $this->connections()->first(fn ($c) => ($this->config($c)['entity_id'] ?? null) === $e->id);
         $filing = $this->ctx->canAny('governance') ? $this->ctx->constrain(DB::table('legal_obligations'), 'governance')->whereNull('archived_at')
-            ->where('entity_id', $e->id)->where('status', 'open')->orderBy('due_on')->first() : null;
+            ->where('entity_id', $e->id)->whereIn('status', ['open', 'prepared', 'extended'])->orderBy('due_on')->first() : null;
 
         return ['entity_id' => $e->id, 'name' => $e->name, 'kind' => $e->kind, 'tax_classification' => $e->tax_classification, 'status' => $e->status,
             'jurisdiction' => $e->jurisdiction, 'formed_on' => $e->formed_on,

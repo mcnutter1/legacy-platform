@@ -3,6 +3,16 @@
 ## Unreleased — forecasting
 
 ### Added
+- Business filings (*implemented, not verified*; see docs/ENTITY_FILINGS.md). Each business's and trust's filing
+  calendar is generated from versioned filing rules (NJ annual report, Delaware LLC tax and franchise tax, Schedule C
+  for single-member LLCs, 1065/NJ-1065, 1120-S/CBT-100S, 1120/CBT-100, 1041/NJ-1041, 1099-NEC, 941/940/W-2, NJ-927/WR-30,
+  NJ ST-50/ST-51). It uses the entity's facts (state and foreign registrations, tax classification, owners, employees,
+  contractors, sales tax), moves tax deadlines past weekends and federal holidays, adopts filings entered by hand,
+  rolls forward once one is filed (and daily via `legacy:tick filings`), and retires generated filings that no longer
+  apply. The entity's Filings tab shows what the business files and why, upcoming filings with fees, and a packet for
+  each: checklist, the facts the form asks for, figures from the books (Schedule C lines, gross receipts, contractor and
+  payroll spending), warnings, the agency portal and a worksheet PDF (`print/filing/{id}`). Statuses: to do, prepared,
+  extended (with a new date) and filed (date, confirmation, amount paid, receipt). Nothing is submitted to an agency.
 - Reports overhaul. Twelve packages (new: real estate portfolio, insurance review, benefits summary, action plan), each a zip with
   a formatted PDF report (headline figures, methodology, contents, every section as a labelled table with money, dates and
   percentages formatted; landscape when tables are wide), one CSV per section under `tables/` and a manifest with hashes; the

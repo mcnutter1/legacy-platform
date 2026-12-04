@@ -17,6 +17,7 @@ final class Heartbeat
         'tick:property_taxes' => ['Tax-portal scheduler', 'Every 5 minutes', 'Queues a refresh for each property tax portal that is due.'],
         'tick:alerts' => ['Action-item notifications', 'Hourly at :15', 'Emails and in-app notifications for new and now-due action items (renewals, payments, reviews).'],
         'tick:equity_vesting' => ['Equity vesting', 'Hourly at :20', 'Marks time-based tranches vested on their vest date and fully vested grants; performance and post-employment tranches wait for review.'],
+        'tick:filings' => ['Business filing calendars', 'Daily 05:50', 'Adds the next period of each business’s filings (annual reports, returns, payroll and sales tax) from the filing rules.'],
         'tick:asset_values' => ['Asset value estimates', 'Daily 06:20', 'Queues AI value estimates for assets not valued in the last 30 days (only when the valuation engine\'s AI is on).'],
         'tick:prune' => ['Housekeeping', 'Daily 03:40', 'Removes expired keys, tokens, sessions and finished jobs older than 30 days.'],
     ];

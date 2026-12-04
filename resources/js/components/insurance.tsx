@@ -91,7 +91,8 @@ export function lineLimit(l: { limit_amount: string | null; limit_text: string |
 interface Line { id: string; coverage: string; line_kind: string; limit_amount: string | null; limit_text: string | null; deductible: string | null; premium: string | null; valuation_basis: string | null }
 interface CoveringPolicy { id: string; name: string; kind: string; carrier: string | null; status: string; term_end: string | null; premium: string | null; premium_frequency: string; lines: Line[] }
 interface Coverage { visible: boolean; policies: CoveringPolicy[]; expected: string | null }
-type Subject = { subject_type: 'property' | 'asset'; subject_id: string };
+export type CoveredType = 'property' | 'asset' | 'entity';
+type Subject = { subject_type: CoveredType; subject_id: string };
 
 export function useCoverageCommands() {
   const link = useCommand<Subject & { policy: string; coverage_ids: string[] }>((b) => `insurance/policies/${b.policy}/covers`);
@@ -173,23 +174,38 @@ export function CoveragePanel({ type, id }: { type: 'property' | 'asset'; id: st
   );
 }
 
-/** Policy › add an insured property or asset. */
-export function AddCoveredItemDialog({ policy, lines, onClose }: { policy: { id: string; name: string }; lines: { id: string; coverage: string; limit_amount?: string | null; limit_text?: string | null }[]; onClose: () => void }) {
-  const props = useResourceList('properties', { limit: 200 });
-  const assets = useResourceList('assets', { limit: 200 });
+const ADD_GROUPS: { type: CoveredType; label: string }[] = [{ type: 'property', label: 'Real estate' }, { type: 'asset', label: 'Vehicles & assets' }, { type: 'entity', label: 'Businesses' }];
+const TRUST_KINDS = ['trust', 'estate', 'foundation'];
+
+/** Policy › add an insured home, asset or business (optionally limited to one kind), skipping what is already on the policy. */
+export function AddCoveredItemDialog({ policy, lines, only, exclude = [], onClose }: {
+  policy: { id: string; name: string }; lines: { id: string; coverage: string; limit_amount?: string | null; limit_text?: string | null }[];
+  only?: CoveredType; exclude?: string[]; onClose: () => void;
+}) {
+  const want = (t: CoveredType) => !only || only === t;
+  const lists: Record<CoveredType, ReturnType<typeof useResourceList>> = {
+    property: useResourceList('properties', { limit: 200 }, want('property')),
+    asset: useResourceList('assets', { limit: 200 }, want('asset')),
+    entity: useResourceList('legal_entities', { limit: 200 }, want('entity')),
+  };
   const [item, setItem] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const { link } = useCoverageCommands();
-  const [subjectType, subjectId] = item.split(':') as ['property' | 'asset', string];
+  const [subjectType, subjectId] = item.split(':') as [CoveredType, string];
+  const groups = ADD_GROUPS.filter((g) => want(g.type)).map((g) => ({ ...g, rows: (lists[g.type].data?.data ?? [])
+    .filter((r) => !exclude.includes(r.id) && (g.type !== 'entity' || !TRUST_KINDS.includes(String(r.kind)))) }));
+  const noun = only === 'property' ? 'home or property' : only === 'asset' ? 'vehicle or asset' : only === 'entity' ? 'business' : 'item';
   return (
-    <Dialog open onClose={onClose} title={`Add a covered item — ${policy.name}`}>
+    <Dialog open onClose={onClose} title={`Add a covered ${noun} — ${policy.name}`}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); link.mutate({ policy: policy.id, subject_type: subjectType, subject_id: subjectId, coverage_ids: chosen }, { onSuccess: onClose }); }}>
-        <label className="field"><span>Property or asset</span>
+        <label className="field"><span>{only ? humanize(noun) : 'Home, asset or business'}</span>
           <select value={item} onChange={(e) => setItem(e.target.value)} required>
             <option value="">— Select —</option>
-            {(props.data?.data.length ?? 0) > 0 && <optgroup label="Real estate">{props.data!.data.map((p) => <option key={p.id} value={`property:${p.id}`}>{p._title ?? String(p.name)}</option>)}</optgroup>}
-            {(assets.data?.data.length ?? 0) > 0 && <optgroup label="Assets">{assets.data!.data.map((a) => <option key={a.id} value={`asset:${a.id}`}>{a._title ?? String(a.name)}</option>)}</optgroup>}
+            {groups.filter((g) => g.rows.length).map((g) => (
+              <optgroup key={g.type} label={g.label}>{g.rows.map((r) => <option key={r.id} value={`${g.type}:${r.id}`}>{r._title ?? String(r.name)}</option>)}</optgroup>
+            ))}
           </select></label>
+        {groups.every((g) => !g.rows.length && !lists[g.type].isLoading) && <p className="text-xs text-muted">Nothing left to add.</p>}
         <LineChoices lines={lines} value={chosen} onChange={setChosen} />
         <FormError error={link.error} />
         <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={!item || link.isPending}>Add</button></div>

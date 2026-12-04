@@ -104,7 +104,7 @@ class RiskController extends ApiController
 
     public function linkCoverage(Request $r, InsuranceService $svc, string $policy): JsonResponse
     {
-        $d = $this->validated($r, ['subject_type' => ['required', 'in:property,asset'], 'subject_id' => ['required', 'string', 'size:26'],
+        $d = $this->validated($r, ['subject_type' => ['required', 'in:property,asset,entity'], 'subject_id' => ['required', 'string', 'size:26'],
             'coverage_ids' => ['nullable', 'array', 'max:100'], 'coverage_ids.*' => ['string', 'size:26']]);
 
         return $this->ok($svc->link($this->ctx(), $policy, $d['subject_type'], $d['subject_id'], $d['coverage_ids'] ?? []));
@@ -112,7 +112,7 @@ class RiskController extends ApiController
 
     public function unlinkCoverage(Request $r, InsuranceService $svc, string $policy): JsonResponse
     {
-        $d = $this->validated($r, ['subject_type' => ['required', 'in:property,asset'], 'subject_id' => ['required', 'string', 'size:26']]);
+        $d = $this->validated($r, ['subject_type' => ['required', 'in:property,asset,entity'], 'subject_id' => ['required', 'string', 'size:26']]);
 
         return $this->ok($svc->unlink($this->ctx(), $policy, $d['subject_type'], $d['subject_id']));
     }

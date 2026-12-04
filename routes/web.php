@@ -308,7 +308,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/insurance/schedule', [RiskController::class, 'insuranceSchedule']);
         Route::get('/insurance/policies/{policy}', [RiskController::class, 'insurancePolicy'])->where('policy', $ulid);
         Route::get('/insurance/policies/{policy}/protection', [RiskController::class, 'policyProtection'])->where('policy', $ulid);
-        Route::get('/insurance/coverage/{type}/{id}', [RiskController::class, 'coverageFor'])->where(['type' => 'property|asset', 'id' => $ulid]);
+        Route::get('/insurance/coverage/{type}/{id}', [RiskController::class, 'coverageFor'])->where(['type' => 'property|asset|entity', 'id' => $ulid]);
         Route::post('/insurance/policies/{policy}/covers', [RiskController::class, 'linkCoverage'])->where('policy', $ulid);
         Route::post('/insurance/policies/{policy}/covers/remove', [RiskController::class, 'unlinkCoverage'])->where('policy', $ulid);
         Route::post('/insurance/loss-summary', [RiskController::class, 'lossSummary']);

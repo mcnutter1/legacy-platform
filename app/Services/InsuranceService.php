@@ -240,7 +240,7 @@ final class InsuranceService
         return $out;
     }
 
-    /** Policies with coverage lines on one property or asset. */
+    /** Policies with coverage lines on one property, asset or business. */
     public function coverageFor(AccessContext $ctx, string $type, string $id): array
     {
         $subject = $this->subject($ctx, $type, $id);
@@ -262,6 +262,7 @@ final class InsuranceService
         $expected = match (true) {
             $type === 'property' && in_array($subject->kind, ['rental_ltr', 'rental_str'], true) => 'a homeowners or landlord (dwelling) policy',
             $type === 'property' => 'a homeowners policy',
+            $type === 'entity' => 'a business owner\'s, general liability or professional liability policy',
             in_array($subject->kind, ['vehicle', 'trailer'], true) => 'an auto policy',
             $subject->kind === 'boat' => 'a boat policy',
             in_array($subject->kind, ['jewelry', 'art', 'collectible', 'wine', 'handbag'], true) => 'a valuable-articles policy or scheduled personal property',
@@ -322,7 +323,8 @@ final class InsuranceService
         [$table, $domain] = match ($type) {
             'property' => ['properties', 'real_estate'],
             'asset' => ['assets', 'assets'],
-            default => throw new ApiError('validation_failed', 'Only properties and assets can be linked here.', 422),
+            'entity' => ['legal_entities', 'governance'],
+            default => throw new ApiError('validation_failed', 'Only properties, assets and businesses can be linked here.', 422),
         };
         if (! $ctx->canAny($domain)) {
             throw ApiError::notFound();

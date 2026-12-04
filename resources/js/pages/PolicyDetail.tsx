@@ -7,13 +7,14 @@ import { ResourceForm, ResourceSection, useMetaFor } from '../components/resourc
 import { DocThumb, DocumentsSection, useLinkedDocs } from '../components/documents';
 import { ActionList, useActionItems } from '../components/actionItems';
 import { DueChip } from '../components/people';
-import { AddCoveredItemDialog, CASH_VALUE_KINDS, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, useCoverageCommands, type Policy, type PolicyLine } from '../components/insurance';
+import { CASH_VALUE_KINDS, coveredEntities, LIFE_KINDS, annualPremium, coveredItems, headline, kindLabel, lineLimit, protectedPeople, renewal, type Policy, type PolicyLine } from '../components/insurance';
 import { TrendChart } from '../components/trendChart';
 import { CashValueProjection } from '../components/cashValue';
 import { date, humanize, money } from '../lib/format';
 import { Combobox, recordOption } from '../components/refPicker';
 import { RecordMark } from '../components/media';
 import { PROTECTION_KINDS, PolicyProtection } from '../components/policyProtection';
+import { PolicyCovered } from '../components/policyCovered';
 
 /** Coverage lines grouped by the item they insure, with policy-level fees and credits last. */
 function CoverageSchedule({ p }: { p: Policy }) {
@@ -51,71 +52,6 @@ function CoverageSchedule({ p }: { p: Policy }) {
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-/** Choose the people a policy insures (stored on the policy as `insured`). */
-function InsuredDialog({ p, onClose }: { p: Policy; onClose: () => void }) {
-  const people = useResourceList('persons', { limit: 200 });
-  const save = useSaveResource('insurance_policies');
-  const [ids, setIds] = useState<string[]>(p.insured.map((i) => i.person_id).filter((x): x is string => !!x));
-  const unlinked = p.insured.filter((i) => !i.person_id);
-  return (
-    <Dialog open onClose={onClose} title={`Insured people — ${p.name}`}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: p.id, version: p.edit_version, data: { insured: [...ids.map((person_id) => ({ person_id })), ...unlinked] } }, { onSuccess: onClose }); }}>
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium">Who this policy insures</legend>
-          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            {(people.data?.data ?? []).map((x) => (
-              <label key={x.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={ids.includes(x.id)} onChange={(e) => setIds(e.target.checked ? [...ids, x.id] : ids.filter((i) => i !== x.id))} />{x._title}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {unlinked.length > 0 && <p className="text-xs text-muted">Also listed without a family record: {unlinked.map((u) => u.name).join(', ')}.</p>}
-        <FormError error={save.error} />
-        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={save.isPending}>Save</button></div>
-      </form>
-    </Dialog>
-  );
-}
-
-function Covered({ p }: { p: Policy }) {
-  const { path } = useWorkspace();
-  const [adding, setAdding] = useState(false);
-  const [insured, setInsured] = useState(false);
-  const { unlink } = useCoverageCommands();
-  const life = LIFE_KINDS.includes(p.kind);
-  const items = coveredItems(p);
-  const people = protectedPeople(p);
-  return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <Card title="People" subtitle={life ? 'Whose life is insured' : 'Named insureds, drivers and household members'} actions={<button className="btn-secondary btn-sm" onClick={() => setInsured(true)}>Edit</button>}>
-        {people.length === 0 ? <p className="text-sm text-muted">No one recorded.</p> : (
-          <ul className="divide-y divide-line">{people.map((x) => (
-            <li key={x.id ?? x.name} className="py-2 text-sm">{x.id ? <Link className="link" to={path(`family/people/${x.id}`)}>{x.name}</Link> : x.name}</li>
-          ))}</ul>
-        )}
-      </Card>
-      {!life && (
-        <Card title="Property & assets" subtitle="Homes, vehicles and valuables on this policy" actions={<button className="btn-secondary btn-sm" onClick={() => setAdding(true)}>Add item</button>}>
-          {items.length === 0 ? <p className="text-sm text-muted">No property or asset linked.</p> : (
-            <ul className="divide-y divide-line">{items.map((i) => (
-              <li key={`${i.type}:${i.id}`} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span><Link className="link" to={path(i.type === 'property' ? `real-estate/${i.id}` : `assets/${i.id}`)}>{i.name}</Link>
-                  <span className="ml-2 text-xs text-muted">{i.type === 'property' ? 'Real estate' : 'Asset'} · {p.coverages.filter((c) => c.subject_id === i.id && !c.placeholder).length} coverage lines</span></span>
-                <button className="btn-ghost btn-sm" disabled={unlink.isPending} aria-label={`Remove ${i.name} from ${p.name}`}
-                  onClick={() => { if (window.confirm(`Remove ${i.name} from ${p.name}? Its coverage lines stay on the policy.`)) unlink.mutate({ policy: p.id, subject_type: i.type, subject_id: i.id }); }}>Remove</button>
-              </li>
-            ))}</ul>
-          )}
-          <FormError error={unlink.error} />
-        </Card>
-      )}
-      {adding && <AddCoveredItemDialog policy={p} lines={p.coverages.filter((c) => !c.subject_id && c.line_kind === 'coverage')} onClose={() => setAdding(false)} />}
-      {insured && <InsuredDialog p={p} onClose={() => setInsured(false)} />}
     </div>
   );
 }
@@ -294,7 +230,7 @@ export default function PolicyDetail() {
             {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
             {p.status !== 'active' && p.status !== 'quoted' && <Notice tone="warning">This policy is {humanize(p.status).toLowerCase()}; it no longer counts toward coverage.</Notice>}
             <Tabs value={tab} onChange={setTab} tabs={[...(protects ? [{ id: 'protection', label: 'Protection' }] : []), { id: 'overview', label: 'Overview' }, ...(cashKind ? [{ id: 'cash', label: 'Cash value' }] : []), { id: 'coverages', label: 'Coverages', count: counts.coverages },
-              { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered', count: protectedPeople(p).length + (life ? 0 : coveredItems(p).length) }, { id: 'documents', label: 'Documents', count: counts.documents },
+              { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered', count: protectedPeople(p).length + (life ? 0 : coveredItems(p).length + coveredEntities(p).length) }, { id: 'documents', label: 'Documents', count: counts.documents },
               { id: 'premiums', label: 'Premiums', count: counts.premiums }, { id: 'claims', label: 'Claims', count: counts.claims }]} />
             {tab === 'protection' && protects && <PolicyProtection policyId={p.id} kind={p.kind} />}
             {tab === 'overview' && <Overview p={p} open={setTab} />}
@@ -307,7 +243,7 @@ export default function PolicyDetail() {
                   description="One row per coverage with its own limit, sublimit, deductible and valuation basis. Tie a line to the item it covers." />
               </div>
             )}
-            {tab === 'covered' && <Covered p={p} />}
+            {tab === 'covered' && <PolicyCovered p={p} />}
             {tab === 'documents' && <DocumentsSection subjectType="policy" subjectId={p.id} scopeId={p.scope_id} docType="declarations"
               description="Declarations pages, the full policy, endorsements, ID cards and renewal notices." />}
             {tab === 'premiums' && <ResourceSection type="policy_premiums" filter={{ policy_id: p.id }} view="table" noun="premium year" />}

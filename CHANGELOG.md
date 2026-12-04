@@ -3,6 +3,11 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Policy › Who & what's covered reworked**: People, Homes & property, Vehicles & assets and Businesses sections, each
+  with the standard Cards | Table toggle, clickable cards that open the record (photos for homes and assets, the top
+  limits on each card), an Add tile and Remove. Businesses (LLCs, corporations) can now be linked to a policy
+  (`insurance/policies/{id}/covers` accepts `subject_type: entity`); sections a policy kind normally needs show even
+  when empty.
 - **Policy Protection tab** (`GET insurance/policies/{id}/protection`, first tab on homeowners, flood, auto, boat,
   valuables and umbrella policies): each insured home's dwelling, other structures, contents, jewelry theft sub-limit,
   loss of use and liability limits set against what's on record — built-in systems, detached structures, freestanding

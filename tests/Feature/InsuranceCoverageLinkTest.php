@@ -49,6 +49,24 @@ class InsuranceCoverageLinkTest extends TestCase
         $this->getJson($this->wsUrl($ws, 'insurance/coverage/property/01ARZ3NDEKTSV4RRFFQ69G5FAV'))->assertStatus(404);
     }
 
+    public function test_a_business_can_be_linked_to_a_policy(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $llc = $this->send('POST', $this->wsUrl($ws, 'r/legal_entities'), ['scope_id' => $joint->id, 'name' => 'Example Consulting LLC', 'kind' => 'llc'])->assertCreated()->json('data.id');
+        $gl = $this->send('POST', $this->wsUrl($ws, 'r/insurance_policies'), ['scope_id' => $joint->id, 'name' => 'Example General Liability', 'kind' => 'general_liability'])->json('data.id');
+
+        $c = $this->send('POST', $this->wsUrl($ws, "insurance/policies/{$gl}/covers"), ['subject_type' => 'entity', 'subject_id' => $llc])->assertOk()->json('data');
+        $this->assertSame($gl, $c['policies'][0]['id']);
+        $p = $this->getJson($this->wsUrl($ws, "insurance/policies/{$gl}"))->json('data');
+        $this->assertSame(['entity', $llc, 'Example Consulting LLC'], [$p['coverages'][0]['subject_type'], $p['coverages'][0]['subject_id'], $p['coverages'][0]['subject_name']]);
+        $this->assertStringContainsString('general liability', $this->getJson($this->wsUrl($ws, "insurance/coverage/entity/{$llc}"))->assertOk()->json('data.expected'));
+
+        $this->send('POST', $this->wsUrl($ws, "insurance/policies/{$gl}/covers/remove"), ['subject_type' => 'entity', 'subject_id' => $llc])->assertOk()->assertJsonPath('data.policies', []);
+        $this->send('POST', $this->wsUrl($ws, "insurance/policies/{$gl}/covers"), ['subject_type' => 'person', 'subject_id' => $llc])->assertStatus(422);
+    }
+
     public function test_policy_page_lists_documents_and_a_linked_document_clears_the_missing_document_item(): void
     {
         $u = $this->makeUser('owner');

@@ -21,12 +21,30 @@ final class HomeSystems
         if ($type !== 'home_systems') {
             return $data;
         }
+        $kind = $data['kind'] ?? $row?->kind;
+        $explicitClass = ! empty($data['coverage_class']);
         if (! $row || array_key_exists('kind', $data)) {
-            $c = Taxonomy::homeSystem($data['kind'] ?? $row?->kind);
+            $c = Taxonomy::homeSystem($kind);
             $data['category'] = $c['category'] ?? 'other';
-            if (! $row && empty($data['coverage_class'])) {
+            if (! $row && ! $explicitClass) {
                 $data['coverage_class'] = $c['coverage_class'] ?? null;
             }
+        }
+        if (! in_array($kind, Taxonomy::HOME_SYSTEM_INSTALLABLE, true)) {
+            if (array_key_exists('kind', $data)) {
+                $data['installation'] = null;
+            }
+
+            return $data;
+        }
+        // Built in → Dwelling, freestanding → Personal property. A coverage class set in the same change wins,
+        // and setting the class alone keeps the installation in step with it.
+        if (! empty($data['installation']) && ! $explicitClass) {
+            $data['coverage_class'] = Taxonomy::INSTALLATION_CLASS[$data['installation']] ?? null;
+        } elseif ($explicitClass && empty($data['installation'])) {
+            $data['installation'] = array_search($data['coverage_class'], Taxonomy::INSTALLATION_CLASS, true) ?: null;
+        } elseif (! $row && empty($data['installation'])) {
+            $data['installation'] = array_search($data['coverage_class'] ?? null, Taxonomy::INSTALLATION_CLASS, true) ?: null;
         }
 
         return $data;

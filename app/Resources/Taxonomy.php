@@ -425,6 +425,11 @@ final class Taxonomy
     ];
 
     /** Which homeowners coverage a system normally falls under: A dwelling (built in), B other structures (detached), C personal property (freestanding). */
+    /** Appliances sold both built-in and freestanding: their installation decides Coverage A (built in) or C (freestanding). */
+    public const HOME_SYSTEM_INSTALLABLE = ['refrigerator', 'freezer', 'wine_refrigerator', 'beverage_center', 'ice_maker', 'range', 'microwave', 'washer', 'dryer'];
+
+    public const INSTALLATION_CLASS = ['built_in' => 'dwelling', 'freestanding' => 'personal_property'];
+
     public const COVERAGE_CLASSES = ['dwelling' => 'Dwelling (Coverage A)', 'other_structures' => 'Other structures (Coverage B)', 'personal_property' => 'Personal property (Coverage C)'];
 
     /** Year the replacement-cost bands are priced in; estimates are indexed forward from it. */
@@ -569,12 +574,14 @@ final class Taxonomy
         $catalog = [];
         foreach (self::HOME_SYSTEM_CATALOG as $kind => $_) {
             $c = self::homeSystem($kind);
-            $kinds[$kind] = array_filter(['capacity' => $c['capacity_label'], 'fuel' => $c['fuel'] ? 'Fuel' : null]);
+            $kinds[$kind] = array_filter(['capacity' => $c['capacity_label'], 'fuel' => $c['fuel'] ? 'Fuel' : null,
+                'installation' => in_array($kind, self::HOME_SYSTEM_INSTALLABLE, true) ? 'Installation' : null]);
             $catalog[$kind] = ['category' => $c['category'], 'life' => $c['life'], 'service_months' => $c['service_months'], 'service_task' => $c['service_task'],
                 'coverage_class' => $c['coverage_class']];
         }
 
-        return ['field' => 'kind', 'controls' => ['capacity', 'fuel'], 'kinds' => $kinds, 'catalog' => $catalog, 'categories' => self::HOME_SYSTEM_CATEGORIES,
-            'hints' => ['roof' => ['capacity' => 'e.g. asphalt architectural shingle'], 'wall_oven' => ['capacity' => 'e.g. double, 30 in'], 'countertops' => ['capacity' => 'e.g. quartz']]];
+        return ['field' => 'kind', 'controls' => ['capacity', 'fuel', 'installation'], 'kinds' => $kinds, 'catalog' => $catalog, 'categories' => self::HOME_SYSTEM_CATEGORIES,
+            'hints' => ['roof' => ['capacity' => 'e.g. asphalt architectural shingle'], 'wall_oven' => ['capacity' => 'e.g. double, 30 in'], 'countertops' => ['capacity' => 'e.g. quartz']]
+                + array_fill_keys(self::HOME_SYSTEM_INSTALLABLE, ['installation' => 'Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property.'])];
     }
 }

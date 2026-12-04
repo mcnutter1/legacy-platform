@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Added
+- Home systems: appliances sold both ways (refrigerator, freezer, wine fridge, beverage center, ice maker, range,
+  microwave, washer, dryer) record **Installation: built in / freestanding**. Built in is Dwelling (Coverage A) and freestanding
+  is Personal property (Coverage C). Changing either keeps the other in step, and existing appliances were filled in from
+  their current class.
 - Insurance value as its own track, separate from market value (FMV). The latest accepted *replacement* or *insurance*
   valuation is the item's insurance value (`App\Services\Valuation\InsuredValue`). The Value tab shows it under
   market value: estimate vs. appraisal, the scheduled limits that name the item, and how far a limit falls short.

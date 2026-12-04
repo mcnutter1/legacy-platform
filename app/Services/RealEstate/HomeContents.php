@@ -69,6 +69,7 @@ final class HomeContents
             foreach (self::PURPOSES as $purpose) {
                 if ($v = $mine->firstWhere('purpose', $purpose)) {
                     $out[$a->id] = [Dec::norm($v->value), $purpose === 'market' ? 'market value' : "{$purpose} appraisal"];
+
                     continue 2;
                 }
             }

@@ -1896,6 +1896,7 @@ export interface HomeSystems {
   serial_number?: string | null;
   capacity?: string | null;
   fuel?: 'natural_gas' | 'propane' | 'electric' | 'oil' | 'wood' | 'solar' | 'dual_fuel' | null;
+  installation?: 'built_in' | 'freestanding' | null;
   origin?: 'came_with_home' | 'improvement' | 'replacement' | 'purchase' | null;
   installed_on?: ISODate | null;
   install_date_estimated?: boolean | null;

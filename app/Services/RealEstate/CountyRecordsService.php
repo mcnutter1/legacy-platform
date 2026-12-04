@@ -5,6 +5,7 @@ namespace App\Services\RealEstate;
 use App\Support\AccessContext;
 use App\Support\Audit;
 use App\Support\Dec;
+use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -101,7 +102,7 @@ final class CountyRecordsService
             return null;
         }
         try {
-            $http = Http::withUserAgent(self::UA)->timeout(30)->withOptions(['cookies' => new \GuzzleHttp\Cookie\CookieJar, 'allow_redirects' => false]);
+            $http = Http::withUserAgent(self::UA)->timeout(30)->withOptions(['cookies' => new CookieJar, 'allow_redirects' => false]);
             $home = $http->get(self::OCEAN_SEARCH_URL);
             if (! $home->successful()) {
                 return null;
@@ -329,7 +330,7 @@ final class CountyRecordsService
             return [];
         }
         try {
-            $http = Http::withUserAgent(self::UA)->timeout(30)->withOptions(['cookies' => new \GuzzleHttp\Cookie\CookieJar, 'allow_redirects' => false]);
+            $http = Http::withUserAgent(self::UA)->timeout(30)->withOptions(['cookies' => new CookieJar, 'allow_redirects' => false]);
             $home = $http->get(self::OPRS_URL);
             if (! $home->successful()) {
                 return null;

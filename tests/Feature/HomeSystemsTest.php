@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\AccessGrant;
 use App\Services\RealEstate\HomeSystemService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Home systems & fixtures: taxonomy defaults, warranties, service history, replacements, action items and coverage. */
@@ -200,8 +202,8 @@ class HomeSystemsTest extends TestCase
     {
         [$ws, $ownerM, $joint, $home] = $this->home();
         $sys = $this->add($ws, 'home_systems', ['scope_id' => $joint->id, 'property_id' => $home, 'kind' => 'generator', 'name' => 'Example generator']);
-        $doc = $this->withHeaders(['Idempotency-Key' => (string) \Illuminate\Support\Str::uuid(), 'Accept' => 'application/json'])
-            ->post($this->wsUrl($ws, 'vault/documents'), ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('manual.txt', 'Example generator manual'), 'scope_id' => $joint->id, 'doc_type' => 'manual'])
+        $doc = $this->withHeaders(['Idempotency-Key' => (string) Str::uuid(), 'Accept' => 'application/json'])
+            ->post($this->wsUrl($ws, 'vault/documents'), ['file' => UploadedFile::fake()->createWithContent('manual.txt', 'Example generator manual'), 'scope_id' => $joint->id, 'doc_type' => 'manual'])
             ->assertCreated()->json('data.document_id');
         $this->add($ws, 'document_links', ['scope_id' => $joint->id, 'document_id' => $doc, 'subject_type' => 'home_system', 'subject_id' => $sys['id']]);
         $this->assertSame([$doc], array_column($this->getJson($this->wsUrl($ws, 'vault/linked?subject_type=home_system&subject_id='.$sys['id']))->assertOk()->json('data'), 'id'));
@@ -214,5 +216,27 @@ class HomeSystemsTest extends TestCase
         $this->signIn($adv)->getJson($this->wsUrl($ws, "properties/{$home}/systems"))->assertNotFound();
         $this->getJson($this->wsUrl($ws, "r/home_systems/{$sys['id']}"))->assertNotFound();
         $this->assertSame([], collect($this->getJson($this->wsUrl($ws, 'action-items'))->json('data'))->filter(fn ($i) => str_starts_with($i['kind'], 'system_'))->values()->all());
+    }
+
+    public function test_installation_decides_dwelling_or_personal_property_for_appliances_sold_both_ways(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Home', 'kind' => 'primary'])->json('data.id');
+        $mk = fn (array $d) => $this->send('POST', $this->wsUrl($ws, 'r/home_systems'), ['scope_id' => $joint->id, 'property_id' => $home] + $d)->assertCreated()->json('data');
+
+        $fridge = $mk(['kind' => 'refrigerator', 'name' => 'Refrigerator — kitchen']);
+        $this->assertSame(['freestanding', 'personal_property'], [$fridge['installation'], $fridge['coverage_class']], 'catalog default');
+        $column = $mk(['kind' => 'refrigerator', 'name' => 'Column refrigerator', 'installation' => 'built_in']);
+        $this->assertSame('dwelling', $column['coverage_class']);
+
+        $fridge = $this->send('PATCH', $this->wsUrl($ws, "r/home_systems/{$fridge['id']}"), ['installation' => 'built_in'], ['If-Match' => (string) $fridge['edit_version']])->assertOk()->json('data');
+        $this->assertSame('dwelling', $fridge['coverage_class'], 'changing the installation moves the class');
+        $fridge = $this->send('PATCH', $this->wsUrl($ws, "r/home_systems/{$fridge['id']}"), ['coverage_class' => 'personal_property'], ['If-Match' => (string) $fridge['edit_version']])->assertOk()->json('data');
+        $this->assertSame('freestanding', $fridge['installation'], 'setting the class keeps the installation in step');
+
+        $furnace = $mk(['kind' => 'furnace', 'name' => 'Furnace', 'installation' => 'freestanding']);
+        $this->assertSame('dwelling', $furnace['coverage_class'], 'installation only applies to appliances sold both ways');
     }
 }

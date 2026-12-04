@@ -849,6 +849,7 @@ final class Registry
                 'fields' => [
                     'property_id' => 'ref:properties!', 'kind' => 'e:'.implode('|', Taxonomy::homeSystemKinds()).'!', 'name' => 's!', 'category' => '~s', 'location' => 's',
                     'manufacturer' => 's', 'model' => 's', 'serial_number' => 's', 'capacity' => 's', 'fuel' => 'e:natural_gas|propane|electric|oil|wood|solar|dual_fuel',
+                    'installation' => 'e:built_in|freestanding',
                     'origin' => 'e:came_with_home|improvement|replacement|purchase', 'installed_on' => 'd', 'install_date_estimated' => 'b',
                     'improvement_id' => 'ref:property_improvements', 'replaces_id' => 'ref:home_systems', 'installer_id' => 'ref:contacts', 'purchase_cost' => 'm',
                     'quality_tier' => 'e:standard|premium|luxury', 'expected_life_years' => 'pct', 'service_interval_months' => 'i',

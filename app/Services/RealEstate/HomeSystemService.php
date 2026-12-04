@@ -266,7 +266,7 @@ final class HomeSystemService
             'id' => $s->id, 'edit_version' => (int) $s->edit_version, 'scope_id' => $s->scope_id, 'name' => $s->name, 'kind' => $s->kind, 'category' => $s->category,
             'location' => $s->location, 'manufacturer' => $s->manufacturer, 'model' => $s->model, 'capacity' => $s->capacity, 'fuel' => $s->fuel, 'origin' => $s->origin,
             'installed_on' => $s->installed_on, 'install_date_estimated' => (bool) $s->install_date_estimated, 'improvement_id' => $s->improvement_id, 'replaces_id' => $s->replaces_id,
-            'quality_tier' => $s->quality_tier, 'coverage_class' => $s->coverage_class, 'condition' => $s->condition, 'status' => $s->status, 'removed_on' => $s->removed_on,
+            'quality_tier' => $s->quality_tier, 'coverage_class' => $s->coverage_class, 'installation' => $s->installation ?? null, 'condition' => $s->condition, 'status' => $s->status, 'removed_on' => $s->removed_on,
             'purchase_cost' => $s->purchase_cost !== null ? self::c($s->purchase_cost) : null, 'age_years' => $age, 'life' => $life,
             'warranty' => $warranty, 'warranties' => $warranties,
             'service' => ['status' => $serviceStatus, 'interval_months' => $interval, 'task' => $c['service_task'] ?? null, 'next_on' => $nextOn, 'count' => $svc->count(),

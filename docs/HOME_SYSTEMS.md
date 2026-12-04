@@ -108,3 +108,11 @@ Due-now items are emailed by `AlertService` like every other action item.
   their warranties and past service visits, each with its source document attached.
 - `estimate_replacement_costs` prompt: research like-kind installed prices and propose them with sources.
 - `describe_record_types` / `propose_record_change` cover all three record types; serial numbers are never returned.
+
+## Built in vs. freestanding
+
+Appliances sold both ways (`Taxonomy::HOME_SYSTEM_INSTALLABLE`) have an `installation` field. `built_in` (cabinetry,
+panel-ready, slide-in, hard-wired) sets the coverage class to `dwelling`, and `freestanding` sets `personal_property`.
+A coverage class set in the same change wins, and setting the class alone updates the installation to match. Other
+kinds keep their catalog class: furnaces and water heaters are always dwelling, and electronics are always personal
+property.

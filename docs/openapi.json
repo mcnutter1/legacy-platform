@@ -15932,6 +15932,13 @@
                             "dual_fuel"
                         ]
                     },
+                    "installation": {
+                        "type": "string",
+                        "enum": [
+                            "built_in",
+                            "freestanding"
+                        ]
+                    },
                     "origin": {
                         "type": "string",
                         "enum": [
@@ -36973,7 +36980,8 @@
                 "field": "kind",
                 "controls": [
                     "capacity",
-                    "fuel"
+                    "fuel",
+                    "installation"
                 ],
                 "kinds": {
                     "furnace": {
@@ -37044,19 +37052,27 @@
                         "capacity": "Circuit (amps)"
                     },
                     "refrigerator": {
-                        "capacity": "Capacity (cu ft)"
+                        "capacity": "Capacity (cu ft)",
+                        "installation": "Installation"
                     },
                     "freezer": {
-                        "capacity": "Capacity (cu ft)"
+                        "capacity": "Capacity (cu ft)",
+                        "installation": "Installation"
                     },
                     "wine_refrigerator": {
-                        "capacity": "Bottles"
+                        "capacity": "Bottles",
+                        "installation": "Installation"
                     },
-                    "beverage_center": [],
-                    "ice_maker": [],
+                    "beverage_center": {
+                        "installation": "Installation"
+                    },
+                    "ice_maker": {
+                        "installation": "Installation"
+                    },
                     "range": {
                         "capacity": "Width (in)",
-                        "fuel": "Fuel"
+                        "fuel": "Fuel",
+                        "installation": "Installation"
                     },
                     "wall_oven": {
                         "capacity": "Configuration",
@@ -37069,16 +37085,21 @@
                     "range_hood": {
                         "capacity": "Airflow (CFM)"
                     },
-                    "microwave": [],
+                    "microwave": {
+                        "installation": "Installation"
+                    },
                     "dishwasher": [],
                     "garbage_disposal": {
                         "capacity": "Horsepower"
                     },
                     "trash_compactor": [],
                     "warming_drawer": [],
-                    "washer": [],
+                    "washer": {
+                        "installation": "Installation"
+                    },
                     "dryer": {
-                        "fuel": "Fuel"
+                        "fuel": "Fuel",
+                        "installation": "Installation"
                     },
                     "roof": {
                         "capacity": "Material"
@@ -38073,6 +38094,33 @@
                     },
                     "countertops": {
                         "capacity": "e.g. quartz"
+                    },
+                    "refrigerator": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "freezer": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "wine_refrigerator": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "beverage_center": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "ice_maker": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "range": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "microwave": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "washer": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
+                    },
+                    "dryer": {
+                        "installation": "Built in (cabinetry, panel-ready, slide-in, hard-wired) stays with the house: Dwelling. Freestanding moves with you: Personal property."
                     }
                 }
             },
@@ -38313,6 +38361,24 @@
                         "wood",
                         "solar",
                         "dual_fuel"
+                    ],
+                    "ref": null,
+                    "poly_type_field": null,
+                    "sensitive": null,
+                    "derived_from": null,
+                    "required_without": null,
+                    "options": null,
+                    "strict": false,
+                    "ref_filter": null
+                },
+                {
+                    "name": "installation",
+                    "type": "enum",
+                    "required": false,
+                    "readonly": false,
+                    "values": [
+                        "built_in",
+                        "freestanding"
                     ],
                     "ref": null,
                     "poly_type_field": null,

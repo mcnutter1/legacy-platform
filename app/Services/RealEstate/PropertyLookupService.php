@@ -8,6 +8,7 @@ use App\Support\ApiError;
 use App\Support\Audit;
 use App\Support\Dec;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -130,7 +131,7 @@ final class PropertyLookupService
             $updates['address_verified_at'] = $now;
         }
 
-        $created = DB::transaction(function () use ($property, $updates, $parcel, $res, $pin, $q, $now) {
+        $created = DB::transaction(function () use ($property, $updates, $parcel, $res, $pin, $now) {
             DB::table('properties')->where('id', $property->id)->update($updates + ['edit_version' => $property->edit_version + 1, 'updated_by' => $this->ctx->user->id, 'updated_at' => $now]);
             $created = [];
             if ($this->ctx->can('assets', 'write', $property->scope_id)) {
@@ -215,7 +216,7 @@ final class PropertyLookupService
 
     // ---------------- Sources ----------------
 
-    private function http(): \Illuminate\Http\Client\PendingRequest
+    private function http(): PendingRequest
     {
         return Http::timeout((int) config('legacy.property_lookup.timeout'))->acceptJson()->withUserAgent('McNuttLegacy/1.0 (+https://legacy.mcnutt.cloud)');
     }

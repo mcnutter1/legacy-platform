@@ -12,7 +12,7 @@ export interface SystemWarranty { id: string; kind: string; coverage: string | n
 export interface HomeSystem {
   id: string; edit_version: number; scope_id: string; name: string; kind: string; category: string; location: string | null; manufacturer: string | null; model: string | null;
   capacity: string | null; fuel: string | null; origin: string | null; installed_on: string | null; install_date_estimated: boolean; improvement_id: string | null;
-  quality_tier: string; coverage_class: string | null; condition: string | null; status: string; removed_on: string | null; purchase_cost: string | null; age_years: number | null;
+  quality_tier: string; coverage_class: string | null; installation?: string | null; condition: string | null; status: string; removed_on: string | null; purchase_cost: string | null; age_years: number | null;
   life: { low: number; high: number; expected: number; source: string; end_on: string | null; used_pct: number | null; status: 'ok' | 'plan' | 'past' | 'unknown' } | null;
   warranty: { status: 'active' | 'lifetime' | 'none'; until: string | null; provider: string | null; count: number }; warranties: SystemWarranty[];
   service: { status: 'overdue' | 'due' | 'scheduled' | 'no_history' | 'none'; interval_months: number | null; task: string | null; next_on: string | null; count: number;
@@ -94,7 +94,8 @@ function Replacement({ s, inline }: { s: HomeSystem; inline?: boolean }) {
 }
 
 function SystemCard({ s }: { s: HomeSystem }) {
-  const sub = [humanize(s.kind), [s.manufacturer, s.model].filter(Boolean).join(' '), s.location].filter(Boolean).join(' · ');
+  const sub = [humanize(s.kind), s.installation === 'built_in' ? 'Built in' : s.installation === 'freestanding' ? 'Freestanding' : null,
+    [s.manufacturer, s.model].filter(Boolean).join(' '), s.location].filter(Boolean).join(' · ');
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -122,7 +123,7 @@ function SystemTable({ rows, onOpen }: { rows: HomeSystem[]; onOpen: (s: HomeSys
         <tbody>{rows.map((s) => (
           <tr key={s.id} className="cursor-pointer" onClick={() => onOpen(s)}>
             <td><button type="button" className="link text-left" onClick={(e) => { e.stopPropagation(); onOpen(s); }}>{s.name}</button>
-              <span className="block text-xs text-muted">{[humanize(s.kind), s.manufacturer, s.location].filter(Boolean).join(' · ')}</span></td>
+              <span className="block text-xs text-muted">{[humanize(s.kind), s.installation === 'built_in' ? 'Built in' : s.installation === 'freestanding' ? 'Freestanding' : null, s.manufacturer, s.location].filter(Boolean).join(' · ')}</span></td>
             <td>{s.installed_on ? `${date(s.installed_on)}${s.install_date_estimated ? ' (est.)' : ''}` : '—'}</td>
             <td>{s.life && s.age_years !== null ? `${s.age_years} / ${s.life.low}–${s.life.high} yrs` : '—'}</td>
             <td>{s.warranty.status === 'lifetime' ? 'Lifetime' : s.warranty.status === 'active' ? `To ${date(s.warranty.until)}` : s.warranty.count ? 'Expired' : '—'}</td>

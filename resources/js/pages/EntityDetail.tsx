@@ -149,10 +149,17 @@ export function EntityView({ id, business = false }: { id: string; business?: bo
           )}
           {tab === 'people' && (
             <div className="space-y-6">
-              {d.roles.length > 0 && <Card title="People" pad={false}><ul className="divide-y divide-line">{d.roles.map((r) => (
-                <li key={r.id} className="flex items-center justify-between px-5 py-2.5"><Link className="link" to={path(`family/people/${r.person_id}`)}>{r.person}</Link>
-                  <span className="text-sm text-muted">{humanize(r.role)}{r.effective_from ? ` since ${date(r.effective_from)}` : ''}{r.current ? '' : ` (until ${date(r.effective_to)})`}</span></li>
-              ))}</ul></Card>}
+              {d.roles.length > 0 && <Card title="People" subtitle="One person can hold several roles; each is a separate record below." pad={false}><ul className="divide-y divide-line">
+                {[...new Set(d.roles.map((r) => r.person_id))].map((pid) => {
+                  const mine = d.roles.filter((r) => r.person_id === pid);
+                  return (
+                    <li key={pid} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5"><Link className="link" to={path(`family/people/${pid}`)}>{mine[0]!.person}</Link>
+                      <span className="flex flex-wrap justify-end gap-1.5">{mine.map((r) => (
+                        <span key={r.id} className={`badge ${r.current ? 'bg-sunken text-ink-soft' : 'bg-sunken text-muted line-through'}`}
+                          title={`${humanize(r.role)}${r.effective_from ? ` since ${date(r.effective_from)}` : ''}${r.current ? '' : ` until ${date(r.effective_to)}`}`}>{humanize(r.role)}</span>
+                      ))}</span></li>
+                  );
+                })}</ul></Card>}
               <ResourceSection type="control_roles" title="Roles" filter={{ entity_id: id }} description="Managers, members, officers, directors, trustees, successor trustees, protectors and signatories." />
             </div>
           )}

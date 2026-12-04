@@ -175,8 +175,8 @@ final class FilingService
         $facts = [];
         $figures = [];
         if ($e) {
-            $roles = DB::table('control_roles')->where('entity_id', $e->id)->whereNull('effective_to')->get(['person_id', 'role'])
-                ->map(fn ($r) => $this->person($r->person_id).' ('.str_replace('_', ' ', $r->role).')')->unique()->implode(', ');
+            $roles = DB::table('control_roles')->where('entity_id', $e->id)->whereNull('effective_to')->whereNull('archived_at')->get(['person_id', 'role'])->groupBy('person_id')
+                ->map(fn ($rs, $pid) => $this->person((string) $pid).' ('.$rs->pluck('role')->unique()->map(fn ($r) => str_replace('_', ' ', $r))->implode(', ').')')->implode('; ');
             $owners = collect($this->owners($e->id))->map(fn ($w) => ($w->owner_type === 'person' ? $this->person($w->owner_id) : $this->entityName($w->owner_id)).' — '.rtrim(rtrim(number_format((float) $w->fraction * 100, 2), '0'), '.').'%')->implode(', ');
             $facts = array_values(array_filter([
                 ['Legal name', $e->name], ['Entity type', strtoupper((string) $e->kind) === 'LLC' ? 'LLC' : ucfirst(str_replace('_', ' ', (string) $e->kind))],

@@ -6,6 +6,7 @@ use App\Models\Membership;
 use App\Models\Workspace;
 use App\Services\DocumentAttach;
 use App\Services\Valuation\AssetValuationService;
+use App\Services\Valuation\AssetValuer;
 use App\Services\VaultService;
 use App\Support\AccessContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,5 +69,36 @@ class InsuredValueTest extends TestCase
         $this->assertSame('certificate of authenticity, original receipt', $facts['documentation on file']);
         $this->assertStringNotContainsString('SN-998877', json_encode($facts));
         $this->assertStringNotContainsString('Example bracelet', json_encode($facts));
+    }
+
+    public function test_a_new_replacement_price_does_not_hold_back_the_ai_market_estimate(): void
+    {
+        config(['legacy.asset_valuation.ai_enabled' => true]);
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $b = $this->send('POST', $this->wsUrl($ws, 'r/assets'), ['scope_id' => $joint->id, 'name' => 'Example bracelet', 'kind' => 'jewelry', 'status' => 'owned', 'make' => 'Example Maison',
+            'model' => 'Classic bangle', 'materials' => '18K yellow gold', 'cost' => '7791', 'acquired_on' => '2025-09-19'])->json('data.id');
+        $this->send('POST', $this->wsUrl($ws, "estimates/asset/{$b}"), ['source' => 'other', 'source_label' => 'Boutique site', 'purpose' => 'replacement', 'value' => '7950', 'accept' => true])->assertCreated();
+        $valuer = new class implements AssetValuer
+        {
+            public function available(): bool
+            {
+                return true;
+            }
+
+            public function name(): string
+            {
+                return 'test-valuer';
+            }
+
+            public function estimate(array $facts): ?array
+            {
+                return ['value' => 6300.0, 'low' => 5600.0, 'high' => 7000.0, 'annual_rate' => 0.01, 'confidence' => 0.6, 'rationale' => 'Example.'];
+            }
+        };
+        $ctx = new AccessContext($u, Workspace::find($ws->id), Membership::where('workspace_id', $ws->id)->first());
+        $r = (new AssetValuationService($ctx, $valuer))->revalue(DB::table('assets')->find($b));
+        $this->assertSame('accepted', $r['status']);
     }
 }

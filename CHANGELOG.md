@@ -135,6 +135,8 @@
   estimate; implemented and tested (`forecast.test.ts`).
 
 ### Fixed
+- A replacement or insurance value entered by hand no longer holds back the AI market estimate as a proposal; only a
+  recent hand-entered *market* value does.
 - AI asset valuations get the facts that matter for jewelry. Jewelry now has collection/model/reference, year and size
   fields (they were missing, so a bracelet's model never reached the valuer). The valuer is also given the item's
   retail / replacement price from the insurance track, and which papers are on file (certificate of authenticity,

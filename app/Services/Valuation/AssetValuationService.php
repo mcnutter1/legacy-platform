@@ -146,7 +146,7 @@ final class AssetValuationService
         }
         $today = now()->toDateString();
         $manual = DB::table('valuations')->where('workspace_id', $this->ctx->workspace->id)->where('subject_type', 'asset')->where('subject_id', $a->id)
-            ->where('status', 'accepted')->where('method', '!=', 'model')->whereNull('archived_at')
+            ->where('purpose', 'market')->where('status', 'accepted')->where('method', '!=', 'model')->whereNull('archived_at')
             ->where('as_of', '>=', now()->subDays((int) config('legacy.asset_valuation.respect_manual_days'))->toDateString())->exists();
         $status = $manual ? 'proposed' : 'accepted';
         $vals = ['purpose' => 'market', 'value' => Dec::norm($est['value']), 'low' => Dec::norm($est['low']), 'high' => Dec::norm($est['high']), 'currency' => 'USD',

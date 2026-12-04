@@ -104,6 +104,7 @@ function PayoutMath({ w }: { w: ClaimWorksheet }) {
   rows.push([<>Deductible{w.deductible.label ? <span className="text-muted"> · {w.deductible.label}</span> : null}</>, t.deductible, 'minus']);
   const payout = t.basis === 'breakdown' ? t.expected_payout : t.potential_payout;
   rows.push([t.basis === 'breakdown' ? 'Expected payout' : 'Potential payout (if all of it is covered)', payout, 'total']);
+  if (t.basis === 'breakdown' && n(t.pending)) rows.push(['If the lines awaiting a decision are approved', t.potential_payout, 'sub']);
   if (n(t.depreciation)) rows.push(['of which recoverable depreciation, paid after repairs', t.depreciation, 'sub']);
   if (n(t.public_adjuster_fee)) rows.push([`Public adjuster fee${t.public_adjuster_fee_estimated ? ` (${Number(w.claim.public_adjuster_fee_pct)}%, estimated)` : ''}`, t.public_adjuster_fee, 'minus']);
   rows.push(['Net to you', t.net_recovery, 'total']);
@@ -265,8 +266,10 @@ export default function ClaimDetail() {
               <Stat label={t.basis === 'breakdown' ? 'Claimed' : t.basis === 'quotes' ? 'Quoted' : 'Estimated loss'} value={money(t.loss, { cents: true })}
                 hint={`${w.quotes.length} quote${w.quotes.length === 1 ? '' : 's'}`} />
               <Stat label="Deductible" value={money(t.deductible, { cents: true })} hint={w.deductible.source === 'claim' ? 'Set on the claim' : w.deductible.label ?? 'Not set'} />
-              <Stat label={t.basis === 'breakdown' ? 'Expected payout' : 'Potential payout'} value={money(t.basis === 'breakdown' ? t.expected_payout : t.potential_payout, { cents: true })}
-                hint={Number(t.not_covered) ? `${money(t.not_covered)} not covered` : t.basis !== 'breakdown' ? 'Before the insurer’s decision' : undefined} />
+              {t.basis === 'breakdown' && !Number(t.pending)
+                ? <Stat label="Expected payout" value={money(t.expected_payout, { cents: true })} hint={Number(t.not_covered) ? `${money(t.not_covered)} not covered` : undefined} />
+                : <Stat label="Potential payout" value={money(t.potential_payout, { cents: true })}
+                  hint={t.basis === 'breakdown' ? `${money(t.expected_payout, { cents: true })} approved so far` : 'Before the insurer’s decision'} />}
               <Stat label="Paid" value={money(t.paid, { cents: true })} tone={Number(t.paid) ? 'positive' : 'neutral'} hint={Number(t.outstanding) ? `${money(t.outstanding, { cents: true })} to come` : undefined} />
               <Stat label="Out of pocket" value={money(t.out_of_pocket, { cents: true })} tone={Number(t.out_of_pocket) ? 'negative' : 'neutral'} hint="After the payout and fees" />
             </div>

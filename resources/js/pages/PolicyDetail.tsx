@@ -13,6 +13,7 @@ import { CashValueProjection } from '../components/cashValue';
 import { date, humanize, money } from '../lib/format';
 import { Combobox, recordOption } from '../components/refPicker';
 import { RecordMark } from '../components/media';
+import { PROTECTION_KINDS, PolicyProtection } from '../components/policyProtection';
 
 /** Coverage lines grouped by the item they insure, with policy-level fees and credits last. */
 function CoverageSchedule({ p }: { p: Policy }) {
@@ -262,7 +263,7 @@ export default function PolicyDetail() {
   const record = useResource('insurance_policies', id);
   const meta = useMetaFor('insurance_policies');
   const [params] = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') ?? 'overview');
+  const [chosen, setTab] = useState(params.get('tab'));
   const actions = useActionItems({ subject_type: 'policy', subject_id: id });
   const [edit, setEdit] = useState(false);
   const docs = useLinkedDocs('policy', id);
@@ -275,6 +276,8 @@ export default function PolicyDetail() {
         const cashKind = CASH_VALUE_KINDS.includes(p.kind);
         const yr = annualPremium(p);
         const h = headline(p);
+        const protects = PROTECTION_KINDS.includes(p.kind);
+        const tab = chosen ?? (protects ? 'protection' : 'overview');
         return (
           <div className="space-y-6">
             <PageHeader leading={<RecordMark type="insurance_policies" id={id} name={String(p.carrier || p.name)} />} eyebrow={`Insurance · ${kindLabel(p.kind)}`} title={p.name}
@@ -290,9 +293,10 @@ export default function PolicyDetail() {
             </div>
             {(actions.data ?? []).length > 0 && <Card title="Action items"><ActionList items={actions.data ?? []} /></Card>}
             {p.status !== 'active' && p.status !== 'quoted' && <Notice tone="warning">This policy is {humanize(p.status).toLowerCase()}; it no longer counts toward coverage.</Notice>}
-            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, ...(cashKind ? [{ id: 'cash', label: 'Cash value' }] : []), { id: 'coverages', label: 'Coverages', count: counts.coverages },
+            <Tabs value={tab} onChange={setTab} tabs={[...(protects ? [{ id: 'protection', label: 'Protection' }] : []), { id: 'overview', label: 'Overview' }, ...(cashKind ? [{ id: 'cash', label: 'Cash value' }] : []), { id: 'coverages', label: 'Coverages', count: counts.coverages },
               { id: 'covered', label: life ? 'Insured' : 'Who & what’s covered', count: protectedPeople(p).length + (life ? 0 : coveredItems(p).length) }, { id: 'documents', label: 'Documents', count: counts.documents },
               { id: 'premiums', label: 'Premiums', count: counts.premiums }, { id: 'claims', label: 'Claims', count: counts.claims }]} />
+            {tab === 'protection' && protects && <PolicyProtection policyId={p.id} kind={p.kind} />}
             {tab === 'overview' && <Overview p={p} open={setTab} />}
             {tab === 'cash' && cashKind && <CashValue p={p} />}
             {tab === 'coverages' && (

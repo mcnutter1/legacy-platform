@@ -3,6 +3,13 @@
 ## Unreleased — forecasting
 
 ### Added
+- **Policy Protection tab** (`GET insurance/policies/{id}/protection`, first tab on homeowners, flood, auto, boat,
+  valuables and umbrella policies): each insured home's dwelling, other structures, contents, jewelry theft sub-limit,
+  loss of use and liability limits set against what's on record — built-in systems, detached structures, freestanding
+  appliances and the belongings stored there (Assets › Stored at), each listed with a link to the record. Vehicles and
+  valuables compare the value limit to today's value or replacement appraisal; umbrellas compare the limit to net worth
+  and list the underlying liability limits. The coverage matrix's recommendations for those items show alongside.
+  Planning view only (implemented; the 1,500 jewelry sub-limit is the common HO-3 default when the dec page lists none).
 - **Home and asset pages redesigned**: the summary card now holds the photo beside the name, value headline, status and
   loan chips and the key facts; a new first tab, **Value & loans**, merges value, valuations and loans — an equity
   stack chart (equity over what's owed, LTV labels, 5/10/20-year projection, table alternative), the AI estimate,

@@ -121,6 +121,27 @@ final class HomeSystemService
         return $out;
     }
 
+    /** In-service systems by property and coverage class with their replacement cost, largest first (visible rows only). */
+    public function classItems(array $propertyIds): array
+    {
+        $out = [];
+        foreach ($this->systems($propertyIds)->whereIn('status', self::ACTIVE) as $s) {
+            if ($s->coverage_class) {
+                $r = $this->replacement($s);
+                $out[$s->property_id][$s->coverage_class][] = ['id' => $s->id, 'name' => $s->name, 'kind' => $s->kind, 'value' => $r['value'] ?? null,
+                    'basis' => $r ? ($r['source'] === 'catalog' ? 'catalog estimate' : ($r['source'] === 'record' ? 'recorded replacement cost' : 'indexed purchase cost')) : null];
+            }
+        }
+        foreach ($out as &$classes) {
+            foreach ($classes as &$items) {
+                usort($items, fn ($a, $b) => Dec::cmp($b['value'] ?? '0', $a['value'] ?? '0'));
+            }
+            unset($items);
+        }
+
+        return $out;
+    }
+
     /**
      * Action items: needs repair, service due, warranty ending, approaching end of life, and one "complete the
      * inventory" item per home. Each is [key, kind, title, due, subject, record, extra] for ActionItemService.

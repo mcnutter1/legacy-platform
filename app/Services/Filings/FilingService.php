@@ -28,6 +28,13 @@ final class FilingService
 
     public const OPEN = ['open', 'prepared', 'extended'];
 
+    /** Schedule C expense lines by the books' tax-line keys. */
+    private const SCHEDULE_C_LINES = ['advertising' => 'Advertising (line 8)', 'car_truck' => 'Car and truck expenses (line 9)', 'commissions' => 'Commissions and fees (line 10)',
+        'contract_labor' => 'Contract labor (line 11)', 'depreciation' => 'Depreciation (line 13)', 'insurance' => 'Insurance, other than health (line 15)', 'interest' => 'Interest (line 16)',
+        'legal_professional' => 'Legal and professional services (line 17)', 'office' => 'Office expense (line 18)', 'rent' => 'Rent or lease (line 20)', 'repairs' => 'Repairs and maintenance (line 21)',
+        'supplies' => 'Supplies (line 22)', 'taxes_licenses' => 'Taxes and licenses (line 23)', 'travel' => 'Travel (line 24a)', 'meals' => 'Deductible meals (line 24b)',
+        'utilities' => 'Utilities (line 25)', 'wages' => 'Wages (line 26)', 'other' => 'Other expenses (line 27a)'];
+
     public function __construct(private readonly AccessContext $ctx) {}
 
     /** Save hook: entity facts changed, or a filing was filed → refresh that entity's calendar. */
@@ -287,7 +294,7 @@ final class FilingService
             $sc = (new BusinessService($this->ctx))->show($e->id, $y)['schedule_c'];
             $rows = [['line' => 'Gross receipts (line 1)', 'amount' => $sc['gross']], ['line' => 'Returns and allowances (line 2)', 'amount' => $sc['returns']], ['line' => 'Cost of goods sold (line 4)', 'amount' => $sc['cogs']]];
             foreach ($sc['expenses'] as $k => $v) {
-                $rows[] = ['line' => ucfirst(str_replace('_', ' ', (string) $k)), 'amount' => $v];
+                $rows[] = ['line' => self::SCHEDULE_C_LINES[$k] ?? ucfirst(str_replace('_', ' ', (string) $k)), 'amount' => $v];
             }
             $rows[] = ['line' => 'Net profit or (loss) (line 31)', 'amount' => $sc['net']];
             if ($sc['unmapped']) {

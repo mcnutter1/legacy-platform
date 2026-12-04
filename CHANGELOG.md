@@ -3,6 +3,10 @@
 ## Unreleased — forecasting
 
 ### Added
+- Insurance coverage gaps (high and medium priority recommendations from the coverage matrix) are now action items under
+  Insurance, on the home, asset, person or business they concern. The quick action opens the record's insurance tab or
+  excludes the gap as not needed, which also removes it from the Insurance page. High-priority gaps rank as "soon" and are
+  not emailed.
 - **Policy › Who & what's covered reworked**: People, Homes & property, Vehicles & assets and Businesses sections, each
   with the standard Cards | Table toggle, clickable cards that open the record (photos for homes and assets, the top
   limits on each card), an Add tile and Remove. Businesses (LLCs, corporations) can now be linked to a policy

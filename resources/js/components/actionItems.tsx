@@ -27,7 +27,7 @@ const SUBJECT_PATH: Record<string, (id: string) => string> = {
   deductions: () => 'tax/deductions',
   person: (id) => `family/people/${id}`, entity: (id) => `family/entities/${id}`, asset: (id) => `assets/${id}`, property: (id) => `real-estate/${id}`,
   policy: (id) => `insurance/${id}`, tax: (id) => `tax/units/${id}`, governance: () => 'governance', grant: (id) => `employment/grants/${id}`, account: (id) => `accounts/${id}`,
-  source: () => 'integrations',
+  source: () => 'integrations', insurance: () => 'insurance',
 };
 
 const addDays = (iso: string | null | undefined, days: number) => {
@@ -98,7 +98,7 @@ function SnoozeControls({ item, onDone }: { item: ActionItem; onDone: () => void
 /** Quick action for one item: renew, upload the new scan or declarations, mark paid/filed/done, or snooze. */
 export function ActionDialog({ item, onClose }: { item: ActionItem; onClose: () => void }) {
   const { path } = useWorkspace();
-  const subjectPath = item.subject.id && SUBJECT_PATH[item.subject.type] ? path(SUBJECT_PATH[item.subject.type]!(item.subject.id)) : null;
+  const subjectPath = (item.subject.id || item.subject.type === 'insurance') && SUBJECT_PATH[item.subject.type] ? path(SUBJECT_PATH[item.subject.type]!(item.subject.id ?? '')) : null;
   return (
     <Dialog open onClose={onClose} title={item.title} wide>
       <div className="space-y-5">
@@ -116,10 +116,11 @@ export function ActionDialog({ item, onClose }: { item: ActionItem; onClose: () 
 }
 
 function QuickAction({ item, onDone }: { item: ActionItem; onDone: () => void }) {
-  const direct = item.kind === 'missing_value' || item.kind === 'review' || !!item.link;
+  const direct = item.kind === 'missing_value' || item.kind === 'review' || item.kind === 'insurance_gap' || !!item.link;
   const rec = useResource(item.record.type, direct ? undefined : item.record.id);
   const { path } = useWorkspace();
   if (item.kind === 'review') return <ReviewAction item={item} onDone={onDone} />;
+  if (item.kind === 'insurance_gap') return <InsuranceGap item={item} onDone={onDone} />;
   if (item.link) {
     return <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-ink-soft">{item.detail ?? 'Open it to take care of this.'}</p>
       <Link className="btn-primary btn-sm" to={path(item.link)} onClick={onDone}>Open</Link></div>;
@@ -351,6 +352,35 @@ function VestConfirm({ item, r, onDone }: { item: ActionItem; r: AnyRecord; onDo
         <Link className="btn-ghost" to={path(`employment/grants/${String(r.grant_id)}`)} onClick={onDone}>Open grant</Link>
         <button type="button" className="btn-secondary" disabled={u.busy} onClick={() => void u.run({ status: 'forfeited' })}>Forfeited</button>
         <button type="button" className="btn-primary" disabled={u.busy} onClick={() => void u.run({ status: 'vested' })}>Vested</button>
+      </div>
+    </div>
+  );
+}
+
+const GAP_TAB: Record<string, (id: string) => string> = {
+  asset: (id) => `assets/${id}?tab=insurance`, property: (id) => `real-estate/${id}?tab=insurance`, policy: (id) => `insurance/${id}`,
+};
+
+/** A coverage gap from the insurance matrix: fix it on the record, or exclude it for the household (same as on the Insurance page). */
+function InsuranceGap({ item, onDone }: { item: ActionItem; onDone: () => void }) {
+  const { path } = useWorkspace();
+  const [note, setNote] = useState('');
+  const cmd = useCommand<{ key: string; note?: string }>('insurance/recommendations/exclude');
+  const key = item.context?.rec_key;
+  const to = item.subject.id && GAP_TAB[item.subject.type] ? GAP_TAB[item.subject.type]!(item.subject.id) : 'insurance';
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-soft">
+        {item.context?.priority === 'high' ? 'High priority' : 'Medium priority'} · {item.context?.area}. Read from the policies and coverage lines on file; it may just be
+        missing from the record. Check the declarations page or talk to your agent before buying anything.
+      </p>
+      <label className="field"><span>Not needed? Why (optional)</span>
+        <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Covered under the umbrella; self-insuring" /></label>
+      <FormError error={cmd.error} />
+      <div className="flex flex-wrap justify-end gap-2">
+        {key && <button type="button" className="btn-secondary" disabled={cmd.isPending}
+          onClick={() => cmd.mutate({ key, note: note.trim() || undefined }, { onSuccess: onDone })}>Not needed — exclude</button>}
+        <Link className="btn-primary" to={path(to)} onClick={onDone}>Review coverage</Link>
       </div>
     </div>
   );

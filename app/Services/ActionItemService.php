@@ -97,6 +97,27 @@ final class ActionItemService
                     $add("policy_doc:{$p->id}", 'missing_document', "Add the policy document: {$p->name}", null, $subject, $rec('insurance_policies', $p), ['detail' => 'No declarations page or policy on file']);
                 }
             }
+            // Coverage gaps from the insurance matrix (high and medium); excluding one on either page hides it in both.
+            if ($subjectType === null || in_array($subjectType, ['property', 'asset', 'person', 'entity', 'policy', 'insurance'], true)) {
+                try {
+                    $gaps = (new InsuranceMatrix($ctx))->build()['recommendations'];
+                } catch (\Throwable $e) {
+                    report($e);
+                    $gaps = [];
+                }
+                foreach ($gaps as $g) {
+                    if (! in_array($g['priority'], ['high', 'medium'], true)) {
+                        continue;
+                    }
+                    $s = $g['subject'] ?? null;
+                    $subject = $s ? ['type' => $s['type'], 'id' => $s['id'], 'label' => $s['name']]
+                        : (isset($g['policy_id']) ? ['type' => 'policy', 'id' => $g['policy_id'], 'label' => $g['area']] : ['type' => 'insurance', 'id' => null, 'label' => $g['area']]);
+                    $add('insurance_gap:'.substr(hash('sha256', $g['key']), 0, 32), 'insurance_gap', $g['title'], null, $subject,
+                        ['type' => 'insurance_policies', 'id' => $g['policy_id'] ?? '', 'version' => null, 'scope_id' => null],
+                        ['detail' => $g['detail'], 'context' => ['rec_key' => $g['key'], 'priority' => $g['priority'], 'area' => $g['area'], 'policy_id' => $g['policy_id'] ?? null],
+                            'urgency_override' => $g['priority'] === 'high' ? 'soon' : 'info']);
+                }
+            }
         }
         if ($ctx->canAny('assets')) {
             foreach ($ctx->constrain(DB::table('assets'), 'assets')->whereNull('archived_at')->where('status', 'owned')->whereNotNull('registration_expires_on')->where('registration_expires_on', '<=', $horizon)->get() as $a) {
@@ -322,7 +343,7 @@ final class ActionItemService
         'tax_payment' => 'tax', 'tax_missing_input' => 'tax', 'donation_receipt' => 'tax', 'donation_details' => 'tax', 'deduction_review' => 'tax', 'classify_expense' => 'tax',
         'election_83b' => 'tax', 'rmd' => 'tax', 'property_tax' => 'property', 'missing_value' => 'property', 'registration_renewal' => 'property',
         'system_repair' => 'property', 'system_service' => 'property', 'system_warranty' => 'property', 'system_end_of_life' => 'property', 'system_info' => 'property',
-        'policy_renewal' => 'insurance', 'missing_document' => 'insurance', 'id_renewal' => 'family', 'estate_review' => 'estate', 'filing' => 'estate',
+        'policy_renewal' => 'insurance', 'missing_document' => 'insurance', 'insurance_gap' => 'insurance', 'id_renewal' => 'family', 'estate_review' => 'estate', 'filing' => 'estate',
         'grant_expiring' => 'work', 'vest_confirm' => 'work', 'stale_source' => 'accounts', 'task' => 'tasks',
         'points_expiring' => 'family', 'status_expiring' => 'family', 'redeemable_expiring' => 'family',
     ];

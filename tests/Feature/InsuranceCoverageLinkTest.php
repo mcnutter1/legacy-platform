@@ -121,4 +121,22 @@ class InsuranceCoverageLinkTest extends TestCase
         $this->assertSame(['Example Homeowners', 1, $doc, 0], [$p['name'], $p['document_count'], $p['document']['id'], $p['open_claims']]);
         $this->getJson($this->wsUrl($ws, 'insurance/policies/01ARZ3NDEKTSV4RRFFQ69G5FAV'))->assertStatus(404);
     }
+
+    public function test_coverage_gaps_show_as_action_items_until_excluded(): void
+    {
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $home = $this->send('POST', $this->wsUrl($ws, 'r/properties'), ['scope_id' => $joint->id, 'name' => 'Example Home', 'kind' => 'primary'])->json('data.id');
+
+        $gaps = fn () => collect($this->getJson($this->wsUrl($ws, 'action-items')."?subject_type=property&subject_id={$home}")->assertOk()->json('data'))->where('kind', 'insurance_gap')->values();
+        $g = $gaps()->firstWhere('title', 'No dwelling coverage recorded for Example Home');
+        $this->assertNotNull($g);
+        $this->assertSame(['insurance', 'soon', 'property'], [$g['category'], $g['urgency'], $g['subject']['type']]);
+        $this->assertMatchesRegularExpression('/^insurance_gap:[a-f0-9]{32}$/', $g['key']);
+        $this->send('POST', $this->wsUrl($ws, 'action-items/snooze'), ['key' => $g['key'], 'until' => now()->addDays(7)->toDateString()])->assertOk();
+
+        $this->send('POST', $this->wsUrl($ws, 'insurance/recommendations/exclude'), ['key' => $g['context']['rec_key'], 'note' => 'Self-insuring'])->assertOk();
+        $this->assertNull(collect($this->getJson($this->wsUrl($ws, 'action-items').'?snoozed=1')->json('data'))->firstWhere('key', $g['key']));
+    }
 }

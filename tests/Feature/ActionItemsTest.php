@@ -28,8 +28,9 @@ class ActionItemsTest extends TestCase
         $this->assertSame(-2, $items["registration:{$car['id']}"]['days_left']);
         $this->assertSame('missing_value', $items["value:asset:{$car['id']}"]['kind']);
         $this->assertSame('now', $items["id:{$card['id']}"]['urgency'], 'a document marked expired still needs replacing');
-        $this->assertCount(4, $items->filter(fn ($i) => str_starts_with($i['key'], 'id:') || $i['subject']['id'] === $car['id']), 'the license far from its window is not an item');
+        $this->assertCount(4, $items->filter(fn ($i) => $i['kind'] !== 'insurance_gap' && (str_starts_with($i['key'], 'id:') || $i['subject']['id'] === $car['id'])), 'the license far from its window is not an item');
 
+        $this->assertSame('insurance_gap', $items->firstWhere(fn ($i) => $i['subject']['id'] === $car['id'] && str_starts_with($i['title'], 'No liability coverage'))['kind'] ?? null, 'an uninsured car is a coverage gap');
         $this->send('POST', $this->wsUrl($ws, 'action-items/snooze'), ['key' => "id:{$passport['id']}", 'until' => now()->addDays(7)->toDateString()])->assertOk();
         $this->assertNotContains("id:{$passport['id']}", array_column($this->getJson($this->wsUrl($ws, 'action-items'))->json('data'), 'key'));
         $snoozed = collect($this->getJson($this->wsUrl($ws, 'action-items?snoozed=1'))->json('data'))->firstWhere('key', "id:{$passport['id']}");
@@ -39,7 +40,7 @@ class ActionItemsTest extends TestCase
 
         $this->send('PATCH', $this->wsUrl($ws, "r/person_documents/{$passport['id']}"), ['expires_on' => now()->addYears(10)->toDateString()], ['If-Match' => (string) $passport['edit_version']])->assertOk();
         $mine = collect($this->getJson($this->wsUrl($ws, "action-items?subject_type=person&subject_id={$person['id']}"))->assertOk()->json('data'));
-        $this->assertSame(["id:{$card['id']}"], $mine->pluck('key')->all(), 'renewing the passport resolves its item');
+        $this->assertSame(["id:{$card['id']}"], $mine->where('kind', '!=', 'insurance_gap')->pluck('key')->values()->all(), 'renewing the passport resolves its item');
         $this->assertNotEmpty($this->getJson($this->wsUrl($ws, 'home'))->assertOk()->json('data.due'));
     }
 

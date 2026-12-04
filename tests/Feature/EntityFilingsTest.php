@@ -2,11 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\Membership;
+use App\Models\Workspace;
+use App\Services\Filings\FilingConfirmations;
 use App\Services\Filings\FilingRules;
+use App\Support\AccessContext;
+use App\Support\Confidential;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Business filing calendars: rules by entity facts, due dates, adopting hand-entered filings, rolling forward, packets. */
@@ -98,5 +104,72 @@ class EntityFilingsTest extends TestCase
         $this->assertTrue($applies('fed_1099_nec'));
         $this->assertFalse($applies('fed_schedule_c'));
         $this->assertFalse($applies('fed_941'));
+    }
+
+    private function message(string $ws, string $scope, string $membership, string $from, string $subject, string $body, bool $trusted, string $dmarc = 'PASS'): string
+    {
+        $addr = DB::table('inbound_addresses')->where('workspace_id', $ws)->value('id') ?? (function () use ($ws, $scope, $membership) {
+            $id = (string) Str::ulid();
+            DB::table('inbound_addresses')->insert(['id' => $id, 'workspace_id' => $ws, 'scope_id' => $scope, 'membership_id' => $membership, 'local_part' => 'example-'.strtolower(substr($id, -6)),
+                'allowed_senders' => json_encode(['owner@example.com']), 'active' => true, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+
+            return $id;
+        })();
+        $id = (string) Str::ulid();
+        DB::table('inbound_messages')->insert(['id' => $id, 'workspace_id' => $ws, 'scope_id' => $scope, 'address_id' => $addr, 'membership_id' => $membership, 'ses_message_id' => $id, 's3_key' => $id,
+            'from_address' => $from, 'subject' => Confidential::seal($subject), 'body_text' => Confidential::seal($body),
+            'verdicts' => json_encode(['dmarc' => $dmarc, 'dkim' => 'PASS', 'spf' => 'PASS']), 'trusted' => $trusted, 'status' => $trusted ? 'new' : 'held',
+            'received_at' => now(), 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+
+        return $id;
+    }
+
+    public function test_portal_steps_and_the_agency_confirmation_email_closes_the_filing(): void
+    {
+        config(['legacy.inbound.driver' => 'local']);
+        $this->at('2027-10-10 09:00:00');
+        $u = $this->makeUser('owner');
+        [$ws, , $joint] = $this->makeWorkspace($u);
+        $this->signIn($u);
+        $llc = $this->send('POST', $this->wsUrl($ws, 'r/legal_entities'), ['scope_id' => $joint->id, 'name' => 'Example Ventures LLC', 'kind' => 'llc', 'jurisdiction' => 'NJ',
+            'formed_on' => '2026-10-29', 'tax_classification' => 'partnership', 'status' => 'active', 'state_entity_id' => '0450123456', 'naics_code' => '541611'])->json('data.id');
+        $report = DB::table('legal_obligations')->where('entity_id', $llc)->where('rule_key', 'nj_annual_report')->first();
+        $this->assertNotNull($report);
+        $membership = (string) DB::table('memberships')->where('workspace_id', $ws->id)->value('id');
+        DB::table('inbound_addresses')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'scope_id' => $joint->id, 'membership_id' => $membership,
+            'local_part' => 'example-family', 'allowed_senders' => json_encode(['owner@example.com']), 'active' => true, 'created_at' => now(), 'updated_at' => now(), 'edit_version' => 1]);
+
+        $p = $this->getJson($this->wsUrl($ws, "filings/{$report->id}/packet"))->assertOk()->json('data');
+        $steps = collect($p['steps'])->keyBy('source');
+        $this->assertSame('0450123456', $steps['entity:state_entity_id']['value']);
+        $this->assertSame('$75.00', $steps['fee']['value']);
+        $this->assertStringStartsWith('example-family@', (string) $p['inbox_address']);
+        $this->assertTrue($steps['entity:principal_address']['missing']);
+
+        $ctx = new AccessContext($u, Workspace::find($ws->id), Membership::find($membership));
+        $svc = new FilingConfirmations($ctx);
+        // A family receipt email that doesn't name a business filing is ignored.
+        $noise = $this->message($ws->id, $joint->id, $membership, 'owner@example.com', 'Fwd: your receipt', 'Thank you for your payment. Receipt number R-55821. Total $42.10', true);
+        $this->assertNull($svc->match($noise));
+        $this->assertSame(0, DB::table('review_items')->where('kind', 'filing_confirmation')->count());
+        // A spoofed agency email (DMARC fails) is ignored.
+        $spoof = $this->message($ws->id, $joint->id, $membership, 'noreply@njportal.com', 'Annual Report Confirmation', 'Example Ventures LLC annual report filed. Confirmation number: NJ2027X1', false, 'FAIL');
+        $this->assertNull($svc->match($spoof));
+
+        $real = $this->message($ws->id, $joint->id, $membership, 'noreply@njportal.com', 'NJ Annual Report Confirmation',
+            "Thank you for filing.\nBusiness Entity ID: 0450123456\nBusiness name: EXAMPLE VENTURES LLC\nYour annual report has been filed.\nConfirmation Number: 2027AR0091234\nAmount charged: $75.00", false);
+        $r = $svc->match($real);
+        $this->assertSame(['filed', $report->id, '2027AR0091234'], [$r['status'], $r['obligation_id'], $r['confirmation']]);
+        $o = DB::table('legal_obligations')->find($report->id);
+        $this->assertSame(['filed', '2027-10-10', $real], [$o->status, $o->filed_on, $o->confirmation_message_id]);
+        $this->assertSame(75.0, (float) $o->amount_paid);
+        $this->assertSame('2027AR0091234', Confidential::open($o->confirmation));
+        $this->assertSame('filed', DB::table('inbound_messages')->where('id', $real)->value('status'));
+        $this->assertNull($svc->match($real), 'a message closes one filing once');
+
+        // An agency confirmation without a number becomes a decision to review.
+        $vague = $this->message($ws->id, $joint->id, $membership, 'donotreply@treas.nj.gov', 'Payment received', 'Payment received for Example Ventures LLC NJ-1065. Thank you for your payment.', false);
+        $this->assertSame('review', $svc->match($vague)['status']);
+        $this->assertSame(1, DB::table('review_items')->where('kind', 'filing_confirmation')->count());
     }
 }

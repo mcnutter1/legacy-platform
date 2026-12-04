@@ -3,6 +3,12 @@
 ## Unreleased — forecasting
 
 ### Added
+- Assisted NJ filing. NJ has no filing API for annual reports or sales tax (portal only; payroll has a registered bulk
+  upload; returns need IRS e-file provider status). Each filing now shows the portal's fields in order with values
+  and copy buttons, and uses the family's inbox address as the confirmation email. Authenticated agency confirmations
+  (or trusted forwards) that name one open filing and a confirmation number mark it filed automatically, with amount,
+  receipt and email filed to the business. Partial matches become decisions to review. The filing dialog also has
+  "Check the inbox now".
 - Business filings (*implemented, not verified*; see docs/ENTITY_FILINGS.md). Each business's and trust's filing
   calendar is generated from versioned filing rules (NJ annual report, Delaware LLC tax and franchise tax, Schedule C
   for single-member LLCs, 1065/NJ-1065, 1120-S/CBT-100S, 1120/CBT-100, 1041/NJ-1041, 1099-NEC, 941/940/W-2, NJ-927/WR-30,

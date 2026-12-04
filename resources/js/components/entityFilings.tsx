@@ -11,8 +11,9 @@ import { date, humanize, money } from '../lib/format';
 
 interface Rule { key: string; title: string; form: string; authority: string; jurisdiction: string; cadence: string; fee: string | null; applies: boolean; reason: string; note: string; source: string; portal: string }
 interface Figure { title: string; rows: Record<string, string | number | null>[]; total?: string; note?: string }
+interface Step { label: string; value: string | null; hint: string | null; source: string | null; missing: boolean }
 interface Packet {
-  obligation: AnyRecord; entity: { id: string; name: string } | null; facts: [string, string][]; figures: Figure[]; warnings: string[]; note: string;
+  obligation: AnyRecord; entity: { id: string; name: string } | null; facts: [string, string][]; figures: Figure[]; warnings: string[]; note: string; steps: Step[]; inbox_address: string | null;
   rule: { key: string; title: string; form: string; authority: string; note: string; source: string; checklist: string[]; portal: string; version: string } | null;
 }
 
@@ -185,6 +186,50 @@ function FactsDialog({ e, onClose }: { e: AnyRecord; onClose: () => void }) {
   );
 }
 
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="btn-ghost btn-sm shrink-0" aria-label={`Copy ${label}`}
+      onClick={() => void navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })}>{done ? 'Copied' : 'Copy'}</button>
+  );
+}
+
+/** The portal's fields in the order it asks for them, each with the value to enter and a copy button. */
+function PortalSteps({ p, id }: { p: Packet; id: string }) {
+  const check = useCommand<Record<string, never>, { status: string; confirmation?: string }>(`filings/${id}/check-inbox`);
+  const o = p.obligation;
+  return (
+    <section aria-label="File on the portal" className="rounded-lg border border-pine/30 bg-pine-tint/40 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">File on the portal, step by step</h3>
+        {o.portal_url ? <a className="btn-primary btn-sm" href={String(o.portal_url)} target="_blank" rel="noopener noreferrer">Open the portal ↗</a> : null}
+      </div>
+      <ol className="space-y-2">
+        {p.steps.map((st, i) => (
+          <li key={i} className="flex items-start gap-3 rounded-md bg-surface px-3 py-2">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-pine text-[11px] font-semibold text-white" aria-hidden>{i + 1}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm">{st.label}</p>
+              {st.value ? <p className="whitespace-pre-line break-words font-mono text-sm text-ink">{st.value}</p>
+                : st.missing ? <p className="text-xs text-warning">{st.source === 'inbox' ? 'No emailed-imports address yet; set one up under Imports → Email.' : 'Not on file yet; add it in Business facts.'}</p> : null}
+              {st.hint && <p className="text-xs text-muted">{st.hint}</p>}
+            </div>
+            {st.value && <CopyButton text={st.value} label={st.label} />}
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-soft">
+        <span className="flex-1">{p.inbox_address
+          ? <>When the agency emails the confirmation to <strong>{p.inbox_address}</strong>, it’s matched to this filing and recorded as filed with the confirmation number and receipt.</>
+          : 'Record the confirmation below once filed.'}</span>
+        {p.inbox_address && <button type="button" className="btn-secondary btn-sm" disabled={check.isPending} onClick={() => check.mutate({})}>{check.isPending ? 'Checking…' : 'Check the inbox now'}</button>}
+      </div>
+      {check.data && <p className="mt-2 text-xs" role="status">{check.data.status === 'filed' ? `Found it — recorded as filed (confirmation ${check.data.confirmation}).` : 'No confirmation in the inbox yet.'}</p>}
+      <FormError error={check.error} />
+    </section>
+  );
+}
+
 /** One filing: what to have ready, the facts and figures to enter, and recording it once filed. */
 export function FilingDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const ws = useWorkspace();
@@ -210,6 +255,7 @@ export function FilingDialog({ id, onClose }: { id: string; onClose: () => void 
                 {o.fee ? <span className="ml-auto font-medium">Fee <Money value={String(o.fee)} cents /></span> : null}
               </div>
               {p.warnings.map((w, i) => <Notice key={i} tone="warning">{w}</Notice>)}
+              {isOpen && p.steps.length > 0 && <PortalSteps p={p} id={id} />}
               {o.status === 'filed' && <Notice tone="success">Filed {o.filed_on ? date(String(o.filed_on)) : ''}{o.confirmation ? ` · confirmation ${String(o.confirmation)}` : ''}{o.amount_paid ? ` · paid ${money(String(o.amount_paid), { cents: true })}` : ''}.</Notice>}
               <div className="grid gap-5 lg:grid-cols-2">
                 {p.rule && (
@@ -257,7 +303,7 @@ export function FilingDialog({ id, onClose }: { id: string; onClose: () => void 
               <p className="text-xs text-muted">{p.note}</p>
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
                 <a className="btn-secondary btn-sm" href={`/api/v1/workspaces/${ws.id}/print/filing/${id}`} target="_blank" rel="noopener noreferrer">Worksheet PDF</a>
-                {o.portal_url ? <a className="btn-secondary btn-sm" href={String(o.portal_url)} target="_blank" rel="noopener noreferrer">Open the filing portal ↗</a> : null}
+                {o.portal_url && !(isOpen && p.steps.length) ? <a className="btn-secondary btn-sm" href={String(o.portal_url)} target="_blank" rel="noopener noreferrer">Open the filing portal ↗</a> : null}
                 {isOpen && mode === 'view' && <>
                   <button className="btn-ghost btn-sm" disabled={save.isPending} onClick={() => update({ status: 'waived' })}>Not required</button>
                   {o.status !== 'prepared' && <button className="btn-secondary btn-sm" disabled={save.isPending} onClick={() => update({ status: 'prepared' }, false)}>Mark prepared</button>}

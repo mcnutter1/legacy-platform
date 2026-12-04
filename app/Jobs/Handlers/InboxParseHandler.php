@@ -6,6 +6,7 @@ use App\Jobs\JobHandler;
 use App\Jobs\JobService;
 use App\Jobs\RunnerFailed;
 use App\Models\ComputeJob;
+use App\Services\Filings\FilingConfirmations;
 use App\Services\Inbound\InboundStore;
 use App\Services\VaultService;
 use App\Support\AccessContext;
@@ -102,7 +103,15 @@ class InboxParseHandler implements JobHandler
             'status' => $m->trusted ? 'new' : 'held', 'updated_at' => now(),
         ]);
 
-        return ['message_id' => $m->id, 'attachments' => count($atts), 'stored' => $stored];
+        // An agency's emailed confirmation closes the filing it confirms.
+        $filing = null;
+        try {
+            $filing = (new FilingConfirmations($ctx))->match($m->id)['status'] ?? null;
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return ['message_id' => $m->id, 'attachments' => count($atts), 'stored' => $stored, 'filing' => $filing];
     }
 
     public function onFailure(ComputeJob $job): void

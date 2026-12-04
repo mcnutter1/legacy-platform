@@ -5,6 +5,8 @@ namespace App\Services\Filings;
 use App\Resources\Registry;
 use App\Resources\ResourceService;
 use App\Services\BusinessService;
+use App\Services\Inbound\InboundMail;
+use App\Services\Inbound\InboundStore;
 use App\Support\AccessContext;
 use App\Support\ApiError;
 use App\Support\Audit;
@@ -192,9 +194,71 @@ final class FilingService
             $warnings[] = 'This is past due. File as soon as possible; late fees and interest may apply.';
         }
 
+        $steps = $rule && $e ? $this->steps($rule, $e, $o, $facts, $figures) : [];
+        $inbox = collect($steps)->firstWhere('source', 'inbox')['value'] ?? null;
+
         return ['obligation' => $o, 'entity' => $e ? ['id' => $e->id, 'name' => $e->name] : null, 'facts' => $facts, 'figures' => $figures, 'warnings' => $warnings,
+            'steps' => $steps, 'inbox_address' => $inbox,
             'rule' => $rule ? array_intersect_key($rule, array_flip(['key', 'title', 'form', 'authority', 'note', 'source', 'checklist', 'portal'])) + ['version' => FilingRules::VERSION] : null,
             'note' => 'Prepared from the records on file. Filing happens on the agency’s portal; record the confirmation here afterwards.'];
+    }
+
+    /**
+     * The portal's fields in order with the value to enter (null = enter by hand). The confirmation email step is the
+     * family's inbox address, so the agency's receipt comes back here and FilingConfirmations closes the filing.
+     */
+    private function steps(array $rule, object $e, array $o, array $facts, array $figures): array
+    {
+        $fact = fn (string $label) => collect($facts)->firstWhere(0, $label)[1] ?? null;
+        $line = function (string $re) use ($figures) {
+            foreach ($figures as $f) {
+                foreach ($f['rows'] as $r) {
+                    if (isset($r['line']) && preg_match($re, (string) $r['line'])) {
+                        return $r['amount'];
+                    }
+                }
+                if (isset($f['total']) && $re === '/gross/i' && ! isset($f['rows'][0]['line'])) {
+                    return $f['total'];
+                }
+            }
+
+            return null;
+        };
+        $money = fn ($v) => $v === null ? null : '$'.number_format((float) $v, 2);
+        $out = [];
+        foreach ($rule['steps'] ?? [] as [$label, $source, $hint]) {
+            $value = match (true) {
+                $source === null => null,
+                str_starts_with($source, 'entity:') => match (substr($source, 7)) {
+                    'principal_address' => Confidential::open($e->principal_address),
+                    default => $e->{substr($source, 7)} ?? null,
+                },
+                $source === 'roles' => $fact('Managers, members & officers') ?? $fact('Owners'),
+                $source === 'inbox' => $this->inboxAddress($e->scope_id),
+                $source === 'fee' => $o['fee'] !== null ? $money($o['fee']) : null,
+                $source === 'period_range' => $o['period_start'] ? CarbonImmutable::parse($o['period_start'])->format('M j, Y').' – '.CarbonImmutable::parse($o['period_end'])->format('M j, Y').' ('.$o['period'].')' : $o['period'],
+                $source === 'figure:gross' => $money($line('/gross/i')),
+                $source === 'figure:net' => $money($line('/net profit/i')),
+                default => null,
+            };
+            $out[] = ['label' => $label, 'value' => $value !== null && $value !== '' ? (string) $value : null, 'hint' => $hint, 'source' => $source,
+                'missing' => $source !== null && ($value === null || $value === '')];
+        }
+
+        return $out;
+    }
+
+    /** The family member's emailed-imports address for this scope (or any of theirs). */
+    private function inboxAddress(string $scopeId): ?string
+    {
+        if (! InboundStore::configured()) {
+            return null;
+        }
+        $rows = DB::table('inbound_addresses')->where('workspace_id', $this->ctx->workspace->id)->where('membership_id', $this->ctx->membership->id)
+            ->where('active', true)->whereNull('archived_at')->whereIn('scope_id', $this->ctx->scopeIds('vault', 'write'))->get(['scope_id', 'local_part']);
+        $a = $rows->firstWhere('scope_id', $scopeId) ?? $rows->first();
+
+        return $a ? $a->local_part.'@'.InboundMail::domain() : null;
     }
 
     /** Figures from the books for the filing's period. */

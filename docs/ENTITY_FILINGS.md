@@ -9,7 +9,7 @@ amount paid and receipt.
 
 **Status: implemented, not verified.** Due dates and fees below are tracking aids from the cited sources, not tax or
 legal advice. A professional should confirm this register before any rule is marked verified. Nothing is filed from
-McNutt Legacy. Agencies have no filing API for these forms, so filing happens on each portal.
+McNutt Legacy. NJ has no filing API for these forms (see below), so filing is assisted.
 
 ## How the calendar works
 
@@ -27,6 +27,40 @@ McNutt Legacy. Agencies have no filing API for these forms, so filing happens on
   as action items.
 - **Beneficial ownership (BOI).** Companies formed in the U.S. are exempt under FinCEN's interim final rule of
   March 2025, so no BOI filing is generated.
+
+## Assisted filing and emailed confirmations
+
+New Jersey has no filing API for these forms, so filing is assisted (checked December 2026):
+
+| Filing | NJ channel | Notes |
+| --- | --- | --- |
+| LLC and corporation annual report | njportal.com web form only | DORES says its website is the only official channel and that it authorizes no private bulk filers. |
+| Sales and use tax (ST-50, ST-51) | NJ Tax Portal website only | There is no transmitter or bulk program. |
+| Payroll (NJ-927, WR-30) | Secure Electronic Bulk Filing: a file upload through the state's vendor (Axway), with registration and a test file | Aimed at filers of 100 or more documents. Not built. |
+| Income tax returns (CBT-100/S, NJ-1065, NJ-1040) | IRS/NJ Modernized e-File only | Requires an IRS e-file provider ID and yearly testing for each form. Not feasible for a family app. |
+| Payments | EFT (ACH debit or credit) enrollment | Payment only; not a filing channel. |
+
+Logging into the portals with stored credentials was ruled out. It would mean keeping the family's state login and
+two-factor codes on the server, it breaks when NJ changes its pages, it may break the portals' terms of use, and web
+requests here never launch outside programs (see AGENTS.md).
+
+What the app does instead:
+
+- **Portal walkthrough.** Each filing's packet lists the portal's fields in the order the portal asks for them
+  (`FilingRules` `steps`), filled from the entity and the books, each with a copy button. Fields that aren't on file
+  are flagged.
+- **Confirmation email.** The walkthrough's confirmation-email field is the family member's emailed-imports address.
+  When the agency's receipt arrives, the inbox parse job runs `FilingConfirmations::match`. The message must be
+  authenticated (DMARC pass; or SPF and DKIM pass with DMARC not failing) and come from an agency domain (`nj.gov`,
+  `state.nj.us`, `njportal.com`, `irs.gov`, `delaware.gov`, `ssa.gov`), or be forwarded by a trusted family sender. It
+  must read like a confirmation, name exactly one open filing (by business name or state entity ID, plus the form),
+  and include a confirmation number. The filing is then marked filed with the number, the amount and the date
+  received, the email and any receipt are filed to the business, and the calendar rolls forward. A message closes at
+  most one filing.
+- **Partial matches.** An agency confirmation that is ambiguous or has no number becomes a decision to review.
+  Family emails that mention a receipt but no business filing are ignored. Message text is data: only the business
+  name or ID, the form, the confirmation number and the amount are read, by pattern.
+- **Manual check.** "Check the inbox now" in the filing dialog looks back 60 days for that filing's confirmation.
 
 ## Source register
 

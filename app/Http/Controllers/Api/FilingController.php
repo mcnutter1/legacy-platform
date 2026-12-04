@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\Filings\FilingConfirmations;
 use App\Services\Filings\FilingService;
 use App\Services\Reports\ReportService;
 use App\Support\Audit;
@@ -26,6 +27,15 @@ class FilingController extends ApiController
     public function packet(string $filing): JsonResponse
     {
         return $this->ok((new FilingService($this->ctx()))->packet($filing));
+    }
+
+    /** Look for the agency's emailed confirmation of this filing (last 60 days of the inbox). */
+    public function checkInbox(string $filing): JsonResponse
+    {
+        (new FilingService($this->ctx()))->packet($filing);
+        $r = (new FilingConfirmations($this->ctx()))->scan($filing);
+
+        return $this->ok($r ?? ['status' => 'not_found']);
     }
 
     /** The packet as a printable worksheet (rendered on request; no process spawn). */

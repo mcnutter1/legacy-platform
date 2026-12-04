@@ -121,6 +121,7 @@ Route::prefix('api/v1')->middleware(['central', 'throttle:api', 'idempotent'])->
         Route::get('/family/entities/{entity}', [FamilyController::class, 'entity'])->where('entity', $ulid);
         Route::get('/family/entities/{entity}/filing-rules', [\App\Http\Controllers\Api\FilingController::class, 'rules'])->where('entity', $ulid);
         Route::post('/family/entities/{entity}/filings/sync', [\App\Http\Controllers\Api\FilingController::class, 'sync'])->where('entity', $ulid);
+        Route::post('/filings/{filing}/check-inbox', [\App\Http\Controllers\Api\FilingController::class, 'checkInbox'])->where('filing', $ulid);
         Route::get('/filings/{filing}/packet', [\App\Http\Controllers\Api\FilingController::class, 'packet'])->where('filing', $ulid);
         Route::get('/print/filing/{filing}', [\App\Http\Controllers\Api\FilingController::class, 'worksheet'])->where('filing', $ulid);
         Route::get('/employment', [WealthController::class, 'employment']);

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useResourceList, useWsQuery } from '../api/hooks';
 import type { AnyRecord, NetWorth as NW } from '../api/types';
 import { useWorkspace } from '../app/workspace';
-import { ScopeControls, useOwners } from '../components/ownerScope';
+import { IssueText, ScopeControls, useOwners } from '../components/ownerScope';
 import { Card, Money, Notice, PageHeader, Query, Stat } from '../components/ui';
 import { ChartFrame, Donut } from '../components/charts';
 import { TrendChart } from '../components/trendChart';
@@ -64,7 +64,7 @@ function Body({ d, history, personal }: { d: NW; history: Point[] | null; person
           hint={projection.data ? `Forecast "${projection.data.name}", future dollars` : personal ? 'Family view only' : projection.error ? 'Needs access to Planning' : 'Loading forecast…'} />
       </div>
       {d.issues.length > 0 && <details className="rounded-xl border border-gold/30 bg-gold-tint px-4 py-2 text-sm text-warning"><summary className="cursor-pointer">{d.issues.length} thing{d.issues.length === 1 ? '' : 's'} to check</summary>
-        <ul className="mt-1 list-disc pl-5">{d.issues.map((i, k) => <li key={k}>{i.message}</li>)}</ul></details>}
+        <ul className="mt-1 list-disc pl-5">{d.issues.map((i, k) => <li key={k}><IssueText issue={i} /></li>)}</ul></details>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card title="Mix" actions={<div className="flex gap-2">

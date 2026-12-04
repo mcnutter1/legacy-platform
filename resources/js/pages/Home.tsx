@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
+import { IssueText } from '../components/ownerScope';
 import { Card, Notice, PageHeader, Query, StatusBadge } from '../components/ui';
 import { color } from '../components/charts';
 import { Segmented, TrendChart } from '../components/trendChart';
@@ -117,7 +118,7 @@ function DataGaps({ unvalued, issues }: { unvalued: NonNullable<HomeData['unvalu
               ))}
             </ul>
           )}
-          {showIssues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{showIssues.map((i, k) => <li key={k}>{i.message}</li>)}</ul>}
+          {showIssues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{showIssues.map((i, k) => <li key={k}><IssueText issue={i} /></li>)}</ul>}
         </div>
       )}
     </Notice>

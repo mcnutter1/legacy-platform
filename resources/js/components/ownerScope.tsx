@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useCommand, useResourceList, useWsQuery } from '../api/hooks';
 import { useWorkspace } from '../app/workspace';
 import { today } from '../lib/format';
@@ -128,6 +128,17 @@ function OwnershipDialog({ people, onClose }: { people: Person[]; onClose: () =>
         <div className="flex justify-end"><button className="btn-primary" onClick={onClose}>Done</button></div>
       </div>
     </Dialog>
+  );
+}
+
+/** A summary caveat; the missing-owner one links to the list of items without a recorded owner. */
+export function IssueText({ issue }: { issue: { code?: string; message: string } }) {
+  const { path } = useWorkspace();
+  return (
+    <>
+      {issue.message}
+      {issue.code === 'ownership_assumed' && <> <Link className="link whitespace-nowrap" to={path('family?view=ownership')}>Set owners →</Link></>}
+    </>
   );
 }
 
